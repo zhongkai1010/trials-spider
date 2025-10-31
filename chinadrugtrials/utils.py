@@ -1,9 +1,16 @@
-from playwright.sync_api import Page, Playwright
-from typing import Tuple
-import time
-import random
+"""工具函数模块
+
+提供药品临床试验网站相关的工具函数，包括文件名获取、状态文本提取、
+页面保存、导航等功能。
+"""
 import os
+import random
 import re
+import time
+from typing import Tuple
+
+from playwright.sync_api import Page
+
 
 
 def get_filename(page: Page) -> str:
@@ -130,99 +137,6 @@ def save_page(
         print(f"{status_text}，页面已保存到: {filepath}")
 
     return filepath
-
-
-def init_browser(context) -> Page:
-    """
-    初始化浏览器页面
-
-    Args:
-        context: Playwright 浏览器上下文
-
-    Returns:
-        Page: 配置好的页面对象
-    """
-    # 创建新页面
-    page = context.new_page()
-
-    # 设置额外的请求头
-    page.set_extra_http_headers(
-        {
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-            "Accept-Encoding": "gzip, deflate, br",
-            "DNT": "1",
-            "Connection": "keep-alive",
-            "Upgrade-Insecure-Requests": "1",
-            "Sec-Fetch-Dest": "document",
-            "Sec-Fetch-Mode": "navigate",
-            "Sec-Fetch-Site": "none",
-        }
-    )
-
-    return page
-
-
-def create_browser_context(playwright: Playwright):
-    """
-    创建浏览器和上下文
-
-    Args:
-        playwright: Playwright 对象
-
-    Returns:
-        tuple: (browser, context) 浏览器和上下文对象
-    """
-    # 配置浏览器参数 - 模拟真实浏览器
-    browser = playwright.chromium.launch(
-        headless=False,  # 显示浏览器
-        slow_mo=500,  # 操作延迟
-        args=[
-            "--disable-blink-features=AutomationControlled",  # 移除自动化标识
-            "--disable-dev-shm-usage",
-            "--no-sandbox",
-            "--disable-setuid-sandbox",
-        ],
-    )
-
-    # 创建浏览器上下文 - 模拟真实用户环境
-    context = browser.new_context(
-        viewport={"width": 1920, "height": 1080},  # 设置视口大小
-        user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",  # 真实 User-Agent
-        locale="zh-CN",  # 设置语言
-        timezone_id="Asia/Shanghai",  # 设置时区
-        permissions=["geolocation"],  # 允许地理位置（部分网站需要）
-        java_script_enabled=True,  # 启用 JavaScript
-        accept_downloads=True,  # 允许下载
-    )
-
-    # 在上下文中添加额外的 headers，模拟真实浏览器请求
-    context.add_init_script("""
-        // 移除 webdriver 标识
-        Object.defineProperty(navigator, 'webdriver', {
-            get: () => undefined
-        });
-        
-        // 修改 navigator.plugins 长度
-        Object.defineProperty(navigator, 'plugins', {
-            get: () => [1, 2, 3, 4, 5]
-        });
-        
-        // 修改 Chrome 对象
-        window.chrome = {
-            runtime: {}
-        };
-        
-        // 修改 permissions
-        const originalQuery = window.navigator.permissions.query;
-        window.navigator.permissions.query = (parameters) => (
-            parameters.name === 'notifications' ?
-                Promise.resolve({ state: Notification.permission }) :
-                originalQuery(parameters)
-        );
-    """)
-
-    return browser, context
 
 
 def navigate_to_detail_page(page: Page) -> Page:

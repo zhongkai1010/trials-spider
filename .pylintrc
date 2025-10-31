@@ -1,0 +1,152 @@
+[MASTER]
+# 指定要检查的 Python 文件
+files-lookup=yes
+
+# 忽略的文件和目录模式
+ignore-patterns=^(
+    # 标准库和第三方库
+    \.venv|venv|env|ENV
+    | \.git|\.hg|\.svn|\.bzr
+    | \.mypy_cache|\.pytest_cache|\.tox|\.coverage
+    | __pycache__|__init__\.py
+    | build|dist|\.eggs|.*\.egg
+)$
+
+# 忽略的路径
+ignore=venv,env,.venv,.git,__pycache__,build,dist
+
+# 并发检查的进程数（0 = 自动）
+jobs=0
+
+[MESSAGES CONTROL]
+# 禁用的检查项（可以根据项目需要调整）
+disable=
+    # 文档字符串相关（如果项目不需要强制要求文档字符串）
+    missing-module-docstring,
+    missing-class-docstring,
+    missing-function-docstring,
+    
+    # 过于严格的检查
+    too-few-public-methods,
+    too-many-arguments,
+    too-many-locals,
+    too-many-instance-attributes,
+    too-many-branches,
+    too-many-statements,
+    
+    # 命名规范（如果需要宽松一些）
+    invalid-name,
+    
+    # 其他常见的警告
+    fixme,
+    duplicate-code,
+    
+    # 导入相关
+    import-error,
+    no-name-in-module
+
+# 启用的检查项（显示这些消息类型）
+enable=c-extension-no-member
+
+[FORMAT]
+# 最大行长度（与 Black 等格式化工具保持一致）
+max-line-length=88
+
+# 缩进字符数
+indent-string='    '
+
+# 期望的行尾字符（默认 LF）
+expected-line-ending-format=LF
+
+[BASIC]
+# 好的变量名（允许的短变量名）
+good-names=i,j,k,ex,Run,_,id,pk,db,fp
+
+# 好的函数名
+good-functions=test_*
+
+# 类名应该匹配的模式
+class-rgx=[A-Z][a-zA-Z0-9]*$
+
+# 函数名应该匹配的模式
+function-rgx=[a-z_][a-z0-9_]{2,50}$
+
+# 方法名应该匹配的模式
+method-rgx=[a-z_][a-z0-9_]{2,50}$
+
+# 变量名应该匹配的模式
+variable-rgx=[a-z_][a-z0-9_]{2,30}$
+
+# 常量名应该匹配的模式
+const-rgx=(([A-Z_][A-Z0-9_]*)|(__.*__))$
+
+# 属性名应该匹配的模式
+attr-rgx=[a-z_][a-z0-9_]{2,30}$
+
+# 参数名应该匹配的模式
+argument-rgx=[a-z_][a-z0-9_]{2,30}$
+
+[DESIGN]
+# 函数参数的最大数量
+max-args=10
+
+# 函数中局部变量的最大数量
+max-locals=20
+
+# 函数返回语句的最大数量
+max-returns=8
+
+# 函数分支的最大数量
+max-branches=15
+
+# 语句的最大数量
+max-statements=60
+
+# 类的最大父类数量
+max-parents=7
+
+# 类的最大属性数量
+max-attributes=15
+
+# 类的公共方法的最小数量
+min-public-methods=0
+
+[EXCEPTIONS]
+# 异常的基类（用于检查异常继承）
+overgeneral-exceptions=BaseException,Exception
+
+[IMPORTS]
+# 禁止导入某些模块
+forbidden-imports=
+
+# 禁止使用 import * 
+allow-wildcard-with-all=no
+
+[LOGGING]
+# 日志格式检查
+logging-format-style=new
+
+[REPORTS]
+# 是否显示报告
+reports=no
+
+# 输出格式
+output-format=text
+
+# 模板字符串用于消息格式
+msg-template={path}:{line}:{column}: {msg_id}: {msg} ({symbol})
+
+[SIMILAR]
+# 重复代码检查的最小行数
+min-similarity-lines=4
+
+[TYPECHECK]
+# 忽略缺少的类型提示
+ignore-missing-imports=yes
+
+# 忽略缺少的类型提示的模块列表
+ignored-modules=
+
+# 忽略缺失的类成员
+ignore-mixin-members=yes
+

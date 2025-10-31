@@ -1,6 +1,12 @@
+"""浏览器操作工具模块
+
+提供 Playwright 浏览器和页面的创建、管理等功能，包括浏览器上下文创建、
+页面初始化、标签页管理等工具函数。
+"""
+
 import html
 import re
-from playwright.sync_api import Page, Playwright
+from playwright.sync_api import Page, Playwright, BrowserContext
 
 
 def create_browser_context(playwright: Playwright):
@@ -28,7 +34,10 @@ def create_browser_context(playwright: Playwright):
     # 创建浏览器上下文 - 模拟真实用户环境
     context = browser.new_context(
         viewport={"width": 1920, "height": 1080},  # 设置视口大小
-        user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",  # 真实 User-Agent
+        user_agent=(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        ),  # 真实 User-Agent
         locale="zh-CN",  # 设置语言
         timezone_id="Asia/Shanghai",  # 设置时区
         permissions=["geolocation"],  # 允许地理位置（部分网站需要）
@@ -37,7 +46,8 @@ def create_browser_context(playwright: Playwright):
     )
 
     # 在上下文中添加额外的 headers，模拟真实浏览器请求
-    context.add_init_script("""
+    context.add_init_script(
+        """
         // 移除 webdriver 标识
         Object.defineProperty(navigator, 'webdriver', {
             get: () => undefined
@@ -60,7 +70,8 @@ def create_browser_context(playwright: Playwright):
                 Promise.resolve({ state: Notification.permission }) :
                 originalQuery(parameters)
         );
-    """)
+    """
+    )
 
     return browser, context
 
@@ -81,7 +92,10 @@ def create_browser_page(context):
     # 设置额外的请求头
     page.set_extra_http_headers(
         {
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+            "Accept": (
+                "text/html,application/xhtml+xml,application/xml;q=0.9,"
+                "image/avif,image/webp,image/apng,*/*;q=0.8"
+            ),
             "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
             "Accept-Encoding": "gzip, deflate, br",
             "DNT": "1",
@@ -96,78 +110,73 @@ def create_browser_page(context):
     return page
 
 
-def open_new_tab(url: str = ""):
+def open_new_tab(context: BrowserContext, url: str = "") -> Page:
     """
-    打开新标签页
-
-    Args:
-        url: 要打开的网址（可选）
-
-    Returns:
-        新标签页对象
+    打开新标签页（可选带上url）并返回新页面对象
     """
-    pass
+    page = context.new_page()
+    if url:
+        page.goto(url)
+    return page
 
 
-def close_tab(tab_index: int = None):
+def close_tab(page: Page):
     """
-    关闭标签页
-
-    Args:
-        tab_index: 要关闭的标签页索引（None 表示当前标签）
+    关闭指定标签页。
+    如果要关闭当前页，传入当前Page即可。
     """
-    pass
+    page.close()
 
 
-def close_other_tabs():
+def close_other_tabs(context: BrowserContext, current_page: Page):
     """
-    关闭其他标签页（保留当前标签）
+    关闭除当前Page以外的所有标签页。
     """
-    pass
+    for page in context.pages:
+        if page != current_page:
+            page.close()
 
 
-def close_tabs_on_left():
+def close_tabs_on_left(context: BrowserContext, current_page: Page):
     """
-    关闭左侧标签页
+    关闭当前标签左侧所有标签页（顺序以 context.pages 顺序为准）。
     """
-    pass
+    pages = context.pages
+    idx = pages.index(current_page)
+    for i in range(idx):
+        pages[i].close()
 
 
-def close_tabs_on_right():
+def close_tabs_on_right(context: BrowserContext, current_page: Page):
     """
-    关闭右侧标签页
+    关闭当前标签右侧所有标签页（顺序以 context.pages 顺序为准）。
     """
-    pass
+    pages = context.pages
+    idx = pages.index(current_page)
+    for i in range(len(pages) - 1, idx, -1):
+        pages[i].close()
 
 
-def refresh_tab(tab_index: int = None):
+def refresh_tab(page: Page):
     """
-    刷新标签页
-
-    Args:
-        tab_index: 要刷新的标签页索引（None 表示当前标签）
+    刷新指定标签页。
     """
-    pass
+    page.reload()
 
 
-def select_tab(tab_index: int):
+def select_tab(context: BrowserContext, tab_index: int) -> Page:
     """
-    选择指定标签页
-
-    Args:
-        tab_index: 要选择的标签页索引
+    聚焦指定序号的标签页（返回可操作的Page）。
+    注意 Playwright 没有类似显式'选中'概念，返回Page操作即可。
     """
-    pass
+    return context.pages[tab_index]
 
 
-def get_all_tabs():
+def get_all_tabs(context: BrowserContext) -> list:
     """
-    获取所有标签页
-
-    Returns:
-        所有标签页的列表
+    获取所有标签页Page的列表。
     """
-    pass
+    return context.pages
 
 
 def get_element_by_selector(page: Page, selector: str):
@@ -207,56 +216,3 @@ def clean_text(text: str) -> str:
     cleaned = re.sub(r"\s+", " ", cleaned)
 
     return cleaned
-
-
-def extract_row_data(cells) -> dict:
-    """
-    从表格行中提取数据
-
-    Args:
-        cells: 单元格列表
-
-    Returns:
-        dict: 包含注册号、注册题目、机构、研究类型、注册时间的字典
-    """
-    processed_cells = []
-    for i, cell in enumerate(cells, 1):
-        # 直接提取单元格内所有文本（包括所有子元素的文本）
-        cell_text = cell.text_content(timeout=3000)
-        # 清理文本：去除首尾空格，处理 HTML 特殊字符
-        cleaned_text = clean_text(cell_text)
-
-        # 第三列需要拆分（按空格拆分，最后一部分是机构）
-        if i == 3:
-            parts = cleaned_text.split()
-            if len(parts) > 1:
-                # 机构是最后一部分
-                institution = parts[-1]
-                # 注册题目是前面的部分
-                title = " ".join(parts[:-1])
-                processed_cells.extend([title, institution])
-            else:
-                processed_cells.extend([cleaned_text, ""])
-        else:
-            processed_cells.append(cleaned_text)
-
-    return {
-        "registration_number": processed_cells[0],
-        "research_title": processed_cells[2],
-        "institution": processed_cells[3],
-        "research_type": processed_cells[4],
-        "registration_time": processed_cells[5],
-    }
-
-
-def format_output(data: dict) -> str:
-    """
-    格式化输出数据
-
-    Args:
-        data: 包含注册号、注册题目、机构、研究类型、注册时间的字典
-
-    Returns:
-        str: 格式化后的字符串
-    """
-    return f"注册号：{data['registration_number']} 注册题目：{data['research_title']} 机构：{data['institution']} 研究类型：{data['research_type']} 注册时间：{data['registration_time']}"

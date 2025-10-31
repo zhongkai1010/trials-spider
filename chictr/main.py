@@ -1,10 +1,17 @@
-import time
+"""CHICTR 数据抓取主程序
+
+提供中国临床试验注册中心（CHICTR）网站的数据抓取功能，
+支持多线程并发抓取、表格数据提取、文件安全写入等功能。
+"""
+
 import html
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Tuple
-from playwright.sync_api import sync_playwright, Playwright
+
+from playwright.sync_api import Playwright, sync_playwright
 
 # 文件写入锁，确保多线程安全写入
 file_lock = threading.Lock()
@@ -27,7 +34,7 @@ def write_to_file(lines: List[str]):
                 # 一次性写入整页的所有行
                 content = "\n".join(lines) + "\n"
                 f.write(content)
-        except Exception as e:
+        except (OSError, PermissionError) as e:
             print(f"写入文件出错: {e}", flush=True)
 
 
@@ -64,7 +71,8 @@ def create_browser_context(playwright: Playwright):
     )
 
     # 在上下文中添加额外的 headers，模拟真实浏览器请求
-    context.add_init_script("""
+    context.add_init_script(
+        """
         // 移除 webdriver 标识
         Object.defineProperty(navigator, 'webdriver', {
             get: () => undefined
@@ -87,7 +95,8 @@ def create_browser_context(playwright: Playwright):
                 Promise.resolve({ state: Notification.permission }) :
                 originalQuery(parameters)
         );
-    """)
+    """
+    )
 
     return browser, context
 
@@ -176,7 +185,7 @@ def extract_row_data(cells) -> dict:
                     # 从 showproj.html?proj=293394 中提取 293394
                     if "?proj=" in href:
                         proj_id = href.split("?proj=")[1].split("&")[0]
-            except Exception:
+            except (TimeoutError, AttributeError, ValueError):
                 pass
 
             parts = cleaned_text.split()
@@ -307,7 +316,7 @@ def process_table_rows(rows_element, rows_count) -> List[str]:
             output_lines.append(output)
             print(output, flush=True)
 
-        except Exception as e:
+        except (TimeoutError, AttributeError, ValueError, RuntimeError) as e:
             print(f"处理第 {row_num} 行时出错: {e}", flush=True)
             continue
 
@@ -391,7 +400,7 @@ def process_pages_range(start_page: int, end_page: int, thread_id: int) -> dict:
 
                     processed_count += 1
 
-                except Exception as e:
+                except (TimeoutError, RuntimeError, ValueError) as e:
                     print(
                         f"线程 {thread_id} 处理第 {page_num} 页时出错: {e}", flush=True
                     )
@@ -423,7 +432,8 @@ def process_pages_range(start_page: int, end_page: int, thread_id: int) -> dict:
             try:
                 context.close()
                 browser.close()
-            except Exception:
+            except Exception:  # pylint: disable=broad-except
+                # 资源清理时不应中断程序，需要捕获所有异常
                 pass
 
 
@@ -500,7 +510,7 @@ def main():
             try:
                 result = future.result()
                 results.append(result)
-            except Exception as e:
+            except (ValueError, RuntimeError, TimeoutError) as e:
                 print(f"任务执行出错: {e}", flush=True)
 
     end_time = time.time()

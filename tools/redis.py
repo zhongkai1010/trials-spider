@@ -10,8 +10,8 @@ from typing import Any, Optional, Union, List, Dict, Set
 try:
     import redis
     from redis.connection import ConnectionPool
-except ImportError:
-    raise ImportError("请先安装 redis 库: pip install redis")
+except ImportError as exc:
+    raise ImportError("请先安装 redis 库: pip install redis") from exc
 
 # 配置日志
 logger = logging.getLogger(__name__)
@@ -22,6 +22,7 @@ class RedisClient:
 
     _instance: Optional["RedisClient"] = None
     _pool: Optional[ConnectionPool] = None
+    _initialized: bool = False
 
     def __new__(
         cls,
@@ -82,10 +83,11 @@ class RedisClient:
             self._client.ping()
 
             self._initialized = True
-            logger.info(f"Redis 连接成功: {host}:{port}/{db}")
+            logger.info("Redis 连接成功: %s:%s/%s", host, port, db)
 
-        except Exception as e:
-            logger.error(f"Redis 连接失败: {e}")
+        except Exception as e:  # pylint: disable=broad-except
+            # 连接初始化可能抛出各种异常（网络、认证等），需要捕获所有异常
+            logger.error("Redis 连接失败: %s", e)
             raise
 
     @property
@@ -108,8 +110,8 @@ class RedisClient:
         """
         try:
             return bool(self.client.exists(key))
-        except Exception as e:
-            logger.error(f"检查 key 是否存在失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("检查 key 是否存在失败: %s, 错误: %s", key, e)
             return False
 
     def delete(self, *keys: str) -> int:
@@ -123,8 +125,8 @@ class RedisClient:
         """
         try:
             return self.client.delete(*keys)
-        except Exception as e:
-            logger.error(f"删除 key 失败: {keys}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("删除 key 失败: %s, 错误: %s", keys, e)
             return 0
 
     def expire(self, key: str, seconds: int) -> bool:
@@ -139,8 +141,8 @@ class RedisClient:
         """
         try:
             return bool(self.client.expire(key, seconds))
-        except Exception as e:
-            logger.error(f"设置过期时间失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("设置过期时间失败: %s, 错误: %s", key, e)
             return False
 
     def expire_at(self, key: str, timestamp: float) -> bool:
@@ -155,8 +157,8 @@ class RedisClient:
         """
         try:
             return bool(self.client.expireat(key, timestamp))
-        except Exception as e:
-            logger.error(f"设置过期时间失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("设置过期时间失败: %s, 错误: %s", key, e)
             return False
 
     def ttl(self, key: str) -> int:
@@ -170,8 +172,8 @@ class RedisClient:
         """
         try:
             return self.client.ttl(key)
-        except Exception as e:
-            logger.error(f"获取 TTL 失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取 TTL 失败: %s, 错误: %s", key, e)
             return -2
 
     def keys(self, pattern: str = "*") -> List[str]:
@@ -185,8 +187,8 @@ class RedisClient:
         """
         try:
             return list(self.client.keys(pattern))
-        except Exception as e:
-            logger.error(f"获取 keys 失败: {pattern}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取 keys 失败: %s, 错误: %s", pattern, e)
             return []
 
     def scan(
@@ -204,8 +206,8 @@ class RedisClient:
         """
         try:
             return self.client.scan(cursor=cursor, match=match, count=count)
-        except Exception as e:
-            logger.error(f"扫描 keys 失败, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("扫描 keys 失败, 错误: %s", e)
             return (0, [])
 
     # ============ 字符串操作 ============
@@ -221,8 +223,8 @@ class RedisClient:
         """
         try:
             return self.client.get(key)
-        except Exception as e:
-            logger.error(f"获取值失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取值失败: %s, 错误: %s", key, e)
             return None
 
     def set(
@@ -255,8 +257,8 @@ class RedisClient:
                 value = str(value)
 
             return bool(self.client.set(key, value, ex=ex, px=px, nx=nx, xx=xx))
-        except Exception as e:
-            logger.error(f"设置值失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("设置值失败: %s, 错误: %s", key, e)
             return False
 
     def get_json(self, key: str) -> Optional[Union[dict, list]]:
@@ -274,10 +276,10 @@ class RedisClient:
                 return None
             return json.loads(value)
         except json.JSONDecodeError as e:
-            logger.error(f"JSON 解析失败: {key}, 错误: {e}")
+            logger.error("JSON 解析失败: %s, 错误: %s", key, e)
             return None
-        except Exception as e:
-            logger.error(f"获取 JSON 值失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取 JSON 值失败: %s, 错误: %s", key, e)
             return None
 
     def set_json(
@@ -296,8 +298,8 @@ class RedisClient:
         try:
             json_str = json.dumps(value, ensure_ascii=False)
             return self.set(key, json_str, ex=ex)
-        except Exception as e:
-            logger.error(f"设置 JSON 值失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("设置 JSON 值失败: %s, 错误: %s", key, e)
             return False
 
     def incr(self, key: str, amount: int = 1) -> Optional[int]:
@@ -312,8 +314,8 @@ class RedisClient:
         """
         try:
             return self.client.incr(key, amount)
-        except Exception as e:
-            logger.error(f"自增失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("自增失败: %s, 错误: %s", key, e)
             return None
 
     def decr(self, key: str, amount: int = 1) -> Optional[int]:
@@ -328,8 +330,8 @@ class RedisClient:
         """
         try:
             return self.client.decr(key, amount)
-        except Exception as e:
-            logger.error(f"自减失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("自减失败: %s, 错误: %s", key, e)
             return None
 
     # ============ 列表操作 ============
@@ -347,8 +349,8 @@ class RedisClient:
         try:
             values_str = [str(v) for v in values]
             return self.client.lpush(key, *values_str)
-        except Exception as e:
-            logger.error(f"左推入列表失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("左推入列表失败: %s, 错误: %s", key, e)
             return None
 
     def rpush(self, key: str, *values: Any) -> Optional[int]:
@@ -364,8 +366,8 @@ class RedisClient:
         try:
             values_str = [str(v) for v in values]
             return self.client.rpush(key, *values_str)
-        except Exception as e:
-            logger.error(f"右推入列表失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("右推入列表失败: %s, 错误: %s", key, e)
             return None
 
     def lpop(self, key: str) -> Optional[str]:
@@ -379,8 +381,8 @@ class RedisClient:
         """
         try:
             return self.client.lpop(key)
-        except Exception as e:
-            logger.error(f"左弹出列表失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("左弹出列表失败: %s, 错误: %s", key, e)
             return None
 
     def rpop(self, key: str) -> Optional[str]:
@@ -394,8 +396,8 @@ class RedisClient:
         """
         try:
             return self.client.rpop(key)
-        except Exception as e:
-            logger.error(f"右弹出列表失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("右弹出列表失败: %s, 错误: %s", key, e)
             return None
 
     def llen(self, key: str) -> int:
@@ -409,8 +411,8 @@ class RedisClient:
         """
         try:
             return self.client.llen(key)
-        except Exception as e:
-            logger.error(f"获取列表长度失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取列表长度失败: %s, 错误: %s", key, e)
             return 0
 
     def lrange(self, key: str, start: int = 0, end: int = -1) -> List[str]:
@@ -426,8 +428,8 @@ class RedisClient:
         """
         try:
             return list(self.client.lrange(key, start, end))
-        except Exception as e:
-            logger.error(f"获取列表范围失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取列表范围失败: %s, 错误: %s", key, e)
             return []
 
     # ============ 哈希操作 ============
@@ -449,8 +451,8 @@ class RedisClient:
             else:
                 value = str(value)
             return bool(self.client.hset(key, field, value))
-        except Exception as e:
-            logger.error(f"设置哈希字段失败: {key}.{field}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("设置哈希字段失败: %s.%s, 错误: %s", key, field, e)
             return False
 
     def hget(self, key: str, field: str) -> Optional[str]:
@@ -465,8 +467,8 @@ class RedisClient:
         """
         try:
             return self.client.hget(key, field)
-        except Exception as e:
-            logger.error(f"获取哈希字段失败: {key}.{field}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取哈希字段失败: %s.%s, 错误: %s", key, field, e)
             return None
 
     def hgetall(self, key: str) -> Dict[str, str]:
@@ -480,8 +482,8 @@ class RedisClient:
         """
         try:
             return self.client.hgetall(key)
-        except Exception as e:
-            logger.error(f"获取所有哈希字段失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取所有哈希字段失败: %s, 错误: %s", key, e)
             return {}
 
     def hdel(self, key: str, *fields: str) -> int:
@@ -496,8 +498,8 @@ class RedisClient:
         """
         try:
             return self.client.hdel(key, *fields)
-        except Exception as e:
-            logger.error(f"删除哈希字段失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("删除哈希字段失败: %s, 错误: %s", key, e)
             return 0
 
     def hexists(self, key: str, field: str) -> bool:
@@ -512,8 +514,8 @@ class RedisClient:
         """
         try:
             return bool(self.client.hexists(key, field))
-        except Exception as e:
-            logger.error(f"检查哈希字段失败: {key}.{field}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("检查哈希字段失败: %s.%s, 错误: %s", key, field, e)
             return False
 
     def hkeys(self, key: str) -> List[str]:
@@ -527,8 +529,8 @@ class RedisClient:
         """
         try:
             return list(self.client.hkeys(key))
-        except Exception as e:
-            logger.error(f"获取哈希字段名失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取哈希字段名失败: %s, 错误: %s", key, e)
             return []
 
     def hvals(self, key: str) -> List[str]:
@@ -542,8 +544,8 @@ class RedisClient:
         """
         try:
             return list(self.client.hvals(key))
-        except Exception as e:
-            logger.error(f"获取哈希字段值失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取哈希字段值失败: %s, 错误: %s", key, e)
             return []
 
     def hmset(self, key: str, mapping: Dict[str, Any]) -> bool:
@@ -565,8 +567,8 @@ class RedisClient:
                 else:
                     str_mapping[k] = str(v)
             return bool(self.client.hmset(key, str_mapping))
-        except Exception as e:
-            logger.error(f"批量设置哈希字段失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("批量设置哈希字段失败: %s, 错误: %s", key, e)
             return False
 
     # ============ 集合操作 ============
@@ -584,8 +586,8 @@ class RedisClient:
         try:
             values_str = [str(v) for v in values]
             return self.client.sadd(key, *values_str)
-        except Exception as e:
-            logger.error(f"集合添加成员失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("集合添加成员失败: %s, 错误: %s", key, e)
             return None
 
     def srem(self, key: str, *values: Any) -> Optional[int]:
@@ -601,8 +603,8 @@ class RedisClient:
         try:
             values_str = [str(v) for v in values]
             return self.client.srem(key, *values_str)
-        except Exception as e:
-            logger.error(f"集合删除成员失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("集合删除成员失败: %s, 错误: %s", key, e)
             return None
 
     def smembers(self, key: str) -> Set[str]:
@@ -616,8 +618,8 @@ class RedisClient:
         """
         try:
             return self.client.smembers(key)
-        except Exception as e:
-            logger.error(f"获取集合成员失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取集合成员失败: %s, 错误: %s", key, e)
             return set()
 
     def sismember(self, key: str, value: Any) -> bool:
@@ -632,8 +634,8 @@ class RedisClient:
         """
         try:
             return bool(self.client.sismember(key, str(value)))
-        except Exception as e:
-            logger.error(f"检查集合成员失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("检查集合成员失败: %s, 错误: %s", key, e)
             return False
 
     def scard(self, key: str) -> int:
@@ -647,8 +649,8 @@ class RedisClient:
         """
         try:
             return self.client.scard(key)
-        except Exception as e:
-            logger.error(f"获取集合大小失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取集合大小失败: %s, 错误: %s", key, e)
             return 0
 
     # ============ 有序集合操作 ============
@@ -665,8 +667,8 @@ class RedisClient:
         """
         try:
             return self.client.zadd(key, mapping)
-        except Exception as e:
-            logger.error(f"有序集合添加成员失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("有序集合添加成员失败: %s, 错误: %s", key, e)
             return None
 
     def zscore(self, key: str, member: str) -> Optional[float]:
@@ -681,8 +683,8 @@ class RedisClient:
         """
         try:
             return self.client.zscore(key, member)
-        except Exception as e:
-            logger.error(f"获取有序集合分数失败: {key}.{member}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取有序集合分数失败: %s.%s, 错误: %s", key, member, e)
             return None
 
     def zrange(
@@ -701,8 +703,8 @@ class RedisClient:
         """
         try:
             return list(self.client.zrange(key, start, end, withscores=withscores))
-        except Exception as e:
-            logger.error(f"获取有序集合范围失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取有序集合范围失败: %s, 错误: %s", key, e)
             return []
 
     def zrevrange(
@@ -721,8 +723,8 @@ class RedisClient:
         """
         try:
             return list(self.client.zrevrange(key, start, end, withscores=withscores))
-        except Exception as e:
-            logger.error(f"获取有序集合范围（倒序）失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取有序集合范围（倒序）失败: %s, 错误: %s", key, e)
             return []
 
     def zcard(self, key: str) -> int:
@@ -736,8 +738,8 @@ class RedisClient:
         """
         try:
             return self.client.zcard(key)
-        except Exception as e:
-            logger.error(f"获取有序集合大小失败: {key}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("获取有序集合大小失败: %s, 错误: %s", key, e)
             return 0
 
     # ============ 批量操作 ============
@@ -761,8 +763,8 @@ class RedisClient:
         """
         try:
             return self.client.mget(keys)
-        except Exception as e:
-            logger.error(f"批量获取值失败: {keys}, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("批量获取值失败: %s, 错误: %s", keys, e)
             return [None] * len(keys)
 
     def mset(self, mapping: Dict[str, Any]) -> bool:
@@ -783,8 +785,8 @@ class RedisClient:
                 else:
                     str_mapping[k] = str(v)
             return bool(self.client.mset(str_mapping))
-        except Exception as e:
-            logger.error(f"批量设置值失败, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("批量设置值失败, 错误: %s", e)
             return False
 
     # ============ 其他操作 ============
@@ -797,8 +799,8 @@ class RedisClient:
         """
         try:
             return bool(self.client.flushdb())
-        except Exception as e:
-            logger.error(f"清空数据库失败, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("清空数据库失败, 错误: %s", e)
             return False
 
     def ping(self) -> bool:
@@ -809,8 +811,8 @@ class RedisClient:
         """
         try:
             return self.client.ping()
-        except Exception as e:
-            logger.error(f"Ping 失败, 错误: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("Ping 失败, 错误: %s", e)
             return False
 
     def close(self):
@@ -819,8 +821,8 @@ class RedisClient:
             if self._pool:
                 self._pool.disconnect()
                 logger.info("Redis 连接池已关闭")
-        except Exception as e:
-            logger.error(f"关闭连接池失败: {e}")
+        except (ValueError, RuntimeError, OSError) as e:
+            logger.error("关闭连接池失败: %s", e)
 
 
 # ============ 便捷函数 ============
@@ -858,47 +860,3 @@ def get_redis_client(
         max_connections=max_connections,
         **kwargs,
     )
-
-
-# 使用示例
-if __name__ == "__main__":
-    # 初始化客户端
-    redis_client = get_redis_client(host="localhost", port=6379, db=0)
-
-    # 字符串操作
-    redis_client.set("user:1:name", "Alice")
-    print(redis_client.get("user:1:name"))  # 输出: Alice
-
-    # 设置过期时间
-    redis_client.set("token:abc123", "some_token", ex=3600)  # 1小时后过期
-
-    # JSON 操作
-    user_data = {"id": 1, "name": "Bob", "age": 30}
-    redis_client.set_json("user:1:data", user_data)
-    print(
-        redis_client.get_json("user:1:data")
-    )  # 输出: {'id': 1, 'name': 'Bob', 'age': 30}
-
-    # 哈希操作
-    redis_client.hset("user:2", "name", "Charlie")
-    redis_client.hset("user:2", "age", "25")
-    print(redis_client.hgetall("user:2"))  # 输出: {'name': 'Charlie', 'age': '25'}
-
-    # 列表操作
-    redis_client.lpush("tasks", "task1", "task2", "task3")
-    print(redis_client.lrange("tasks", 0, -1))  # 输出: ['task3', 'task2', 'task1']
-
-    # 集合操作
-    redis_client.sadd("tags", "python", "redis", "database")
-    print(redis_client.smembers("tags"))  # 输出: {'python', 'redis', 'database'}
-
-    # 有序集合操作
-    redis_client.zadd("leaderboard", {"player1": 100, "player2": 200, "player3": 150})
-    print(redis_client.zrevrange("leaderboard", 0, -1, withscores=True))  # 降序排列
-
-    # 批量操作（使用管道）
-    pipe = redis_client.pipeline()
-    pipe.set("key1", "value1")
-    pipe.set("key2", "value2")
-    pipe.set("key3", "value3")
-    pipe.execute()
