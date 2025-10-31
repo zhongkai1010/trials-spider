@@ -66,7 +66,7 @@ def get_status_text(page: Page) -> str:
 
             # 提取数字信息：例如从"目前是第 1 个试验/共 32131 个试验 下一个试验"中提取
             # 匹配"第 X 个试验/共 Y 个试验"的模式
-            match = re.search(r"第\s*(\d+)\s*个试验[^\d]*共\s*(\d+)\s*个试验", text)
+            match = re.search(r"第\s*(\d+)\s*个试验\D*共\s*(\d+)\s*个试验", text)
             if match:
                 current_num = match.group(1)
                 total_num = match.group(2)
@@ -88,7 +88,7 @@ def parse_numbers(status_text: str) -> Tuple[int, int]:
     if not status_text:
         return 0, 0
 
-    match = re.search(r"第\s*(\d+)\s*个试验[^\d]*共\s*(\d+)\s*个试验", status_text)
+    match = re.search(r"第\s*(\d+)\s*个试验\D*共\s*(\d+)\s*个试验", status_text)
     if match:
         current_num = int(match.group(1))
         total_num = int(match.group(2))

@@ -14,7 +14,11 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import utils  # noqa: E402
-from tools.browser import create_browser_context, create_browser_page  # noqa: E402
+from tools.browser import (
+    create_browser,
+    create_browser_context,
+    create_browser_page,
+)  # noqa: E402
 from tools.thread import calculate_thread_tasks, run_thread_pool_tasks  # noqa: E402
 
 # isort: on
@@ -37,7 +41,8 @@ def process_pages_range(start_page: int, end_page: int, thread_id: int) -> dict:
     # 在线程中创建独立的 playwright 实例
     with sync_playwright() as playwright:
         # 用统一browser工具初始化浏览器
-        browser, context = create_browser_context(playwright)
+        browser = create_browser(playwright)
+        context = create_browser_context(browser)
 
         try:
             # 直接创建页面

@@ -9,20 +9,22 @@ import re
 from playwright.sync_api import Page, Playwright, BrowserContext
 
 
-def create_browser_context(playwright: Playwright):
+def create_browser(playwright: Playwright, headless: bool = True, slow_mo: int = 500):
     """
-    创建浏览器和上下文
+    创建浏览器实例
 
     Args:
         playwright: Playwright 对象
+        headless: 是否使用无头模式（True=后台运行，False=显示浏览器窗口）
+        slow_mo: 操作延迟（毫秒，模拟人类操作速度）
 
     Returns:
-        tuple: (browser, context) 浏览器和上下文对象
+        Browser: 浏览器实例对象
     """
     # 配置浏览器参数 - 模拟真实浏览器
     browser = playwright.chromium.launch(
-        headless=False,  # 显示浏览器
-        slow_mo=500,  # 操作延迟
+        headless=headless,
+        slow_mo=slow_mo,
         args=[
             "--disable-blink-features=AutomationControlled",  # 移除自动化标识
             "--disable-dev-shm-usage",
@@ -31,21 +33,84 @@ def create_browser_context(playwright: Playwright):
         ],
     )
 
-    # 创建浏览器上下文 - 模拟真实用户环境
-    context = browser.new_context(
-        viewport={"width": 1920, "height": 1080},  # 设置视口大小
-        user_agent=(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        ),  # 真实 User-Agent
-        locale="zh-CN",  # 设置语言
-        timezone_id="Asia/Shanghai",  # 设置时区
-        permissions=["geolocation"],  # 允许地理位置（部分网站需要）
-        java_script_enabled=True,  # 启用 JavaScript
-        accept_downloads=True,  # 允许下载
-    )
+    return browser
 
-    # 在上下文中添加额外的 headers，模拟真实浏览器请求
+
+def create_browser_context(
+    browser,
+    viewport_width: int = 1920,
+    viewport_height: int = 1080,
+    user_agent: str = None,
+    locale: str = "zh-CN",
+    timezone_id: str = "Asia/Shanghai",
+    permissions: list = None,
+    geolocation: dict = None,
+    browser_version: str = None,
+    os_platform: str = None,
+):
+    """
+    创建浏览器上下文（隐私模式 - 独立模式）
+
+    每个上下文完全独立，类似于浏览器的隐身窗口：
+    - 每个上下文拥有独立的 cookie、localStorage、sessionStorage
+    - 上下文之间互不干扰，数据完全隔离
+    - 关闭上下文后，相关的浏览数据会自动清除
+    - 适合需要完全隔离数据的场景
+
+    Args:
+        browser: 浏览器实例对象
+        viewport_width: 视口宽度（像素）
+        viewport_height: 视口高度（像素）
+        user_agent: User-Agent 字符串，默认为 Chrome 120.0.0.0
+        locale: 语言环境（如：zh-CN, en-US）
+        timezone_id: 时区（如：Asia/Shanghai, America/New_York）
+        permissions: 权限列表（如：["geolocation", "notifications"]）
+        geolocation: 地理位置信息，格式：{"latitude": 39.9042, "longitude": 116.4074, "accuracy": 100}
+        browser_version: 浏览器版本（如：120.0.0.0），如果不提供则从 User-Agent 解析
+        os_platform: 操作系统平台（如：Windows, Mac, Linux），如果不提供则从 User-Agent 解析
+
+    Returns:
+        BrowserContext: 浏览器上下文对象（隐私模式）
+    """
+    # 默认权限
+    if permissions is None:
+        permissions = ["geolocation"]
+
+    # 构建 User-Agent（根据浏览器版本和操作系统）
+    if user_agent is None:
+        # 默认浏览器版本
+        if browser_version is None:
+            browser_version = "120.0.0.0"
+
+        # 默认操作系统平台
+        if os_platform is None:
+            os_platform = "Windows NT 10.0; Win64; x64"
+
+        # 构建 User-Agent
+        user_agent = (
+            f"Mozilla/5.0 ({os_platform}) AppleWebKit/537.36 "
+            f"(KHTML, like Gecko) Chrome/{browser_version} Safari/537.36"
+        )
+
+    # 准备上下文参数（隐私模式 - 不加载共享数据）
+    context_options = {
+        "viewport": {"width": viewport_width, "height": viewport_height},
+        "user_agent": user_agent,
+        "locale": locale,
+        "timezone_id": timezone_id,
+        "permissions": permissions,
+        "java_script_enabled": True,  # 启用 JavaScript
+        "accept_downloads": True,  # 允许下载
+    }
+
+    # 添加地理位置信息（如果提供）
+    if geolocation is not None:
+        context_options["geolocation"] = geolocation
+
+    # 创建浏览器上下文
+    context = browser.new_context(**context_options)
+
+    # 在上下文中添加额外的脚本，模拟真实浏览器请求
     context.add_init_script(
         """
         // 移除 webdriver 标识
@@ -73,7 +138,7 @@ def create_browser_context(playwright: Playwright):
     """
     )
 
-    return browser, context
+    return context
 
 
 def create_browser_page(context):
