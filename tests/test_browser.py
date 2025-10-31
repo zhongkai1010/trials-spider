@@ -19,8 +19,6 @@ def main():
         browser = create_browser(playwright, headless=False)
 
         # ============ 测试: 隐私模式（独立模式）============
-        print("\n【测试: 隐私模式】")
-        print("创建隐私模式上下文（独立模式，数据完全隔离）...")
         context = create_browser_context(
             browser,
             geolocation={
@@ -33,9 +31,10 @@ def main():
             locale="zh-CN",
         )
         page = create_browser_page(context)
-        page.goto("https://www.browserscan.net/zh/bot-detection")
-        print("隐私模式页面已打开，请查看浏览器...")
-        print("已设置地理位置、浏览器版本、操作系统、语言等参数")
+        page.goto("https://bot.sannysoft.com/")
+        # page.goto("https://www.nmpa.gov.cn/datasearch/home-index.html#category=yp")
+        # page.goto("https://www.browserscan.net/zh/bot-detection")
+        # page.goto("https://www.browserscan.net/zh")
         input("请按回车键结束测试...")
         page.close()
         context.close()

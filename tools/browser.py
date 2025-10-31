@@ -110,36 +110,238 @@ def create_browser_context(
     # 创建浏览器上下文
     context = browser.new_context(**context_options)
 
+    # 使用 CDP (Chrome DevTools Protocol) 在更低层级注入脚本（最高优先级）
+    # 这需要在页面创建前执行
+    try:
+        # 创建一个临时页面来访问 CDP
+        temp_page = context.new_page()
+        # Playwright 通过 page 对象访问 CDP
+        cdp_session = (
+            temp_page.context._cdp_session
+            if hasattr(temp_page.context, "_cdp_session")
+            else None
+        )
+        if cdp_session:
+            # 使用 CDP 在页面加载前注入脚本（最高优先级）
+            cdp_session.send(
+                "Page.addScriptToEvaluateOnNewDocument",
+                {
+                    "source": """
+                    // CDP 层级注入 - 最高优先级，在 JavaScript 执行前
+                    (function() {
+                        // 立即移除 webdriver
+                        Object.defineProperty(navigator, 'webdriver', {
+                            get: () => false,
+                            configurable: true,
+                            enumerable: false
+                        });
+                        
+                        // 删除所有相关属性
+                        try {
+                            delete navigator.__proto__.webdriver;
+                            delete navigator.webdriver;
+                        } catch(e) {}
+                        
+                        // 防止通过 document 检测
+                        Object.defineProperty(document, '$cdc_', {
+                            get: () => undefined,
+                            configurable: true
+                        });
+                        Object.defineProperty(document, '$chrome_asyncScriptInfo', {
+                            get: () => undefined,
+                            configurable: true
+                        });
+                    })();
+                """
+                },
+            )
+        temp_page.close()
+    except Exception:
+        # 如果 CDP 失败，继续使用普通方式
+        pass
+
     # 在上下文中添加额外的脚本，模拟真实浏览器请求
     context.add_init_script(
         """
-        // 移除 webdriver 标识
-        Object.defineProperty(navigator, 'webdriver', {
-            get: () => undefined
+        // ============ WebDriver 反检测脚本 ============
+        // 注意：这个脚本在 CDP 注入之后执行，作为双重保护
+        
+        // 1. 移除 webdriver 标识（关键：必须设置为 false，不能是 undefined）
+        // 使用 Object.getOwnPropertyDescriptor 检测是否已经定义
+        const webdriverDesc = Object.getOwnPropertyDescriptor(navigator, 'webdriver');
+        if (!webdriverDesc || webdriverDesc.get) {
+            // 只有在没有定义或已经有 getter 时才重新定义
+            Object.defineProperty(navigator, 'webdriver', {
+                get: () => false,
+                configurable: true,
+                enumerable: false
+            });
+        }
+        
+        // 2. 删除 webdriver 属性（多种方式）
+        try {
+            delete navigator.__proto__.webdriver;
+            delete navigator.webdriver;
+            if (window.navigator) {
+                delete window.navigator.webdriver;
+            }
+        } catch (e) {}
+        
+        // 3. 防止通过 Object.prototype 检测
+        Object.defineProperty(Object.prototype, '__webdriver', {
+            get: () => false,
+            configurable: true,
+            enumerable: false
         });
         
-        // 修改 navigator.plugins 长度
-        Object.defineProperty(navigator, 'plugins', {
-            get: () => [1, 2, 3, 4, 5]
+        // 4. 修改 window.navigator.webdriver（如果存在）
+        if (window.navigator.webdriver !== undefined) {
+            delete window.navigator.webdriver;
+        }
+        
+        // 5. 删除 __webdriver_evaluate, __selenium_unwrapped, __webdriver_script_fn 等特征
+        Object.keys(window).forEach(key => {
+            if (key.toLowerCase().includes('selenium') || 
+                key.toLowerCase().includes('webdriver') ||
+                key.toLowerCase().includes('driver')) {
+                try {
+                    delete window[key];
+                } catch (e) {}
+            }
         });
         
-        // 修改 Chrome 对象
+        // 6. 修改 Chrome 对象（添加完整的 chrome 对象）
         window.chrome = {
-            runtime: {}
+            runtime: {},
+            loadTimes: function() {
+                return {
+                    commitLoadTime: Date.now() / 1000,
+                    connectionInfo: 'http/1.1',
+                    finishDocumentLoadTime: Date.now() / 1000,
+                    finishLoadTime: Date.now() / 1000,
+                    firstPaintAfterLoadTime: 0,
+                    firstPaintTime: Date.now() / 1000,
+                    navigationType: 'Other',
+                    npnNegotiatedProtocol: 'unknown',
+                    requestTime: Date.now() / 1000,
+                    startLoadTime: Date.now() / 1000,
+                    wasAlternateProtocolAvailable: false,
+                    wasFetchedViaSpdy: false,
+                    wasNpnNegotiated: false
+                };
+            },
+            csi: function() {
+                return {
+                    startE: Date.now(),
+                    onloadT: Date.now(),
+                    pageT: Date.now(),
+                    tran: 15
+                };
+            },
+            app: {
+                isInstalled: false
+            }
         };
         
-        // 修改 permissions
+        // 7. 修改 permissions（处理 Notification）
         const originalQuery = window.navigator.permissions.query;
-        window.navigator.permissions.query = (parameters) => (
-            parameters.name === 'notifications' ?
-                Promise.resolve({ state: Notification.permission }) :
-                originalQuery(parameters)
-        );
+        window.navigator.permissions.query = (parameters) => {
+            if (parameters.name === 'notifications') {
+                if (typeof window.Notification !== 'undefined') {
+                    return Promise.resolve({ state: window.Notification.permission || 'default' });
+                }
+                return Promise.resolve({ state: 'default' });
+            }
+            return originalQuery(parameters);
+        };
+        
+        // 8. 防止通过 navigator.plugins 检测（保持原样，不修改）
+        // navigator.plugins 必须是 PluginArray 类型，不能简单替换
+        
+        // 9. 修改 navigator.languages
+        Object.defineProperty(navigator, 'languages', {
+            get: () => ['zh-CN', 'zh', 'en', 'en-US'],
+            configurable: true
+        });
+        
+        // 10. 防止通过 document.$cdc_ 或 document.$chrome_asyncScriptInfo 检测
+        Object.defineProperty(document, '$cdc_', {
+            get: () => undefined,
+            configurable: true
+        });
+        Object.defineProperty(document, '$chrome_asyncScriptInfo', {
+            get: () => undefined,
+            configurable: true
+        });
+        
+        // 11. 防止通过 window.navigator.driver 检测
+        if (window.navigator.driver) {
+            delete window.navigator.driver;
+        }
+        
+        // 12. 再次确认 webdriver 为 false
+        Object.defineProperty(navigator, 'webdriver', {
+            get: () => false,
+            configurable: true,
+            enumerable: false,
+            writable: false
+        });
+        
+        // 13. 重写 Object.getOwnPropertyDescriptor 来隐藏 webdriver 的描述符
+        const originalGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+        Object.getOwnPropertyDescriptor = function(obj, prop) {
+            if (obj === navigator && (prop === 'webdriver' || prop === 'WebDriver')) {
+                return {
+                    value: false,
+                    writable: false,
+                    enumerable: false,
+                    configurable: true
+                };
+            }
+            return originalGetOwnPropertyDescriptor.call(this, obj, prop);
+        };
+        
+        // 14. 重写 Object.getOwnPropertyNames 来隐藏 webdriver
+        const originalGetOwnPropertyNames = Object.getOwnPropertyNames;
+        Object.getOwnPropertyNames = function(obj) {
+            const names = originalGetOwnPropertyNames.call(this, obj);
+            if (obj === navigator) {
+                return names.filter(name => name !== 'webdriver' && name !== 'WebDriver');
+            }
+            return names;
+        };
+        
+        // 15. 重写 Object.keys 来隐藏 webdriver
+        const originalKeys = Object.keys;
+        Object.keys = function(obj) {
+            const keys = originalKeys.call(this, obj);
+            if (obj === navigator) {
+                return keys.filter(key => key !== 'webdriver' && key !== 'WebDriver');
+            }
+            return keys;
+        };
+        
+        // 16. 防止通过 'webDriver' (驼峰命名) 检测
+        if ('webDriver' in navigator) {
+            Object.defineProperty(navigator, 'webDriver', {
+                get: () => false,
+                configurable: true,
+                enumerable: false
+            });
+        }
+        
+        // 17. 防止通过 'WebDriver' 检测
+        if ('WebDriver' in navigator) {
+            Object.defineProperty(navigator, 'WebDriver', {
+                get: () => false,
+                configurable: true,
+                enumerable: false
+            });
+        }
     """
     )
 
     return context
-
 
 def create_browser_page(context):
     """
