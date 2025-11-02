@@ -29,6 +29,41 @@ def calculate_thread_tasks(
     return result
 
 
+def calculate_page_range_tasks(
+    start_page: int, end_page: int, thread_count: int
+) -> List[Tuple[int, int]]:
+    """
+    按起始页、结束页与线程数智能分配任务区间。
+
+    Args:
+        start_page: 起始页码（含）
+        end_page: 结束页码（含）
+        thread_count: 并发线程数
+    Returns:
+        List[(start, end)]: 每个线程的任务区间（含起止，闭区间）
+        
+    示例:
+        calculate_page_range_tasks(100, 110, 2)
+        # 返回: [(100, 105), (106, 110)]
+        
+        calculate_page_range_tasks(1, 10, 3)
+        # 返回: [(1, 4), (5, 7), (8, 10)]
+    """
+    total_count = end_page - start_page + 1
+    if total_count <= 0:
+        return []
+    
+    if thread_count <= 0:
+        thread_count = 1
+    
+    if thread_count >= total_count:
+        # 如果线程数大于等于总页数，每个线程处理一页
+        return [(start_page + i, start_page + i) for i in range(total_count)]
+    
+    # 使用原有的 calculate_thread_tasks 函数，传入起始页
+    return calculate_thread_tasks(total_count, thread_count, start_index=start_page)
+
+
 def run_thread_pool_tasks(
     tasks: List[Tuple],
     fn: Callable[..., Any],

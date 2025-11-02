@@ -140,3 +140,4 @@ cython_debug/
 # Project specific - exclude files directories
 chinadrugtrials/files/
 chictr/files/
+cde/files/
