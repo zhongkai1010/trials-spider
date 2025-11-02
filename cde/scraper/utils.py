@@ -117,15 +117,6 @@ def save_page(
     with open(filepath, "w", encoding="utf-8") as f:
         f.write(page_content)
 
-    # 打印状态信息和文件路径
-    if thread_id is not None and current_index is not None and total_count is not None:
-        print(
-            f"线程 {thread_id} 处理到第 {current_index} 个，共 {total_count} 个，"
-            f"页面已保存到: {filepath}"
-        )
-    else:
-        print(f"{status_text}，页面已保存到: {filepath}")
-
     return str(filepath)
 
 

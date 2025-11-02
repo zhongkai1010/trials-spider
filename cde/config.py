@@ -5,12 +5,12 @@
 """
 
 from pathlib import Path
-from typing import Dict, Tuple
+from typing import Any, Dict, Tuple
 
 from tools.ini import load_ini
 
 
-def load_config_file(config_path: Path) -> Tuple[bool, any]:
+def load_config_file(config_path: Path) -> Tuple[bool, Any]:
     """
     加载配置文件
 
@@ -18,7 +18,7 @@ def load_config_file(config_path: Path) -> Tuple[bool, any]:
         config_path: 配置文件路径
 
     Returns:
-        Tuple[bool, any]: (是否成功, ConfigParser对象或错误信息)
+        Tuple[bool, Any]: (是否成功, ConfigParser对象或错误信息)
     """
     try:
         config = load_ini(config_path)

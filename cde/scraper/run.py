@@ -6,7 +6,6 @@
 
 import os
 import sys
-import time
 from typing import Dict
 
 from playwright.sync_api import sync_playwright  # type: ignore
@@ -52,7 +51,7 @@ def process_pages_range(
     Returns:
         dict: 处理结果
     """
-    print(f"线程 {thread_id} 开始处理：第 {start_page} 到 {end_page} 页")
+    print(f"线程 {thread_id} 开始处理：第 {start_page} 到 {end_page} 项")
 
     # 在线程中创建独立的 playwright 实例
     with sync_playwright() as playwright:
@@ -102,19 +101,19 @@ def process_pages_range(
                     # 获取文件名
                     filename = get_filename(detail_page)
 
-                    # 获取状态文本
-                    status_text = get_status_text(detail_page)
-
                     # 保存文件
-                    save_page(
+                    filepath = save_page(
                         detail_page,
                         filename,
-                        status_text,
+                        "",  # status_text 不再使用，传入空字符串
                         save_dir,
                         thread_id=thread_id,
                         current_index=i,
                         total_count=total_pages,
                     )
+
+                    # 打印处理信息
+                    print(f"处理【线程 {thread_id}】【{start_page}-{end_page}】【{i}】 页面已保存到: {filepath}")
 
                     processed_count += 1
 
@@ -194,24 +193,13 @@ def run(config: Dict):
     print(f"多余页面分配: {total_pages % thread_count} 页")
     print("\n任务分配详情：")
     for i, (start, end) in enumerate(tasks, 1):
-        print(f"  线程 {i}: 第 {start} 到 {end} 页 (共 {end - start + 1} 页)")
+        print(f"  线程 {i}: 第 {start} 到 {end} 项 (共 {end - start + 1} 项)")
     print()
 
     # 构建线程参数，传入配置信息
     thread_args = [(start, end, i + 1, config) for i, (start, end) in enumerate(tasks)]
-    start_time = time.time()
-    results = run_thread_pool_tasks(
+    run_thread_pool_tasks(
         thread_args,
         process_pages_range,
         max_workers=thread_count,
     )
-    end_time = time.time()
-
-    print("\n=== 处理完成 ===")
-    print(f"总耗时: {end_time - start_time:.2f} 秒")
-    print("处理结果:")
-    for result in results:
-        print(f"  线程 {result['thread_id']}: {result['total_processed']} 页")
-
-    total_processed = sum(r["total_processed"] for r in results)
-    print(f"\n总共处理: {total_processed} 页")

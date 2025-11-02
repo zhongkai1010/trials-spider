@@ -17,6 +17,24 @@ from cde.store.run import run as store_run
 
 # isort: on
 
+# 打印分隔符配置
+SEPARATOR_LENGTH = 20  # 等号的数量
+
+
+def print_section(title: str, is_start: bool = True):
+    """
+    打印统一格式的章节标题
+    
+    Args:
+        title: 标题文本
+        is_start: True表示开始，False表示完成
+    """
+    separator = "=" * SEPARATOR_LENGTH
+    if is_start:
+        print(f"\n{separator} {title} {separator}")
+    else:
+        print(f"{separator} {title} {separator}\n")
+
 
 def main():
     """主函数
@@ -36,19 +54,19 @@ def main():
 
     # 执行任务流程
     # 1. 调用抓取程序，传入配置信息
-    print("\n=== 开始数据抓取 ===")
+    print_section("开始数据抓取", is_start=True)
     scraper_run(config_dict)
-    print("=== 数据抓取完成 ===\n")
+    print_section("数据抓取完成", is_start=False)
 
     # 2. 调用解析程序，传入配置信息
-    print("=== 开始数据解析 ===")
+    print_section("开始数据解析", is_start=True)
     parser_run(config_dict)
-    print("=== 数据解析完成 ===\n")
+    print_section("数据解析完成", is_start=False)
 
     # 3. 调用存储程序，传入配置信息
-    print("=== 开始数据存储 ===")
+    print_section("开始数据存储", is_start=True)
     store_run(config_dict)
-    print("=== 数据存储完成 ===\n")
+    print_section("数据存储完成", is_start=False)
 
 
 if __name__ == "__main__":
