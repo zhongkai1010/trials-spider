@@ -78,7 +78,10 @@ class IniConfig:
         if default is not None:
             fallback = default
         try:
-            return self.config.get(section, option, fallback=fallback)
+            if fallback is not None:
+                return self.config.get(section, option, fallback=fallback)
+            else:
+                return self.config.get(section, option)
         except (configparser.NoSectionError, configparser.NoOptionError):
             if fallback is not None:
                 return fallback
@@ -111,7 +114,10 @@ class IniConfig:
         if default is not None:
             fallback = default
         try:
-            return self.config.getint(section, option, fallback=fallback)
+            if fallback is not None:
+                return self.config.getint(section, option, fallback=fallback)
+            else:
+                return self.config.getint(section, option)
         except (configparser.NoSectionError, configparser.NoOptionError):
             if fallback is not None:
                 return fallback
@@ -144,7 +150,10 @@ class IniConfig:
         if default is not None:
             fallback = default
         try:
-            return self.config.getfloat(section, option, fallback=fallback)
+            if fallback is not None:
+                return self.config.getfloat(section, option, fallback=fallback)
+            else:
+                return self.config.getfloat(section, option)
         except (configparser.NoSectionError, configparser.NoOptionError):
             if fallback is not None:
                 return fallback
@@ -178,7 +187,10 @@ class IniConfig:
         if default is not None:
             fallback = default
         try:
-            return self.config.getboolean(section, option, fallback=fallback)
+            if fallback is not None:
+                return self.config.getboolean(section, option, fallback=fallback)
+            else:
+                return self.config.getboolean(section, option)
         except (configparser.NoSectionError, configparser.NoOptionError):
             if fallback is not None:
                 return fallback

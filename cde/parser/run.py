@@ -7,12 +7,15 @@
 import json
 import re
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
-try:
+if TYPE_CHECKING:
     from bs4 import BeautifulSoup
-except ImportError:
-    BeautifulSoup = None  # type: ignore
+else:
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError:
+        BeautifulSoup = None  # type: ignore
 
 from playwright.sync_api import Page
 
@@ -1366,10 +1369,9 @@ def create_project(soup: BeautifulSoup) -> Dict:
     # 基本信息
     # 首次公示信息日期
     first_public_date = get_date_of_first_public_disclosure(soup)
+    first_public_date_dt = _get_try_datetime(first_public_date)
     project["first_public_info_date"] = (
-        _get_try_datetime(first_public_date).isoformat()
-        if _get_try_datetime(first_public_date)
-        else ""
+        first_public_date_dt.isoformat() if first_public_date_dt else ""
     )
 
     # （一）题目和背景信息
@@ -1410,10 +1412,9 @@ def create_project(soup: BeautifulSoup) -> Dict:
 
     # 14. 版本日期
     version_date = get_version_date(soup)
+    version_date_dt = _get_try_datetime(version_date)
     project["version_date"] = (
-        _get_try_datetime(version_date).isoformat()
-        if _get_try_datetime(version_date)
-        else ""
+        version_date_dt.isoformat() if version_date_dt else ""
     )
 
     # 15. 是否联合用药
@@ -1554,43 +1555,29 @@ def create_project(soup: BeautifulSoup) -> Dict:
 
     # 3. 受试者招募及试验完成日期
     trial_completion_date = get_subject_recruitment_and_trial_completion_date(soup)
+    first_consent_date_domestic_dt = _get_try_datetime(trial_completion_date["first_consent_date_domestic"])
     project["first_consent_date_domestic"] = (
-        _get_try_datetime(
-            trial_completion_date["first_consent_date_domestic"]
-        ).isoformat()
-        if _get_try_datetime(trial_completion_date["first_consent_date_domestic"])
-        else ""
+        first_consent_date_domestic_dt.isoformat() if first_consent_date_domestic_dt else ""
     )
+    first_consent_date_foreign_dt = _get_try_datetime(trial_completion_date["first_consent_date_foreign"])
     project["first_consent_date_foreign"] = (
-        _get_try_datetime(
-            trial_completion_date["first_consent_date_foreign"]
-        ).isoformat()
-        if _get_try_datetime(trial_completion_date["first_consent_date_foreign"])
-        else ""
+        first_consent_date_foreign_dt.isoformat() if first_consent_date_foreign_dt else ""
     )
+    first_enrollment_date_domestic_dt = _get_try_datetime(trial_completion_date["first_enrollment_date_domestic"])
     project["first_enrollment_date_domestic"] = (
-        _get_try_datetime(
-            trial_completion_date["first_enrollment_date_domestic"]
-        ).isoformat()
-        if _get_try_datetime(trial_completion_date["first_enrollment_date_domestic"])
-        else ""
+        first_enrollment_date_domestic_dt.isoformat() if first_enrollment_date_domestic_dt else ""
     )
+    first_enrollment_date_foreign_dt = _get_try_datetime(trial_completion_date["first_enrollment_date_foreign"])
     project["first_enrollment_date_foreign"] = (
-        _get_try_datetime(
-            trial_completion_date["first_enrollment_date_foreign"]
-        ).isoformat()
-        if _get_try_datetime(trial_completion_date["first_enrollment_date_foreign"])
-        else ""
+        first_enrollment_date_foreign_dt.isoformat() if first_enrollment_date_foreign_dt else ""
     )
+    completion_date_domestic_dt = _get_try_datetime(trial_completion_date["completion_date_domestic"])
     project["completion_date_domestic"] = (
-        _get_try_datetime(trial_completion_date["completion_date_domestic"]).isoformat()
-        if _get_try_datetime(trial_completion_date["completion_date_domestic"])
-        else ""
+        completion_date_domestic_dt.isoformat() if completion_date_domestic_dt else ""
     )
+    completion_date_foreign_dt = _get_try_datetime(trial_completion_date["completion_date_foreign"])
     project["completion_date_foreign"] = (
-        _get_try_datetime(trial_completion_date["completion_date_foreign"]).isoformat()
-        if _get_try_datetime(trial_completion_date["completion_date_foreign"])
-        else ""
+        completion_date_foreign_dt.isoformat() if completion_date_foreign_dt else ""
     )
 
     # （八）临床试验结果摘要
