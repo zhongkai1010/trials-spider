@@ -4,17 +4,16 @@
 """
 
 import os
-import random
-import re
 import sys
 import time
 from pathlib import Path
-from typing import Optional
 
 from playwright.sync_api import Page  # type: ignore
 
 # 必须在导入 tools 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+
+from tools.file import get_full_path
 
 
 def get_filename(page: Page) -> str:
@@ -48,48 +47,10 @@ def get_filename(page: Page) -> str:
     return ""
 
 
-def get_status_text(page: Page) -> str:
-    """
-    获取状态文本
-
-    Args:
-        page: Playwright 页面对象
-
-    Returns:
-        str: 格式化的状态文本，如 "第 1 个试验/共 32131 个试验"
-    """
-    toolbar_selector = "#toolbar_top > div"
-    toolbar_elements = page.locator(toolbar_selector).all()
-
-    for elem in toolbar_elements:
-        text = elem.text_content()
-        # 清理文本：去除首尾空白和HTML特殊字符
-        if text:
-            text = text.strip()
-            # 替换HTML非断行空格等特殊字符
-            text = re.sub(r"[\u00A0\u2000-\u200F]", " ", text)  # 替换各种空白字符
-            text = re.sub(r"\s+", " ", text)  # 多个空白字符替换为单个空格
-            text = text.strip()  # 再次去除首尾空白
-
-            # 提取数字信息：例如从"目前是第 1 个试验/共 32131 个试验 下一个试验"中提取
-            # 匹配"第 X 个试验/共 Y 个试验"的模式
-            match = re.search(r"第\s*(\d+)\s*个试验\D*共\s*(\d+)\s*个试验", text)
-            if match:
-                current_num = match.group(1)
-                total_num = match.group(2)
-                status_text = f"第 {current_num} 个试验/共 {total_num} 个试验"
-                return status_text
-    return ""
-
-
 def save_page(
     page: Page,
     filename: str,
-    status_text: str,
     save_dir: str,
-    thread_id: Optional[int] = None,
-    current_index: Optional[int] = None,
-    total_count: Optional[int] = None,
 ) -> str:
     """
     保存页面内容到文件
@@ -97,17 +58,15 @@ def save_page(
     Args:
         page: Playwright 页面对象
         filename: 文件名（不含扩展名）
-        status_text: 状态文本
         save_dir: 保存目录路径（相对路径或绝对路径）
-        thread_id: 线程ID
-        current_index: 当前索引
-        total_count: 总数
 
     Returns:
         str: 保存的文件路径
     """
+    # 使用公共函数获取完整路径（绝对路径）
+    save_path = get_full_path(save_dir)
+
     # 确保保存目录存在
-    save_path = Path(save_dir)
     save_path.mkdir(parents=True, exist_ok=True)
 
     # 获取页面源码并保存
@@ -134,8 +93,9 @@ def navigate_to_detail_page(page: Page, target_url: str) -> Page:
     # 访问目标网站
     page.goto(target_url, wait_until="networkidle", timeout=60000)
     page.wait_for_load_state("networkidle")
-   
+
     return page
+
 
 def go_to_next_trial(page: Page, page_num: int) -> None:
     """
@@ -170,4 +130,3 @@ def go_to_next_trial(page: Page, page_num: int) -> None:
     # 等待页面加载完成
     page.wait_for_load_state("networkidle")
     time.sleep(1)
-

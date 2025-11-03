@@ -6,6 +6,8 @@
 
 import html
 import re
+from typing import Dict, List, Optional
+
 from playwright.sync_api import Page, Playwright, BrowserContext
 
 
@@ -40,13 +42,13 @@ def create_browser_context(
     browser,
     viewport_width: int = 1920,
     viewport_height: int = 1080,
-    user_agent: str = None,
+    user_agent: Optional[str] = None,
     locale: str = "zh-CN",
     timezone_id: str = "Asia/Shanghai",
-    permissions: list = None,
-    geolocation: dict = None,
-    browser_version: str = None,
-    os_platform: str = None,
+    permissions: Optional[List[str]] = None,
+    geolocation: Optional[Dict] = None,
+    browser_version: Optional[str] = None,
+    os_platform: Optional[str] = None,
 ):
     """
     创建浏览器上下文（隐私模式 - 独立模式）
@@ -115,12 +117,8 @@ def create_browser_context(
     try:
         # 创建一个临时页面来访问 CDP
         temp_page = context.new_page()
-        # Playwright 通过 page 对象访问 CDP
-        cdp_session = (
-            temp_page.context._cdp_session
-            if hasattr(temp_page.context, "_cdp_session")
-            else None
-        )
+        # Playwright 通过 page 对象访问 CDP（使用 getattr 避免访问私有属性的警告）
+        cdp_session = getattr(temp_page.context, "_cdp_session", None)
         if cdp_session:
             # 使用 CDP 在页面加载前注入脚本（最高优先级）
             cdp_session.send(
@@ -342,6 +340,7 @@ def create_browser_context(
     )
 
     return context
+
 
 def create_browser_page(context):
     """

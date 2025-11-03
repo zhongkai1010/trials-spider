@@ -39,123 +39,81 @@ def get_scraper_config(config) -> Dict:
     """
     save_dir = config.get("scraper", "save_dir", default="")
     if not save_dir:
-        save_dir = config.get("output", "output_dir", default="cde/files")
+        save_dir = config.get("parser", "parser_dir", default="cde/files")
+
+    # 处理权限列表
+    permissions_str = config.get("scraper", "permissions", default="geolocation")
+    permissions = [p.strip() for p in permissions_str.split(",") if p.strip()]
+
+    user_agent = config.get("scraper", "user_agent", default="")
 
     return {
+        "enabled": config.getboolean("scraper", "enabled", default=True),
         "start_page": config.getint("scraper", "start_page", default=1),
         "end_page": config.getint("scraper", "end_page", default=100),
-        "thread_count": config.getint("scraper", "thread_count", default=5),
+        "max_workers": config.getint("scraper", "max_workers", default=5),
         "target_url": config.get("scraper", "target_url", default=""),
         "save_dir": save_dir,
         "request_delay": config.getint("scraper", "request_delay", default=500),
         "page_timeout": config.getint("scraper", "page_timeout", default=30),
         "headless": config.getboolean("scraper", "headless", default=True),
         "slow_mo": config.getint("scraper", "slow_mo", default=500),
-    }
-
-
-def get_browser_config(config) -> Dict:
-    """
-    获取浏览器配置
-
-    Args:
-        config: ConfigParser 对象
-
-    Returns:
-        Dict: 浏览器配置字典
-    """
-    permissions_str = config.get("browser", "permissions", default="geolocation")
-    permissions = [p.strip() for p in permissions_str.split(",") if p.strip()]
-
-    user_agent = config.get("browser", "user_agent", default="")
-
-    return {
-        "viewport_width": config.getint("browser", "viewport_width", default=1920),
-        "viewport_height": config.getint("browser", "viewport_height", default=1080),
+        # 浏览器配置
+        "viewport_width": config.getint("scraper", "viewport_width", default=1920),
+        "viewport_height": config.getint("scraper", "viewport_height", default=1080),
         "user_agent": user_agent if user_agent else None,
-        "locale": config.get("browser", "locale", default="zh-CN"),
-        "timezone": config.get("browser", "timezone", default="Asia/Shanghai"),
+        "locale": config.get("scraper", "locale", default="zh-CN"),
+        "timezone": config.get("scraper", "timezone", default="Asia/Shanghai"),
         "permissions": permissions,
     }
 
 
-def get_redis_config(config) -> Dict:
+def get_parser_config(config) -> Dict:
     """
-    获取 Redis 配置
+    获取解析配置
 
     Args:
         config: ConfigParser 对象
 
     Returns:
-        Dict: Redis 配置字典
+        Dict: 解析配置字典
     """
     return {
-        "host": config.get("redis", "host", default="localhost"),
-        "port": config.getint("redis", "port", default=6379),
-        "db": config.getint("redis", "db", default=0),
-        "password": config.get("redis", "password", default=""),
-        "decode_responses": config.getboolean(
-            "redis", "decode_responses", default=True
-        ),
-        "max_connections": config.getint("redis", "max_connections", default=50),
-        "socket_timeout": config.getint("redis", "socket_timeout", default=5),
-        "socket_connect_timeout": config.getint(
-            "redis", "socket_connect_timeout", default=5
-        ),
-        "retry_on_timeout": config.getboolean(
-            "redis", "retry_on_timeout", default=True
-        ),
-        "health_check_interval": config.getint(
-            "redis", "health_check_interval", default=30
+        "enabled": config.getboolean("parser", "enabled", default=True),
+        "max_workers": config.getint("parser", "max_workers", default=1),
+        "parser_dir": config.get("parser", "parser_dir", default="cde/files"),
+        "save_dir": config.get("parser", "save_dir", default=""),
+        "output_dir": config.get("parser", "output_dir", default=""),
+        "delete_source_file": config.getboolean(
+            "parser", "delete_source_file", default=False
         ),
     }
 
 
-def get_sqlite_config(config) -> Dict:
+def get_store_config(config) -> Dict:
     """
-    获取 SQLite 配置
+    获取存储配置
 
     Args:
         config: ConfigParser 对象
 
     Returns:
-        Dict: SQLite 配置字典
+        Dict: 存储配置字典
     """
     return {
+        "enabled": config.getboolean("store", "enabled", default=True),
+        "max_workers": config.getint("store", "max_workers", default=1),
+        "data_dir": config.get("store", "data_dir", default="cde/data"),
         "database_path": config.get(
-            "sqlite", "database_path", default="cde/data/database.db"
+            "store", "database_path", default="cde/data/database.db"
         ),
         "create_if_not_exists": config.getboolean(
-            "sqlite", "create_if_not_exists", default=True
+            "store", "create_if_not_exists", default=True
         ),
-        "timeout": config.getint("sqlite", "timeout", default=20),
-        "use_wal_mode": config.getboolean("sqlite", "use_wal_mode", default=True),
-    }
-
-
-def get_output_config(config) -> Dict:
-    """
-    获取输出配置
-
-    Args:
-        config: ConfigParser 对象
-
-    Returns:
-        Dict: 输出配置字典
-    """
-    return {
-        "output_dir": config.get("output", "output_dir", default="cde/files"),
-        "file_name_format": config.get(
-            "output",
-            "file_name_format",
-            default="page_{page_number}_{timestamp}.html",
-        ),
-        "save_raw_html": config.getboolean("output", "save_raw_html", default=True),
-        "save_parsed_data": config.getboolean(
-            "output", "save_parsed_data", default=True
-        ),
-        "parsed_data_format": config.get(
-            "output", "parsed_data_format", default="json"
+        "timeout": config.getint("store", "timeout", default=20),
+        "use_wal_mode": config.getboolean("store", "use_wal_mode", default=True),
+        "delete_source_file": config.getboolean(
+            "store", "delete_source_file", default=False
         ),
     }
 
@@ -171,45 +129,160 @@ def build_full_config(config) -> Dict:
         Dict: 完整的配置字典
     """
     scraper_config = get_scraper_config(config)
-    browser_config = get_browser_config(config)
-    redis_config = get_redis_config(config)
-    sqlite_config = get_sqlite_config(config)
-    output_config = get_output_config(config)
+    parser_config = get_parser_config(config)
+    store_config = get_store_config(config)
 
     return {
-        **scraper_config,
-        **browser_config,
-        "redis": redis_config,
-        "sqlite": sqlite_config,
-        "output": output_config,
+        "scraper": scraper_config,
+        "parser": parser_config,
+        "store": store_config,
     }
 
 
-def validate_config(config_dict: Dict) -> Tuple[bool, str]:
+def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
     """
-    验证配置
+    验证抓取任务配置
 
     Args:
-        config_dict: 配置字典
+        scraper_config: 抓取器配置字典
 
     Returns:
         Tuple[bool, str]: (是否有效, 错误信息)
     """
-    start_page = config_dict.get("start_page", 0)
-    end_page = config_dict.get("end_page", 0)
-    thread_count = config_dict.get("thread_count", 0)
+    scraper_enabled = scraper_config.get("enabled", True)
 
-    # 验证起始页数和结束页数
-    if start_page <= 0 or end_page <= 0:
-        return False, "起始页数和结束页数必须大于0！"
+    # 如果未启用，跳过验证
+    if not scraper_enabled:
+        return True, ""
 
-    # 验证起始页数不能大于结束页数
-    if start_page > end_page:
-        return False, "起始页数不能大于结束页数！"
+    start_page = scraper_config.get("start_page", 0)
+    end_page = scraper_config.get("end_page", 0)
+    max_workers = scraper_config.get("max_workers", 0)
+    save_dir = scraper_config.get("save_dir", "")
 
-    # 验证线程数量
-    if not (1 <= thread_count <= 100):
-        return False, "线程数量必须为1-100之间的数字！"
+    # 验证 start_page 必须大于 0
+    if start_page <= 0:
+        return False, "抓取任务启用时，起始页数必须大于0！"
+
+    # 验证 end_page 必须大于 start_page
+    if end_page <= start_page:
+        return False, "抓取任务启用时，结束页数必须大于起始页数！"
+
+    # 验证 max_workers 必须大于 0
+    if max_workers <= 0:
+        return False, "抓取任务启用时，线程处理最多个数必须大于0！"
+
+    # 验证 end_page - start_page 必须大于等于 max_workers
+    page_range = end_page - start_page
+    if page_range < max_workers:
+        return (
+            False,
+            f"抓取任务启用时，页面范围（结束页数-起始页数={page_range}）必须大于等于线程处理最多个数（{max_workers}）！",
+        )
+
+    # 验证 save_dir 不能为空
+    if not save_dir:
+        return False, "抓取任务启用时，保存目录不能为空！"
+
+    return True, ""
+
+
+def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
+    """
+    验证解析任务配置
+
+    Args:
+        parser_config: 解析配置字典
+
+    Returns:
+        Tuple[bool, str]: (是否有效, 错误信息)
+    """
+    parser_enabled = parser_config.get("enabled", True)
+
+    # 如果未启用，跳过验证
+    if not parser_enabled:
+        return True, ""
+
+    parser_dir = parser_config.get("parser_dir", "")
+    save_dir = parser_config.get("save_dir", "")
+    output_dir = parser_config.get("output_dir", "")
+
+    # 验证 parser_dir 不能为空
+    if not parser_dir:
+        return False, "解析任务启用时，解析目录不能为空！"
+
+    # 验证 save_dir 不能为空
+    if not save_dir:
+        return False, "解析任务启用时，保存目录不能为空！"
+
+    # 验证 output_dir 不能为空
+    if not output_dir:
+        return False, "解析任务启用时，输出目录不能为空！"
+
+    return True, ""
+
+
+def validate_store_config(store_config: Dict) -> Tuple[bool, str]:
+    """
+    验证存储任务配置
+
+    Args:
+        store_config: 存储配置字典
+
+    Returns:
+        Tuple[bool, str]: (是否有效, 错误信息)
+    """
+    store_enabled = store_config.get("enabled", True)
+
+    # 如果未启用，跳过验证
+    if not store_enabled:
+        return True, ""
+
+    # 验证 data_dir 不能为空
+    data_dir = store_config.get("data_dir", "")
+    if not data_dir:
+        return False, "存储任务启用时，数据目录不能为空！"
+
+    # 验证 database_path 不能为空
+    database_path = store_config.get("database_path", "")
+    if not database_path:
+        return False, "存储任务启用时，数据库路径不能为空！"
+
+    return True, ""
+
+
+def validate_config(full_config: Dict) -> Tuple[bool, str]:
+    """
+    验证配置
+
+    根据各个节点的 enabled 标志进行相应的验证：
+    - scraper.enabled: 验证抓取任务配置
+    - parser.enabled: 验证解析任务配置
+    - store.enabled: 验证存储任务配置
+
+    Args:
+        full_config: 完整配置字典
+
+    Returns:
+        Tuple[bool, str]: (是否有效, 错误信息)
+    """
+    # 验证 scraper 配置
+    scraper_config = full_config.get("scraper", {})
+    is_valid, error_msg = validate_scraper_config(scraper_config)
+    if not is_valid:
+        return False, error_msg
+
+    # 验证 parser 配置
+    parser_config = full_config.get("parser", {})
+    is_valid, error_msg = validate_parser_config(parser_config)
+    if not is_valid:
+        return False, error_msg
+
+    # 验证 store 配置
+    store_config = full_config.get("store", {})
+    is_valid, error_msg = validate_store_config(store_config)
+    if not is_valid:
+        return False, error_msg
 
     return True, ""
 
@@ -231,14 +304,13 @@ def load_and_validate_config(config_path: Path) -> Tuple[bool, Dict, str]:
 
     # 2. 构建配置字典
     try:
-        config_dict = build_full_config(config_or_error)
+        full_config = build_full_config(config_or_error)
     except Exception as e:
         return False, {}, f"构建配置失败: {e}"
 
     # 3. 验证配置
-    is_valid, error_msg = validate_config(config_dict)
+    is_valid, error_msg = validate_config(full_config)
     if not is_valid:
         return False, {}, error_msg
 
-    return True, config_dict, ""
-
+    return True, full_config, ""

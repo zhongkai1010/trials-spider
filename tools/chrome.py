@@ -5,6 +5,8 @@
 2. launch_persistent_context() - 启动持久化上下文（共享用户数据目录）
 """
 
+from typing import Dict, List, Optional
+
 from playwright.sync_api import Playwright, BrowserContext, Browser
 
 
@@ -18,11 +20,7 @@ def _inject_anti_detection_scripts(context: BrowserContext):
     # 使用 CDP (Chrome DevTools Protocol) 在更低层级注入脚本（最高优先级）
     try:
         temp_page = context.new_page()
-        cdp_session = (
-            temp_page.context._cdp_session
-            if hasattr(temp_page.context, "_cdp_session")
-            else None
-        )
+        cdp_session = getattr(temp_page.context, "_cdp_session", None)
         if cdp_session:
             cdp_session.send(
                 "Page.addScriptToEvaluateOnNewDocument",
@@ -241,13 +239,13 @@ def new_context(
     browser: Browser,
     viewport_width: int = 1920,
     viewport_height: int = 1080,
-    user_agent: str = None,
+    user_agent: Optional[str] = None,
     locale: str = "zh-CN",
     timezone_id: str = "Asia/Shanghai",
-    permissions: list = None,
-    geolocation: dict = None,
-    browser_version: str = None,
-    os_platform: str = None,
+    permissions: Optional[List[str]] = None,
+    geolocation: Optional[Dict] = None,
+    browser_version: Optional[str] = None,
+    os_platform: Optional[str] = None,
 ) -> BrowserContext:
     """
     创建新的 Chrome 浏览器上下文（独立模式）
@@ -342,13 +340,13 @@ def launch_persistent_context(
     slow_mo: int = 500,
     viewport_width: int = 1920,
     viewport_height: int = 1080,
-    user_agent: str = None,
+    user_agent: Optional[str] = None,
     locale: str = "zh-CN",
     timezone_id: str = "Asia/Shanghai",
-    permissions: list = None,
-    geolocation: dict = None,
-    browser_version: str = None,
-    os_platform: str = None,
+    permissions: Optional[List[str]] = None,
+    geolocation: Optional[Dict] = None,
+    browser_version: Optional[str] = None,
+    os_platform: Optional[str] = None,
     **kwargs,
 ) -> BrowserContext:
     """
