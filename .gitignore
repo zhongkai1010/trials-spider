@@ -139,4 +139,5 @@ cython_debug/
 
 # Project specific - exclude files directories
 spiders/cde/data/
+spiders/ctr/data/
 logs/
