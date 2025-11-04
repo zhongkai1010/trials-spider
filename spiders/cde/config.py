@@ -4,6 +4,7 @@
 职责分离：获取配置和验证配置分开处理。
 """
 
+import logging
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
@@ -90,6 +91,39 @@ def get_parser_config(config) -> Dict:
     }
 
 
+def get_log_config(config) -> Dict:
+    """
+    获取日志配置
+
+    Args:
+        config: ConfigParser 对象
+
+    Returns:
+        Dict: 日志配置字典
+    """
+    # 日志级别字符串到 logging 级别的映射
+    level_map = {
+        "DEBUG": logging.DEBUG,
+        "INFO": logging.INFO,
+        "WARNING": logging.WARNING,
+        "ERROR": logging.ERROR,
+        "CRITICAL": logging.CRITICAL,
+    }
+
+    level_str = config.get("log", "level", default="INFO").upper()
+    level = level_map.get(level_str, logging.INFO)
+
+    return {
+        "enabled": config.getboolean("log", "enabled", default=True),
+        "level": level,
+        "log_dir": config.get("log", "log_dir", default=""),
+        "log_filename": config.get("log", "log_filename", default="scraper.log"),
+        "console": config.getboolean("log", "console", default=True),
+        "file": config.getboolean("log", "file", default=True),
+        "encoding": config.get("log", "encoding", default="utf-8"),
+    }
+
+
 def get_store_config(config) -> Dict:
     """
     获取存储配置
@@ -128,11 +162,13 @@ def build_full_config(config) -> Dict:
     Returns:
         Dict: 完整的配置字典
     """
+    log_config = get_log_config(config)
     scraper_config = get_scraper_config(config)
     parser_config = get_parser_config(config)
     store_config = get_store_config(config)
 
     return {
+        "log": log_config,
         "scraper": scraper_config,
         "parser": parser_config,
         "store": store_config,

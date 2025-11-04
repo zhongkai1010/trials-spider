@@ -14,8 +14,11 @@ from playwright.sync_api import sync_playwright  # type: ignore
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
+import logging
+
 from common.browser import create_browser, create_browser_context, create_browser_page
 from common.file import get_full_path
+from common.log import setup_logger_from_config
 from common.thread import calculate_page_range_tasks, run_thread_pool_tasks
 
 # 导入辅助函数
@@ -27,6 +30,9 @@ from spiders.cde.scraper.utils import (
 )
 
 # isort: on
+
+# 创建 logger（将在 run 函数中根据配置初始化）
+logger = logging.getLogger(__name__)
 
 
 # =============================================================================
@@ -52,7 +58,7 @@ def process_pages_range(
     Returns:
         dict: 处理结果
     """
-    print(f"线程 {thread_id} 开始处理：第 {start_page} 到 {end_page} 项")
+    logger.info(f"线程 {thread_id} 开始处理：第 {start_page} 到 {end_page} 项")
 
     # 在线程中创建独立的 playwright 实例
     with sync_playwright() as playwright:
@@ -113,28 +119,9 @@ def process_pages_range(
                     # 确保 filepath 是绝对路径
                     filepath_abs = str(Path(filepath).resolve())
 
-                    # 获取格式化宽度（如果存在）
-                    format_width = scraper_config.get("_format_width", {})
-                    thread_id_width = format_width.get("thread_id", len(str(thread_id)))
-                    page_range_width = format_width.get(
-                        "page_range", len(f"{start_page}-{end_page}")
-                    )
-                    current_page_width = format_width.get(
-                        "current_page", len(str(end_page))
-                    )
-
-                    # 格式化打印信息，保持对齐
-                    # 【线程 X】部分：右对齐，保证宽度一致
-                    thread_str = f"【线程 {thread_id:>{thread_id_width}}】"
-                    # 【A-B】部分：保持内容左对齐，总宽度一致
-                    page_range_content = f"{start_page}-{end_page}"
-                    page_range_str = f"【{page_range_content:<{page_range_width}}】"
-                    # 【C】部分：右对齐，保证宽度一致
-                    current_page_str = f"【{i:>{current_page_width}}】"
-
-                    # 打印处理信息（使用绝对路径）
-                    print(
-                        f"处理{thread_str}{page_range_str}{current_page_str} 页面已保存到: {filepath_abs}"
+                    # 记录处理信息（使用绝对路径）
+                    logger.info(
+                        f"处理【线程 {thread_id}】【{start_page}-{end_page}】【{i}】 页面已保存到: {filepath_abs}"
                     )
 
                     processed_count += 1
@@ -145,7 +132,7 @@ def process_pages_range(
                         go_to_next_trial(detail_page, next_page_num)
 
                 except (TimeoutError, RuntimeError, ValueError) as e:
-                    print(f"线程 {thread_id} 处理第 {i} 页时出错: {e}")
+                    logger.error(f"线程 {thread_id} 处理第 {i} 页时出错: {e}")
                     # 继续处理下一页
                     if i < end_page:
                         try:
@@ -161,7 +148,9 @@ def process_pages_range(
                 "status": "completed",
             }
 
-            print(f"线程 {thread_id} 完成：处理了 {processed_count}/{total_pages} 页")
+            logger.info(
+                f"线程 {thread_id} 完成：处理了 {processed_count}/{total_pages} 页"
+            )
             return result
 
         finally:
@@ -182,23 +171,35 @@ def run(config: Dict):
 
     Args:
         config: 配置信息字典，包含以下字段：
-            - start_page: 起始页数
-            - end_page: 结束页数
-            - max_workers: 线程处理最多个数
-            - target_url: 目标URL（可选）
-            - save_dir: 保存目录
-            - request_delay: 请求延迟（毫秒）
-            - page_timeout: 页面超时（秒）
-            - headless: 是否无头模式
-            - slow_mo: 操作延迟（毫秒）
-            - viewport_width: 视口宽度
-            - viewport_height: 视口高度
-            - user_agent: User-Agent（可选）
-            - locale: 语言环境
-            - timezone: 时区
-            - permissions: 权限列表
-            - browser相关配置（视口、User-Agent、语言环境、时区、权限等）
+            - log: 日志配置字典
+            - scraper: 抓取任务配置字典
+                - start_page: 起始页数
+                - end_page: 结束页数
+                - max_workers: 线程处理最多个数
+                - target_url: 目标URL（可选）
+                - save_dir: 保存目录
+                - request_delay: 请求延迟（毫秒）
+                - page_timeout: 页面超时（秒）
+                - headless: 是否无头模式
+                - slow_mo: 操作延迟（毫秒）
+                - viewport_width: 视口宽度
+                - viewport_height: 视口高度
+                - user_agent: User-Agent（可选）
+                - locale: 语言环境
+                - timezone: 时区
+                - permissions: 权限列表
+                - browser相关配置（视口、User-Agent、语言环境、时区、权限等）
     """
+    # 根据配置初始化 logger
+    cde_dir = Path(__file__).parent.parent
+    default_log_dir = cde_dir / "logs"
+    setup_logger_from_config(
+        config=config,
+        logger_name=__name__,
+        default_log_filename="scraper.log",
+        default_log_dir=default_log_dir,
+    )
+
     # 从配置中读取抓取任务配置（配置已在主函数中验证）
     scraper_config = config.get("scraper", {})
     start_page = scraper_config.get("start_page", 1)
@@ -211,37 +212,22 @@ def run(config: Dict):
     # 使用新函数按起始页和结束页分配任务
     tasks = calculate_page_range_tasks(start_page, end_page, max_workers)
 
-    print(f"总页面数: {total_pages}")
-    print(f"线程数量: {max_workers}")
-    print(f"平均每个线程处理: {total_pages // max_workers} 页")
-    print(f"多余页面分配: {total_pages % max_workers} 页")
+    logger.info(f"总页面数: {total_pages}")
+    logger.info(f"线程数量: {max_workers}")
+    logger.info(f"平均每个线程处理: {total_pages // max_workers} 页")
+    logger.info(f"多余页面分配: {total_pages % max_workers} 页")
 
-    # 打印文件保存路径（与实际保存路径保持一致）
-    save_dir = scraper_config.get("save_dir", "spiders/cde/files")
+    # 记录文件保存路径（与实际保存路径保持一致）
+    save_dir = scraper_config.get("save_dir", "spiders/cde/data/html")
     # 使用公共文件库获取完整路径
     save_path = get_full_path(save_dir)
 
-    print(f"\n文件保存路径: {save_path}")
+    logger.info(f"文件保存路径: {save_path}")
 
-    print("\n任务分配详情：")
+    logger.info("任务分配详情：")
     for i, (start, end) in enumerate(tasks, 1):
-        print(f"  线程 {i}: 第 {start} 到 {end} 项 (共 {end - start + 1} 项)")
-    print("\n开始执行抓取任务...")
-
-    # 计算格式化所需的宽度（用于对齐）
-    # 线程ID的最大宽度
-    thread_id_width = len(str(max_workers))
-    # 页面范围的最大宽度（如 "16-30" 的长度）
-    page_range_width = max(len(f"{start}-{end}") for start, end in tasks)
-    # 当前页数的最大宽度
-    current_page_width = len(str(end_page))
-
-    # 将格式化宽度存储在全局变量或通过配置传递（这里使用 config 字典传递）
-    scraper_config["_format_width"] = {
-        "thread_id": thread_id_width,
-        "page_range": page_range_width,
-        "current_page": current_page_width,
-    }
+        logger.info(f"  线程 {i}: 第 {start} 到 {end} 项 (共 {end - start + 1} 项)")
+    logger.info("开始执行抓取任务...")
 
     # 构建线程参数，传入配置信息
     thread_args = [(start, end, i + 1, config) for i, (start, end) in enumerate(tasks)]

@@ -3,6 +3,7 @@
 提供数据存储功能，将解析后的 JSON 文件保存到 SQLite 数据库。
 """
 
+import logging
 import os
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ import orjson
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from common.file import delete_file, get_file_content, get_file_list, get_full_path
+from common.log import setup_logger_from_config
 from common.sqlite import SQLiteClient
 from common.thread import calculate_thread_tasks, run_thread_pool_tasks
 
@@ -21,6 +23,9 @@ from spiders.cde.store.utils import (
     create_table_if_not_exists,
     insert_or_replace_data,
 )
+
+# 创建 logger（将在 run 函数中根据配置初始化）
+logger = logging.getLogger(__name__)
 
 
 def process_files_range(
@@ -91,11 +96,11 @@ def process_files_range(
 
         except orjson.JSONDecodeError as e:
             file_name = Path(file_path_str).name if file_path_str else "unknown"
-            print(f"✗ 线程 {thread_id} 解析文件 {file_name} 的 JSON 数据时出错: {e}")
+            logger.error(f"线程 {thread_id} 解析文件 {file_name} 的 JSON 数据时出错: {e}")
             error_count += 1
         except Exception as e:
             file_name = Path(file_path_str).name if file_path_str else "unknown"
-            print(f"✗ 线程 {thread_id} 处理文件 {file_name} 时出错: {e}")
+            logger.error(f"线程 {thread_id} 处理文件 {file_name} 时出错: {e}")
             error_count += 1
 
     # 关闭线程的数据库连接
@@ -120,6 +125,7 @@ def run(config: Dict):
 
     Args:
         config: 配置信息字典，包含以下字段：
+            - log: 日志配置字典
             - scraper: 抓取器配置字典（包含浏览器配置）
             - parser: 解析配置字典
             - store: 存储配置字典（包含 SQLite 配置）
@@ -131,6 +137,16 @@ def run(config: Dict):
                 - delete_source_file: 存储成功后是否删除原始 JSON 文件
             - 其他可能的配置项
     """
+    # 根据配置初始化 logger
+    cde_dir = Path(__file__).parent.parent
+    default_log_dir = cde_dir / "logs"
+    setup_logger_from_config(
+        config=config,
+        logger_name=__name__,
+        default_log_filename="store.log",
+        default_log_dir=default_log_dir,
+    )
+
     # 从配置中读取存储配置
     store_config = config.get("store", {})
     data_dir = store_config.get("data_dir", "")
@@ -142,24 +158,24 @@ def run(config: Dict):
 
     # 验证配置
     if not data_dir:
-        print("错误: 数据目录不能为空")
+        logger.error("数据目录不能为空")
         return
 
     if not database_path:
-        print("错误: 数据库路径不能为空")
+        logger.error("数据库路径不能为空")
         return
 
     # 获取数据目录的完整路径
     try:
         data_path = get_full_path(data_dir)
         if not data_path.exists():
-            print(f"错误: 数据目录不存在: {data_path}")
+            logger.error(f"数据目录不存在: {data_path}")
             return
         if not data_path.is_dir():
-            print(f"错误: 数据路径不是目录: {data_path}")
+            logger.error(f"数据路径不是目录: {data_path}")
             return
     except ValueError as e:
-        print(f"错误: 数据目录路径错误: {e}")
+        logger.error(f"数据目录路径错误: {e}")
         return
 
     # 获取 JSON 文件列表
@@ -171,17 +187,16 @@ def run(config: Dict):
             only_files=True,
         )
     except (FileNotFoundError, NotADirectoryError) as e:
-        print(f"错误: 获取文件列表失败: {e}")
+        logger.error(f"获取文件列表失败: {e}")
         return
 
     if not file_list:
-        print("没有找到 JSON 文件")
+        logger.info("没有找到 JSON 文件")
         return
 
-    print(f"数据目录: {data_path}")
-    print(f"找到 {len(file_list)} 个 JSON 文件")
-    print(f"数据库路径: {database_path}")
-    print()
+    logger.info(f"数据目录: {data_path}")
+    logger.info(f"找到 {len(file_list)} 个 JSON 文件")
+    logger.info(f"数据库路径: {database_path}")
 
     # 获取数据库文件的完整路径
     try:
@@ -193,16 +208,16 @@ def run(config: Dict):
 
         if not db_exists:
             if create_if_not_exists:
-                print(f"数据库文件不存在，正在创建: {db_path_str}")
+                logger.info(f"数据库文件不存在，正在创建: {db_path_str}")
                 # 确保数据库文件的父目录存在
                 db_path_obj.parent.mkdir(parents=True, exist_ok=True)
             else:
-                print(f"错误: 数据库文件不存在: {db_path_str}")
+                logger.error(f"数据库文件不存在: {db_path_str}")
                 return
         else:
-            print(f"数据库文件已存在: {db_path_str}")
+            logger.info(f"数据库文件已存在: {db_path_str}")
     except ValueError as e:
-        print(f"错误: 数据库路径错误: {e}")
+        logger.error(f"数据库路径错误: {e}")
         return
 
     # 创建数据库连接并初始化表结构（如果不存在）
@@ -218,16 +233,15 @@ def run(config: Dict):
         # 创建表（如果不存在）
         create_table_if_not_exists(db)
         db.close()
-        print("数据库初始化完成")
-        print()
+        logger.info("数据库初始化完成")
     except Exception as e:
-        print(f"错误: 数据库初始化失败: {e}")
+        logger.error(f"数据库初始化失败: {e}")
         return
 
     # 如果没有文件，直接返回
     total_files = len(file_list)
     if total_files == 0:
-        print("没有文件需要处理")
+        logger.info("没有文件需要处理")
         return
 
     # 确保 max_workers 至少为 1
@@ -235,11 +249,10 @@ def run(config: Dict):
         max_workers = 1
 
     # 多线程处理
-    print(f"执行器类型: 线程池")
-    print(f"并发数量: {max_workers}")
-    print(f"平均每个任务处理: {total_files // max_workers} 个文件")
-    print(f"多余文件分配: {total_files % max_workers} 个")
-    print()
+    logger.info(f"执行器类型: 线程池")
+    logger.info(f"并发数量: {max_workers}")
+    logger.info(f"平均每个任务处理: {total_files // max_workers} 个文件")
+    logger.info(f"多余文件分配: {total_files % max_workers} 个")
 
     # 使用任务分配函数（索引从0开始）
     tasks = calculate_thread_tasks(total_files, max_workers, start_index=0)
@@ -274,5 +287,5 @@ def run(config: Dict):
     total_success = sum(r.get("success_count", 0) for r in results)
     total_error = sum(r.get("error_count", 0) for r in results)
 
-    # 打印统计信息
-    print(f"处理完成: 成功 {total_success} 个，失败 {total_error} 个")
+    # 记录统计信息
+    logger.info(f"处理完成: 成功 {total_success} 个，失败 {total_error} 个")

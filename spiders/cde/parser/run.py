@@ -1,8 +1,11 @@
 """运行数据解析任务模块"""
 
+import logging
 import os
+import shutil
 import sys
 from multiprocessing import cpu_count
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import orjson
@@ -10,18 +13,19 @@ import orjson
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from pathlib import Path
-
 from common.file import (
     delete_file,
     get_file_content,
     get_file_list,
     get_full_path,
 )
-import shutil
+from common.log import setup_logger_from_config
 from common.thread import calculate_thread_tasks, run_process_pool_tasks
 
 from spiders.cde.parser.parser import parse_from_html
+
+# 创建 logger（将在 run 函数中根据配置初始化）
+logger = logging.getLogger(__name__)
 
 
 def initialize_paths(
@@ -43,7 +47,7 @@ def initialize_paths(
     try:
         parser_path = get_full_path(parser_dir)
     except ValueError as e:
-        print(f"路径错误: {e}")
+        logger.error(f"路径错误: {e}")
         return None, None, None
 
     # 获取输出目录的完整路径
@@ -52,7 +56,7 @@ def initialize_paths(
         # 确保输出目录存在
         output_path.mkdir(parents=True, exist_ok=True)
     except ValueError as e:
-        print(f"输出目录路径错误: {e}")
+        logger.error(f"输出目录路径错误: {e}")
         return None, None, None
 
     # 如果提供了 save_dir，转换为绝对路径
@@ -62,7 +66,7 @@ def initialize_paths(
             save_dir_path = get_full_path(save_dir)
             save_dir_str = str(save_dir_path)
         except ValueError as e:
-            print(f"保存目录路径错误: {e}")
+            logger.error(f"保存目录路径错误: {e}")
             save_dir_str = None
 
     return parser_path, output_path, save_dir_str
@@ -87,7 +91,7 @@ def get_html_files(parser_path: Path) -> Optional[List[Path]]:
         )
         return file_list
     except (FileNotFoundError, NotADirectoryError) as e:
-        print(f"错误: {e}")
+        logger.error(f"错误: {e}")
         return None
 
 
@@ -115,7 +119,7 @@ def save_json_file(data: Dict, output_path: Path, registration_number: str) -> b
         return True
     except Exception as e:
         error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
-        print(f"✗ 保存 JSON 文件时出错: {error_msg}")
+        logger.error(f"保存 JSON 文件时出错: {error_msg}")
         return False
 
 
@@ -144,7 +148,7 @@ def handle_file_after_parsing(
                 shutil.copy2(file, dest_file)
             except Exception as e:
                 error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
-                print(f"✗ 保存文件到 {save_dir} 时出错: {error_msg}")
+                logger.error(f"保存文件到 {save_dir} 时出错: {error_msg}")
                 # 保存失败不影响后续删除操作
 
         # 删除原始文件（如果配置要求删除）
@@ -197,7 +201,7 @@ def process_single_file(
     except Exception as e:
         error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
         file_name = file.name if hasattr(file, "name") else str(file)
-        print(f"✗ 处理文件 {file_name} 时出错: {error_msg}")
+        logger.error(f"处理文件 {file_name} 时出错: {error_msg}")
         return False, False  # 失败
 
 
@@ -254,7 +258,7 @@ def process_files_range(
             error_count += 1
             error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
             file_name = file.name if hasattr(file, "name") else str(file)
-            print(f"✗ 线程 {thread_id} 处理文件 {file_name} 时出错: {error_msg}")
+            logger.error(f"线程 {thread_id} 处理文件 {file_name} 时出错: {error_msg}")
 
     result = {
         "thread_id": thread_id,
@@ -276,6 +280,7 @@ def run(config: Dict):
 
     Args:
         config: 配置信息字典，包含以下字段：
+            - log: 日志配置字典
             - scraper: 抓取器配置字典（包含浏览器配置）
             - parser: 解析配置字典
                 - enabled: 是否启用解析任务
@@ -286,6 +291,16 @@ def run(config: Dict):
             - store: 存储配置字典（包含 SQLite 配置）
             - 其他可能的配置项
     """
+    # 根据配置初始化 logger
+    cde_dir = Path(__file__).parent.parent
+    default_log_dir = cde_dir / "logs"
+    setup_logger_from_config(
+        config=config,
+        logger_name=__name__,
+        default_log_filename="parser.log",
+        default_log_dir=default_log_dir,
+    )
+
     # 从配置中读取解析目录和输出目录（配置已在程序启动时验证）
     parser_config = config.get("parser", {})
     parser_dir = parser_config.get("parser_dir", "spiders/cde/files")
@@ -305,15 +320,14 @@ def run(config: Dict):
     if file_list is None:
         return
 
-    # 打印文件信息
-    print(f"解析目录: {parser_path}")
-    print(f"找到 {len(file_list)} 个 HTML 文件")
-    print(f"输出目录: {output_path}")
-    print()
+    # 记录文件信息
+    logger.info(f"解析目录: {parser_path}")
+    logger.info(f"找到 {len(file_list)} 个 HTML 文件")
+    logger.info(f"输出目录: {output_path}")
 
     total_files = len(file_list)
     if total_files == 0:
-        print("没有文件需要处理")
+        logger.info("没有文件需要处理")
         return
 
     # 合理默认并发度：根据 CPU 数和任务类型计算
@@ -322,7 +336,7 @@ def run(config: Dict):
         cpu_count_val = cpu_count()
         # HTML 解析是 CPU 密集型，默认使用 CPU 核心数
         max_workers = cpu_count_val
-        print(
+        logger.info(
             f"未指定并发数，根据 CPU 核心数 ({cpu_count_val}) 自动设置为: {max_workers}"
         )
     else:
@@ -333,10 +347,9 @@ def run(config: Dict):
         max_workers = 1
 
     # 多进程处理（HTML 解析是 CPU 密集型任务，使用进程池）
-    print(f"并发数量: {max_workers}")
-    print(f"平均每个任务处理: {total_files // max_workers} 个文件")
-    print(f"多余文件分配: {total_files % max_workers} 个")
-    print()
+    logger.info(f"并发数量: {max_workers}")
+    logger.info(f"平均每个任务处理: {total_files // max_workers} 个文件")
+    logger.info(f"多余文件分配: {total_files % max_workers} 个")
 
     # 使用任务分配函数（索引从0开始）
     tasks = calculate_thread_tasks(total_files, max_workers, start_index=0)
@@ -370,5 +383,5 @@ def run(config: Dict):
     total_success = sum(r.get("success_count", 0) for r in results)
     total_error = sum(r.get("error_count", 0) for r in results)
 
-    # 打印统计信息
-    print(f"处理完成: 成功 {total_success} 个，失败 {total_error} 个")
+    # 记录统计信息
+    logger.info(f"处理完成: 成功 {total_success} 个，失败 {total_error} 个")
