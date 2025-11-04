@@ -138,8 +138,5 @@ dmypy.json
 cython_debug/
 
 # Project specific - exclude files directories
-chinadrugtrials/files/
-chictr/files/
-cde/files/
 spiders/cde/data/
 logs/
