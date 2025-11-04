@@ -7,7 +7,7 @@
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
-from tools.ini import load_ini
+from common.ini import load_ini
 
 
 def load_config_file(config_path: Path) -> Tuple[bool, Any]:
@@ -39,7 +39,7 @@ def get_scraper_config(config) -> Dict:
     """
     save_dir = config.get("scraper", "save_dir", default="")
     if not save_dir:
-        save_dir = config.get("parser", "parser_dir", default="cde/files")
+        save_dir = config.get("parser", "parser_dir", default="spiders/cde/files")
 
     # 处理权限列表
     permissions_str = config.get("scraper", "permissions", default="geolocation")
@@ -81,7 +81,7 @@ def get_parser_config(config) -> Dict:
     return {
         "enabled": config.getboolean("parser", "enabled", default=True),
         "max_workers": config.getint("parser", "max_workers", default=1),
-        "parser_dir": config.get("parser", "parser_dir", default="cde/files"),
+        "parser_dir": config.get("parser", "parser_dir", default="spiders/cde/files"),
         "save_dir": config.get("parser", "save_dir", default=""),
         "output_dir": config.get("parser", "output_dir", default=""),
         "delete_source_file": config.getboolean(
@@ -103,9 +103,9 @@ def get_store_config(config) -> Dict:
     return {
         "enabled": config.getboolean("store", "enabled", default=True),
         "max_workers": config.getint("store", "max_workers", default=1),
-        "data_dir": config.get("store", "data_dir", default="cde/data"),
+        "data_dir": config.get("store", "data_dir", default="spiders/cde/data"),
         "database_path": config.get(
-            "store", "database_path", default="cde/data/database.db"
+            "store", "database_path", default="spiders/cde/data/database.db"
         ),
         "create_if_not_exists": config.getboolean(
             "store", "create_if_not_exists", default=True

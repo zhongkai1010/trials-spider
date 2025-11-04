@@ -417,9 +417,9 @@ def load_ini(config_path: Union[str, Path], encoding: str = "utf-8") -> IniConfi
 
     Example:
         ```python
-        from tools.ini import load_ini
+        from common.ini import load_ini
 
-        config = load_ini('cde/config.ini')
+        config = load_ini('spiders/cde/config.ini')
         start_page = config.getint('scraper', 'start_page', default=1)
         redis_host = config.get('redis', 'host', default='localhost')
         ```
@@ -445,7 +445,7 @@ def create_ini(
 
     Example:
         ```python
-        from tools.ini import create_ini
+        from common.ini import create_ini
 
         config = create_ini('config.ini', {
             'scraper': {

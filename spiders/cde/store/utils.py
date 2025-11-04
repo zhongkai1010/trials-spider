@@ -6,7 +6,7 @@
 import time
 from typing import Dict, List, Tuple
 
-from tools.sqlite import SQLiteClient
+from common.sqlite import SQLiteClient
 
 # 定义数据表字段列表（排除 registration_number, created_at, updated_at）
 # registration_number 是主键，created_at 和 updated_at 由系统自动管理

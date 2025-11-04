@@ -224,7 +224,7 @@ print(obj1 is obj2)  # 输出: True（是同一个对象）
 
 ### 实际应用案例
 
-在项目中的 `tools/redis.py` 就使用了 `__new__` 实现单例：
+在项目中的 `common/redis.py` 就使用了 `__new__` 实现单例：
 
 ```python
 class RedisClient:
@@ -845,7 +845,7 @@ class GoodClass:
 1. **从简单开始**：先掌握基本的类定义和 `__init__`
 2. **理解对象创建过程**：明白 `__new__` 和 `__init__` 的执行顺序
 3. **实践练习**：多写一些实际的项目来应用面向对象
-4. **阅读源码**：查看项目中的实际使用案例（如 `tools/redis.py`）
+4. **阅读源码**：查看项目中的实际使用案例（如 `common/redis.py`）
 
 ---
 
@@ -853,7 +853,7 @@ class GoodClass:
 
 - [Python 官方文档 - 类](https://docs.python.org/3/tutorial/classes.html)
 - [Python 数据模型 - __new__](https://docs.python.org/3/reference/datamodel.html#object.__new__)
-- 项目实际案例：`tools/redis.py`（单例模式实现）
+- 项目实际案例：`common/redis.py`（单例模式实现）
 
 ---
 

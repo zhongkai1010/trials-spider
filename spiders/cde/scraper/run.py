@@ -11,15 +11,15 @@ from typing import Dict
 
 from playwright.sync_api import sync_playwright  # type: ignore
 
-# 必须在导入 tools 包之前添加项目根目录到 sys.path
+# 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from tools.browser import create_browser, create_browser_context, create_browser_page
-from tools.file import get_full_path
-from tools.thread import calculate_page_range_tasks, run_thread_pool_tasks
+from common.browser import create_browser, create_browser_context, create_browser_page
+from common.file import get_full_path
+from common.thread import calculate_page_range_tasks, run_thread_pool_tasks
 
 # 导入辅助函数
-from cde.scraper.utils import (
+from spiders.cde.scraper.utils import (
     get_filename,
     go_to_next_trial,
     navigate_to_detail_page,
@@ -79,7 +79,7 @@ def process_pages_range(
         try:
             # 从配置中读取目标URL和保存目录
             target_url = scraper_config.get("target_url", "")
-            save_dir = scraper_config.get("save_dir", "cde/files")
+            save_dir = scraper_config.get("save_dir", "spiders/cde/files")
             page_timeout = scraper_config.get("page_timeout", 30) * 1000  # 转换为毫秒
 
             # 直接创建页面
@@ -217,7 +217,7 @@ def run(config: Dict):
     print(f"多余页面分配: {total_pages % max_workers} 页")
 
     # 打印文件保存路径（与实际保存路径保持一致）
-    save_dir = scraper_config.get("save_dir", "cde/files")
+    save_dir = scraper_config.get("save_dir", "spiders/cde/files")
     # 使用公共文件库获取完整路径
     save_path = get_full_path(save_dir)
 

@@ -10,14 +10,14 @@ from typing import Dict, List
 
 import orjson
 
-# 必须在导入 tools 包之前添加项目根目录到 sys.path
+# 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from tools.file import delete_file, get_file_content, get_file_list, get_full_path
-from tools.sqlite import SQLiteClient
-from tools.thread import calculate_thread_tasks, run_thread_pool_tasks
+from common.file import delete_file, get_file_content, get_file_list, get_full_path
+from common.sqlite import SQLiteClient
+from common.thread import calculate_thread_tasks, run_thread_pool_tasks
 
-from cde.store.utils import (
+from spiders.cde.store.utils import (
     create_table_if_not_exists,
     insert_or_replace_data,
 )

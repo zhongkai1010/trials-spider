@@ -7,20 +7,20 @@ from typing import Dict, List, Optional, Tuple
 
 import orjson
 
-# 必须在导入 tools 包之前添加项目根目录到 sys.path
+# 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from pathlib import Path
 
-from tools.file import (
+from common.file import (
     delete_file,
     get_file_content,
     get_file_list,
     get_full_path,
 )
-from tools.thread import calculate_thread_tasks, run_process_pool_tasks
+from common.thread import calculate_thread_tasks, run_process_pool_tasks
 
-from cde.parser.parser import parse_from_html
+from spiders.cde.parser.parser import parse_from_html
 
 
 def initialize_paths(
@@ -254,7 +254,7 @@ def run(config: Dict):
     """
     # 从配置中读取解析目录和输出目录（配置已在程序启动时验证）
     parser_config = config.get("parser", {})
-    parser_dir = parser_config.get("parser_dir", "cde/files")
+    parser_dir = parser_config.get("parser_dir", "spiders/cde/files")
     output_dir = parser_config.get("output_dir", "")
     delete_source_file = parser_config.get("delete_source_file", False)
 

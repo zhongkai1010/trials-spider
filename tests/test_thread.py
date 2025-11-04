@@ -2,7 +2,7 @@ import sys
 import os
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from tools.thread import calculate_thread_tasks, run_thread_pool_tasks
+from common.thread import calculate_thread_tasks, run_thread_pool_tasks
 
 
 def test_calculate_thread_tasks():

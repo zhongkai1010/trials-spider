@@ -211,7 +211,7 @@ def new_context(
     Example:
         ```python
         from playwright.sync_api import sync_playwright
-        from tools.firefox import new_context
+        from common.firefox import new_context
 
         with sync_playwright() as playwright:
             browser = playwright.firefox.launch(headless=False)
@@ -317,7 +317,7 @@ def launch_persistent_context(
     Example:
         ```python
         from playwright.sync_api import sync_playwright
-        from tools.firefox import launch_persistent_context
+        from common.firefox import launch_persistent_context
 
         with sync_playwright() as playwright:
             context = launch_persistent_context(

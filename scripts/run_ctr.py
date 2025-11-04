@@ -9,13 +9,16 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 from typing import List, Tuple
 
 from playwright.sync_api import Playwright, sync_playwright
 
 # 文件写入锁，确保多线程安全写入
 file_lock = threading.Lock()
-OUTPUT_FILE = "chictr_output.txt"
+# 输出文件路径（相对于项目根目录）
+project_root = Path(__file__).parent.parent
+OUTPUT_FILE = str(project_root / "spiders" / "ctr" / "chictr_output.txt")
 
 
 def write_to_file(lines: List[str]):
@@ -532,3 +535,4 @@ def main():
 # 运行程序
 if __name__ == "__main__":
     main()
+

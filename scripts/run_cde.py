@@ -10,10 +10,10 @@ from pathlib import Path
 # 必须在导入项目模块之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from cde.config import load_and_validate_config
-from cde.parser.run import run as parser_run
-from cde.scraper.run import run as scraper_run
-from cde.store.run import run as store_run
+from spiders.cde.config import load_and_validate_config
+from spiders.cde.parser.run import run as parser_run
+from spiders.cde.scraper.run import run as scraper_run
+from spiders.cde.store.run import run as store_run
 
 # isort: on
 
@@ -46,9 +46,9 @@ def main():
         - parser: 解析配置字典
         - store: 存储配置字典（包含 SQLite 配置）
     """
-    # 获取配置文件路径
-    current_dir = Path(__file__).parent
-    config_path = current_dir / "config.ini"
+    # 获取配置文件路径（配置文件在 spiders/cde/ 目录下）
+    project_root = Path(__file__).parent.parent
+    config_path = project_root / "spiders" / "cde" / "config.ini"
 
     # 加载并验证配置
     print(f"加载配置文件: {config_path}")
@@ -88,3 +88,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

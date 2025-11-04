@@ -10,10 +10,10 @@ from pathlib import Path
 
 from playwright.sync_api import Page  # type: ignore
 
-# 必须在导入 tools 包之前添加项目根目录到 sys.path
+# 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from tools.file import get_full_path
+from common.file import get_full_path
 
 
 def get_filename(page: Page) -> str:

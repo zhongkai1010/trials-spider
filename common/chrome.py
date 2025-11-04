@@ -274,7 +274,7 @@ def new_context(
     Example:
         ```python
         from playwright.sync_api import sync_playwright
-        from tools.chrome import new_context
+        from common.chrome import new_context
 
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=False)
@@ -380,7 +380,7 @@ def launch_persistent_context(
     Example:
         ```python
         from playwright.sync_api import sync_playwright
-        from tools.chrome import launch_persistent_context
+        from common.chrome import launch_persistent_context
 
         with sync_playwright() as playwright:
             context = launch_persistent_context(

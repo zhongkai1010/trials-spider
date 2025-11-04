@@ -3,7 +3,7 @@ import os
 import time
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from tools.redis import get_redis_client
+from common.redis import get_redis_client
 
 
 def test_redis_basic():
