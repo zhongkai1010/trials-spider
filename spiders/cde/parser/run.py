@@ -18,32 +18,33 @@ from common.file import (
     get_file_list,
     get_full_path,
 )
+import shutil
 from common.thread import calculate_thread_tasks, run_process_pool_tasks
 
 from spiders.cde.parser.parser import parse_from_html
 
 
 def initialize_paths(
-    parser_dir: str, output_dir: str
-) -> Tuple[Optional[Path], Optional[Path]]:
+    parser_dir: str, output_dir: str, save_dir: Optional[str] = None
+) -> Tuple[Optional[Path], Optional[Path], Optional[str]]:
     """
     初始化路径（配置已在程序启动时验证）
 
     Args:
         parser_dir: 解析文件读取目录
-        save_dir: 解析结果保存目录
         output_dir: 输出目录（JSON 文件保存目录）
+        save_dir: 解析结果保存目录（可选，用于保存原始 HTML 文件）
 
     Returns:
-        Tuple[Optional[Path], Optional[Path]]:
-        (parser_path, output_path)，如果出错返回 None
+        Tuple[Optional[Path], Optional[Path], Optional[str]]:
+        (parser_path, output_path, save_dir)，如果出错返回 None
     """
     # 获取解析目录的完整路径
     try:
         parser_path = get_full_path(parser_dir)
     except ValueError as e:
         print(f"路径错误: {e}")
-        return None, None
+        return None, None, None
 
     # 获取输出目录的完整路径
     try:
@@ -52,8 +53,19 @@ def initialize_paths(
         output_path.mkdir(parents=True, exist_ok=True)
     except ValueError as e:
         print(f"输出目录路径错误: {e}")
-        return None, None
-    return parser_path, output_path
+        return None, None, None
+
+    # 如果提供了 save_dir，转换为绝对路径
+    save_dir_str = None
+    if save_dir:
+        try:
+            save_dir_path = get_full_path(save_dir)
+            save_dir_str = str(save_dir_path)
+        except ValueError as e:
+            print(f"保存目录路径错误: {e}")
+            save_dir_str = None
+
+    return parser_path, output_path, save_dir_str
 
 
 def get_html_files(parser_path: Path) -> Optional[List[Path]]:
@@ -110,15 +122,32 @@ def save_json_file(data: Dict, output_path: Path, registration_number: str) -> b
 def handle_file_after_parsing(
     file: Path,
     delete_source_file: bool,
+    save_dir: Optional[str] = None,
 ) -> None:
     """
-    处理解析后的文件（删除或保留）
+    处理解析后的文件（保存到 save_dir，然后删除或保留）
 
     Args:
         file: 原始 HTML 文件路径
         delete_source_file: 是否删除原始文件
+        save_dir: 保存目录（如果提供，则在删除前先保存文件到此目录）
     """
     try:
+        # 如果提供了 save_dir，先保存文件
+        if save_dir:
+            try:
+                save_path = Path(save_dir)
+                # 确保保存目录存在
+                save_path.mkdir(parents=True, exist_ok=True)
+                # 复制文件到保存目录
+                dest_file = save_path / file.name
+                shutil.copy2(file, dest_file)
+            except Exception as e:
+                error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
+                print(f"✗ 保存文件到 {save_dir} 时出错: {error_msg}")
+                # 保存失败不影响后续删除操作
+
+        # 删除原始文件（如果配置要求删除）
         if delete_source_file:
             delete_file(str(file))
     except Exception:
@@ -130,6 +159,7 @@ def process_single_file(
     file: Path,
     output_path: Path,
     delete_source_file: bool,
+    save_dir: Optional[str] = None,
 ) -> Tuple[bool, bool]:
     """
     处理单个文件（读取、解析、保存JSON、删除文件）
@@ -138,6 +168,7 @@ def process_single_file(
         file: HTML 文件路径
         output_path: 输出目录路径
         delete_source_file: 是否删除原始文件
+        save_dir: 保存目录（如果提供，则在删除前先保存文件到此目录）
 
     Returns:
         Tuple[bool, bool]: (是否成功, 是否跳过)
@@ -158,8 +189,8 @@ def process_single_file(
         if not save_json_file(parsed_data, output_path, registration_number):
             return False, False  # 失败
 
-        # 处理文件删除/保留逻辑
-        handle_file_after_parsing(file, delete_source_file)
+        # 处理文件删除/保留逻辑（会在删除前保存到 save_dir）
+        handle_file_after_parsing(file, delete_source_file, save_dir)
 
         return True, False  # 成功
 
@@ -177,6 +208,7 @@ def process_files_range(
     thread_id: int,
     output_path: str,
     delete_source_file: bool,
+    save_dir: Optional[str] = None,
 ) -> Dict:
     """
     处理指定范围的文件
@@ -188,6 +220,7 @@ def process_files_range(
         thread_id: 线程ID
         output_path: 输出目录路径
         delete_source_file: 是否删除原始文件
+        save_dir: 保存目录（如果提供，则在删除前先保存文件到此目录）
 
     Returns:
         dict: 处理结果
@@ -209,6 +242,7 @@ def process_files_range(
                 file,
                 output_path_obj,
                 delete_source_file,
+                save_dir,
             )
             if skipped:
                 error_count += 1
@@ -257,9 +291,12 @@ def run(config: Dict):
     parser_dir = parser_config.get("parser_dir", "spiders/cde/files")
     output_dir = parser_config.get("output_dir", "")
     delete_source_file = parser_config.get("delete_source_file", False)
+    save_dir = parser_config.get("save_dir")
 
-    # 初始化路径
-    parser_path, output_path = initialize_paths(parser_dir, output_dir)
+    # 初始化路径（包括 save_dir 的处理）
+    parser_path, output_path, save_dir = initialize_paths(
+        parser_dir, output_dir, save_dir
+    )
     if parser_path is None or output_path is None:
         return
 
@@ -307,6 +344,7 @@ def run(config: Dict):
     # 构建任务参数（将 Path 转换为字符串以支持多进程序列化）
     file_list_str = [str(f) for f in file_list]
     output_path_str = str(output_path)
+    save_dir_str = str(save_dir) if save_dir else None
     task_args = [
         (
             file_list_str,
@@ -315,6 +353,7 @@ def run(config: Dict):
             i + 1,
             output_path_str,
             delete_source_file,
+            save_dir_str,
         )
         for i, (start, end) in enumerate(tasks)
     ]
