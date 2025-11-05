@@ -14,14 +14,13 @@ import orjson
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from common.file import delete_file, get_file_content, get_file_list, get_full_path
-from common.log import setup_logger_from_config
+from common.file import delete_file, get_file_content, get_file_list
 from common.sqlite import SQLiteClient
 from common.thread import calculate_thread_tasks, run_thread_pool_tasks
 
-from spiders.cde.store.utils import (
-    create_table_if_not_exists,
-    insert_or_replace_data,
+from spiders.cde.store import (
+    create_clinical_trials_table,
+    insert_or_replace_clinical_trials_data,
 )
 
 # 创建 logger（将在 run 函数中根据配置初始化）
@@ -83,7 +82,7 @@ def process_files_range(
                 continue
 
             # 写入 SQLite 数据库
-            insert_or_replace_data(thread_db, data)
+            insert_or_replace_clinical_trials_data(thread_db, data)
             success_count += 1
 
             # 根据配置删除原始文件
@@ -129,6 +128,7 @@ def run(config: Dict):
             - scraper: 抓取器配置字典（包含浏览器配置）
             - parser: 解析配置字典
             - store: 存储配置字典（包含 SQLite 配置）
+                - enabled: 是否启用存储任务
                 - data_dir: 数据目录（JSON 文件所在目录）
                 - database_path: SQLite 数据库文件路径
                 - max_workers: 并发线程数
@@ -137,20 +137,15 @@ def run(config: Dict):
                 - delete_source_file: 存储成功后是否删除原始 JSON 文件
             - 其他可能的配置项
     """
-    # 根据配置初始化 logger
-    cde_dir = Path(__file__).parent.parent
-    default_log_dir = cde_dir / "logs"
-    setup_logger_from_config(
-        config=config,
-        logger_name=__name__,
-        default_log_filename="store.log",
-        default_log_dir=default_log_dir,
-    )
-
     # 从配置中读取存储配置
     store_config = config.get("store", {})
-    data_dir = store_config.get("data_dir", "")
-    database_path = store_config.get("database_path", "")
+
+    # 检查是否启用
+    if not store_config.get("enabled", True):
+        logger.info("存储任务已禁用，跳过执行")
+        return
+    data_dir = store_config.get("data_dir")
+    database_path = store_config.get("database_path")
     max_workers = store_config.get("max_workers", 1)
     create_if_not_exists = store_config.get("create_if_not_exists", True)
     use_wal_mode = store_config.get("use_wal_mode", True)
@@ -165,18 +160,15 @@ def run(config: Dict):
         logger.error("数据库路径不能为空")
         return
 
-    # 获取数据目录的完整路径
-    try:
-        data_path = get_full_path(data_dir)
-        if not data_path.exists():
-            logger.error(f"数据目录不存在: {data_path}")
-            return
-        if not data_path.is_dir():
-            logger.error(f"数据路径不是目录: {data_path}")
-            return
-    except ValueError as e:
-        logger.error(f"数据目录路径错误: {e}")
+    # 验证数据目录（路径已在 config.py 中处理为绝对路径的 Path 对象）
+    if not data_dir.exists():
+        logger.error(f"数据目录不存在: {data_dir}")
         return
+    if not data_dir.is_dir():
+        logger.error(f"数据路径不是目录: {data_dir}")
+        return
+
+    data_path = data_dir
 
     # 获取 JSON 文件列表
     try:
@@ -198,27 +190,23 @@ def run(config: Dict):
     logger.info(f"找到 {len(file_list)} 个 JSON 文件")
     logger.info(f"数据库路径: {database_path}")
 
-    # 获取数据库文件的完整路径
-    try:
-        db_path_obj = get_full_path(database_path)
-        db_path_str = str(db_path_obj)
+    # 数据库路径已经是 Path 对象
+    db_path_obj = database_path
+    db_path_str = str(db_path_obj)
 
-        # 检查数据库是否存在
-        db_exists = db_path_obj.exists()
+    # 检查数据库是否存在
+    db_exists = db_path_obj.exists()
 
-        if not db_exists:
-            if create_if_not_exists:
-                logger.info(f"数据库文件不存在，正在创建: {db_path_str}")
-                # 确保数据库文件的父目录存在
-                db_path_obj.parent.mkdir(parents=True, exist_ok=True)
-            else:
-                logger.error(f"数据库文件不存在: {db_path_str}")
-                return
+    if not db_exists:
+        if create_if_not_exists:
+            logger.info(f"数据库文件不存在，正在创建: {db_path_str}")
+            # 确保数据库文件的父目录存在
+            db_path_obj.parent.mkdir(parents=True, exist_ok=True)
         else:
-            logger.info(f"数据库文件已存在: {db_path_str}")
-    except ValueError as e:
-        logger.error(f"数据库路径错误: {e}")
-        return
+            logger.error(f"数据库文件不存在: {db_path_str}")
+            return
+    else:
+        logger.info(f"数据库文件已存在: {db_path_str}")
 
     # 创建数据库连接并初始化表结构（如果不存在）
     try:
@@ -231,7 +219,7 @@ def run(config: Dict):
             db.execute_and_commit("PRAGMA journal_mode=WAL")
 
         # 创建表（如果不存在）
-        create_table_if_not_exists(db)
+        create_clinical_trials_table(db)
         db.close()
         logger.info("数据库初始化完成")
     except Exception as e:

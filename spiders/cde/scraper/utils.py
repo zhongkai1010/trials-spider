@@ -13,7 +13,49 @@ from playwright.sync_api import Page  # type: ignore
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from common.file import get_full_path
+
+# =============================================================================
+# 日志格式化函数
+# =============================================================================
+
+
+def format_thread_start(thread_id: int, start_page: int, end_page: int) -> str:
+    """格式化线程开始处理日志"""
+    return f"线程 {thread_id} 开始处理：第 {start_page} 到 {end_page} 项"
+
+
+def format_page_saved(
+    thread_id: int, start_page: int, end_page: int, page_num: int, filepath: str
+) -> str:
+    """格式化页面保存日志"""
+    return f"处理【线程 {thread_id}】【{start_page}-{end_page}】【{page_num}】 页面已保存到: {filepath}"
+
+
+def format_page_error(thread_id: int, page_num: int, error: Exception) -> str:
+    """格式化页面处理错误日志"""
+    return f"线程 {thread_id} 处理第 {page_num} 页时出错: {error}"
+
+
+def format_thread_complete(
+    thread_id: int, processed_count: int, total_pages: int
+) -> str:
+    """格式化线程完成日志"""
+    return f"线程 {thread_id} 完成：处理了 {processed_count}/{total_pages} 页"
+
+
+def format_avg_pages_per_thread(total_pages: int, max_workers: int) -> str:
+    """格式化平均每个线程处理页数日志"""
+    return f"平均每个线程处理: {total_pages // max_workers} 页"
+
+
+def format_extra_pages(total_pages: int, max_workers: int) -> str:
+    """格式化多余页面分配日志"""
+    return f"多余页面分配: {total_pages % max_workers} 页"
+
+
+def format_task_range(thread_num: int, start: int, end: int, count: int) -> str:
+    """格式化任务范围日志"""
+    return f"  线程 {thread_num}: 第 {start} 到 {end} 项 (共 {count} 项)"
 
 
 def get_filename(page: Page) -> str:
@@ -50,7 +92,7 @@ def get_filename(page: Page) -> str:
 def save_page(
     page: Page,
     filename: str,
-    save_dir: str,
+    save_dir: Path,
 ) -> str:
     """
     保存页面内容到文件
@@ -58,20 +100,17 @@ def save_page(
     Args:
         page: Playwright 页面对象
         filename: 文件名（不含扩展名）
-        save_dir: 保存目录路径（相对路径或绝对路径）
+        save_dir: 保存目录路径（Path 对象，已在 config.py 中处理为绝对路径）
 
     Returns:
         str: 保存的文件路径
     """
-    # 使用公共函数获取完整路径（绝对路径）
-    save_path = get_full_path(save_dir)
-
     # 确保保存目录存在
-    save_path.mkdir(parents=True, exist_ok=True)
+    save_dir.mkdir(parents=True, exist_ok=True)
 
     # 获取页面源码并保存
     page_content = page.content()
-    filepath = save_path / f"{filename}.html"
+    filepath = save_dir / f"{filename}.html"
 
     with open(filepath, "w", encoding="utf-8") as f:
         f.write(page_content)

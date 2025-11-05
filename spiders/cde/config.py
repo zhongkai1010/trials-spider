@@ -11,6 +11,31 @@ from typing import Any, Dict, Tuple
 from common.ini import load_ini
 
 
+def _resolve_path(path_str: str, config_dir: Path, default_path: Path) -> Path:
+    """解析路径配置
+
+    Args:
+        path_str: 路径字符串（可以是空字符串、相对路径或绝对路径）
+        config_dir: 配置文件所在目录（作为相对路径的基准）
+        default_path: 默认路径（当 path_str 为空时使用）
+
+    Returns:
+        Path: 解析后的绝对路径
+    """
+    if not path_str or not path_str.strip():
+        return default_path.resolve()
+
+    path_str = path_str.strip()
+    path_obj = Path(path_str)
+
+    # 如果是绝对路径，直接使用
+    if path_obj.is_absolute():
+        return path_obj.resolve()
+
+    # 如果是相对路径，相对于配置文件目录
+    return (config_dir / path_str).resolve()
+
+
 def load_config_file(config_path: Path) -> Tuple[bool, Any]:
     """
     加载配置文件
@@ -28,19 +53,27 @@ def load_config_file(config_path: Path) -> Tuple[bool, Any]:
         return False, str(e)
 
 
-def get_scraper_config(config) -> Dict:
+def get_scraper_config(config, config_dir: Path) -> Dict:
     """
     获取抓取器配置
 
     Args:
         config: ConfigParser 对象
+        config_dir: 配置文件所在目录
 
     Returns:
         Dict: 抓取器配置字典
     """
-    save_dir = config.get("scraper", "save_dir", default="")
-    if not save_dir:
-        save_dir = config.get("parser", "parser_dir", default="spiders/cde/files")
+    # 处理保存目录路径
+    save_dir_str = config.get("scraper", "save_dir", default="")
+    if not save_dir_str:
+        # 如果 save_dir 为空，尝试使用 parser_dir
+        save_dir_str = config.get("parser", "parser_dir", default="")
+    if not save_dir_str:
+        # 如果还是为空，使用默认路径
+        save_dir_str = "spiders/cde/data/html"
+    default_save_dir = config_dir / "data" / "html"
+    save_dir = _resolve_path(save_dir_str, config_dir, default_save_dir)
 
     # 处理权限列表
     permissions_str = config.get("scraper", "permissions", default="geolocation")
@@ -69,34 +102,53 @@ def get_scraper_config(config) -> Dict:
     }
 
 
-def get_parser_config(config) -> Dict:
+def get_parser_config(config, config_dir: Path) -> Dict:
     """
     获取解析配置
 
     Args:
         config: ConfigParser 对象
+        config_dir: 配置文件所在目录
 
     Returns:
         Dict: 解析配置字典
     """
+    # 处理解析目录路径
+    parser_dir_str = config.get("parser", "parser_dir", default="")
+    default_parser_dir = config_dir / "data" / "html"
+    parser_dir = _resolve_path(parser_dir_str, config_dir, default_parser_dir)
+
+    # 处理输出目录路径
+    output_dir_str = config.get("parser", "output_dir", default="")
+    default_output_dir = config_dir / "data" / "json"
+    output_dir = _resolve_path(output_dir_str, config_dir, default_output_dir)
+
+    # 处理保存目录路径（可选）
+    save_dir_str = config.get("parser", "save_dir", default="")
+    save_dir = None
+    if save_dir_str:
+        default_save_dir = config_dir / "data" / "html_backup"
+        save_dir = _resolve_path(save_dir_str, config_dir, default_save_dir)
+
     return {
         "enabled": config.getboolean("parser", "enabled", default=True),
         "max_workers": config.getint("parser", "max_workers", default=1),
-        "parser_dir": config.get("parser", "parser_dir", default="spiders/cde/files"),
-        "save_dir": config.get("parser", "save_dir", default=""),
-        "output_dir": config.get("parser", "output_dir", default=""),
+        "parser_dir": parser_dir,
+        "save_dir": save_dir,
+        "output_dir": output_dir,
         "delete_source_file": config.getboolean(
             "parser", "delete_source_file", default=False
         ),
     }
 
 
-def get_log_config(config) -> Dict:
+def get_log_config(config, config_dir: Path) -> Dict:
     """
     获取日志配置
 
     Args:
         config: ConfigParser 对象
+        config_dir: 配置文件所在目录
 
     Returns:
         Dict: 日志配置字典
@@ -113,10 +165,15 @@ def get_log_config(config) -> Dict:
     level_str = config.get("log", "level", default="INFO").upper()
     level = level_map.get(level_str, logging.INFO)
 
+    # 处理日志目录路径
+    log_dir_str = config.get("log", "log_dir", default="")
+    default_log_dir = config_dir / "logs"
+    log_dir = _resolve_path(log_dir_str, config_dir, default_log_dir)
+
     return {
         "enabled": config.getboolean("log", "enabled", default=True),
         "level": level,
-        "log_dir": config.get("log", "log_dir", default=""),
+        "log_dir": log_dir,
         "log_filename": config.get("log", "log_filename", default="scraper.log"),
         "console": config.getboolean("log", "console", default=True),
         "file": config.getboolean("log", "file", default=True),
@@ -124,23 +181,32 @@ def get_log_config(config) -> Dict:
     }
 
 
-def get_store_config(config) -> Dict:
+def get_store_config(config, config_dir: Path) -> Dict:
     """
     获取存储配置
 
     Args:
         config: ConfigParser 对象
+        config_dir: 配置文件所在目录
 
     Returns:
         Dict: 存储配置字典
     """
+    # 处理数据目录路径
+    data_dir_str = config.get("store", "data_dir", default="")
+    default_data_dir = config_dir / "data" / "json"
+    data_dir = _resolve_path(data_dir_str, config_dir, default_data_dir)
+
+    # 处理数据库路径
+    database_path_str = config.get("store", "database_path", default="")
+    default_database_path = config_dir / "data" / "database.db"
+    database_path = _resolve_path(database_path_str, config_dir, default_database_path)
+
     return {
         "enabled": config.getboolean("store", "enabled", default=True),
         "max_workers": config.getint("store", "max_workers", default=1),
-        "data_dir": config.get("store", "data_dir", default="spiders/cde/data"),
-        "database_path": config.get(
-            "store", "database_path", default="spiders/cde/data/database.db"
-        ),
+        "data_dir": data_dir,
+        "database_path": database_path,
         "create_if_not_exists": config.getboolean(
             "store", "create_if_not_exists", default=True
         ),
@@ -152,20 +218,23 @@ def get_store_config(config) -> Dict:
     }
 
 
-def build_full_config(config) -> Dict:
+def build_full_config(config, config_path: Path) -> Dict:
     """
     构建完整的配置字典
 
     Args:
         config: ConfigParser 对象
+        config_path: 配置文件路径
 
     Returns:
         Dict: 完整的配置字典
     """
-    log_config = get_log_config(config)
-    scraper_config = get_scraper_config(config)
-    parser_config = get_parser_config(config)
-    store_config = get_store_config(config)
+    config_dir = config_path.parent
+
+    log_config = get_log_config(config, config_dir)
+    scraper_config = get_scraper_config(config, config_dir)
+    parser_config = get_parser_config(config, config_dir)
+    store_config = get_store_config(config, config_dir)
 
     return {
         "log": log_config,
@@ -194,7 +263,7 @@ def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
     start_page = scraper_config.get("start_page", 0)
     end_page = scraper_config.get("end_page", 0)
     max_workers = scraper_config.get("max_workers", 0)
-    save_dir = scraper_config.get("save_dir", "")
+    save_dir = scraper_config.get("save_dir")
 
     # 验证 start_page 必须大于 0
     if start_page <= 0:
@@ -216,7 +285,7 @@ def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
             f"抓取任务启用时，页面范围（结束页数-起始页数={page_range}）必须大于等于线程处理最多个数（{max_workers}）！",
         )
 
-    # 验证 save_dir 不能为空
+    # 验证 save_dir 不能为空（现在是 Path 对象）
     if not save_dir:
         return False, "抓取任务启用时，保存目录不能为空！"
 
@@ -239,21 +308,18 @@ def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
     if not parser_enabled:
         return True, ""
 
-    parser_dir = parser_config.get("parser_dir", "")
-    save_dir = parser_config.get("save_dir", "")
-    output_dir = parser_config.get("output_dir", "")
+    parser_dir = parser_config.get("parser_dir")
+    output_dir = parser_config.get("output_dir")
 
-    # 验证 parser_dir 不能为空
+    # 验证 parser_dir 不能为空（现在是 Path 对象）
     if not parser_dir:
         return False, "解析任务启用时，解析目录不能为空！"
 
-    # 验证 save_dir 不能为空
-    if not save_dir:
-        return False, "解析任务启用时，保存目录不能为空！"
-
-    # 验证 output_dir 不能为空
+    # 验证 output_dir 不能为空（现在是 Path 对象）
     if not output_dir:
         return False, "解析任务启用时，输出目录不能为空！"
+
+    # save_dir 是可选的，不需要验证
 
     return True, ""
 
@@ -274,13 +340,13 @@ def validate_store_config(store_config: Dict) -> Tuple[bool, str]:
     if not store_enabled:
         return True, ""
 
-    # 验证 data_dir 不能为空
-    data_dir = store_config.get("data_dir", "")
+    # 验证 data_dir 不能为空（现在是 Path 对象）
+    data_dir = store_config.get("data_dir")
     if not data_dir:
         return False, "存储任务启用时，数据目录不能为空！"
 
-    # 验证 database_path 不能为空
-    database_path = store_config.get("database_path", "")
+    # 验证 database_path 不能为空（现在是 Path 对象）
+    database_path = store_config.get("database_path")
     if not database_path:
         return False, "存储任务启用时，数据库路径不能为空！"
 
@@ -340,7 +406,7 @@ def load_and_validate_config(config_path: Path) -> Tuple[bool, Dict, str]:
 
     # 2. 构建配置字典
     try:
-        full_config = build_full_config(config_or_error)
+        full_config = build_full_config(config_or_error, config_path)
     except Exception as e:
         return False, {}, f"构建配置失败: {e}"
 
