@@ -3,10 +3,17 @@
 提供页面加载、数据提取、格式化等工具函数。
 """
 
+import os
+import sys
 import time
-from typing import Tuple
+from typing import Callable, Dict, List, Tuple
 
 from playwright.sync_api import Page
+
+# 必须在导入 common 包之前添加项目根目录到 sys.path
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+
+from common.browser import create_browser, create_browser_context
 
 
 def load_page(
@@ -26,26 +33,6 @@ def load_page(
     page.goto(url)
     page.wait_for_load_state("networkidle")
     time.sleep(1)
-
-
-def get_total_count(page: Page) -> Tuple[int, int]:
-    """
-    获取总记录数和总页数
-
-    Args:
-        page: Playwright 页面对象
-
-    Returns:
-        tuple: (total_count, total_page)
-    """
-    total_count_element = page.locator("#data-total")
-    text_content = total_count_element.text_content()
-    if text_content is None:
-        raise ValueError("无法获取总记录数，元素文本内容为空")
-    total_count = int(text_content)
-    total_page = total_count // 10 + 1
-
-    return total_count, total_page
 
 
 def get_table_rows(page: Page) -> Tuple:
@@ -125,16 +112,258 @@ def extract_row_data(cells, clean_text_func) -> dict:
     }
 
 
-def format_output(data: dict) -> str:
-    """
-    格式化输出数据（用于日志记录）
+def format_data_insert_success(thread_id: int, registration_number: str) -> str:
+    """格式化数据插入成功日志
 
     Args:
-        data: 包含注册号、注册题目、机构、ID、研究类型、注册时间的字典
+        thread_id: 线程ID
+        registration_number: 注册号
 
     Returns:
-        str: 格式化后的字符串
+        str: 格式化后的日志消息
     """
-    proj_id = data.get("id", "")
-    id_part = f" ID：{proj_id}" if proj_id else ""
-    return f"注册号：{data['registration_number']} 注册题目：{data['research_title']} 机构：{data['institution']}{id_part} 研究类型：{data['research_type']} 注册时间：{data['registration_time']}"
+    return f"线程 {thread_id} 新增数据成功：注册号={registration_number}"
+
+
+def format_data_exists(thread_id: int, registration_number: str) -> str:
+    """格式化数据已存在日志
+
+    Args:
+        thread_id: 线程ID
+        registration_number: 注册号
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return f"线程 {thread_id} 数据已存在，跳过：注册号={registration_number}"
+
+
+def format_data_insert_error(
+    thread_id: int, registration_number: str, error: Exception
+) -> str:
+    """格式化数据插入失败日志
+
+    Args:
+        thread_id: 线程ID
+        registration_number: 注册号
+        error: 错误对象
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return f"线程 {thread_id} 新增数据失败：注册号={registration_number}, 错误={error}"
+
+
+def format_page_range_start(thread_id: int, start_page: int, end_page: int) -> str:
+    """格式化页面范围处理开始日志
+
+    Args:
+        thread_id: 线程ID
+        start_page: 起始页
+        end_page: 结束页
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return f"线程 {thread_id} 开始处理页面范围：第 {start_page} 页到第 {end_page} 页"
+
+
+def format_page_start(
+    thread_id: int, start_page: int, end_page: int, page_num: int
+) -> str:
+    """格式化单页处理开始日志
+
+    Args:
+        thread_id: 线程ID
+        start_page: 起始页范围
+        end_page: 结束页范围
+        page_num: 当前页码
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return f"线程 {thread_id} (范围: {start_page}-{end_page}) 开始处理第 {page_num} 页"
+
+
+def format_page_complete(
+    thread_id: int,
+    start_page: int,
+    end_page: int,
+    page_num: int,
+    success_count: int,
+    error_count: int,
+) -> str:
+    """格式化单页处理完成日志
+
+    Args:
+        thread_id: 线程ID
+        start_page: 起始页范围
+        end_page: 结束页范围
+        page_num: 当前页码
+        success_count: 成功数量
+        error_count: 失败数量
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return f"线程 {thread_id} (范围: {start_page}-{end_page}) 完成第 {page_num} 页：成功={success_count}, 失败={error_count}"
+
+
+def format_page_error(
+    thread_id: int, start_page: int, end_page: int, page_num: int, error: Exception
+) -> str:
+    """格式化单页处理错误日志
+
+    Args:
+        thread_id: 线程ID
+        start_page: 起始页范围
+        end_page: 结束页范围
+        page_num: 当前页码
+        error: 错误对象
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return f"线程 {thread_id} (范围: {start_page}-{end_page}) 处理第 {page_num} 页时出错: {error}"
+
+
+def format_page_range_complete(
+    thread_id: int,
+    start_page: int,
+    end_page: int,
+    processed_count: int,
+    total_success: int,
+    total_error: int,
+) -> str:
+    """格式化页面范围处理完成日志
+
+    Args:
+        thread_id: 线程ID
+        start_page: 起始页范围
+        end_page: 结束页范围
+        processed_count: 处理页数
+        total_success: 总成功数
+        total_error: 总失败数
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return (
+        f"线程 {thread_id} (范围: {start_page}-{end_page}) 处理完成："
+        f"总页数={processed_count}, 成功={total_success}, 失败={total_error}"
+    )
+
+
+def process_table_rows(
+    rows_element,
+    rows_count: int,
+    clean_text_func: Callable[[str], str],
+    extract_row_data_func: Callable,
+) -> List[dict]:
+    """处理表格所有行
+
+    Args:
+        rows_element: 行元素定位器
+        rows_count: 总行数
+        clean_text_func: 文本清理函数
+        extract_row_data_func: 数据提取函数
+
+    Returns:
+        List[dict]: 所有行的数据字典列表
+    """
+    output_data = []
+    # 从第2行开始处理（跳过表头）
+    for row_num in range(2, rows_count + 1):
+        try:
+            row_element = rows_element.nth(row_num - 1)
+
+            # 等待行元素可见
+            row_element.wait_for(state="visible", timeout=5000)
+
+            # 获取该行的所有文本内容
+            cells = row_element.locator("td").all()
+
+            # 提取行数据
+            row_data = extract_row_data_func(cells, clean_text_func)
+
+            # 添加到输出列表
+            output_data.append(row_data)
+
+        except (TimeoutError, AttributeError, ValueError, RuntimeError):
+            # 错误处理由调用方决定是否记录
+            continue
+
+    return output_data
+
+
+def create_browser_context_from_config(playwright, config: Dict):
+    """根据配置创建浏览器和上下文
+
+    Args:
+        playwright: Playwright 实例
+        config: 配置字典（scraper 或 download 配置）
+
+    Returns:
+        tuple: (browser, context)
+    """
+    browser = create_browser(
+        playwright,
+        headless=config.get("headless", True),
+        slow_mo=config.get("slow_mo", 500),
+    )
+
+    user_agent = config.get("user_agent")
+    context = create_browser_context(
+        browser,
+        viewport_width=config.get("viewport_width", 1920),
+        viewport_height=config.get("viewport_height", 1080),
+        user_agent=user_agent if user_agent else None,
+        locale=config.get("locale", "zh-CN"),
+        timezone_id=config.get("timezone", "Asia/Shanghai"),
+        permissions=config.get("permissions", ["geolocation"]),
+    )
+
+    return browser, context
+
+
+def build_result(
+    thread_id: int,
+    start_page: int | None = None,
+    end_page: int | None = None,
+    start_index: int | None = None,
+    end_index: int | None = None,
+    processed_count: int = 0,
+    success_count: int = 0,
+    error_count: int = 0,
+) -> Dict:
+    """构建处理结果字典
+
+    Args:
+        thread_id: 线程ID
+        start_page: 起始页面（页面范围时使用）
+        end_page: 结束页面（页面范围时使用）
+        start_index: 起始索引（索引范围时使用）
+        end_index: 结束索引（索引范围时使用）
+        processed_count: 处理数量
+        success_count: 成功数
+        error_count: 失败数
+
+    Returns:
+        dict: 处理结果
+    """
+    result = {
+        "thread_id": thread_id,
+        "total_processed": processed_count,
+        "success_count": success_count,
+        "error_count": error_count,
+        "status": "completed",
+    }
+
+    if start_page is not None and end_page is not None:
+        result["start_page"] = start_page
+        result["end_page"] = end_page
+    elif start_index is not None and end_index is not None:
+        result["start_index"] = start_index
+        result["end_index"] = end_index
+
+    return result

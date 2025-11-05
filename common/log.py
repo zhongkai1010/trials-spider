@@ -157,10 +157,17 @@ def setup_logger_from_config(
         level = logging.INFO
 
     # 配置 logger
+    # 优先使用传入的 default_log_filename（模块级别指定），如果未传入才使用配置中的 log_filename
+    # 这样可以让不同模块使用不同的日志文件名，同时保持配置的灵活性
+    if default_log_filename:
+        log_filename = default_log_filename
+    else:
+        log_filename = log_config.get("log_filename", "app.log")
+
     return setup_logger(
         logger_name=logger_name,
         log_dir=log_dir,
-        log_filename=log_config.get("log_filename", default_log_filename),
+        log_filename=log_filename,
         level=level,
         console=log_config.get("console", True),
         file=log_config.get("file", True),

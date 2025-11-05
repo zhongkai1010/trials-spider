@@ -6,34 +6,40 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Dict, Tuple
-
-from common.ini import load_ini
+from typing import Dict, Tuple
 
 
-def load_config_file(config_path: Path) -> Tuple[bool, Any]:
-    """
-    加载配置文件
+def _resolve_path(path_str: str, config_dir: Path, default_path: Path) -> Path:
+    """解析路径配置
 
     Args:
-        config_path: 配置文件路径
+        path_str: 路径字符串（可以是空字符串、相对路径或绝对路径）
+        config_dir: 配置文件所在目录（作为相对路径的基准）
+        default_path: 默认路径（当 path_str 为空时使用）
 
     Returns:
-        Tuple[bool, Any]: (是否成功, ConfigParser对象或错误信息)
+        Path: 解析后的绝对路径
     """
-    try:
-        config = load_ini(config_path)
-        return True, config
-    except Exception as e:
-        return False, str(e)
+    if not path_str or not path_str.strip():
+        return default_path.resolve()
+
+    path_str = path_str.strip()
+    path_obj = Path(path_str)
+
+    # 如果是绝对路径，直接使用
+    if path_obj.is_absolute():
+        return path_obj.resolve()
+
+    # 如果是相对路径，相对于配置文件目录
+    return (config_dir / path_str).resolve()
 
 
-def get_log_config(config) -> Dict:
-    """
-    获取日志配置
+def get_log_config(config, config_dir: Path) -> Dict:
+    """获取日志配置
 
     Args:
         config: ConfigParser 对象
+        config_dir: 配置文件所在目录
 
     Returns:
         Dict: 日志配置字典
@@ -50,10 +56,15 @@ def get_log_config(config) -> Dict:
     level_str = config.get("log", "level", default="INFO").upper()
     level = level_map.get(level_str, logging.INFO)
 
+    # 处理日志目录路径
+    log_dir_str = config.get("log", "log_dir", default="")
+    default_log_dir = config_dir / "logs"
+    log_dir = _resolve_path(log_dir_str, config_dir, default_log_dir)
+
     return {
         "enabled": config.getboolean("log", "enabled", default=True),
         "level": level,
-        "log_dir": config.get("log", "log_dir", default=""),
+        "log_dir": log_dir,
         "log_filename": config.get("log", "log_filename", default="scraper.log"),
         "console": config.getboolean("log", "console", default=True),
         "file": config.getboolean("log", "file", default=True),
@@ -61,12 +72,12 @@ def get_log_config(config) -> Dict:
     }
 
 
-def get_scraper_config(config) -> Dict:
-    """
-    获取抓取器配置
+def get_scraper_config(config, config_dir: Path) -> Dict:
+    """获取抓取器配置
 
     Args:
         config: ConfigParser 对象
+        config_dir: 配置文件所在目录
 
     Returns:
         Dict: 抓取器配置字典
@@ -77,17 +88,19 @@ def get_scraper_config(config) -> Dict:
 
     user_agent = config.get("scraper", "user_agent", default="")
 
+    # 处理数据库路径
+    database_path_str = config.get("scraper", "database_path", default="")
+    default_database_path = config_dir / "database.db"
+    database_path = _resolve_path(database_path_str, config_dir, default_database_path)
+
     return {
         "enabled": config.getboolean("scraper", "enabled", default=True),
         "start_page": config.getint("scraper", "start_page", default=1),
         "end_page": config.getint("scraper", "end_page", default=10),
         "max_workers": config.getint("scraper", "max_workers", default=5),
-        "database_path": config.get("scraper", "database_path", default=""),
+        "database_path": database_path,
         "base_url": config.get(
             "scraper", "base_url", default="https://www.chictr.org.cn/searchproj.html"
-        ),
-        "create_if_not_exists": config.getboolean(
-            "scraper", "create_if_not_exists", default=True
         ),
         "use_wal_mode": config.getboolean("scraper", "use_wal_mode", default=True),
         "headless": config.getboolean("scraper", "headless", default=True),
@@ -102,12 +115,12 @@ def get_scraper_config(config) -> Dict:
     }
 
 
-def get_download_config(config) -> Dict:
-    """
-    获取下载器配置
+def get_download_config(config, config_dir: Path) -> Dict:
+    """获取下载器配置
 
     Args:
         config: ConfigParser 对象
+        config_dir: 配置文件所在目录
 
     Returns:
         Dict: 下载器配置字典
@@ -118,11 +131,15 @@ def get_download_config(config) -> Dict:
 
     user_agent = config.get("download", "user_agent", default="")
 
-    download_path = config.get("download", "download_path", default="")
-    save_path = config.get("download", "save_path", default="")
-    # 如果 save_path 为空，使用 download_path
-    if not save_path:
-        save_path = download_path
+    # 处理下载路径
+    download_path_str = config.get("download", "download_path", default="")
+    default_download_path = config_dir / "download"
+    download_path = _resolve_path(download_path_str, config_dir, default_download_path)
+
+    # 处理数据库路径
+    database_path_str = config.get("download", "database_path", default="")
+    default_database_path = config_dir / "database.db"
+    database_path = _resolve_path(database_path_str, config_dir, default_database_path)
 
     return {
         "enabled": config.getboolean("download", "enabled", default=True),
@@ -131,8 +148,7 @@ def get_download_config(config) -> Dict:
         ),
         "max_workers": config.getint("download", "max_workers", default=5),
         "download_path": download_path,
-        "save_path": save_path,
-        "database_path": config.get("download", "database_path", default=""),
+        "database_path": database_path,
         "headless": config.getboolean("download", "headless", default=True),
         "slow_mo": config.getint("download", "slow_mo", default=500),
         # 浏览器配置
@@ -145,19 +161,21 @@ def get_download_config(config) -> Dict:
     }
 
 
-def build_full_config(config) -> Dict:
-    """
-    构建完整的配置字典
+def build_full_config(config, config_path: Path) -> Dict:
+    """构建完整的配置字典
 
     Args:
         config: ConfigParser 对象
+        config_path: 配置文件路径
 
     Returns:
         Dict: 完整的配置字典
     """
-    log_config = get_log_config(config)
-    scraper_config = get_scraper_config(config)
-    download_config = get_download_config(config)
+    config_dir = config_path.parent
+
+    log_config = get_log_config(config, config_dir)
+    scraper_config = get_scraper_config(config, config_dir)
+    download_config = get_download_config(config, config_dir)
 
     return {
         "log": log_config,
@@ -167,8 +185,7 @@ def build_full_config(config) -> Dict:
 
 
 def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
-    """
-    验证抓取器配置
+    """验证抓取器配置
 
     Args:
         scraper_config: 抓取器配置字典
@@ -176,6 +193,10 @@ def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
     Returns:
         Tuple[bool, str]: (是否有效, 错误信息)
     """
+    # 如果未启用，跳过验证
+    if not scraper_config.get("enabled", True):
+        return True, ""
+
     start_page = scraper_config.get("start_page", 1)
     end_page = scraper_config.get("end_page", 10)
     max_workers = scraper_config.get("max_workers", 5)
@@ -193,8 +214,7 @@ def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
 
 
 def validate_download_config(download_config: Dict) -> Tuple[bool, str]:
-    """
-    验证下载器配置
+    """验证下载器配置
 
     Args:
         download_config: 下载器配置字典
@@ -202,44 +222,13 @@ def validate_download_config(download_config: Dict) -> Tuple[bool, str]:
     Returns:
         Tuple[bool, str]: (是否有效, 错误信息)
     """
+    # 如果未启用，跳过验证
+    if not download_config.get("enabled", True):
+        return True, ""
+
     max_workers = download_config.get("max_workers", 5)
 
     if max_workers <= 0 or max_workers > 100:
         return False, f"线程数量({max_workers})必须在1-100之间"
 
     return True, ""
-
-
-def load_and_validate_config(config_path: Path) -> Tuple[bool, Dict, str]:
-    """
-    加载并验证配置文件
-
-    Args:
-        config_path: 配置文件路径
-
-    Returns:
-        Tuple[bool, Dict, str]: (是否成功, 配置字典, 错误信息)
-    """
-    # 加载配置文件
-    success, config_or_error = load_config_file(config_path)
-    if not success:
-        return False, {}, f"加载配置文件失败: {config_or_error}"
-
-    # 构建完整配置
-    full_config = build_full_config(config_or_error)
-
-    # 验证抓取器配置
-    scraper_config = full_config.get("scraper", {})
-    if scraper_config.get("enabled", True):
-        valid, error_msg = validate_scraper_config(scraper_config)
-        if not valid:
-            return False, {}, f"配置验证失败: {error_msg}"
-
-    # 验证下载器配置
-    download_config = full_config.get("download", {})
-    if download_config.get("enabled", True):
-        valid, error_msg = validate_download_config(download_config)
-        if not valid:
-            return False, {}, f"下载配置验证失败: {error_msg}"
-
-    return True, full_config, ""

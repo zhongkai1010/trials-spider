@@ -14,12 +14,10 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 import logging
 
-from common.log import setup_logger_from_config
 from common.sqlite import SQLiteClient
 from common.thread import calculate_page_range_tasks, run_thread_pool_tasks
 
-from spiders.ctr.scraper.check import validate_scraper_params
-from spiders.ctr.scraper.store import create_chictr_trials_table_if_not_exists
+from spiders.ctr.store import create_chictr_trials_table
 from spiders.ctr.scraper.task import process_pages_range
 
 # 创建 logger（将在 run 函数中根据配置初始化）
@@ -35,12 +33,12 @@ def run(config: Dict):
     Args:
         config: 配置信息字典，包含以下字段：
             - scraper: 抓取任务配置字典
+                - enabled: 是否启用
                 - start_page: 起始页数
                 - end_page: 结束页数
                 - max_workers: 线程处理最多个数
                 - database_path: 数据库文件路径
                 - base_url: 基础URL
-                - create_if_not_exists: 如果数据库不存在是否创建
                 - use_wal_mode: 是否启用 WAL 模式
                 - headless: 是否无头模式
                 - slow_mo: 操作延迟（毫秒）
@@ -51,15 +49,11 @@ def run(config: Dict):
                 - timezone: 时区
                 - permissions: 权限列表
     """
-    # 根据配置初始化 logger
-    ctr_dir = Path(__file__).parent.parent
-    default_log_dir = ctr_dir / "logs"
-    setup_logger_from_config(
-        config=config,
-        logger_name=__name__,
-        default_log_filename="scraper.log",
-        default_log_dir=default_log_dir,
-    )
+    # 检查是否启用
+    scraper_config = config.get("scraper", {})
+    if not scraper_config.get("enabled", True):
+        logger.info("抓取任务已禁用，跳过执行")
+        return
 
     logger.info("=" * 60)
     logger.info("开始执行 CHICTR 数据抓取任务")
@@ -73,7 +67,6 @@ def run(config: Dict):
     base_url = scraper_config.get(
         "base_url", "https://www.chictr.org.cn/searchproj.html"
     )
-    create_if_not_exists = scraper_config.get("create_if_not_exists", True)
     use_wal_mode = scraper_config.get("use_wal_mode", True)
 
     logger.info(
@@ -81,37 +74,17 @@ def run(config: Dict):
     )
     logger.info(f"基础URL: {base_url}")
 
-    # 验证配置参数并获取解析后的数据库路径
-    logger.info("开始验证配置参数...")
-    is_valid, error_msg, database_path_str = validate_scraper_params(config, ctr_dir)
-    if not is_valid:
-        logger.error(f"配置验证失败: {error_msg}")
-        logger.error("终止执行")
-        return
+    # 获取数据库路径（路径已在 config.py 中处理为绝对路径的 Path 对象）
+    database_path = scraper_config.get("database_path")
+    logger.info(f"数据库路径: {database_path}")
 
-    logger.info("配置参数验证通过")
-    database_path = Path(database_path_str)
-    logger.info(f"数据库路径: {database_path_str}")
-
-    # 检查数据库是否存在，如果不存在则创建
-    logger.info("检查数据库文件...")
-    db_exists = database_path.exists()
-    if db_exists:
-        logger.info(f"数据库文件已存在: {database_path_str}")
-    else:
-        if create_if_not_exists:
-            logger.info("数据库文件不存在，正在创建...")
-            # 确保数据库文件的父目录存在
-            database_path.parent.mkdir(parents=True, exist_ok=True)
-            logger.info(f"已创建数据库目录: {database_path.parent}")
-        else:
-            logger.error("数据库文件不存在且 create_if_not_exists=False，终止执行")
-            return
+    # 确保数据库文件的父目录存在
+    database_path.parent.mkdir(parents=True, exist_ok=True)
 
     # 创建数据库连接并初始化表结构（如果不存在）
     logger.info("初始化数据库连接和表结构...")
     try:
-        db = SQLiteClient(database_path_str)
+        db = SQLiteClient(str(database_path))
         # 设置 busy_timeout 以处理并发锁定
         db.conn.execute("PRAGMA busy_timeout = 30000")
         logger.info("已设置数据库 busy_timeout = 30000")
@@ -124,7 +97,7 @@ def run(config: Dict):
             logger.info("未启用 WAL 模式")
 
         # 创建表（如果不存在）
-        create_chictr_trials_table_if_not_exists(db)
+        create_chictr_trials_table(db)
         logger.info("数据库表结构初始化完成")
         db.close()
     except Exception as e:
@@ -142,7 +115,7 @@ def run(config: Dict):
 
     # 构建线程参数，传入配置信息
     thread_args = [
-        (start, end, i + 1, database_path_str, base_url, config)
+        (start, end, i + 1, str(database_path), base_url, config)
         for i, (start, end) in enumerate(tasks)
     ]
 
@@ -153,7 +126,6 @@ def run(config: Dict):
         thread_args,
         process_pages_range,
         max_workers=max_workers,
-        desc="抓取 CHICTR 数据",
     )
     logger.info("-" * 60)
     logger.info("=" * 60)

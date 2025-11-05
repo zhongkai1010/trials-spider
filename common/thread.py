@@ -16,6 +16,16 @@ def calculate_thread_tasks(
     Returns:
         List[(start, end)]: 每个线程的任务(含起止, 闭区间)
     """
+    if total_count <= 0:
+        return []
+
+    if thread_count <= 0:
+        thread_count = 1
+
+    if thread_count >= total_count:
+        # 如果线程数大于等于总数，每个线程处理一个项目
+        return [(start_index + i, start_index + i) for i in range(total_count)]
+
     base_num = total_count // thread_count
     left = total_count % thread_count
     result = []
@@ -68,7 +78,6 @@ def run_thread_pool_tasks(
     tasks: List[Tuple],
     fn: Callable[..., Any],
     max_workers: int = 5,
-    desc: Optional[str] = None,
 ) -> List[Dict]:
     """
     多线程并发调度执行任务，各任务(参数tuple)交由fn, 自动捕获异常与输出，返回所有成功结果。适用于任何并行型任务。
@@ -77,12 +86,9 @@ def run_thread_pool_tasks(
         tasks: List[Tuple]，每个元素是fn的参数元组
         fn: 任务处理函数, 需兼容 *args 方式
         max_workers: 最大并发线程数
-        desc: 用于打印的任务描述
     Returns:
         results: List[Dict|Any]，函数返回的结果列表
     """
-    if desc:
-        print(f"【线程池任务】{desc} ...")
     start_time = time.time()
     results = []
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
