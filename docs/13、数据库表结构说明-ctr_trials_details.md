@@ -1,14 +1,14 @@
-# chictr_trials_details 表结构说明
+# ctr_trials_details 表结构说明
 
 ## 📋 表概述
 
-**表名**: `chictr_trials_details`
+**表名**: `ctr_trials_details`
 
 **用途**: 存储中国临床试验注册中心（ChiCTR）的临床试验详细信息
 
-**数据库**: `spiders/ctr/data/database.db`
+**数据库**: `data/database.db`
 
-**创建位置**: `spiders/ctr/store.py` - `create_chictr_trials_details_table()`
+**创建位置**: `store.py` - `create_ctr_trials_details_table()`
 
 ---
 
@@ -182,8 +182,8 @@
 ### 外键
 
 - **外键字段**: `registration_number`
-- **引用表**: `chictr_trials`
-- **引用字段**: `chictr_trials.registration_number`
+- **引用表**: `ctr_trials`
+- **引用字段**: `ctr_trials.registration_number`
 - **说明**: 外键关联，确保详细信息记录与基本信息记录对应
 
 ---
@@ -191,7 +191,7 @@
 ## 💻 SQL 创建语句
 
 ```sql
-CREATE TABLE IF NOT EXISTS chictr_trials_details (
+CREATE TABLE IF NOT EXISTS ctr_trials_details (
     registration_number TEXT PRIMARY KEY,
     last_refreshed_date TEXT,
     registration_date TEXT,
@@ -292,7 +292,7 @@ CREATE TABLE IF NOT EXISTS chictr_trials_details (
     safety_committee_en TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (registration_number) REFERENCES chictr_trials(registration_number)
+    FOREIGN KEY (registration_number) REFERENCES ctr_trials(registration_number)
 );
 ```
 
@@ -300,11 +300,11 @@ CREATE TABLE IF NOT EXISTS chictr_trials_details (
 
 ## 🔗 表关系
 
-### 关联表: `chictr_trials`
+### 关联表: `ctr_trials`
 
 - **关系**: 一对一双向关联
-- **外键**: `chictr_trials_details.registration_number` → `chictr_trials.registration_number`
-- **说明**: 一个 `chictr_trials` 记录对应一个 `chictr_trials_details` 详细记录
+- **外键**: `ctr_trials_details.registration_number` → `ctr_trials.registration_number`
+- **说明**: 一个 `ctr_trials` 记录对应一个 `ctr_trials_details` 详细记录
 - **数据完整性**: 外键约束确保详细信息记录必须对应一个存在的基本信息记录
 
 ---
@@ -575,7 +575,7 @@ CREATE TABLE IF NOT EXISTS chictr_trials_details (
    ```sql
    -- 查询包含干预措施数据的记录
    SELECT registration_number, interventions 
-   FROM chictr_trials_details 
+   FROM ctr_trials_details 
    WHERE interventions IS NOT NULL AND interventions != '';
    ```
 
@@ -594,18 +594,18 @@ CREATE TABLE IF NOT EXISTS chictr_trials_details (
 
 ### 创建表
 
-- **函数**: `create_chictr_trials_details_table(db: SQLiteClient)`
-- **位置**: `spiders/ctr/store.py`
+- **函数**: `create_ctr_trials_details_table(db: SQLiteClient)`
+- **位置**: `store.py`
 
 ### 检查记录是否存在
 
-- **函数**: `chictr_trials_details_exists(db: SQLiteClient, registration_number: str) -> bool`
-- **位置**: `spiders/ctr/store.py`
+- **函数**: `ctr_trials_details_exists(db: SQLiteClient, registration_number: str) -> bool`
+- **位置**: `store.py`
 
 ### 插入或更新数据
 
-- **函数**: `insert_or_replace_chictr_trials_details(db: SQLiteClient, data: dict) -> bool`
-- **位置**: `spiders/ctr/store.py`
+- **函数**: `insert_or_replace_ctr_trials_details(db: SQLiteClient, data: dict) -> bool`
+- **位置**: `store.py`
 - **说明**:
   - 根据 `registration_number` 判断记录是否存在
   - 存在则更新所有字段（除 `registration_number`, `created_at`）
@@ -619,20 +619,20 @@ CREATE TABLE IF NOT EXISTS chictr_trials_details (
 1. **数据解析阶段** (`spiders/ctr/parser/`)
 
    - 从 HTML 文件解析临床试验详细信息
-   - 调用 `insert_or_replace_chictr_trials_details()` 插入或更新数据
-   - 更新 `chictr_trials.is_parsed = 1` 标记为已解析
+   - 调用 `insert_or_replace_ctr_trials_details()` 插入或更新数据
+   - 更新 `ctr_trials.is_parsed = 1` 标记为已解析
 
 2. **数据查询**
    - 通过 `registration_number` 查询完整的研究信息
-   - 关联 `chictr_trials` 表获取基本信息
+   - 关联 `ctr_trials` 表获取基本信息
 
 ---
 
 ## ⚠️ 注意事项
 
-1. **外键约束**: `registration_number` 必须存在于 `chictr_trials` 表中
+1. **外键约束**: `registration_number` 必须存在于 `ctr_trials` 表中
 2. **主键唯一性**: `registration_number` 必须唯一，重复插入会更新现有记录
-3. **数据完整性**: 插入前应确保对应的 `chictr_trials` 记录已存在
+3. **数据完整性**: 插入前应确保对应的 `ctr_trials` 记录已存在
 4. **JSON 字段**: `interventions`, `recruitment_locations`, `outcomes`, `sample_collection` 存储 JSON 格式数据，使用时需要解析
 5. **时间戳**: `created_at` 在插入时设置，`updated_at` 在插入和更新时都会更新
 6. **字段数量**: 表包含 100 个字段，是系统中字段最多的表

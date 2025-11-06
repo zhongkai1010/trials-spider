@@ -1,20 +1,12 @@
 {
-    "mcpServers": {
-        "mcp-sqlite-cde": {
-            "command": "uvx",
-            "args": [
-                "mcp-server-sqlite",
-                "--db-path",
-                "D:\\projects\\python-examples\\spiders\\cde\\data\\database.db"
-            ]
-        },
-        "mcp-sqlite-ctr": {
-            "command": "uvx",
-            "args": [
-                "mcp-server-sqlite",
-                "--db-path",
-                "D:\\projects\\python-examples\\spiders\\ctr\\data\\database.db"
-            ]
-        }
+  "mcpServers": {
+    "mcp-sqlite-main": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\python-examples\\data\\database.db"
+      ]
     }
+  }
 }

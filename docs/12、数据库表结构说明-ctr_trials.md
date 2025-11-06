@@ -1,14 +1,14 @@
-# chictr_trials 表结构说明
+# ctr_trials 表结构说明
 
 ## 📋 表概述
 
-**表名**: `chictr_trials`
+**表名**: `ctr_trials`
 
 **用途**: 存储中国临床试验注册中心（ChiCTR）的临床试验基本信息
 
-**数据库**: `spiders/ctr/data/database.db`
+**数据库**: `data/database.db`
 
-**创建位置**: `spiders/ctr/store.py` - `create_chictr_trials_table()`
+**创建位置**: `store.py` - `create_ctr_trials_table()`
 
 ---
 
@@ -102,18 +102,18 @@
 
 ## 🔗 表关系
 
-### 关联表: `chictr_trials_details`
+### 关联表: `ctr_trials_details`
 
 - **关系**: 一对一双向关联
-- **外键**: `chictr_trials_details.registration_number` → `chictr_trials.registration_number`
-- **说明**: 一个 `chictr_trials` 记录对应一个 `chictr_trials_details` 详细记录
+- **外键**: `ctr_trials_details.registration_number` → `ctr_trials.registration_number`
+- **说明**: 一个 `ctr_trials` 记录对应一个 `ctr_trials_details` 详细记录
 
 ---
 
 ## 💻 SQL 创建语句
 
 ```sql
-CREATE TABLE IF NOT EXISTS chictr_trials (
+CREATE TABLE IF NOT EXISTS ctr_trials (
     registration_number TEXT PRIMARY KEY,
     research_title TEXT,
     institution TEXT,
@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS chictr_trials (
 ### is_parsed 字段
 
 - 如果表已存在但没有 `is_parsed` 字段，系统会自动添加该字段
-- 添加语句: `ALTER TABLE chictr_trials ADD COLUMN is_parsed INTEGER DEFAULT 0`
+- 添加语句: `ALTER TABLE ctr_trials ADD COLUMN is_parsed INTEGER DEFAULT 0`
 
 ---
 
@@ -141,34 +141,34 @@ CREATE TABLE IF NOT EXISTS chictr_trials (
 
 ### 创建表
 
-- **函数**: `create_chictr_trials_table(db: SQLiteClient)`
-- **位置**: `spiders/ctr/store.py`
+- **函数**: `create_ctr_trials_table(db: SQLiteClient)`
+- **位置**: `store.py`
 
 ### 检查记录是否存在
 
-- **函数**: `chictr_trials_exists(db: SQLiteClient, registration_number: str) -> bool`
-- **位置**: `spiders/ctr/store.py`
+- **函数**: `ctr_trials_exists(db: SQLiteClient, registration_number: str) -> bool`
+- **位置**: `store.py`
 
 ### 插入数据
 
-- **函数**: `insert_chictr_trials_if_not_exists(db: SQLiteClient, data: dict) -> bool`
-- **位置**: `spiders/ctr/store.py`
+- **函数**: `insert_ctr_trials_if_not_exists(db: SQLiteClient, data: dict) -> bool`
+- **位置**: `store.py`
 - **说明**: 仅在记录不存在时插入，存在则跳过
 
 ### 查询未解析数据
 
-- **函数**: `get_chictr_trials_unparsed_count(db: SQLiteClient) -> int`
-- **位置**: `spiders/ctr/store.py`
+- **函数**: `get_ctr_trials_unparsed_count(db: SQLiteClient) -> int`
+- **位置**: `store.py`
 - **说明**: 获取 `is_parsed = 0` 且 `id` 不为空的记录总数
 
-- **函数**: `get_chictr_trials_unparsed_data(db: SQLiteClient, limit: Optional[int] = None, offset: int = 0) -> List[Tuple[str, str]]`
-- **位置**: `spiders/ctr/store.py`
+- **函数**: `get_ctr_trials_unparsed_data(db: SQLiteClient, limit: Optional[int] = None, offset: int = 0) -> List[Tuple[str, str]]`
+- **位置**: `store.py`
 - **说明**: 获取未解析的数据列表，支持分页，返回 `(registration_number, id)` 元组列表
 
 ### 更新解析状态
 
-- **函数**: `update_chictr_trials_is_parsed(db: SQLiteClient, registration_number: str, is_parsed: int = 1) -> None`
-- **位置**: `spiders/ctr/store.py`
+- **函数**: `update_ctr_trials_is_parsed(db: SQLiteClient, registration_number: str, is_parsed: int = 1) -> None`
+- **位置**: `store.py`
 - **说明**: 更新记录的 `is_parsed` 字段
 
 ---
@@ -178,7 +178,7 @@ CREATE TABLE IF NOT EXISTS chictr_trials (
 1. **数据抓取阶段** (`spiders/ctr/scraper/`)
 
    - 从网页抓取临床试验列表信息
-   - 插入到 `chictr_trials` 表
+   - 插入到 `ctr_trials` 表
    - `is_parsed` 默认为 0
 
 2. **数据下载阶段** (`spiders/ctr/download/`)
@@ -189,7 +189,7 @@ CREATE TABLE IF NOT EXISTS chictr_trials (
 
 3. **数据解析阶段** (`spiders/ctr/parser/`)
    - 解析 HTML 文件提取详细信息
-   - 将详细信息插入到 `chictr_trials_details` 表
+   - 将详细信息插入到 `ctr_trials_details` 表
    - 更新 `is_parsed = 1` 标记为已解析
 
 ---
@@ -197,7 +197,7 @@ CREATE TABLE IF NOT EXISTS chictr_trials (
 ## ⚠️ 注意事项
 
 1. **主键唯一性**: `registration_number` 必须唯一，重复插入会失败
-2. **数据完整性**: 插入前应检查 `chictr_trials_exists()` 避免重复
+2. **数据完整性**: 插入前应检查 `ctr_trials_exists()` 避免重复
 3. **解析状态**: `is_parsed` 字段用于追踪数据处理进度
 4. **时间戳**: `created_at` 和 `updated_at` 由数据库自动维护
 5. **关联数据**: 确保 `id` 字段有值，才能进行后续的详细信息下载和解析

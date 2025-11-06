@@ -1,3 +1,4 @@
 playwright
 orjson
 selectolax
+PyPDF2
