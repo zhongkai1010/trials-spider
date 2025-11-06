@@ -14,7 +14,7 @@ from common.file import get_file_list
 from common.thread import calculate_thread_tasks, run_process_pool_tasks
 
 from spiders.cde.parser.task import process_files_range
-from spiders.cde.store import initialize_database
+from store import ensure_database_file_exists, initialize_database, create_cde_trials_table
 
 # 创建 logger（将在 run 函数中根据配置初始化）
 logger = logging.getLogger(__name__)
@@ -89,9 +89,17 @@ def run(config: Dict):
     database_path_obj = database_path
     database_path_str = str(database_path_obj)
 
-    # 步骤6: 初始化数据库（检查文件、创建连接、创建表结构）
-    if not initialize_database(database_path_obj, create_if_not_exists, use_wal_mode):
+    # 步骤6: 确保数据库文件/目录存在
+    if not ensure_database_file_exists(database_path_obj, create_if_not_exists):
         return
+    
+    # 步骤6.1: 初始化数据库连接并创建表结构
+    db = initialize_database(database_path_obj, use_wal_mode)
+    try:
+        create_cde_trials_table(db)
+        logger.info("数据库表结构初始化完成")
+    finally:
+        db.close()
 
     # 步骤7: 获取 HTML 文件列表（从解析目录中查找所有 .html 文件）
     file_list = get_html_files(parser_path)

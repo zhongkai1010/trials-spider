@@ -22,9 +22,9 @@ from common.browser import (
 )
 from common.sqlite import SQLiteClient
 
-from spiders.ctr.store import (
-    get_chictr_trials_unparsed_data,
-    update_chictr_trials_is_parsed,
+from store import (
+    get_ctr_trials_unparsed_data,
+    update_ctr_trials_is_parsed,
 )
 from spiders.ctr.download.utils import format_thread_start, format_trial_complete
 
@@ -91,7 +91,7 @@ def _download_and_save_page(
         file_path.write_text(content, encoding="utf-8")
 
         # 更新数据库，标记为已解析
-        update_chictr_trials_is_parsed(thread_db, registration_number, 1)
+        update_ctr_trials_is_parsed(thread_db, registration_number, 1)
 
         return True
 
@@ -282,7 +282,7 @@ def process_trials_range(
         # 步骤4: 从数据库获取该索引范围内的未解析数据
         limit = end_index - start_index
         offset = start_index
-        all_trials = get_chictr_trials_unparsed_data(
+        all_trials = get_ctr_trials_unparsed_data(
             thread_db, limit=limit, offset=offset
         )
         total_count = len(all_trials)

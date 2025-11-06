@@ -20,7 +20,7 @@ from common.browser import (
 )
 from common.sqlite import SQLiteClient
 
-from spiders.ctr.store import insert_chictr_trials_if_not_exists, initialize_database
+from store import insert_ctr_trials_if_not_exists, initialize_database
 from spiders.ctr.scraper.utils import (
     extract_row_data,
     get_table_rows,
@@ -63,7 +63,7 @@ def _save_page_data(
         registration_number = row_data.get("registration_number", "")
 
         try:
-            inserted = insert_chictr_trials_if_not_exists(thread_db, row_data)
+            inserted = insert_ctr_trials_if_not_exists(thread_db, row_data)
             if inserted:
                 success_count += 1
                 logger.info(format_data_insert_success(thread_id, registration_number))

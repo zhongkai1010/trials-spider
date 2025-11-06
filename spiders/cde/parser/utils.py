@@ -17,9 +17,9 @@ import logging
 from common.file import delete_file, get_file_content
 
 from spiders.cde.parser.parser import parse_from_html
-from spiders.cde.store import (
+from store import (
     create_database_connection,
-    insert_or_replace_clinical_trials_data,
+    insert_or_replace_cde_trials_data,
 )
 
 logger = logging.getLogger(__name__)
@@ -98,7 +98,7 @@ def process_single_file(
 
         try:
             # 步骤5: 写入数据库（根据 registration_number 是否存在决定插入或更新）
-            insert_or_replace_clinical_trials_data(db, parsed_data)
+            insert_or_replace_cde_trials_data(db, parsed_data)
         finally:
             # 步骤6: 关闭数据库连接
             db.close()

@@ -1,6 +1,0 @@
-{
-  "default_spider": "ctr",
-  "log_to_file": true,
-  "log_filename": "spider_run.log"
-}
-

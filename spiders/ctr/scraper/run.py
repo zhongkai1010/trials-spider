@@ -16,7 +16,7 @@ import logging
 
 from common.thread import calculate_page_range_tasks, run_thread_pool_tasks
 
-from spiders.ctr.store import create_chictr_trials_table, initialize_database
+from store import create_ctr_trials_table, initialize_database
 from spiders.ctr.scraper.task import process_pages_range
 
 # 创建 logger（将在 run 函数中根据配置初始化）
@@ -88,7 +88,7 @@ def run(config: Dict):
         logger.info("数据库连接初始化完成")
 
         # 创建表（如果不存在）
-        create_chictr_trials_table(db)
+        create_ctr_trials_table(db)
         logger.info("数据库表结构初始化完成")
         db.close()
     except Exception as e:

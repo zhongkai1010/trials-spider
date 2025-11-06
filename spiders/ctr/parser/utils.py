@@ -18,10 +18,10 @@ from common.file import delete_file, get_file_content
 from common.sqlite import SQLiteClient
 
 from spiders.ctr.parser.parser import parse_from_html
-from spiders.ctr.store import (
-    insert_or_replace_chictr_trials_details,
+from store import (
+    insert_or_replace_ctr_trials_details,
     initialize_database,
-    update_chictr_trials_is_parsed,
+    update_ctr_trials_is_parsed,
 )
 
 logger = logging.getLogger(__name__)
@@ -134,14 +134,14 @@ def process_single_file(
 
         try:
             # 步骤5: 写入数据库（根据 registration_number 是否存在决定插入或更新）
-            is_inserted = insert_or_replace_chictr_trials_details(db, parsed_data)
+            is_inserted = insert_or_replace_ctr_trials_details(db, parsed_data)
             if is_inserted:
                 logger.info(format_data_insert_success(registration_number))
             else:
                 logger.info(format_data_update_success(registration_number))
 
-            # 步骤6: 更新 chictr_trials 表的 is_parsed 字段
-            update_chictr_trials_is_parsed(db, registration_number, is_parsed=1)
+            # 步骤6: 更新 ctr_trials 表的 is_parsed 字段
+            update_ctr_trials_is_parsed(db, registration_number, is_parsed=1)
         except Exception as e:
             # 捕获数据库写入异常，记录错误日志并重新抛出
             error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)

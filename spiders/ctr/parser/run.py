@@ -20,8 +20,8 @@ from spiders.ctr.parser.utils import (
     format_max_workers_auto_set,
     format_task_complete,
 )
-from spiders.ctr.store import (
-    create_chictr_trials_details_table,
+from store import (
+    create_ctr_trials_details_table,
     initialize_database,
 )
 
@@ -115,7 +115,7 @@ def run(config: Dict):
     # 创建数据库连接并初始化表结构
     db = initialize_database(database_path_str, use_wal_mode)
     try:
-        create_chictr_trials_details_table(db)
+        create_ctr_trials_details_table(db)
         logger.info("数据库表初始化完成")
     finally:
         db.close()
