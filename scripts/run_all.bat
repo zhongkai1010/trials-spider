@@ -15,6 +15,9 @@ set "PROJECT_ROOT=%CD%"
 
 echo 项目目录: %PROJECT_ROOT%
 
+rem ------------------------------------------------------------
+rem 检查/创建日志目录
+rem ------------------------------------------------------------
 set "LOG_DIR=%PROJECT_ROOT%\logs"
 if not exist "%LOG_DIR%" (
     echo 创建日志目录: %LOG_DIR%
@@ -60,6 +63,93 @@ echo 日志文件: !LOG_FILE!
 
 set "PYTHONIOENCODING=utf-8"
 set "PYTHONUTF8=1"
+
+rem ------------------------------------------------------------
+rem 检查 Python 环境并设置命令
+rem ------------------------------------------------------------
+set "PY_CMD="
+where py >nul 2>&1
+if %ERRORLEVEL%==0 (
+    for /f "tokens=2 delims= " %%v in ('py -3 -V 2^>^&1') do (
+        rem 若 py -3 可用则优先
+    )
+    py -3 -V >nul 2>&1
+    if %ERRORLEVEL%==0 (
+        set "PY_CMD=py -3"
+    ) else (
+        py -V >nul 2>&1
+        if %ERRORLEVEL%==0 set "PY_CMD=py"
+    )
+)
+
+if not defined PY_CMD (
+    where python >nul 2>&1
+    if %ERRORLEVEL%==0 (
+        set "PY_CMD=python"
+    )
+)
+
+if not defined PY_CMD (
+    echo [错误] 未找到 Python，请安装 Python 并将其加入 PATH。
+    echo [错误] 未找到 Python，请安装 Python 并将其加入 PATH。 >> "!LOG_FILE!"
+    exit /b 1
+)
+
+for /f "tokens=*" %%v in ('%PY_CMD% -V 2^>^&1') do (
+    echo 使用 Python: %%v
+    echo 使用 Python: %%v >> "!LOG_FILE!"
+)
+
+rem ------------------------------------------------------------
+rem 创建并激活虚拟环境 (.venv)
+rem ------------------------------------------------------------
+set "VENV_DIR=%PROJECT_ROOT%\.venv"
+if not exist "%VENV_DIR%" (
+    echo 创建虚拟环境: %VENV_DIR%
+    echo 创建虚拟环境: %VENV_DIR% >> "!LOG_FILE!"
+    %PY_CMD% -m venv "%VENV_DIR%" >> "!LOG_FILE!" 2>&1
+    if %ERRORLEVEL% neq 0 (
+        echo [错误] 虚拟环境创建失败。
+        echo [错误] 虚拟环境创建失败。 >> "!LOG_FILE!"
+        exit /b 1
+    )
+)
+
+if exist "%VENV_DIR%\Scripts\activate.bat" (
+    call "%VENV_DIR%\Scripts\activate.bat"
+    if %ERRORLEVEL% neq 0 (
+        echo [错误] 虚拟环境激活失败。
+        echo [错误] 虚拟环境激活失败。 >> "!LOG_FILE!"
+        exit /b 1
+    )
+) else (
+    echo [错误] 未找到虚拟环境激活脚本: %VENV_DIR%\Scripts\activate.bat
+    echo [错误] 未找到虚拟环境激活脚本: %VENV_DIR%\Scripts\activate.bat >> "!LOG_FILE!"
+    exit /b 1
+)
+
+rem ------------------------------------------------------------
+rem 升级 pip 并安装依赖
+rem ------------------------------------------------------------
+python -m pip install --upgrade pip >> "!LOG_FILE!" 2>&1
+if %ERRORLEVEL% neq 0 (
+    echo [警告] pip 升级失败，继续执行...
+    echo [警告] pip 升级失败，继续执行... >> "!LOG_FILE!"
+)
+
+if exist "%PROJECT_ROOT%\requirements.txt" (
+    echo 安装依赖: requirements.txt
+    echo 安装依赖: requirements.txt >> "!LOG_FILE!"
+    python -m pip install -r "%PROJECT_ROOT%\requirements.txt" >> "!LOG_FILE!" 2>&1
+    if %ERRORLEVEL% neq 0 (
+        echo [错误] 依赖安装失败，请检查 requirements.txt。
+        echo [错误] 依赖安装失败，请检查 requirements.txt。 >> "!LOG_FILE!"
+        exit /b 1
+    )
+) else (
+    echo [提示] 未找到 requirements.txt，跳过依赖安装。
+    echo [提示] 未找到 requirements.txt，跳过依赖安装。 >> "!LOG_FILE!"
+)
 
 echo ============================================================ >> "!LOG_FILE!"
 echo 开始执行所有爬虫: %date% %time% >> "!LOG_FILE!"
