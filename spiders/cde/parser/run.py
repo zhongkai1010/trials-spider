@@ -14,7 +14,11 @@ from common.file import get_file_list
 from common.thread import calculate_thread_tasks, run_process_pool_tasks
 
 from spiders.cde.parser.task import process_files_range
-from store import ensure_database_file_exists, initialize_database, create_cde_trials_table
+from store import (
+    ensure_database_file_exists,
+    initialize_database,
+    create_cde_trials_table,
+)
 
 # 创建 logger（将在 run 函数中根据配置初始化）
 logger = logging.getLogger(__name__)
@@ -92,7 +96,7 @@ def run(config: Dict):
     # 步骤6: 确保数据库文件/目录存在
     if not ensure_database_file_exists(database_path_obj, create_if_not_exists):
         return
-    
+
     # 步骤6.1: 初始化数据库连接并创建表结构
     db = initialize_database(database_path_obj, use_wal_mode)
     try:
@@ -144,6 +148,10 @@ def run(config: Dict):
     # 步骤14: 构建任务参数列表（将 Path 对象转换为字符串以支持多进程序列化）
     file_list_str = [str(f) for f in file_list]
     save_dir_str = str(save_dir) if save_dir else None
+    # 传递日志配置给子进程（将 Path 对象转换为字符串以支持序列化）
+    log_config = config.get("log", {}).copy()
+    if "log_dir" in log_config and isinstance(log_config["log_dir"], Path):
+        log_config["log_dir"] = str(log_config["log_dir"])
     task_args = [
         (
             file_list_str,
@@ -154,6 +162,7 @@ def run(config: Dict):
             delete_source_file,
             save_dir_str,
             use_wal_mode,
+            log_config,  # 传递日志配置
         )
         for i, (start, end) in enumerate(tasks)
     ]

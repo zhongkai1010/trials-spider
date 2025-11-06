@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 import logging
 
+from common.log import setup_logger_from_config
 from spiders.cde.parser.utils import process_single_file
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ def process_files_range(
     delete_source_file: bool,
     save_dir: Optional[str] = None,
     use_wal_mode: bool = True,
+    log_config: Optional[Dict] = None,
 ) -> Dict:
     """
     处理指定范围的文件
@@ -40,10 +42,29 @@ def process_files_range(
         delete_source_file: 是否删除原始文件
         save_dir: 保存目录（如果提供，则在删除前先保存文件到此目录）
         use_wal_mode: 是否启用 WAL 模式
+        log_config: 日志配置字典（用于在子进程中重新配置 logger）
 
     Returns:
         dict: 处理结果
     """
+    # 步骤0: 在子进程中重新配置 logger（多进程环境需要重新配置）
+    global logger
+    if log_config is not None:
+        config_dict = {"log": log_config}
+        # 如果 log_dir 是字符串，需要转换为 Path 对象
+        if "log_dir" in log_config and isinstance(log_config["log_dir"], str):
+            log_config_copy = log_config.copy()
+            log_config_copy["log_dir"] = Path(log_config["log_dir"])
+            config_dict = {"log": log_config_copy}
+        setup_logger_from_config(
+            config=config_dict,
+            logger_name=__name__,
+            default_log_filename="parser.log",
+            default_log_dir=None,
+        )
+        # 重新获取 logger（因为配置已更新）
+        logger = logging.getLogger(__name__)
+
     # 步骤1: 转换路径字符串为 Path 对象（支持多进程序列化，因为进程间传递需要序列化）
     file_list_paths = [Path(f) if isinstance(f, str) else f for f in file_list]
 
@@ -59,6 +80,7 @@ def process_files_range(
 
         # 步骤5: 获取当前要处理的文件路径
         file = file_list_paths[i]
+        file_name = file.name if hasattr(file, "name") else str(file)
         try:
             # 步骤6: 调用辅助函数处理单个文件（读取、解析、写入数据库、删除文件）
             success, skipped = process_single_file(
@@ -68,12 +90,15 @@ def process_files_range(
                 save_dir,
                 use_wal_mode,
             )
-            # 步骤7: 根据处理结果更新计数器（跳过也算错误，成功则增加成功计数）
+            # 步骤7: 根据处理结果更新计数器并记录日志（跳过也算错误，成功则增加成功计数）
             if skipped:
+                logger.warning(f"线程 {thread_id} 跳过文件 {file_name}")
                 error_count += 1
             elif success:
+                logger.info(f"线程 {thread_id} 成功处理文件 {file_name}")
                 success_count += 1
             else:
+                logger.error(f"线程 {thread_id} 处理文件 {file_name} 失败")
                 error_count += 1
         except Exception as e:
             # 步骤8: 捕获处理文件的异常，记录错误日志并增加失败计数
