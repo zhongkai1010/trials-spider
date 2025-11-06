@@ -20,9 +20,11 @@ from common.log import setup_logger_from_config
 from spiders.ctr.config import (
     build_full_config,
     validate_download_config,
+    validate_parser_config,
     validate_scraper_config,
 )
 from spiders.ctr.download.run import run as download_run
+from spiders.ctr.parser.run import run as parser_run
 from spiders.ctr.scraper.run import run as scraper_run
 
 # 全局停止标志
@@ -62,6 +64,14 @@ def _run(full_config: Dict):
         logger.error(f"下载配置验证失败: {error_msg}")
         return
 
+    # 验证解析器配置
+    parser_config = full_config.get("parser", {})
+    valid, error_msg = validate_parser_config(parser_config)
+    if not valid:
+        logger = logging.getLogger(__name__)
+        logger.error(f"解析配置验证失败: {error_msg}")
+        return
+
     # 执行抓取任务
     if not _stop_requested:
         try:
@@ -73,6 +83,13 @@ def _run(full_config: Dict):
     if not _stop_requested:
         try:
             download_run(full_config)
+        except KeyboardInterrupt:
+            _stop_requested = True
+
+    # 执行解析任务
+    if not _stop_requested:
+        try:
+            parser_run(full_config)
         except KeyboardInterrupt:
             _stop_requested = True
 
@@ -148,6 +165,30 @@ def main():
             config=full_config,
             logger_name="spiders.ctr.download.task",
             default_log_filename="download.log",
+            default_log_dir=log_dir,
+        )
+
+        # 初始化解析模块 logger
+        setup_logger_from_config(
+            config=full_config,
+            logger_name="spiders.ctr.parser.run",
+            default_log_filename="parser.log",
+            default_log_dir=log_dir,
+        )
+
+        # 初始化解析任务模块 logger
+        setup_logger_from_config(
+            config=full_config,
+            logger_name="spiders.ctr.parser.task",
+            default_log_filename="parser.log",
+            default_log_dir=log_dir,
+        )
+
+        # 初始化解析工具模块 logger
+        setup_logger_from_config(
+            config=full_config,
+            logger_name="spiders.ctr.parser.utils",
+            default_log_filename="parser.log",
             default_log_dir=log_dir,
         )
 

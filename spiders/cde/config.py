@@ -118,11 +118,6 @@ def get_parser_config(config, config_dir: Path) -> Dict:
     default_parser_dir = config_dir / "data" / "html"
     parser_dir = _resolve_path(parser_dir_str, config_dir, default_parser_dir)
 
-    # 处理输出目录路径
-    output_dir_str = config.get("parser", "output_dir", default="")
-    default_output_dir = config_dir / "data" / "json"
-    output_dir = _resolve_path(output_dir_str, config_dir, default_output_dir)
-
     # 处理保存目录路径（可选）
     save_dir_str = config.get("parser", "save_dir", default="")
     save_dir = None
@@ -140,7 +135,6 @@ def get_parser_config(config, config_dir: Path) -> Dict:
         "max_workers": config.getint("parser", "max_workers", default=1),
         "parser_dir": parser_dir,
         "save_dir": save_dir,
-        "output_dir": output_dir,
         "delete_source_file": config.getboolean(
             "parser", "delete_source_file", default=False
         ),
@@ -190,8 +184,6 @@ def get_log_config(config, config_dir: Path) -> Dict:
         "file": config.getboolean("log", "file", default=True),
         "encoding": config.get("log", "encoding", default="utf-8"),
     }
-
-
 
 
 def build_full_config(config, config_path: Path) -> Dict:
@@ -293,11 +285,9 @@ def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
     if not database_path:
         return False, "解析任务启用时，数据库路径不能为空！"
 
-    # save_dir 和 output_dir 是可选的，不需要验证
+    # save_dir 是可选的，不需要验证
 
     return True, ""
-
-
 
 
 def validate_config(full_config: Dict) -> Tuple[bool, str]:

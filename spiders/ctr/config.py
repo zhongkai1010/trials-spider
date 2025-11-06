@@ -161,6 +161,54 @@ def get_download_config(config, config_dir: Path) -> Dict:
     }
 
 
+def get_parser_config(config, config_dir: Path) -> Dict:
+    """获取解析器配置
+
+    Args:
+        config: ConfigParser 对象
+        config_dir: 配置文件所在目录
+
+    Returns:
+        Dict: 解析器配置字典
+    """
+    # 处理解析目录路径
+    parser_dir_str = config.get("parser", "parser_dir", default="")
+    default_parser_dir = config_dir / "data" / "html"
+    parser_dir = _resolve_path(parser_dir_str, config_dir, default_parser_dir)
+
+    # 处理数据库路径
+    database_path_str = config.get("parser", "database_path", default="")
+    default_database_path = config_dir / "data" / "database.db"
+    database_path = _resolve_path(database_path_str, config_dir, default_database_path)
+
+    # 处理保存路径（可选，如果为空则返回 None）
+    save_path_str = config.get("parser", "save_path", default="")
+    save_path = None
+    if save_path_str and save_path_str.strip():
+        save_path_str_stripped = save_path_str.strip()
+        save_path_obj = Path(save_path_str_stripped)
+        # 如果已经是绝对路径，直接使用；否则相对于配置目录解析
+        if save_path_obj.is_absolute():
+            save_path = save_path_obj.resolve()
+        else:
+            save_path = (config_dir / save_path_str_stripped).resolve()
+
+    return {
+        "enabled": config.getboolean("parser", "enabled", default=True),
+        "parser_dir": parser_dir,
+        "database_path": database_path,
+        "create_if_not_exists": config.getboolean(
+            "parser", "create_if_not_exists", default=True
+        ),
+        "use_wal_mode": config.getboolean("parser", "use_wal_mode", default=True),
+        "max_workers": config.getint("parser", "max_workers", default=5),
+        "delete_source_file": config.getboolean(
+            "parser", "delete_source_file", default=False
+        ),
+        "save_path": save_path,
+    }
+
+
 def build_full_config(config, config_path: Path) -> Dict:
     """构建完整的配置字典
 
@@ -176,11 +224,13 @@ def build_full_config(config, config_path: Path) -> Dict:
     log_config = get_log_config(config, config_dir)
     scraper_config = get_scraper_config(config, config_dir)
     download_config = get_download_config(config, config_dir)
+    parser_config = get_parser_config(config, config_dir)
 
     return {
         "log": log_config,
         "scraper": scraper_config,
         "download": download_config,
+        "parser": parser_config,
     }
 
 
@@ -227,6 +277,35 @@ def validate_download_config(download_config: Dict) -> Tuple[bool, str]:
         return True, ""
 
     max_workers = download_config.get("max_workers", 5)
+
+    if max_workers <= 0 or max_workers > 100:
+        return False, f"线程数量({max_workers})必须在1-100之间"
+
+    return True, ""
+
+
+def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
+    """验证解析器配置
+
+    Args:
+        parser_config: 解析器配置字典
+
+    Returns:
+        Tuple[bool, str]: (是否有效, 错误信息)
+    """
+    # 如果未启用，跳过验证
+    if not parser_config.get("enabled", True):
+        return True, ""
+
+    parser_dir = parser_config.get("parser_dir")
+    database_path = parser_config.get("database_path")
+    max_workers = parser_config.get("max_workers", 5)
+
+    if not parser_dir:
+        return False, "解析目录不能为空"
+
+    if not database_path:
+        return False, "数据库路径不能为空"
 
     if max_workers <= 0 or max_workers > 100:
         return False, f"线程数量({max_workers})必须在1-100之间"

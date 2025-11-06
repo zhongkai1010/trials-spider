@@ -14,10 +14,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 import logging
 
-from common.sqlite import SQLiteClient
 from common.thread import calculate_page_range_tasks, run_thread_pool_tasks
 
-from spiders.ctr.store import create_chictr_trials_table
+from spiders.ctr.store import create_chictr_trials_table, initialize_database
 from spiders.ctr.scraper.task import process_pages_range
 
 # 创建 logger（将在 run 函数中根据配置初始化）
@@ -84,17 +83,9 @@ def run(config: Dict):
     # 创建数据库连接并初始化表结构（如果不存在）
     logger.info("初始化数据库连接和表结构...")
     try:
-        db = SQLiteClient(str(database_path))
-        # 设置 busy_timeout 以处理并发锁定
-        db.conn.execute("PRAGMA busy_timeout = 30000")
-        logger.info("已设置数据库 busy_timeout = 30000")
-
-        # 如果配置了 WAL 模式，启用它
-        if use_wal_mode:
-            db.execute_and_commit("PRAGMA journal_mode=WAL")
-            logger.info("已启用 WAL 模式")
-        else:
-            logger.info("未启用 WAL 模式")
+        # 使用统一的数据库初始化函数（创建连接、设置 busy_timeout、启用 WAL 模式）
+        db = initialize_database(str(database_path), use_wal_mode)
+        logger.info("数据库连接初始化完成")
 
         # 创建表（如果不存在）
         create_chictr_trials_table(db)

@@ -200,3 +200,284 @@ def update_chictr_trials_is_parsed(
     """
     update_sql = "UPDATE chictr_trials SET is_parsed = ? WHERE registration_number = ?"
     db.execute_and_commit(update_sql, (is_parsed, registration_number))
+
+
+def create_chictr_trials_details_table(db: SQLiteClient) -> None:
+    """创建 chictr_trials_details 数据表（如果不存在）
+
+    Args:
+        db: SQLite 客户端对象
+    """
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS chictr_trials_details (
+        registration_number TEXT PRIMARY KEY,
+        last_refreshed_date TEXT,
+        registration_date TEXT,
+        registration_status TEXT,
+        registration_status_en TEXT,
+        public_title TEXT,
+        public_title_en TEXT,
+        english_acronym TEXT,
+        english_acronym_en TEXT,
+        scientific_title TEXT,
+        scientific_title_en TEXT,
+        study_subject_id TEXT,
+        applicant TEXT,
+        applicant_en TEXT,
+        study_leader TEXT,
+        study_leader_en TEXT,
+        applicant_phone TEXT,
+        study_leader_phone TEXT,
+        applicant_fax TEXT,
+        study_leader_fax TEXT,
+        applicant_email TEXT,
+        study_leader_email TEXT,
+        applicant_website TEXT,
+        study_leader_website TEXT,
+        applicant_address TEXT,
+        applicant_address_en TEXT,
+        study_leader_address TEXT,
+        study_leader_address_en TEXT,
+        applicant_postcode TEXT,
+        study_leader_postcode TEXT,
+        applicant_institution TEXT,
+        applicant_institution_en TEXT,
+        leader_affiliation TEXT,
+        leader_affiliation_en TEXT,
+        ethic_committee_approved TEXT,
+        ethic_committee_approved_en TEXT,
+        ethic_committee_no TEXT,
+        ethic_committee_file TEXT,
+        ethic_committee_name TEXT,
+        ethic_committee_name_en TEXT,
+        ethic_committee_approval_date TEXT,
+        ethic_committee_contact_name TEXT,
+        ethic_committee_contact_name_en TEXT,
+        ethic_committee_contact_address TEXT,
+        ethic_committee_contact_address_en TEXT,
+        ethic_committee_contact_phone TEXT,
+        ethic_committee_contact_email TEXT,
+        primary_sponsor TEXT,
+        primary_sponsor_en TEXT,
+        primary_sponsor_address TEXT,
+        primary_sponsor_address_en TEXT,
+        secondary_sponsor TEXT,
+        funding_source TEXT,
+        funding_source_en TEXT,
+        target_disease TEXT,
+        target_disease_en TEXT,
+        target_disease_code TEXT,
+        target_disease_code_en TEXT,
+        study_type TEXT,
+        study_type_en TEXT,
+        study_phase TEXT,
+        study_phase_en TEXT,
+        study_design TEXT,
+        study_design_en TEXT,
+        study_objectives TEXT,
+        study_objectives_en TEXT,
+        treatment_description TEXT,
+        treatment_description_en TEXT,
+        inclusion_criteria TEXT,
+        inclusion_criteria_en TEXT,
+        exclusion_criteria TEXT,
+        exclusion_criteria_en TEXT,
+        study_execution_start_time TEXT,
+        study_execution_end_time TEXT,
+        recruiting_start_time TEXT,
+        recruiting_end_time TEXT,
+        interventions TEXT,
+        recruitment_locations TEXT,
+        outcomes TEXT,
+        sample_collection TEXT,
+        recruiting_status TEXT,
+        recruiting_status_en TEXT,
+        participant_age TEXT,
+        gender TEXT,
+        randomization_method TEXT,
+        randomization_method_en TEXT,
+        result_publication TEXT,
+        blinding TEXT,
+        blinding_en TEXT,
+        final_results TEXT,
+        final_results_en TEXT,
+        ipd_sharing TEXT,
+        ipd_sharing_method TEXT,
+        ipd_sharing_method_en TEXT,
+        data_management TEXT,
+        data_management_en TEXT,
+        safety_committee TEXT,
+        safety_committee_en TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (registration_number) REFERENCES chictr_trials(registration_number)
+    )
+    """
+    db.execute_and_commit(create_table_sql)
+
+
+def chictr_trials_details_exists(db: SQLiteClient, registration_number: str) -> bool:
+    """检查 chictr_trials_details 表中数据是否存在（根据 registration_number）
+
+    Args:
+        db: SQLite 客户端对象
+        registration_number: 注册号
+
+    Returns:
+        bool: 如果数据存在返回 True，否则返回 False
+    """
+    query_sql = (
+        "SELECT 1 FROM chictr_trials_details WHERE registration_number = ? LIMIT 1"
+    )
+    result = db.execute(query_sql, (registration_number,))
+    return result.fetchone() is not None
+
+
+def insert_or_replace_chictr_trials_details(db: SQLiteClient, data: dict) -> bool:
+    """插入或替换 chictr_trials_details 表数据（根据 registration_number 判断是否存在，存在则更新，不存在则插入）
+
+    Args:
+        db: SQLite 客户端对象
+        data: 数据字典
+
+    Returns:
+        bool: True=插入新数据，False=更新已存在数据
+    """
+    registration_number = data.get("registration_number") or ""
+    if not registration_number:
+        raise ValueError("registration_number 不能为空")
+
+    exists = chictr_trials_details_exists(db, registration_number)
+
+    # 定义所有字段（排除 registration_number, created_at, updated_at）
+    fields = [
+        "last_refreshed_date",
+        "registration_date",
+        "registration_status",
+        "registration_status_en",
+        "public_title",
+        "public_title_en",
+        "english_acronym",
+        "english_acronym_en",
+        "scientific_title",
+        "scientific_title_en",
+        "study_subject_id",
+        "applicant",
+        "applicant_en",
+        "study_leader",
+        "study_leader_en",
+        "applicant_phone",
+        "study_leader_phone",
+        "applicant_fax",
+        "study_leader_fax",
+        "applicant_email",
+        "study_leader_email",
+        "applicant_website",
+        "study_leader_website",
+        "applicant_address",
+        "applicant_address_en",
+        "study_leader_address",
+        "study_leader_address_en",
+        "applicant_postcode",
+        "study_leader_postcode",
+        "applicant_institution",
+        "applicant_institution_en",
+        "leader_affiliation",
+        "leader_affiliation_en",
+        "ethic_committee_approved",
+        "ethic_committee_approved_en",
+        "ethic_committee_no",
+        "ethic_committee_file",
+        "ethic_committee_name",
+        "ethic_committee_name_en",
+        "ethic_committee_approval_date",
+        "ethic_committee_contact_name",
+        "ethic_committee_contact_name_en",
+        "ethic_committee_contact_address",
+        "ethic_committee_contact_address_en",
+        "ethic_committee_contact_phone",
+        "ethic_committee_contact_email",
+        "primary_sponsor",
+        "primary_sponsor_en",
+        "primary_sponsor_address",
+        "primary_sponsor_address_en",
+        "secondary_sponsor",
+        "funding_source",
+        "funding_source_en",
+        "target_disease",
+        "target_disease_en",
+        "target_disease_code",
+        "target_disease_code_en",
+        "study_type",
+        "study_type_en",
+        "study_phase",
+        "study_phase_en",
+        "study_design",
+        "study_design_en",
+        "study_objectives",
+        "study_objectives_en",
+        "treatment_description",
+        "treatment_description_en",
+        "inclusion_criteria",
+        "inclusion_criteria_en",
+        "exclusion_criteria",
+        "exclusion_criteria_en",
+        "study_execution_start_time",
+        "study_execution_end_time",
+        "recruiting_start_time",
+        "recruiting_end_time",
+        "interventions",
+        "recruitment_locations",
+        "outcomes",
+        "sample_collection",
+        "recruiting_status",
+        "recruiting_status_en",
+        "participant_age",
+        "gender",
+        "randomization_method",
+        "randomization_method_en",
+        "result_publication",
+        "blinding",
+        "blinding_en",
+        "final_results",
+        "final_results_en",
+        "ipd_sharing",
+        "ipd_sharing_method",
+        "ipd_sharing_method_en",
+        "data_management",
+        "data_management_en",
+        "safety_committee",
+        "safety_committee_en",
+    ]
+
+    # 获取字段值
+    field_values = [data.get(field, "") or "" for field in fields]
+
+    if exists:
+        # 更新数据
+        set_clause = ", ".join([f"{field} = ?" for field in fields])
+        update_sql = f"""
+        UPDATE chictr_trials_details SET
+            {set_clause},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE registration_number = ?
+        """
+        params = tuple(field_values) + (registration_number,)
+        db.execute_and_commit(update_sql, params)
+        return False  # 返回 False 表示更新
+    else:
+        # 插入新数据
+        columns = ", ".join(
+            ["registration_number"] + fields + ["created_at", "updated_at"]
+        )
+        placeholders = (
+            ", ".join(["?"] * (len(fields) + 1))
+            + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
+        )
+        insert_sql = f"""
+        INSERT INTO chictr_trials_details ({columns})
+        VALUES ({placeholders})
+        """
+        params = (registration_number,) + tuple(field_values)
+        db.execute_and_commit(insert_sql, params)
+        return True  # 返回 True 表示插入
