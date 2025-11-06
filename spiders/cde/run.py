@@ -18,7 +18,6 @@ from common.log import setup_logger_from_config
 from spiders.cde.config import load_and_validate_config
 from spiders.cde.parser.run import run as parser_run
 from spiders.cde.scraper.run import run as scraper_run
-from spiders.cde.store.run import run as store_run
 
 # isort: on
 
@@ -33,10 +32,8 @@ def _run(full_config: Dict):
     scraper_run(full_config)
 
     # 2. 调用解析程序，传入配置信息（enabled 判断在 parser/run.py 中）
+    # 解析程序会直接写入数据库，不再需要单独的存储程序
     parser_run(full_config)
-
-    # 3. 调用存储程序，传入配置信息（enabled 判断在 store/run.py 中）
-    store_run(full_config)
 
 
 def main():
@@ -47,8 +44,7 @@ def main():
     配置字典包含以下字段（按顺序）：
         - log: 日志配置字典
         - scraper: 抓取器配置字典（包含浏览器配置）
-        - parser: 解析配置字典
-        - store: 存储配置字典（包含 SQLite 配置）
+        - parser: 解析配置字典（包含 SQLite 数据库配置）
     """
     # 获取配置文件路径（配置文件在当前目录下）
     config_path = Path(__file__).parent / "config.ini"
@@ -101,14 +97,6 @@ def main():
         config=full_config,
         logger_name="spiders.cde.parser.task",
         default_log_filename="parser.log",
-        default_log_dir=log_dir,
-    )
-
-    # 初始化存储模块 logger
-    setup_logger_from_config(
-        config=full_config,
-        logger_name="spiders.cde.store.run",
-        default_log_filename="store.log",
         default_log_dir=log_dir,
     )
 

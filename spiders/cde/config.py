@@ -130,6 +130,11 @@ def get_parser_config(config, config_dir: Path) -> Dict:
         default_save_dir = config_dir / "data" / "html_backup"
         save_dir = _resolve_path(save_dir_str, config_dir, default_save_dir)
 
+    # 处理数据库路径
+    database_path_str = config.get("parser", "database_path", default="")
+    default_database_path = config_dir / "data" / "database.db"
+    database_path = _resolve_path(database_path_str, config_dir, default_database_path)
+
     return {
         "enabled": config.getboolean("parser", "enabled", default=True),
         "max_workers": config.getint("parser", "max_workers", default=1),
@@ -139,6 +144,12 @@ def get_parser_config(config, config_dir: Path) -> Dict:
         "delete_source_file": config.getboolean(
             "parser", "delete_source_file", default=False
         ),
+        "database_path": database_path,
+        "create_if_not_exists": config.getboolean(
+            "parser", "create_if_not_exists", default=True
+        ),
+        "timeout": config.getint("parser", "timeout", default=20),
+        "use_wal_mode": config.getboolean("parser", "use_wal_mode", default=True),
     }
 
 
@@ -181,41 +192,6 @@ def get_log_config(config, config_dir: Path) -> Dict:
     }
 
 
-def get_store_config(config, config_dir: Path) -> Dict:
-    """
-    获取存储配置
-
-    Args:
-        config: ConfigParser 对象
-        config_dir: 配置文件所在目录
-
-    Returns:
-        Dict: 存储配置字典
-    """
-    # 处理数据目录路径
-    data_dir_str = config.get("store", "data_dir", default="")
-    default_data_dir = config_dir / "data" / "json"
-    data_dir = _resolve_path(data_dir_str, config_dir, default_data_dir)
-
-    # 处理数据库路径
-    database_path_str = config.get("store", "database_path", default="")
-    default_database_path = config_dir / "data" / "database.db"
-    database_path = _resolve_path(database_path_str, config_dir, default_database_path)
-
-    return {
-        "enabled": config.getboolean("store", "enabled", default=True),
-        "max_workers": config.getint("store", "max_workers", default=1),
-        "data_dir": data_dir,
-        "database_path": database_path,
-        "create_if_not_exists": config.getboolean(
-            "store", "create_if_not_exists", default=True
-        ),
-        "timeout": config.getint("store", "timeout", default=20),
-        "use_wal_mode": config.getboolean("store", "use_wal_mode", default=True),
-        "delete_source_file": config.getboolean(
-            "store", "delete_source_file", default=False
-        ),
-    }
 
 
 def build_full_config(config, config_path: Path) -> Dict:
@@ -234,13 +210,11 @@ def build_full_config(config, config_path: Path) -> Dict:
     log_config = get_log_config(config, config_dir)
     scraper_config = get_scraper_config(config, config_dir)
     parser_config = get_parser_config(config, config_dir)
-    store_config = get_store_config(config, config_dir)
 
     return {
         "log": log_config,
         "scraper": scraper_config,
         "parser": parser_config,
-        "store": store_config,
     }
 
 
@@ -309,48 +283,21 @@ def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
         return True, ""
 
     parser_dir = parser_config.get("parser_dir")
-    output_dir = parser_config.get("output_dir")
+    database_path = parser_config.get("database_path")
 
     # 验证 parser_dir 不能为空（现在是 Path 对象）
     if not parser_dir:
         return False, "解析任务启用时，解析目录不能为空！"
 
-    # 验证 output_dir 不能为空（现在是 Path 对象）
-    if not output_dir:
-        return False, "解析任务启用时，输出目录不能为空！"
-
-    # save_dir 是可选的，不需要验证
-
-    return True, ""
-
-
-def validate_store_config(store_config: Dict) -> Tuple[bool, str]:
-    """
-    验证存储任务配置
-
-    Args:
-        store_config: 存储配置字典
-
-    Returns:
-        Tuple[bool, str]: (是否有效, 错误信息)
-    """
-    store_enabled = store_config.get("enabled", True)
-
-    # 如果未启用，跳过验证
-    if not store_enabled:
-        return True, ""
-
-    # 验证 data_dir 不能为空（现在是 Path 对象）
-    data_dir = store_config.get("data_dir")
-    if not data_dir:
-        return False, "存储任务启用时，数据目录不能为空！"
-
     # 验证 database_path 不能为空（现在是 Path 对象）
-    database_path = store_config.get("database_path")
     if not database_path:
-        return False, "存储任务启用时，数据库路径不能为空！"
+        return False, "解析任务启用时，数据库路径不能为空！"
+
+    # save_dir 和 output_dir 是可选的，不需要验证
 
     return True, ""
+
+
 
 
 def validate_config(full_config: Dict) -> Tuple[bool, str]:
@@ -377,12 +324,6 @@ def validate_config(full_config: Dict) -> Tuple[bool, str]:
     # 验证 parser 配置
     parser_config = full_config.get("parser", {})
     is_valid, error_msg = validate_parser_config(parser_config)
-    if not is_valid:
-        return False, error_msg
-
-    # 验证 store 配置
-    store_config = full_config.get("store", {})
-    is_valid, error_msg = validate_store_config(store_config)
     if not is_valid:
         return False, error_msg
 

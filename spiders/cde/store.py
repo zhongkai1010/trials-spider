@@ -3,10 +3,14 @@
 提供数据库操作相关的工具函数。
 """
 
+import logging
 import time
+from pathlib import Path
 from typing import Dict, List, Tuple
 
 from common.sqlite import SQLiteClient
+
+logger = logging.getLogger(__name__)
 
 # 定义数据表字段列表（排除 registration_number, created_at, updated_at）
 # registration_number 是主键，created_at 和 updated_at 由系统自动管理
@@ -67,6 +71,77 @@ _DATA_FIELDS: List[str] = [
     "completion_date_foreign",
     "clinical_trial_results_summary",
 ]
+
+
+def create_database_connection(
+    database_path: str,
+    use_wal_mode: bool = True,
+) -> SQLiteClient:
+    """创建并配置数据库连接
+
+    Args:
+        database_path: 数据库文件路径（字符串）
+        use_wal_mode: 是否启用 WAL 模式
+
+    Returns:
+        SQLiteClient: 配置好的数据库客户端对象
+    """
+    # 步骤1: 创建数据库连接
+    db = SQLiteClient(database_path)
+
+    # 步骤2: 设置 busy_timeout 为 30000 毫秒（30秒）以处理并发锁定
+    db.conn.execute("PRAGMA busy_timeout = 30000")
+
+    # 步骤3: 如果配置了 WAL 模式，启用它（提高并发性能）
+    if use_wal_mode:
+        db.execute_and_commit("PRAGMA journal_mode=WAL")
+
+    return db
+
+
+def initialize_database(
+    database_path: Path,
+    create_if_not_exists: bool = True,
+    use_wal_mode: bool = True,
+) -> bool:
+    """初始化数据库（检查文件、创建连接、创建表结构）
+
+    Args:
+        database_path: 数据库文件路径
+        create_if_not_exists: 如果数据库不存在是否创建
+        use_wal_mode: 是否启用 WAL 模式
+
+    Returns:
+        bool: 是否初始化成功
+    """
+    database_path_str = str(database_path)
+
+    # 步骤1: 检查数据库是否存在，如果不存在则创建（如果配置允许）
+    db_exists = database_path.exists()
+    if not db_exists:
+        if create_if_not_exists:
+            logger.info(f"数据库文件不存在，正在创建: {database_path_str}")
+            # 确保数据库文件的父目录存在
+            database_path.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            logger.error(f"数据库文件不存在: {database_path_str}")
+            return False
+    else:
+        logger.info(f"数据库文件已存在: {database_path_str}")
+
+    # 步骤2: 创建数据库连接并初始化表结构（如果不存在）
+    try:
+        # 使用统一的数据库连接创建函数
+        db = create_database_connection(database_path_str, use_wal_mode)
+
+        # 创建表（如果不存在）
+        create_clinical_trials_table(db)
+        db.close()
+        logger.info("数据库初始化完成")
+        return True
+    except Exception as e:
+        logger.error(f"数据库初始化失败: {e}")
+        return False
 
 
 def create_clinical_trials_table(db: SQLiteClient) -> None:

@@ -14,6 +14,7 @@ from common.file import get_file_list
 from common.thread import calculate_thread_tasks, run_process_pool_tasks
 
 from spiders.cde.parser.task import process_files_range
+from spiders.cde.store import initialize_database
 
 # 创建 logger（将在 run 函数中根据配置初始化）
 logger = logging.getLogger(__name__)
@@ -54,51 +55,61 @@ def run(config: Dict):
             - parser: 解析配置字典
                 - enabled: 是否启用解析任务
                 - parser_dir: 解析文件读取目录
-                - save_dir: 解析结果保存目录
-                - output_dir: 输出目录（JSON 文件保存目录）
+                - save_dir: 解析结果保存目录（可选）
+                - database_path: SQLite 数据库文件路径
+                - create_if_not_exists: 如果数据库不存在是否创建
+                - use_wal_mode: 是否启用 WAL 模式
+                - delete_source_file: 是否删除原始文件
                 - max_workers: 并发数（可选，默认根据 CPU 数计算）
-            - store: 存储配置字典（包含 SQLite 配置）
             - 其他可能的配置项
     """
-    # 从配置中读取解析配置
+    # 步骤1: 从配置中读取解析配置字典
     parser_config = config.get("parser", {})
 
-    # 检查是否启用
+    # 步骤2: 检查是否启用解析任务（如果未启用则直接返回）
     if not parser_config.get("enabled", True):
         logger.info("解析任务已禁用，跳过执行")
         return
+
+    # 步骤3: 从配置中读取解析目录、数据库路径、删除源文件标志和保存目录
     parser_dir = parser_config.get("parser_dir")
-    output_dir = parser_config.get("output_dir")
+    database_path = parser_config.get("database_path")
     delete_source_file = parser_config.get("delete_source_file", False)
     save_dir = parser_config.get("save_dir")  # 可能是 None 或 Path 对象
+    create_if_not_exists = parser_config.get("create_if_not_exists", True)
+    use_wal_mode = parser_config.get("use_wal_mode", True)
 
-    # 验证必需路径
-    if not parser_dir or not output_dir:
-        logger.error("解析目录或输出目录不能为空")
+    # 步骤4: 验证必需路径（解析目录和数据库路径不能为空）
+    if not parser_dir or not database_path:
+        logger.error("解析目录或数据库路径不能为空")
         return
 
-    # 确保输出目录存在
-    output_dir.mkdir(parents=True, exist_ok=True)
-
+    # 步骤5: 设置解析路径和数据库路径变量
     parser_path = parser_dir
-    output_path = output_dir
+    database_path_obj = database_path
+    database_path_str = str(database_path_obj)
 
-    # 获取 HTML 文件列表
+    # 步骤6: 初始化数据库（检查文件、创建连接、创建表结构）
+    if not initialize_database(database_path_obj, create_if_not_exists, use_wal_mode):
+        return
+
+    # 步骤7: 获取 HTML 文件列表（从解析目录中查找所有 .html 文件）
     file_list = get_html_files(parser_path)
     if file_list is None:
         return
 
-    # 记录文件信息
+    # 步骤8: 记录文件信息（解析目录、文件数量、数据库路径）
     logger.info(f"解析目录: {parser_path}")
     logger.info(f"找到 {len(file_list)} 个 HTML 文件")
-    logger.info(f"输出目录: {output_path}")
+    logger.info(f"数据库路径: {database_path_str}")
 
+    # 步骤9: 获取文件总数，如果为 0 则直接返回
     total_files = len(file_list)
     if total_files == 0:
         logger.info("没有文件需要处理")
         return
 
-    # 合理默认并发度：根据 CPU 数和任务类型计算
+    # 步骤10: 计算并发数（如果未指定，则根据 CPU 核心数自动设置，HTML 解析是 CPU 密集型任务）
     max_workers = parser_config.get("max_workers")
     if max_workers is None:
         cpu_count_val = cpu_count()
@@ -110,21 +121,20 @@ def run(config: Dict):
     else:
         max_workers = int(max_workers)
 
-    # 确保 max_workers 至少为 1
+    # 步骤11: 确保 max_workers 至少为 1（防止无效值）
     if max_workers < 1:
         max_workers = 1
 
-    # 多进程处理（HTML 解析是 CPU 密集型任务，使用进程池）
+    # 步骤12: 记录并发处理信息（并发数量、平均分配、多余文件数量）
     logger.info(f"并发数量: {max_workers}")
     logger.info(f"平均每个任务处理: {total_files // max_workers} 个文件")
     logger.info(f"多余文件分配: {total_files % max_workers} 个")
 
-    # 使用任务分配函数（索引从0开始）
+    # 步骤13: 使用任务分配函数将文件列表分配给各个进程（索引从0开始）
     tasks = calculate_thread_tasks(total_files, max_workers, start_index=0)
 
-    # 构建任务参数（将 Path 转换为字符串以支持多进程序列化）
+    # 步骤14: 构建任务参数列表（将 Path 对象转换为字符串以支持多进程序列化）
     file_list_str = [str(f) for f in file_list]
-    output_path_str = str(output_path)
     save_dir_str = str(save_dir) if save_dir else None
     task_args = [
         (
@@ -132,24 +142,25 @@ def run(config: Dict):
             start,
             end,
             i + 1,
-            output_path_str,
+            database_path_str,
             delete_source_file,
             save_dir_str,
+            use_wal_mode,
         )
         for i, (start, end) in enumerate(tasks)
     ]
 
-    # 使用进程池（HTML 解析是 CPU 密集型任务）
+    # 步骤15: 使用进程池执行任务（HTML 解析是 CPU 密集型任务，使用进程池而非线程池）
     results = run_process_pool_tasks(
         task_args,
         process_files_range,
         max_workers=max_workers,
-        desc="解析 HTML 文件",
+        desc="解析 HTML 文件并写入数据库",
     )
 
-    # 汇总统计信息
+    # 步骤16: 汇总所有进程的处理结果（统计成功和失败数量）
     total_success = sum(r.get("success_count", 0) for r in results)
     total_error = sum(r.get("error_count", 0) for r in results)
 
-    # 记录统计信息
+    # 步骤17: 记录最终处理统计信息（成功和失败数量）
     logger.info(f"处理完成: 成功 {total_success} 个，失败 {total_error} 个")

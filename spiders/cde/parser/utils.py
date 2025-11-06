@@ -1,6 +1,6 @@
 """CDE 数据解析辅助函数模块
 
-提供文件处理、JSON保存等辅助功能。
+提供文件处理、数据库存储等辅助功能。
 """
 
 import os
@@ -8,8 +8,6 @@ import sys
 import shutil
 from pathlib import Path
 from typing import Dict, Optional, Tuple
-
-import orjson
 
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
@@ -19,36 +17,12 @@ import logging
 from common.file import delete_file, get_file_content
 
 from spiders.cde.parser.parser import parse_from_html
+from spiders.cde.store import (
+    create_database_connection,
+    insert_or_replace_clinical_trials_data,
+)
 
 logger = logging.getLogger(__name__)
-
-
-def save_json_file(data: Dict, output_path: Path, registration_number: str) -> bool:
-    """
-    保存解析结果为 JSON 文件
-
-    Args:
-        data: 解析后的数据字典
-        output_path: 输出目录路径
-        registration_number: 注册号（用作文件名）
-
-    Returns:
-        bool: 是否保存成功
-    """
-    try:
-        json_filename = f"{registration_number}.json"
-        json_filepath = output_path / json_filename
-
-        # 使用 orjson 写入 JSON 文件，使用大缓冲区提升性能
-        with open(json_filepath, "wb", buffering=1 << 20) as f:
-            json_bytes = orjson.dumps(data)
-            f.write(json_bytes)
-
-        return True
-    except Exception as e:
-        error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
-        logger.error(f"保存 JSON 文件时出错: {error_msg}")
-        return False
 
 
 def handle_file_after_parsing(
@@ -89,39 +63,47 @@ def handle_file_after_parsing(
 
 def process_single_file(
     file: Path,
-    output_path: Path,
+    database_path: str,
     delete_source_file: bool,
     save_dir: Optional[str] = None,
+    use_wal_mode: bool = True,
 ) -> Tuple[bool, bool]:
     """
-    处理单个文件（读取、解析、保存JSON、删除文件）
+    处理单个文件（读取、解析、写入数据库、删除文件）
 
     Args:
         file: HTML 文件路径
-        output_path: 输出目录路径
+        database_path: 数据库文件路径（字符串）
         delete_source_file: 是否删除原始文件
         save_dir: 保存目录（如果提供，则在删除前先保存文件到此目录）
+        use_wal_mode: 是否启用 WAL 模式
 
     Returns:
         Tuple[bool, bool]: (是否成功, 是否跳过)
     """
     try:
-        # 读取 HTML 文件内容
+        # 步骤1: 读取 HTML 文件内容
         html_content = get_file_content(str(file), encoding="utf-8")
 
-        # 解析 HTML 内容
+        # 步骤2: 解析 HTML 内容，提取结构化数据
         parsed_data = parse_from_html(html_content)
 
-        # 获取 registration_number 作为文件名
+        # 步骤3: 获取 registration_number（用作主键）
         registration_number = parsed_data.get("registration_number", "")
         if not registration_number:
-            return False, True  # 失败，但跳过
+            return False, True  # 失败，但跳过（没有注册号）
 
-        # 保存 JSON 文件
-        if not save_json_file(parsed_data, output_path, registration_number):
-            return False, False  # 失败
+        # 步骤4: 在进程中创建独立的数据库连接（支持多进程并发，使用统一的连接创建函数）
+        db = create_database_connection(database_path, use_wal_mode)
 
-        # 处理文件删除/保留逻辑（会在删除前保存到 save_dir）
+        try:
+            # 步骤5: 写入数据库（根据 registration_number 是否存在决定插入或更新）
+            insert_or_replace_clinical_trials_data(db, parsed_data)
+        finally:
+            # 步骤6: 关闭数据库连接
+            db.close()
+
+        # 步骤7: 处理文件删除/保留逻辑（会在删除前保存到 save_dir）
         handle_file_after_parsing(file, delete_source_file, save_dir)
 
         return True, False  # 成功

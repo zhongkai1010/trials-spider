@@ -48,19 +48,20 @@ def process_pages_range(
     Returns:
         dict: 处理结果
     """
+    # 步骤1: 记录线程开始处理的日志信息
     logger.info(format_thread_start(thread_id, start_page, end_page))
 
-    # 在线程中创建独立的 playwright 实例
+    # 步骤2: 在线程中创建独立的 playwright 实例（确保线程安全）
     with sync_playwright() as playwright:
-        # 从配置中读取抓取任务配置（包含浏览器配置）
+        # 步骤3: 从配置中读取抓取任务配置（包含浏览器配置）
         scraper_config = config.get("scraper", {})
         headless = scraper_config.get("headless", True)
         slow_mo = scraper_config.get("slow_mo", 500)
 
-        # 用统一browser工具初始化浏览器
+        # 步骤4: 使用统一browser工具初始化浏览器实例
         browser = create_browser(playwright, headless=headless, slow_mo=slow_mo)
 
-        # 创建浏览器上下文
+        # 步骤5: 创建浏览器上下文，配置视口、User-Agent、语言环境等参数
         user_agent = scraper_config.get("user_agent")
         context = create_browser_context(
             browser,
@@ -73,65 +74,69 @@ def process_pages_range(
         )
 
         try:
-            # 从配置中读取目标URL和保存目录（路径已在 config.py 中处理为绝对路径的 Path 对象）
+            # 步骤6: 从配置中读取目标URL和保存目录（路径已在 config.py 中处理为绝对路径的 Path 对象）
             target_url = scraper_config.get("target_url", "")
             save_dir = scraper_config.get("save_dir")
             page_timeout = scraper_config.get("page_timeout", 30) * 1000  # 转换为毫秒
 
-            # 直接创建页面
+            # 步骤7: 创建浏览器页面对象
             page = create_browser_page(context)
 
-            # 导航到详情页
+            # 步骤8: 导航到详情页（目标URL）
             detail_page = navigate_to_detail_page(page, target_url)
 
-            # 跳转到配置的起始页面
+            # 步骤9: 跳转到配置的起始页面
             go_to_next_trial(detail_page, start_page)
 
+            # 步骤10: 计算总页面数和初始化处理计数器
             total_pages = end_page - start_page + 1
             processed_count = 0
 
-            # 循环处理页面
+            # 步骤11: 循环处理每一页（从 start_page 到 end_page）
             for i in range(start_page, end_page + 1):
                 try:
-                    # 设置页面超时
+                    # 步骤12: 设置页面超时时间
                     detail_page.set_default_timeout(page_timeout)
 
-                    # 获取文件名
+                    # 步骤13: 从页面中提取文件名（通过页面元素定位）
                     filename = get_filename(detail_page)
 
-                    # 保存文件
+                    # 步骤14: 保存页面内容到文件
                     filepath = save_page(
                         detail_page,
                         filename,
                         save_dir,
                     )
 
-                    # 确保 filepath 是绝对路径
+                    # 步骤15: 确保 filepath 是绝对路径（用于日志记录）
                     filepath_abs = str(Path(filepath).resolve())
 
-                    # 记录处理信息（使用绝对路径）
+                    # 步骤16: 记录页面保存成功的日志信息（使用绝对路径）
                     logger.info(
                         format_page_saved(
                             thread_id, start_page, end_page, i, filepath_abs
                         )
                     )
 
+                    # 步骤17: 增加成功处理计数
                     processed_count += 1
 
-                    # 如果不是最后一页，跳转到下一个
+                    # 步骤18: 如果不是最后一页，跳转到下一页继续处理
                     if i < end_page:
                         next_page_num = i + 1
                         go_to_next_trial(detail_page, next_page_num)
 
                 except (TimeoutError, RuntimeError, ValueError) as e:
+                    # 步骤19: 捕获页面处理异常，记录错误日志
                     logger.error(format_page_error(thread_id, i, e))
-                    # 继续处理下一页
+                    # 步骤20: 继续处理下一页（即使当前页失败）
                     if i < end_page:
                         try:
                             go_to_next_trial(detail_page, i + 1)
                         except (TimeoutError, RuntimeError, ValueError):
                             pass
 
+            # 步骤21: 构建处理结果字典，包含线程ID、页面范围、处理数量等
             result = {
                 "thread_id": thread_id,
                 "start_page": start_page,
@@ -140,11 +145,12 @@ def process_pages_range(
                 "status": "completed",
             }
 
+            # 步骤22: 记录线程完成处理的日志信息
             logger.info(format_thread_complete(thread_id, processed_count, total_pages))
             return result
 
         finally:
-            # 清理资源
+            # 步骤23: 清理资源（关闭浏览器上下文和浏览器实例）
             try:
                 context.close()
                 browser.close()
