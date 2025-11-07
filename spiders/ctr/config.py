@@ -22,7 +22,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
-from common.ini import load_ini
+from common.ini import ConfigManager as BaseConfigManager, load_ini
 from common.log import setup_logger_from_config
 
 
@@ -208,6 +208,19 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
         # 页面加载等待策略配置（优化点 #4）
         "page_load_strategy": config.get(
             "scraper", "page_load_strategy", default="networkidle"
+        ),
+        # 浏览器重启重试配置（优化点 #5）
+        "browser_recreate_max_retries": config.getint(
+            "scraper", "browser_recreate_max_retries", default=3
+        ),
+        "browser_recreate_retry_interval": config.getfloat(
+            "scraper", "browser_recreate_retry_interval", default=2.0
+        ),
+        "browser_recreate_retry_backoff_factor": config.getfloat(
+            "scraper", "browser_recreate_retry_backoff_factor", default=1.5
+        ),
+        "browser_recreate_retry_max_interval": config.getfloat(
+            "scraper", "browser_recreate_retry_max_interval", default=15.0
         ),
         # 重试机制配置（优化点 #13）
         "retry_max_retries": config.getint("scraper", "retry_max_retries", default=3),
@@ -846,9 +859,52 @@ def setup_all_loggers(full_config: Dict[str, Any]) -> None:
     )
 
 
-class ConfigManager:
-    """统一配置管理器
+def _validate_ctr_config(full_config: Dict[str, Any]) -> Tuple[bool, str]:
+    """CTR 项目配置验证函数
 
+    Args:
+        full_config: 完整配置字典
+
+    Returns:
+        Tuple[bool, str]: (是否有效, 错误信息)
+    """
+    errors = []
+
+    # 验证日志配置（优化点 #21）
+    log_config = full_config.get("log", {})
+    valid, error_msg = validate_log_config(log_config)
+    if not valid:
+        errors.append(f"日志配置错误: {error_msg}")
+
+    # 验证抓取器配置
+    scraper_config = full_config.get("scraper", {})
+    valid, error_msg = validate_scraper_config(scraper_config)
+    if not valid:
+        errors.append(f"抓取器配置错误: {error_msg}")
+
+    # 验证下载器配置
+    download_config = full_config.get("download", {})
+    valid, error_msg = validate_download_config(download_config)
+    if not valid:
+        errors.append(f"下载器配置错误: {error_msg}")
+
+    # 验证解析器配置
+    parser_config = full_config.get("parser", {})
+    valid, error_msg = validate_parser_config(parser_config)
+    if not valid:
+        errors.append(f"解析器配置错误: {error_msg}")
+
+    if errors:
+        error_message = "; ".join(errors)
+        return False, error_message
+
+    return True, ""
+
+
+class ConfigManager(BaseConfigManager):
+    """CTR 项目配置管理器
+
+    继承自通用 ConfigManager，提供 CTR 项目特定的配置管理功能。
     集中管理配置的加载、验证、访问等功能，解决配置管理分散的问题。
     支持配置验证、配置访问、配置热更新等功能。
     """
@@ -863,90 +919,12 @@ class ConfigManager:
             # 默认配置文件路径
             config_path = Path(__file__).parent / "config.ini"
 
-        self._config_path = Path(config_path).resolve()
-        self._config: Optional[Any] = None  # ConfigParser 对象
-        self._full_config: Optional[Dict[str, Any]] = None
-        self._logger = logging.getLogger(__name__)
-
-    def load(self) -> bool:
-        """加载配置文件
-
-        Returns:
-            bool: 是否加载成功
-        """
-        try:
-            self._config = load_ini(self._config_path)
-            self._full_config = build_full_config(self._config, self._config_path)
-            self._logger.info(f"配置文件加载成功: {self._config_path}")
-            return True
-        except Exception as e:
-            self._logger.error(f"配置文件加载失败: {e}")
-            return False
-
-    def validate(self) -> Tuple[bool, str]:
-        """验证所有配置
-
-        优化点 #21 - 配置验证不够严格：增强所有配置的验证，包括日志配置。
-
-        Returns:
-            Tuple[bool, str]: (是否有效, 错误信息)
-        """
-        if self._full_config is None:
-            return False, "配置未加载，请先调用 load() 方法"
-
-        errors = []
-
-        # 验证日志配置（优化点 #21）
-        log_config = self._full_config.get("log", {})
-        valid, error_msg = validate_log_config(log_config)
-        if not valid:
-            errors.append(f"日志配置错误: {error_msg}")
-
-        # 验证抓取器配置
-        scraper_config = self._full_config.get("scraper", {})
-        valid, error_msg = validate_scraper_config(scraper_config)
-        if not valid:
-            errors.append(f"抓取器配置错误: {error_msg}")
-
-        # 验证下载器配置
-        download_config = self._full_config.get("download", {})
-        valid, error_msg = validate_download_config(download_config)
-        if not valid:
-            errors.append(f"下载器配置错误: {error_msg}")
-
-        # 验证解析器配置
-        parser_config = self._full_config.get("parser", {})
-        valid, error_msg = validate_parser_config(parser_config)
-        if not valid:
-            errors.append(f"解析器配置错误: {error_msg}")
-
-        if errors:
-            error_message = "; ".join(errors)
-            return False, error_message
-
-        return True, ""
-
-    def reload(self) -> bool:
-        """重新加载配置文件（支持配置热更新）
-
-        Returns:
-            bool: 是否重新加载成功
-        """
-        self._logger.info("重新加载配置文件...")
-        return self.load()
-
-    def get_full_config(self) -> Dict[str, Any]:
-        """获取完整配置字典
-
-        Returns:
-            Dict[str, Any]: 完整配置字典
-
-        Raises:
-            RuntimeError: 如果配置未加载
-        """
-        if self._full_config is None:
-            raise RuntimeError("配置未加载，请先调用 load() 方法")
-        return self._full_config
+        # 调用父类构造函数，传入 CTR 特定的构建和验证函数
+        super().__init__(
+            config_path=config_path,
+            build_config_func=build_full_config,
+            validate_config_func=_validate_ctr_config,
+        )
 
     def get_log_config(self) -> Dict[str, Any]:
         """获取日志配置
@@ -957,9 +935,8 @@ class ConfigManager:
         Raises:
             RuntimeError: 如果配置未加载
         """
-        if self._full_config is None:
-            raise RuntimeError("配置未加载，请先调用 load() 方法")
-        return self._full_config.get("log", {})
+        full_config = self.get_full_config()
+        return full_config.get("log", {})
 
     def get_scraper_config(self) -> Dict[str, Any]:
         """获取抓取器配置
@@ -970,9 +947,8 @@ class ConfigManager:
         Raises:
             RuntimeError: 如果配置未加载
         """
-        if self._full_config is None:
-            raise RuntimeError("配置未加载，请先调用 load() 方法")
-        return self._full_config.get("scraper", {})
+        full_config = self.get_full_config()
+        return full_config.get("scraper", {})
 
     def get_download_config(self) -> Dict[str, Any]:
         """获取下载器配置
@@ -983,9 +959,8 @@ class ConfigManager:
         Raises:
             RuntimeError: 如果配置未加载
         """
-        if self._full_config is None:
-            raise RuntimeError("配置未加载，请先调用 load() 方法")
-        return self._full_config.get("download", {})
+        full_config = self.get_full_config()
+        return full_config.get("download", {})
 
     def get_parser_config(self) -> Dict[str, Any]:
         """获取解析器配置
@@ -996,61 +971,8 @@ class ConfigManager:
         Raises:
             RuntimeError: 如果配置未加载
         """
-        if self._full_config is None:
-            raise RuntimeError("配置未加载，请先调用 load() 方法")
-        return self._full_config.get("parser", {})
-
-    def get_config_value(self, section: str, key: str, default: Any = None) -> Any:
-        """获取配置值（支持嵌套访问，如 'scraper.start_page'）
-
-        Args:
-            section: 配置节名称（如 'scraper', 'download'）
-            key: 配置键名（支持点号分隔的嵌套键，如 'timeout.page_load'）
-            default: 默认值
-
-        Returns:
-            Any: 配置值，如果不存在则返回默认值
-
-        Raises:
-            RuntimeError: 如果配置未加载
-        """
-        if self._full_config is None:
-            raise RuntimeError("配置未加载，请先调用 load() 方法")
-
-        section_config = self._full_config.get(section, {})
-        if not section_config:
-            return default
-
-        # 支持嵌套键访问（如 'timeout.page_load'）
-        keys = key.split(".")
-        value = section_config
-        for k in keys:
-            if isinstance(value, dict):
-                value = value.get(k)
-                if value is None:
-                    return default
-            else:
-                return default
-
-        return value
-
-    def is_enabled(self, section: str) -> bool:
-        """检查某个模块是否启用
-
-        Args:
-            section: 配置节名称（如 'scraper', 'download', 'parser'）
-
-        Returns:
-            bool: 是否启用
-
-        Raises:
-            RuntimeError: 如果配置未加载
-        """
-        if self._full_config is None:
-            raise RuntimeError("配置未加载，请先调用 load() 方法")
-
-        section_config = self._full_config.get(section, {})
-        return section_config.get("enabled", True)
+        full_config = self.get_full_config()
+        return full_config.get("parser", {})
 
     def setup_loggers(self) -> None:
         """初始化所有模块的 logger
@@ -1061,16 +983,5 @@ class ConfigManager:
         Raises:
             RuntimeError: 如果配置未加载
         """
-        if self._full_config is None:
-            raise RuntimeError("配置未加载，请先调用 load() 方法")
-        setup_all_loggers(self._full_config)
-
-    @property
-    def config_path(self) -> Path:
-        """获取配置文件路径"""
-        return self._config_path
-
-    @config_path.setter
-    def config_path(self, value: Path):
-        """设置配置文件路径"""
-        self._config_path = Path(value).resolve()
+        full_config = self.get_full_config()
+        setup_all_loggers(full_config)

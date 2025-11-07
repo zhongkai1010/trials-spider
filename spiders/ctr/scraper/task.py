@@ -507,6 +507,22 @@ def process_pages_range(
     # 步骤2.6: 创建重试配置（从配置中读取重试参数，优化点 #13）
     retry_config = RetryConfig.from_config(scraper_config)
 
+    # 步骤2.7: 获取浏览器重启重试配置（优化点 #5）
+    browser_recreate_retry_config = {
+        "browser_recreate_max_retries": scraper_config.get(
+            "browser_recreate_max_retries", 3
+        ),
+        "browser_recreate_retry_interval": scraper_config.get(
+            "browser_recreate_retry_interval", 2.0
+        ),
+        "browser_recreate_retry_backoff_factor": scraper_config.get(
+            "browser_recreate_retry_backoff_factor", 1.5
+        ),
+        "browser_recreate_retry_max_interval": scraper_config.get(
+            "browser_recreate_retry_max_interval", 15.0
+        ),
+    }
+
     # 步骤3: 在线程中创建独立的数据库连接（整个线程生命周期内复用）
     # 注意：每个线程必须使用独立的数据库连接，这是 SQLite 多线程操作的要求
     # 优化点 #3 - 数据库连接管理优化（已实现）：
@@ -697,6 +713,7 @@ def process_pages_range(
                             page,
                             thread_id,
                             page_num,
+                            retry_config=browser_recreate_retry_config,  # 优化点 #5
                         )
 
                         if should_retry:
