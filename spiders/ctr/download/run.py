@@ -12,7 +12,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 import logging
 
-from common.thread import calculate_thread_tasks, run_thread_pool_tasks
+from common.log import setup_logger_from_config
+from common.thread import split_tasks, run_with_thread_pool
 
 from store import (
     get_ctr_trials_undownloaded_count,
@@ -51,6 +52,28 @@ def run(config: Dict):
                 - timezone: 时区
                 - permissions: 权限列表
     """
+    # 初始化下载模块日志
+    log_config = config.get("log", {})
+    log_dir = log_config.get("log_dir")
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.download.run",
+        default_log_filename="download.log",
+        default_log_dir=log_dir,
+    )
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.download.browser",
+        default_log_filename="download.log",
+        default_log_dir=log_dir,
+    )
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.download.page",
+        default_log_filename="download.log",
+        default_log_dir=log_dir,
+    )
+
     # 创建 logger（统一在函数开头创建）
     logger = logging.getLogger(__name__)
 
@@ -96,7 +119,7 @@ def run(config: Dict):
 
     # 根据 max_workers 分配任务范围
     logger.info("分配任务范围...")
-    tasks = calculate_thread_tasks(total_count, max_workers, start_index=0)
+    tasks = split_tasks(total_count, max_workers, start_index=0)
     logger.info(f"任务分配：{len(tasks)} 个任务")
     for i, (start, end) in enumerate(tasks, 1):
         logger.info(format_task_range(i, start, end, end - start))
@@ -111,7 +134,7 @@ def run(config: Dict):
     logger.info(format_download_start(total_count, max_workers))
     logger.info("-" * 60)
     # 优化点 #11 - 缺少进度显示：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
-    results = run_thread_pool_tasks(
+    results = run_with_thread_pool(
         thread_args,
         process_trials_range,
         max_workers=max_workers,

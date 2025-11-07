@@ -1,7 +1,6 @@
 """CHICTR 数据抓取错误处理模块
 
 提供异常处理和日志记录功能。
-优化点 #6 - 异常信息详细化：统一记录异常类型、消息、堆栈等信息。
 
 注意：浏览器错误检测函数（is_browser_error, is_browser_connection_error）
 已迁移到 common.browser 模块，供所有程序公用。
@@ -23,7 +22,6 @@ def log_exception_details(
 ) -> None:
     """详细记录异常信息
 
-    优化点 #6 - 异常信息详细化：统一记录异常类型、消息、堆栈等信息。
 
     Args:
         error: 异常对象
@@ -75,7 +73,6 @@ def log_exception_details(
 def is_ignorable_exception(error: Exception) -> bool:
     """判断异常是否可忽略（不影响主流程）
 
-    优化点 #6 - 异常信息详细化：区分可忽略异常和需处理异常。
 
     Args:
         error: 异常对象
@@ -128,6 +125,10 @@ def handle_listening_loop_error(
     """
     # SystemExit 应该重新抛出
     if isinstance(error, SystemExit):
+        raise
+
+    # KeyboardInterrupt 应该重新抛出
+    if isinstance(error, KeyboardInterrupt):
         raise
 
     # 检查是否是浏览器连接异常

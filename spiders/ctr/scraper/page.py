@@ -80,12 +80,12 @@ def process_single_page(
         thread_id: 线程ID
         sleep_manager: 休眠管理器，用于优化休眠时间
         use_batch: 是否使用批量操作（默认 True）
-        timeout_config: 超时时间配置字典（优化点 #1）
+        timeout_config: 超时时间配置字典
 
     Returns:
         tuple: (成功数量, 失败数量)
     """
-    # 设置默认超时配置（优化点 #1 - 硬编码超时时间配置化）
+    # 设置默认超时配置
     if timeout_config is None:
         timeout_config = {}
     timeout_listening_table = timeout_config.get("timeout_listening_table", 300)
@@ -95,12 +95,11 @@ def process_single_page(
     timeout_row_visible = timeout_config.get("timeout_row_visible", 5000)
     timeout_cell_text = timeout_config.get("timeout_cell_text", 3000)
     timeout_element_attribute = timeout_config.get("timeout_element_attribute", 3000)
-    # 页面加载等待策略（优化点 #4 - 页面加载等待策略优化）
+    # 页面加载等待策略
     page_load_strategy = timeout_config.get(
         "page_load_strategy", DEFAULT_PAGE_LOAD_STRATEGY
     )
     # 加载指定页面
-    # 优化点 #19 - 输入验证不足：验证 URL 和页码
     from common.browser import (
         validate_url,
         validate_page_number,
@@ -123,7 +122,6 @@ def process_single_page(
         raise ValueError(f"URL 构建失败: {url_error}")
 
     page.goto(url)
-    # 优化点 #4 - 页面加载等待策略优化：使用配置的等待策略
     # 验证等待策略有效性
     valid_strategies = [
         PAGE_LOAD_STATE_DOMCONTENTLOADED,
@@ -138,10 +136,10 @@ def process_single_page(
     page.wait_for_load_state(page_load_strategy, timeout=timeout_page_load)
     sleep_manager.sleep_after_page_load()
 
-    # 表格选择器（优化点 #9 - 魔法字符串提取为配置或常量：已提取到 constants.py）
+    # 表格选择器
     table_selector = TABLE_SELECTOR
 
-    # 死循环监听表格元素，使用配置的超时时间（优化点 #1）
+    # 死循环监听表格元素
     start_time = time.time()
     timeout_seconds = timeout_listening_table  # 从配置读取超时时间（秒）
     table_found = False
@@ -149,7 +147,7 @@ def process_single_page(
 
     logger.info(format_listening_start(thread_id, page_num, timeout_seconds))
 
-    # 优化点 #24 - 监听循环效率优化：减少不必要的检查，优化检查频率
+    # 监听循环效率优化：减少不必要的检查，优化检查频率
     # 优化措施：
     # 1. 降低页面有效性检查频率（每5次循环检查一次）
     # 2. 使用更长的 wait_for 超时时间，减少循环次数
@@ -181,7 +179,7 @@ def process_single_page(
 
             # 检查当前页面的表格是否存在（优化：使用更长的超时时间，减少循环次数）
             try:
-                # 缓存 locator 对象，避免重复创建（优化点 #24）
+                # 缓存 locator 对象，避免重复创建
                 table_element = current_page_obj.locator(table_selector)
 
                 # 优化：使用更长的超时时间（timeout_table_check * 2），减少循环次数
@@ -202,7 +200,6 @@ def process_single_page(
                         sleep_manager.reset_backoff()
                         break
                 except Exception as table_wait_error:
-                    # 优化点 #6 - 异常信息详细化：详细记录异常信息，区分可忽略异常
 
                     # 判断是否可忽略（超时等异常在监听场景下可忽略）
                     if is_ignorable_exception(table_wait_error):
@@ -265,7 +262,6 @@ def process_single_page(
                     if context and len(context.pages) > 1:
                         last_page = context.pages[-1]
                         if last_page != current_page_obj:
-                            # 优化点 #10 - 日志格式统一：使用格式化函数
                             logger.info(format_tab_switch(thread_id))
                             current_page_obj = last_page
                             # 切换到最后一个标签页
@@ -284,6 +280,10 @@ def process_single_page(
 
         except SystemExit:
             # 停止请求，重新抛出
+            raise
+        except KeyboardInterrupt:
+            # 用户中断，记录日志后重新抛出，让上层处理
+            logger.warning(f"线程 {thread_id} 页面 {page_num} 收到用户中断信号（Ctrl+C），停止处理")
             raise
         except Exception as e:
             # 使用公共函数处理监听循环异常
@@ -307,7 +307,6 @@ def process_single_page(
             raise RuntimeError(f"浏览器上下文异常，无法继续处理页面 {page_num}")
 
         # 超时：抛出异常让上层处理，而不是直接退出进程
-        # 优化点 #7 - 进程退出方式优化：抛出异常而非直接退出，支持错误处理
         elapsed_time = time.time() - start_time
         logger.error(format_listening_timeout(thread_id, page_num, elapsed_time))
         # 抛出超时异常，让上层处理（可以跳过当前页面，继续处理其他页面）
@@ -316,12 +315,12 @@ def process_single_page(
             f"未找到表格元素。建议：检查页面是否正常加载，或增加超时时间配置"
         )
 
-    # 获取表格行（使用找到表格的页面对象，传递超时配置，优化点 #1）
+    # 获取表格行
     rows_element, rows_count = get_table_rows(
         current_page_obj, timeout_table_visible=timeout_table_visible
     )
 
-    # 处理所有行，获取数据列表（传递超时配置，优化点 #1）
+    # 处理所有行，获取数据列表
     # 创建带超时配置的 extract_row_data 包装函数
     def extract_row_data_with_timeout(cells, clean_text_func):
         return extract_row_data(

@@ -765,6 +765,9 @@ def safe_close_resource(resource, resource_name: str, thread_id: int, logger) ->
         else:
             logger.warning(f"线程 {thread_id} {resource_name} 没有 close 方法")
             return False
+    except KeyboardInterrupt:
+        # 用户中断，重新抛出，让上层处理
+        raise
     except Exception as e:
         # 记录异常但不抛出，确保其他资源也能被清理
         error_type = type(e).__name__
@@ -813,12 +816,10 @@ def recreate_browser_resources(
     context: Optional[BrowserContext],
     page: Optional[Page],
     thread_id: int,
-    retry_config: Optional[Dict[str, Any]] = None,
 ) -> Tuple["Browser", BrowserContext, Page]:
     """重新创建浏览器资源（浏览器、上下文、页面）
 
     优化点 #20 - 资源清理不完整：使用统一的资源清理函数，确保旧资源被正确清理。
-    优化点 #5 - 浏览器重启重试机制：添加重试机制，提高浏览器资源创建的成功率。
 
     Args:
         playwright: Playwright 实例
@@ -827,17 +828,12 @@ def recreate_browser_resources(
         context: 旧的上下文对象（可能已关闭）
         page: 旧的页面对象（可能已关闭）
         thread_id: 线程ID（用于日志）
-        retry_config: 重试配置字典（可选），包含：
-            - browser_recreate_max_retries: 最大重试次数（默认 3）
-            - browser_recreate_retry_interval: 初始重试间隔（秒，默认 2.0）
-            - browser_recreate_retry_backoff_factor: 退避因子（默认 1.5）
-            - browser_recreate_retry_max_interval: 最大重试间隔（秒，默认 15.0）
 
     Returns:
         tuple: (browser, context, page) 新创建的浏览器资源
 
     Raises:
-        Exception: 如果重新创建浏览器资源失败（所有重试都失败后）
+        Exception: 如果重新创建浏览器资源失败
     """
     logger = logging.getLogger(__name__)
 
@@ -845,78 +841,35 @@ def recreate_browser_resources(
     logger.debug(f"线程 {thread_id} 开始清理旧的浏览器资源...")
     cleanup_browser_resources(browser, context, page, thread_id, logger)
 
-    # 获取重试配置（如果未提供，使用默认值）
-    if retry_config is None:
-        retry_config = {}
-
-    max_retries = retry_config.get("browser_recreate_max_retries", 3)
-    retry_interval = retry_config.get("browser_recreate_retry_interval", 2.0)
-    backoff_factor = retry_config.get("browser_recreate_retry_backoff_factor", 1.5)
-    max_retry_interval = retry_config.get("browser_recreate_retry_max_interval", 15.0)
-
     # 创建配置副本，强制将 headless 设置为 False
     recreate_config = config.copy()
     recreate_config["headless"] = False
 
-    # 优化点 #5 - 浏览器重启重试机制：添加重试循环
-    last_error = None
-    for attempt in range(max_retries + 1):  # +1 因为第一次尝试不算重试
-        try:
-            if attempt > 0:
-                # 计算重试间隔（指数退避）
-                wait_time = min(
-                    retry_interval * (backoff_factor ** (attempt - 1)),
-                    max_retry_interval,
-                )
-                logger.warning(
-                    f"线程 {thread_id} 重新创建浏览器资源失败（第 {attempt} 次尝试），"
-                    f"等待 {wait_time:.2f} 秒后重试..."
-                )
-                time.sleep(wait_time)
+    logger.info(f"线程 {thread_id} 正在重新创建浏览器资源...")
 
-            logger.info(
-                f"线程 {thread_id} 正在重新创建浏览器资源（尝试 {attempt + 1}/{max_retries + 1}）..."
-            )
+    try:
+        browser, context = create_browser_context_from_config(
+            playwright, recreate_config
+        )
 
-            browser, context = create_browser_context_from_config(
-                playwright, recreate_config
-            )
+        page = create_browser_page(context)
 
-            page = create_browser_page(context)
+        logger.info(f"线程 {thread_id} 浏览器资源重新创建成功")
+        return browser, context, page
 
-            logger.info(
-                f"线程 {thread_id} 浏览器资源重新创建成功（第 {attempt + 1} 次尝试）"
-            )
-            return browser, context, page
-
-        except Exception as e:
-            last_error = e
-            error_type = type(e).__name__
-            error_msg = str(e)
-
-            # 记录错误信息
-            if attempt < max_retries:
-                logger.warning(
-                    f"线程 {thread_id} 重新创建浏览器资源失败（第 {attempt + 1} 次尝试，"
-                    f"{error_type}）：{error_msg}"
-                )
-                # 清理可能已创建的部分资源
-                cleanup_browser_resources(browser, context, page, thread_id, logger)
-            else:
-                # 最后一次尝试失败
-                logger.error(
-                    f"线程 {thread_id} 重新创建浏览器资源失败（已尝试 {max_retries + 1} 次，"
-                    f"最终失败：{error_type}）：{error_msg}"
-                )
-                # 清理可能已创建的部分资源
-                cleanup_browser_resources(browser, context, page, thread_id, logger)
-                # 重新抛出异常
-                raise
-
-    # 理论上不会到达这里，但为了类型检查
-    if last_error:
-        raise last_error
-    raise RuntimeError("浏览器资源重新创建失败：未知错误")
+    except KeyboardInterrupt:
+        # 用户中断，重新抛出，让上层处理
+        raise
+    except Exception as e:
+        error_type = type(e).__name__
+        error_msg = str(e)
+        logger.error(
+            f"线程 {thread_id} 重新创建浏览器资源失败（{error_type}）：{error_msg}"
+        )
+        # 清理可能已创建的部分资源
+        cleanup_browser_resources(browser, context, page, thread_id, logger)
+        # 重新抛出异常
+        raise
 
 
 def handle_browser_error(
@@ -928,7 +881,6 @@ def handle_browser_error(
     page: Optional[Page],
     thread_id: int,
     page_num: int,
-    retry_config: Optional[Dict[str, Any]] = None,
 ) -> tuple[bool, tuple]:
     """处理浏览器错误，如果检测到浏览器异常则重新创建资源
 
@@ -943,7 +895,6 @@ def handle_browser_error(
         page: 当前的页面对象
         thread_id: 线程ID
         page_num: 当前处理的页码
-        retry_config: 浏览器重启重试配置字典（可选）
 
     Returns:
         tuple: (should_retry, (browser, context, page))
@@ -965,9 +916,9 @@ def handle_browser_error(
     )
 
     try:
-        # 重新创建浏览器资源（传递重试配置，优化点 #5）
+        # 重新创建浏览器资源
         new_browser, new_context, new_page = recreate_browser_resources(
-            playwright, config, browser, context, page, thread_id, retry_config
+            playwright, config, browser, context, page, thread_id
         )
         logger.info(f"线程 {thread_id} 浏览器资源重新创建成功，继续处理页面 {page_num}")
         # 返回 True 表示应该重试当前页面
@@ -975,11 +926,15 @@ def handle_browser_error(
     except SystemExit:
         # 重新创建过程中检测到停止请求，重新抛出
         raise
+    except KeyboardInterrupt:
+        # 重新创建过程中检测到用户中断，重新抛出
+        raise
     except Exception as recreate_error:
-        # 重新创建失败（所有重试都失败），记录错误
+        # 重新创建失败，记录错误
         logger.error(
-            f"线程 {thread_id} 重新创建浏览器失败（所有重试都失败）：{recreate_error}，"
+            f"线程 {thread_id} 重新创建浏览器失败：{recreate_error}，"
             f"跳过页面 {page_num}"
         )
         # 返回 False 表示不重试，跳过当前页面
-        return False, (browser, context, page)
+        # 注意：返回 None 表示资源已损坏，下次循环时会尝试重新创建
+        return False, (None, None, None)

@@ -209,28 +209,6 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
         "page_load_strategy": config.get(
             "scraper", "page_load_strategy", default="networkidle"
         ),
-        # 浏览器重启重试配置（优化点 #5）
-        "browser_recreate_max_retries": config.getint(
-            "scraper", "browser_recreate_max_retries", default=3
-        ),
-        "browser_recreate_retry_interval": config.getfloat(
-            "scraper", "browser_recreate_retry_interval", default=2.0
-        ),
-        "browser_recreate_retry_backoff_factor": config.getfloat(
-            "scraper", "browser_recreate_retry_backoff_factor", default=1.5
-        ),
-        "browser_recreate_retry_max_interval": config.getfloat(
-            "scraper", "browser_recreate_retry_max_interval", default=15.0
-        ),
-        # 重试机制配置（优化点 #13）
-        "retry_max_retries": config.getint("scraper", "retry_max_retries", default=3),
-        "retry_interval": config.getfloat("scraper", "retry_interval", default=1.0),
-        "retry_backoff_factor": config.getfloat(
-            "scraper", "retry_backoff_factor", default=1.5
-        ),
-        "retry_max_interval": config.getfloat(
-            "scraper", "retry_max_interval", default=10.0
-        ),
     }
 
 

@@ -11,7 +11,8 @@ from typing import Dict, List, Optional
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from common.file import get_file_list
-from common.thread import calculate_thread_tasks, run_process_pool_tasks
+from common.log import setup_logger_from_config
+from common.thread import split_tasks, run_with_process_pool
 
 from spiders.ctr.parser.task import process_files_range
 from spiders.ctr.parser.utils import (
@@ -72,6 +73,28 @@ def run(config: Dict):
                 - max_workers: 并发数（可选，默认根据 CPU 数计算）
             - 其他可能的配置项
     """
+    # 初始化解析模块日志
+    log_config = config.get("log", {})
+    log_dir = log_config.get("log_dir")
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.parser.run",
+        default_log_filename="parser.log",
+        default_log_dir=log_dir,
+    )
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.parser.task",
+        default_log_filename="parser.log",
+        default_log_dir=log_dir,
+    )
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.parser.utils",
+        default_log_filename="parser.log",
+        default_log_dir=log_dir,
+    )
+
     # 步骤1: 从配置中读取解析配置字典
     parser_config = config.get("parser", {})
 
@@ -156,7 +179,7 @@ def run(config: Dict):
     logger.info(format_extra_files(total_files, max_workers))
 
     # 步骤13: 使用任务分配函数将文件列表分配给各个进程（索引从0开始）
-    tasks = calculate_thread_tasks(total_files, max_workers, start_index=0)
+    tasks = split_tasks(total_files, max_workers, start_index=0)
 
     # 步骤14: 构建任务参数列表（将 Path 对象转换为字符串以支持多进程序列化）
     file_list_str = [str(f) for f in file_list]
@@ -177,7 +200,7 @@ def run(config: Dict):
 
     # 步骤15: 使用进程池执行任务（HTML 解析是 CPU 密集型任务，使用进程池而非线程池）
     # 优化点 #11 - 缺少进度显示：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
-    results = run_process_pool_tasks(
+    results = run_with_process_pool(
         task_args,
         process_files_range,
         max_workers=max_workers,
