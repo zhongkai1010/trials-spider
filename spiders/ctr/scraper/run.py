@@ -17,7 +17,7 @@ import logging
 from common.thread import calculate_page_range_tasks, run_thread_pool_tasks
 
 from store import create_ctr_trials_table, initialize_database
-from spiders.ctr.scraper.task import process_pages_range
+from spiders.ctr.scraper.browser import process_pages_range
 
 # 创建 logger（将在 run 函数中根据配置初始化）
 logger = logging.getLogger(__name__)

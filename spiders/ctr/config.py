@@ -810,10 +810,26 @@ def setup_all_loggers(full_config: Dict[str, Any]) -> None:
         default_log_dir=log_dir,
     )
 
-    # 初始化抓取任务模块 logger
+    # 初始化抓取浏览器管理模块 logger
     setup_logger_from_config(
         config=full_config,
-        logger_name="spiders.ctr.scraper.task",
+        logger_name="spiders.ctr.scraper.browser",
+        default_log_filename="scraper.log",
+        default_log_dir=log_dir,
+    )
+
+    # 初始化抓取页面处理模块 logger
+    setup_logger_from_config(
+        config=full_config,
+        logger_name="spiders.ctr.scraper.page",
+        default_log_filename="scraper.log",
+        default_log_dir=log_dir,
+    )
+
+    # 初始化抓取数据处理模块 logger
+    setup_logger_from_config(
+        config=full_config,
+        logger_name="spiders.ctr.scraper.data",
         default_log_filename="scraper.log",
         default_log_dir=log_dir,
     )

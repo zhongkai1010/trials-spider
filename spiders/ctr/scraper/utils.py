@@ -3,11 +3,9 @@
 提供页面加载、数据提取等工具函数。
 """
 
-import os
 import sys
-import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TYPE_CHECKING
 
 from playwright.sync_api import Page
 
@@ -105,7 +103,11 @@ def load_page(
 
     page.goto(url)
     # 优化点 #4 - 页面加载等待策略优化：使用配置的等待策略，移除固定 sleep
-    page.wait_for_load_state(page_load_strategy, timeout=timeout_page_load)
+    # 类型转换：确保 page_load_strategy 是 Literal 类型
+    load_state: Literal["domcontentloaded", "load", "networkidle"] = (
+        page_load_strategy  # type: ignore[assignment]
+    )
+    page.wait_for_load_state(load_state, timeout=timeout_page_load)
     # 注意：不再使用固定的 time.sleep(1)，如果需要延迟，由调用方通过 SleepManager 控制
 
 
