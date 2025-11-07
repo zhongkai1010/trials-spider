@@ -1,25 +1,65 @@
 """CHICTR 数据抓取工具函数模块
 
-提供页面加载、数据提取、格式化等工具函数。
+提供页面加载、数据提取等工具函数。
 """
 
 import os
 import sys
 import time
-from typing import Callable, Dict, List, Tuple
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from playwright.sync_api import Page
 
-# 必须在导入 common 包之前添加项目根目录到 sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+if TYPE_CHECKING:
+    from playwright.sync_api._generated import Locator
 
-from common.browser import create_browser, create_browser_context
+# 必须在导入 common 包之前添加项目根目录到 sys.path
+_project_root = Path(__file__).parent.parent.parent.resolve()
+sys.path.insert(0, str(_project_root))
+
+from common.browser import clean_text
+from spiders.ctr.scraper.error import log_exception_details
+from spiders.ctr.scraper.constants import (
+    BASE_URL,
+    URL_PARAM_PAGE,
+    URL_PARAM_PROJ_PREFIX,
+    URL_PARAM_SEPARATOR,
+    TABLE_SELECTOR,
+    TABLE_ROW_SELECTOR,
+    CELL_SELECTOR,
+    FIELD_REGISTRATION_NUMBER,
+    FIELD_RESEARCH_TITLE,
+    FIELD_INSTITUTION,
+    FIELD_ID,
+    FIELD_RESEARCH_TYPE,
+    FIELD_REGISTRATION_TIME,
+    PAGE_LOAD_STATE_DOMCONTENTLOADED,
+    PAGE_LOAD_STATE_LOAD,
+    PAGE_LOAD_STATE_NETWORKIDLE,
+    DEFAULT_PAGE_LOAD_STRATEGY,
+    COLUMN_3_SPLIT_SEPARATOR,
+    COLUMN_3_INSTITUTION_INDEX,
+    DEFAULT_EMPTY_STRING,
+    RESULT_KEY_THREAD_ID,
+    RESULT_KEY_TOTAL_PROCESSED,
+    RESULT_KEY_SUCCESS_COUNT,
+    RESULT_KEY_ERROR_COUNT,
+    RESULT_KEY_STATUS,
+    RESULT_KEY_START_PAGE,
+    RESULT_KEY_END_PAGE,
+    RESULT_KEY_START_INDEX,
+    RESULT_KEY_END_INDEX,
+    RESULT_STATUS_COMPLETED,
+)
 
 
 def load_page(
     page: Page,
     page_num: int,
-    base_url: str = "https://www.chictr.org.cn/searchproj.html",
+    base_url: str = BASE_URL,
+    timeout_page_load: int = 30000,
+    page_load_strategy: str = DEFAULT_PAGE_LOAD_STRATEGY,
 ) -> None:
     """
     加载指定页面的内容
@@ -28,53 +68,97 @@ def load_page(
         page: Playwright 页面对象
         page_num: 页码
         base_url: 基础 URL
+        timeout_page_load: 页面加载超时时间（毫秒，优化点 #1）
+        page_load_strategy: 页面加载等待策略（优化点 #4）
+            可选值：domcontentloaded, load, networkidle
     """
-    url = f"{base_url}?page={page_num}"
+    # 优化点 #19 - 输入验证不足：验证 URL 和页码
+    from common.browser import (
+        validate_url,
+        validate_page_number,
+        build_safe_url,
+    )
+
+    # 验证页码
+    valid, error = validate_page_number(page_num)
+    if not valid:
+        raise ValueError(f"页码验证失败: {error}")
+
+    # 验证 base_url
+    valid, error = validate_url(base_url)
+    if not valid:
+        raise ValueError(f"URL 验证失败: {error}")
+
+    # 验证页面加载策略
+    valid_strategies = [
+        PAGE_LOAD_STATE_DOMCONTENTLOADED,
+        PAGE_LOAD_STATE_LOAD,
+        PAGE_LOAD_STATE_NETWORKIDLE,
+    ]
+    if page_load_strategy not in valid_strategies:
+        page_load_strategy = DEFAULT_PAGE_LOAD_STRATEGY
+
+    # 安全地构建 URL（防止 URL 注入）
+    success, url, url_error = build_safe_url(base_url, {URL_PARAM_PAGE: page_num})
+    if not success:
+        raise ValueError(f"URL 构建失败: {url_error}")
+
     page.goto(url)
-    page.wait_for_load_state("networkidle")
-    time.sleep(1)
+    # 优化点 #4 - 页面加载等待策略优化：使用配置的等待策略，移除固定 sleep
+    page.wait_for_load_state(page_load_strategy, timeout=timeout_page_load)
+    # 注意：不再使用固定的 time.sleep(1)，如果需要延迟，由调用方通过 SleepManager 控制
 
 
-def get_table_rows(page: Page) -> Tuple:
+def get_table_rows(
+    page: Page,
+    timeout_table_visible: int = 10000,
+) -> Tuple["Locator", int]:
     """
     获取表格行元素
 
     Args:
         page: Playwright 页面对象
+        timeout_table_visible: 表格可见超时时间（毫秒，优化点 #1）
 
     Returns:
-        tuple: (rows_element, rows_count)
+        tuple: (rows_element, rows_count) - 行元素定位器和行数
     """
-    table_element = page.locator(
-        "body > div.pc-wrap > div > div.retrieve-box.p10 > table"
-    )
+    table_element = page.locator(TABLE_SELECTOR)
 
-    # 等待表格加载
-    table_element.wait_for(state="visible", timeout=10000)
+    # 等待表格加载（使用配置的超时时间，优化点 #1）
+    table_element.wait_for(state="visible", timeout=timeout_table_visible)
 
-    rows_element = table_element.locator("tbody > tr")
+    rows_element = table_element.locator(TABLE_ROW_SELECTOR)
     rows_count = rows_element.count()
 
     return rows_element, rows_count
 
 
-def extract_row_data(cells, clean_text_func) -> dict:
+def extract_row_data(
+    cells: List["Locator"],
+    clean_text_func: Callable[[str], str],
+    timeout_cell_text: int = 3000,
+    timeout_element_attribute: int = 3000,
+) -> Dict[str, str]:
     """
     从表格行中提取数据
 
     Args:
-        cells: 单元格列表
+        cells: 单元格定位器列表
         clean_text_func: 文本清理函数
+        timeout_cell_text: 单元格文本提取超时时间（毫秒，优化点 #1）
+        timeout_element_attribute: 元素属性获取超时时间（毫秒，优化点 #1）
 
     Returns:
         dict: 包含注册号、注册题目、机构、ID、研究类型、注册时间的字典
     """
     processed_cells = []
     for i, cell in enumerate(cells, 1):
-        # 直接提取单元格内所有文本（包括所有子元素的文本）
-        cell_text = cell.text_content(timeout=3000)
+        # 直接提取单元格内所有文本（使用配置的超时时间，优化点 #1）
+        cell_text = cell.text_content(timeout=timeout_cell_text)
         # 清理文本：去除首尾空格，处理 HTML 特殊字符
-        cleaned_text = clean_text_func(cell_text)
+        # 处理 None 情况（text_content 可能返回 None）
+        cleaned_text = clean_text_func(cell_text or "")
 
         # 第三列需要拆分（按空格拆分，最后一部分是机构），同时获取ID
         if i == 3:
@@ -83,175 +167,43 @@ def extract_row_data(cells, clean_text_func) -> dict:
             try:
                 a_element = cell.locator("a").first
                 if a_element.count() > 0:
-                    href = a_element.get_attribute("href", timeout=3000) or ""
+                    # 获取链接属性（使用配置的超时时间，优化点 #1）
+                    href = (
+                        a_element.get_attribute(
+                            "href", timeout=timeout_element_attribute
+                        )
+                        or ""
+                    )
                     # 从 showproj.html?proj=293394 中提取 293394
-                    if "?proj=" in href:
-                        proj_id = href.split("?proj=")[1].split("&")[0]
+                    if URL_PARAM_PROJ_PREFIX in href:
+                        proj_id = href.split(URL_PARAM_PROJ_PREFIX)[1].split(
+                            URL_PARAM_SEPARATOR
+                        )[0]
             except (TimeoutError, AttributeError, ValueError):
                 pass
 
-            parts = cleaned_text.split()
+            parts = cleaned_text.split(COLUMN_3_SPLIT_SEPARATOR)
             if len(parts) > 1:
                 # 机构是最后一部分
-                institution = parts[-1]
+                institution = parts[COLUMN_3_INSTITUTION_INDEX]
                 # 注册题目是前面的部分
-                title = " ".join(parts[:-1])
+                title = COLUMN_3_SPLIT_SEPARATOR.join(parts[:-1])
                 processed_cells.extend([title, institution, proj_id])
             else:
-                processed_cells.extend([cleaned_text, "", proj_id])
+                processed_cells.extend([cleaned_text, DEFAULT_EMPTY_STRING, proj_id])
         else:
             processed_cells.append(cleaned_text)
 
     return {
-        "registration_number": processed_cells[1],
-        "research_title": processed_cells[2],
-        "institution": processed_cells[3],
-        "id": processed_cells[4] if len(processed_cells) > 4 else "",
-        "research_type": processed_cells[5],
-        "registration_time": processed_cells[6],
+        FIELD_REGISTRATION_NUMBER: processed_cells[1],
+        FIELD_RESEARCH_TITLE: processed_cells[2],
+        FIELD_INSTITUTION: processed_cells[3],
+        FIELD_ID: (
+            processed_cells[4] if len(processed_cells) > 4 else DEFAULT_EMPTY_STRING
+        ),
+        FIELD_RESEARCH_TYPE: processed_cells[5],
+        FIELD_REGISTRATION_TIME: processed_cells[6],
     }
-
-
-def format_data_insert_success(thread_id: int, registration_number: str) -> str:
-    """格式化数据插入成功日志
-
-    Args:
-        thread_id: 线程ID
-        registration_number: 注册号
-
-    Returns:
-        str: 格式化后的日志消息
-    """
-    return f"线程 {thread_id} 新增数据成功：注册号={registration_number}"
-
-
-def format_data_exists(thread_id: int, registration_number: str) -> str:
-    """格式化数据已存在日志
-
-    Args:
-        thread_id: 线程ID
-        registration_number: 注册号
-
-    Returns:
-        str: 格式化后的日志消息
-    """
-    return f"线程 {thread_id} 数据已存在，跳过：注册号={registration_number}"
-
-
-def format_data_insert_error(
-    thread_id: int, registration_number: str, error: Exception
-) -> str:
-    """格式化数据插入失败日志
-
-    Args:
-        thread_id: 线程ID
-        registration_number: 注册号
-        error: 错误对象
-
-    Returns:
-        str: 格式化后的日志消息
-    """
-    return f"线程 {thread_id} 新增数据失败：注册号={registration_number}, 错误={error}"
-
-
-def format_page_range_start(thread_id: int, start_page: int, end_page: int) -> str:
-    """格式化页面范围处理开始日志
-
-    Args:
-        thread_id: 线程ID
-        start_page: 起始页
-        end_page: 结束页
-
-    Returns:
-        str: 格式化后的日志消息
-    """
-    return f"线程 {thread_id} 开始处理页面范围：第 {start_page} 页到第 {end_page} 页"
-
-
-def format_page_start(
-    thread_id: int, start_page: int, end_page: int, page_num: int
-) -> str:
-    """格式化单页处理开始日志
-
-    Args:
-        thread_id: 线程ID
-        start_page: 起始页范围
-        end_page: 结束页范围
-        page_num: 当前页码
-
-    Returns:
-        str: 格式化后的日志消息
-    """
-    return f"线程 {thread_id} (范围: {start_page}-{end_page}) 开始处理第 {page_num} 页"
-
-
-def format_page_complete(
-    thread_id: int,
-    start_page: int,
-    end_page: int,
-    page_num: int,
-    success_count: int,
-    error_count: int,
-) -> str:
-    """格式化单页处理完成日志
-
-    Args:
-        thread_id: 线程ID
-        start_page: 起始页范围
-        end_page: 结束页范围
-        page_num: 当前页码
-        success_count: 成功数量
-        error_count: 失败数量
-
-    Returns:
-        str: 格式化后的日志消息
-    """
-    return f"线程 {thread_id} (范围: {start_page}-{end_page}) 完成第 {page_num} 页：成功={success_count}, 失败={error_count}"
-
-
-def format_page_error(
-    thread_id: int, start_page: int, end_page: int, page_num: int, error: Exception
-) -> str:
-    """格式化单页处理错误日志
-
-    Args:
-        thread_id: 线程ID
-        start_page: 起始页范围
-        end_page: 结束页范围
-        page_num: 当前页码
-        error: 错误对象
-
-    Returns:
-        str: 格式化后的日志消息
-    """
-    return f"线程 {thread_id} (范围: {start_page}-{end_page}) 处理第 {page_num} 页时出错: {error}"
-
-
-def format_page_range_complete(
-    thread_id: int,
-    start_page: int,
-    end_page: int,
-    processed_count: int,
-    total_success: int,
-    total_error: int,
-) -> str:
-    """格式化页面范围处理完成日志
-
-    Args:
-        thread_id: 线程ID
-        start_page: 起始页范围
-        end_page: 结束页范围
-        processed_count: 处理页数
-        total_success: 总成功数
-        total_error: 总失败数
-
-    Returns:
-        str: 格式化后的日志消息
-    """
-    return (
-        f"线程 {thread_id} (范围: {start_page}-{end_page}) 处理完成："
-        f"总页数={processed_count}, 成功={total_success}, 失败={total_error}"
-    )
 
 
 def process_table_rows(
@@ -259,6 +211,7 @@ def process_table_rows(
     rows_count: int,
     clean_text_func: Callable[[str], str],
     extract_row_data_func: Callable,
+    timeout_row_visible: int = 5000,
 ) -> List[dict]:
     """处理表格所有行
 
@@ -267,6 +220,7 @@ def process_table_rows(
         rows_count: 总行数
         clean_text_func: 文本清理函数
         extract_row_data_func: 数据提取函数
+        timeout_row_visible: 行元素可见超时时间（毫秒，优化点 #1）
 
     Returns:
         List[dict]: 所有行的数据字典列表
@@ -277,11 +231,11 @@ def process_table_rows(
         try:
             row_element = rows_element.nth(row_num - 1)
 
-            # 等待行元素可见
-            row_element.wait_for(state="visible", timeout=5000)
+            # 等待行元素可见（使用配置的超时时间，优化点 #1）
+            row_element.wait_for(state="visible", timeout=timeout_row_visible)
 
             # 获取该行的所有文本内容
-            cells = row_element.locator("td").all()
+            cells = row_element.locator(CELL_SELECTOR).all()
 
             # 提取行数据
             row_data = extract_row_data_func(cells, clean_text_func)
@@ -289,189 +243,30 @@ def process_table_rows(
             # 添加到输出列表
             output_data.append(row_data)
 
-        except (TimeoutError, AttributeError, ValueError, RuntimeError):
+        except (TimeoutError, AttributeError, ValueError, RuntimeError) as row_error:
+            # 优化点 #6 - 异常信息详细化：记录处理表格行时的异常
+            # 注意：此函数没有 thread_id 和 logger 参数，异常信息在 DEBUG 级别记录
+            # 如果需要更详细的日志，可以在调用方处理
+            import logging
+
+            logger = logging.getLogger(__name__)
+            # 仅在 DEBUG 级别记录，避免日志过多
+            if logger.isEnabledFor(logging.DEBUG):
+                log_exception_details(
+                    row_error,
+                    "处理表格行",
+                    thread_id=0,  # 这里没有 thread_id，使用 0
+                    logger=logger,
+                    level="debug",
+                    additional_info={
+                        "行号": row_num,
+                        "说明": "处理表格行时发生异常，跳过该行",
+                    },
+                )
             # 错误处理由调用方决定是否记录
             continue
 
     return output_data
-
-
-def create_browser_context_from_config(playwright, config: Dict):
-    """根据配置创建浏览器和上下文
-
-    Args:
-        playwright: Playwright 实例
-        config: 配置字典（scraper 或 download 配置）
-
-    Returns:
-        tuple: (browser, context)
-    """
-    browser = create_browser(
-        playwright,
-        headless=config.get("headless", True),
-        slow_mo=config.get("slow_mo", 500),
-    )
-
-    user_agent = config.get("user_agent")
-    context = create_browser_context(
-        browser,
-        viewport_width=config.get("viewport_width", 1920),
-        viewport_height=config.get("viewport_height", 1080),
-        user_agent=user_agent if user_agent else None,
-        locale=config.get("locale", "zh-CN"),
-        timezone_id=config.get("timezone", "Asia/Shanghai"),
-        permissions=config.get("permissions", ["geolocation"]),
-    )
-
-    return browser, context
-
-
-def is_browser_error(error: Exception) -> bool:
-    """判断异常是否是浏览器相关的错误
-
-    Args:
-        error: 异常对象
-
-    Returns:
-        bool: 如果是浏览器相关错误返回 True，否则返回 False
-    """
-    error_msg = str(error).lower()
-    error_type = type(error).__name__
-
-    # 检查是否是浏览器相关的异常
-    return (
-        any(
-            keyword in error_msg
-            for keyword in [
-                "browser",
-                "context",
-                "target closed",
-                "connection",
-                "closed",
-                "disconnected",
-            ]
-        )
-        or "TargetClosed" in error_type
-        or "BrowserContext" in error_type
-    )
-
-
-def recreate_browser_resources(
-    playwright,
-    config: Dict,
-    browser,
-    context,
-    page,
-    thread_id: int,
-) -> tuple:
-    """重新创建浏览器资源（浏览器、上下文、页面）
-
-    Args:
-        playwright: Playwright 实例
-        config: 浏览器配置字典
-        browser: 旧的浏览器对象（可能已关闭）
-        context: 旧的上下文对象（可能已关闭）
-        page: 旧的页面对象（可能已关闭）
-        thread_id: 线程ID（用于日志）
-
-    Returns:
-        tuple: (browser, context, page) 新创建的浏览器资源
-    """
-    import logging
-
-    logger = logging.getLogger(__name__)
-
-    # 尝试关闭旧的浏览器资源
-    try:
-        if page:
-            page.close()
-    except Exception:
-        pass
-    try:
-        if context:
-            context.close()
-    except Exception:
-        pass
-    try:
-        if browser:
-            browser.close()
-    except Exception:
-        pass
-
-    # 重新创建浏览器、上下文和页面
-    logger.info(f"线程 {thread_id} 正在重新创建浏览器资源...")
-    browser, context = create_browser_context_from_config(playwright, config)
-
-    from common.browser import create_browser_page
-
-    page = create_browser_page(context)
-
-    logger.info(f"线程 {thread_id} 浏览器资源重新创建成功")
-
-    return browser, context, page
-
-
-def handle_browser_error(
-    error: Exception,
-    playwright,
-    config: Dict,
-    browser,
-    context,
-    page,
-    thread_id: int,
-    page_num: int,
-) -> tuple[bool, tuple]:
-    """处理浏览器错误，如果检测到浏览器异常则重新创建资源
-
-    Args:
-        error: 异常对象
-        playwright: Playwright 实例
-        config: 浏览器配置字典
-        browser: 当前的浏览器对象
-        context: 当前的上下文对象
-        page: 当前的页面对象
-        thread_id: 线程ID
-        page_num: 当前处理的页码
-
-    Returns:
-        tuple: (should_retry, (browser, context, page))
-            - should_retry: 是否应该重试当前页面（True=重试，False=跳过）
-            - (browser, context, page): 新的浏览器资源（如果重新创建成功）
-    """
-    import logging
-
-    logger = logging.getLogger(__name__)
-
-    if not is_browser_error(error):
-        # 不是浏览器错误，返回 False 表示不重试
-        return False, (browser, context, page)
-
-    error_type = type(error).__name__
-    error_msg = str(error)
-
-    logger.warning(
-        f"线程 {thread_id} 检测到浏览器异常（{error_type}）：{error_msg}，"
-        f"将重新创建浏览器并从页面 {page_num} 继续处理"
-    )
-
-    try:
-        # 重新创建浏览器资源（内部会检查停止标志）
-        new_browser, new_context, new_page = recreate_browser_resources(
-            playwright, config, browser, context, page, thread_id
-        )
-        logger.info(f"线程 {thread_id} 浏览器资源重新创建成功，继续处理页面 {page_num}")
-        # 返回 True 表示应该重试当前页面
-        return True, (new_browser, new_context, new_page)
-    except SystemExit:
-        # 重新创建过程中检测到停止请求，重新抛出
-        raise
-    except Exception as recreate_error:
-        # 重新创建失败，记录错误
-        logger.error(
-            f"线程 {thread_id} 重新创建浏览器失败：{recreate_error}，跳过页面 {page_num}"
-        )
-        # 返回 False 表示不重试，跳过当前页面
-        return False, (browser, context, page)
 
 
 def build_result(
@@ -500,18 +295,18 @@ def build_result(
         dict: 处理结果
     """
     result = {
-        "thread_id": thread_id,
-        "total_processed": processed_count,
-        "success_count": success_count,
-        "error_count": error_count,
-        "status": "completed",
+        RESULT_KEY_THREAD_ID: thread_id,
+        RESULT_KEY_TOTAL_PROCESSED: processed_count,
+        RESULT_KEY_SUCCESS_COUNT: success_count,
+        RESULT_KEY_ERROR_COUNT: error_count,
+        RESULT_KEY_STATUS: RESULT_STATUS_COMPLETED,
     }
 
     if start_page is not None and end_page is not None:
-        result["start_page"] = start_page
-        result["end_page"] = end_page
+        result[RESULT_KEY_START_PAGE] = start_page
+        result[RESULT_KEY_END_PAGE] = end_page
     elif start_index is not None and end_index is not None:
-        result["start_index"] = start_index
-        result["end_index"] = end_index
+        result[RESULT_KEY_START_INDEX] = start_index
+        result[RESULT_KEY_END_INDEX] = end_index
 
     return result

@@ -6,12 +6,14 @@
 - 获取指定文件内容
 - 删除文件
 - 移动文件
+- 路径和文件名安全性验证（防止路径遍历攻击）
 """
 
 import os
+import re
 import shutil
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 
 def get_full_path(path: str) -> Path:
@@ -241,3 +243,159 @@ def move_file(source: str, destination: str, overwrite: bool = False) -> Path:
     shutil.move(str(source_path), str(dest_path))
 
     return dest_path
+
+
+def validate_path_safety(
+    path: Path, base_dir: Optional[Path] = None
+) -> Tuple[bool, str]:
+    """验证路径安全性，防止路径遍历攻击
+
+    优化点 #19 - 输入验证不足：提供路径安全性验证，防止路径遍历攻击。
+
+    Args:
+        path: 要验证的路径
+        base_dir: 基础目录（如果提供，确保路径在基础目录内）
+
+    Returns:
+        Tuple[bool, str]: (是否安全, 错误信息)
+    """
+    try:
+        resolved_path = path.resolve()
+
+        # 检查路径是否包含路径遍历攻击
+        path_str = str(resolved_path)
+        path_parts = path.parts
+
+        # 检查路径部分是否包含路径遍历
+        for part in path_parts:
+            if part == ".." or part.startswith(".."):
+                return False, "路径包含路径遍历攻击（..）"
+
+        # 检查路径字符串中是否包含路径遍历模式
+        if ".." in path_str or path_str.startswith(".."):
+            return False, "路径包含路径遍历攻击（..）"
+
+        # 如果提供了基础目录，确保路径在基础目录内
+        if base_dir:
+            base_resolved = base_dir.resolve()
+            # 如果路径就是基础目录本身，也是允许的
+            if resolved_path == base_resolved:
+                pass  # 允许路径等于基础目录
+            else:
+                try:
+                    resolved_path.relative_to(base_resolved)
+                except ValueError:
+                    return False, f"路径不在允许的基础目录内: {base_dir}"
+
+        # 检查路径长度（Windows 路径长度限制约为 260 字符）
+        if len(path_str) > 260:
+            return False, f"路径过长（超过 260 字符）: {len(path_str)}"
+
+        return True, ""
+    except Exception as e:
+        return False, f"路径验证失败: {str(e)}"
+
+
+def validate_filename(filename: str) -> Tuple[bool, str]:
+    """验证文件名安全性
+
+    优化点 #19 - 输入验证不足：提供文件名安全性验证，防止特殊字符注入。
+
+    Args:
+        filename: 文件名（不包含路径）
+
+    Returns:
+        Tuple[bool, str]: (是否安全, 错误信息)
+    """
+    if not filename or not filename.strip():
+        return False, "文件名不能为空"
+
+    filename = filename.strip()
+
+    # 检查路径分隔符
+    if "/" in filename or "\\" in filename:
+        return False, "文件名不能包含路径分隔符（/ 或 \\）"
+
+    # 检查路径遍历
+    if ".." in filename:
+        return False, "文件名不能包含路径遍历（..）"
+
+    # 检查 Windows 保留字符
+    invalid_chars = ["<", ">", ":", '"', "|", "?", "*"]
+    found_chars = [char for char in invalid_chars if char in filename]
+    if found_chars:
+        return False, f"文件名包含非法字符: {', '.join(found_chars)}"
+
+    # 检查文件名长度
+    if len(filename) > 255:
+        return False, f"文件名过长（超过 255 字符）: {len(filename)}"
+
+    # 检查 Windows 保留名称
+    reserved_names = [
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        "COM1",
+        "COM2",
+        "COM3",
+        "COM4",
+        "COM5",
+        "COM6",
+        "COM7",
+        "COM8",
+        "COM9",
+        "LPT1",
+        "LPT2",
+        "LPT3",
+        "LPT4",
+        "LPT5",
+        "LPT6",
+        "LPT7",
+        "LPT8",
+        "LPT9",
+    ]
+    # 获取文件名（不含扩展名）并转换为大写
+    name_without_ext = filename.split(".")[0].upper()
+    if name_without_ext in reserved_names:
+        return False, f"文件名不能是 Windows 保留名称: {name_without_ext}"
+
+    return True, ""
+
+
+def sanitize_filename(filename: str) -> str:
+    """清理文件名，移除不安全字符
+
+    优化点 #19 - 输入验证不足：自动清理文件名中的不安全字符。
+
+    Args:
+        filename: 原始文件名
+
+    Returns:
+        str: 清理后的文件名
+    """
+    if not filename:
+        return "unnamed"
+
+    # 移除路径分隔符
+    filename = filename.replace("/", "_").replace("\\", "_")
+
+    # 移除路径遍历
+    filename = filename.replace("..", "_")
+
+    # 移除 Windows 保留字符
+    for char in ["<", ">", ":", '"', "|", "?", "*"]:
+        filename = filename.replace(char, "_")
+
+    # 移除控制字符
+    filename = re.sub(r"[\x00-\x1f\x7f]", "_", filename)
+
+    # 限制长度
+    if len(filename) > 255:
+        filename = filename[:255]
+
+    # 如果清理后为空，使用默认名称
+    if not filename.strip():
+        filename = "unnamed"
+
+    return filename.strip()

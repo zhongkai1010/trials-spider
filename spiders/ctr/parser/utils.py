@@ -102,20 +102,23 @@ def process_single_file(
     delete_source_file: bool,
     save_path: Optional[str] = None,
     use_wal_mode: bool = True,
+    db: Optional[SQLiteClient] = None,  # 新增：可选的数据库连接（优化点 #3）
 ) -> Tuple[bool, bool]:
     """
     处理单个文件（读取、解析、写入数据库、复制文件、删除文件）
 
     Args:
         file: HTML 文件路径
-        database_path: 数据库文件路径（字符串）
+        database_path: 数据库文件路径（字符串），如果提供了 db 参数则忽略
         delete_source_file: 是否删除原始文件
         save_path: 保存目录（如果提供，则在删除前先保存文件到此目录）
         use_wal_mode: 是否启用 WAL 模式
+        db: 可选的数据库连接（如果提供则复用，否则创建新连接）
 
     Returns:
         Tuple[bool, bool]: (是否成功, 是否跳过)
     """
+    should_close_db = False
     try:
         # 步骤1: 读取 HTML 文件内容
         html_content = get_file_content(str(file), encoding="utf-8")
@@ -128,8 +131,10 @@ def process_single_file(
         if not registration_number:
             return False, True  # 失败，但跳过（没有注册号）
 
-        # 步骤4: 在进程中创建独立的数据库连接（支持多进程并发，使用统一的连接创建函数）
-        db = initialize_database(database_path, use_wal_mode)
+        # 步骤4: 使用传入的连接或创建新连接（优化点 #3：连接复用）
+        if db is None:
+            db = initialize_database(database_path, use_wal_mode)
+            should_close_db = True
 
         try:
             # 步骤5: 写入数据库（根据 registration_number 是否存在决定插入或更新）
@@ -145,8 +150,9 @@ def process_single_file(
             logger.error(format_data_write_error(registration_number, error_msg))
             raise
         finally:
-            # 关闭数据库连接（确保资源释放）
-            db.close()
+            # 只有自己创建的连接才关闭（优化点 #3：连接复用）
+            if should_close_db and db:
+                db.close()
 
         # 步骤8: 如果提供了 save_path，先保存文件到指定目录
         if save_path:

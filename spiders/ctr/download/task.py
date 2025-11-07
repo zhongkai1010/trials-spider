@@ -7,9 +7,12 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict
+from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from playwright.sync_api import sync_playwright
+
+if TYPE_CHECKING:
+    from playwright.sync_api import BrowserContext, Page
 
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
@@ -17,14 +20,15 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 import logging
 
 from common.browser import (
-    create_browser,
-    create_browser_context,
+    create_browser_context_from_config,
+    cleanup_browser_resources,
 )
 from common.sqlite import SQLiteClient
 
 from store import (
     get_ctr_trials_undownloaded_data,
     update_ctr_trials_is_download,
+    batch_update_ctr_trials_is_download,
 )
 from spiders.ctr.download.utils import format_thread_start, format_trial_complete
 
@@ -49,11 +53,12 @@ def _filter_script_tags(content: str) -> str:
 
 
 def _download_and_save_page(
-    page,
+    page: "Page",
     registration_number: str,
     download_path: Path,
     thread_db: SQLiteClient,
     thread_id: int,
+    timeout_page_load: int = 10000,
 ) -> bool:
     """下载并保存单个页面
 
@@ -63,6 +68,7 @@ def _download_and_save_page(
         download_path: 下载保存路径
         thread_db: 数据库连接
         thread_id: 线程ID
+        timeout_page_load: 页面加载超时时间（毫秒，优化点 #1）
 
     Returns:
         bool: 是否成功
@@ -71,11 +77,47 @@ def _download_and_save_page(
         # 切换到当前标签页
         page.bring_to_front()
 
-        # 确保页面已加载完成
+        # 确保页面已加载完成（使用配置的超时时间，优化点 #1, #4）
         try:
-            page.wait_for_load_state("networkidle", timeout=10000)
-        except Exception:
-            pass  # 如果已加载完成或超时，继续处理
+            page.wait_for_load_state("networkidle", timeout=timeout_page_load)
+        except Exception as load_state_error:
+            # 优化点 #6 - 异常信息详细化：详细记录异常信息，区分可忽略异常
+            from spiders.ctr.scraper.utils import (
+                is_ignorable_exception,
+                log_exception_details,
+            )
+
+            # 判断是否可忽略（超时异常在页面加载场景下通常可忽略，因为页面可能已经加载完成）
+            if is_ignorable_exception(load_state_error):
+                # 可忽略异常，记录 DEBUG 级别日志
+                log_exception_details(
+                    load_state_error,
+                    "等待页面加载完成（可忽略）",
+                    thread_id,
+                    logger,
+                    level="debug",
+                    additional_info={
+                        "注册号": registration_number,
+                        "操作": "继续处理",
+                        "说明": "页面可能已加载完成，继续处理",
+                    },
+                )
+            else:
+                # 需处理异常，记录 WARNING 级别日志
+                log_exception_details(
+                    load_state_error,
+                    "等待页面加载完成",
+                    thread_id,
+                    logger,
+                    level="warning",
+                    additional_info={
+                        "注册号": registration_number,
+                        "操作": "继续处理",
+                        "说明": "页面加载状态等待异常，但继续处理",
+                    },
+                )
+            # 如果已加载完成或超时，继续处理
+            pass
 
         # 获取页面源码
         content = page.content()
@@ -83,15 +125,37 @@ def _download_and_save_page(
         # 过滤掉 script 标签
         content = _filter_script_tags(content)
 
-        # 创建保存文件路径
+        # 优化点 #19 - 输入验证不足：验证文件名和路径安全性
+        from common.file import (
+            validate_filename,
+            sanitize_filename,
+            validate_path_safety,
+        )
+
+        # 验证注册号作为文件名
+        valid, error = validate_filename(registration_number)
+        if not valid:
+            # 清理文件名
+            safe_filename = sanitize_filename(registration_number)
+            logger.warning(
+                f"线程 {thread_id} 注册号包含不安全字符，已清理: "
+                f"{registration_number} -> {safe_filename}"
+            )
+            registration_number = safe_filename
+
         filename = f"{registration_number}.html"
         file_path = download_path / filename
+
+        # 验证最终文件路径安全性
+        valid, error = validate_path_safety(file_path, download_path)
+        if not valid:
+            raise ValueError(f"文件路径不安全: {error}")
 
         # 保存到文件
         file_path.write_text(content, encoding="utf-8")
 
-        # 更新数据库，标记为已下载
-        update_ctr_trials_is_download(thread_db, registration_number, 1)
+        # 注意：数据库更新已移至 _process_trial_batch 中进行批量更新（优化点 #3, #26）
+        # 这里不再立即更新，而是由调用方收集成功后批量更新
 
         return True
 
@@ -104,33 +168,64 @@ def _download_and_save_page(
         # 关闭当前标签页
         try:
             page.close()
-        except Exception:
-            pass
+        except Exception as close_error:
+            # 优化点 #6 - 异常信息详细化：记录关闭页面时的异常
+            from spiders.ctr.scraper.utils import log_exception_details
+
+            log_exception_details(
+                close_error,
+                "关闭页面",
+                thread_id,
+                logger,
+                level="warning",
+                additional_info={
+                    "注册号": registration_number,
+                    "说明": "关闭页面时发生异常，但不影响主流程",
+                },
+            )
 
 
-def _open_pages(context, page_trials: list, base_url: str) -> list:
+def _open_pages(
+    context: "BrowserContext",
+    page_trials: List[Tuple[str, str]],
+    base_url: str,
+    timeout_page_load: int = 30000,
+) -> List[Tuple[str, str, "Page"]]:
     """一次性打开所有标签页
 
     Args:
         context: 浏览器上下文
         page_trials: 试验数据列表，每个元素是 (registration_number, trial_id)
         base_url: 基础URL
+        timeout_page_load: 页面加载超时时间（毫秒，优化点 #1）
 
     Returns:
         list: 页面对象列表，每个元素是 (registration_number, trial_id, page)
     """
     pages = []
+    # 优化点 #19 - 输入验证不足：验证 URL
+    from common.browser import validate_url, build_safe_url
+
+    # 验证 base_url
+    valid, error = validate_url(base_url)
+    if not valid:
+        raise ValueError(f"基础 URL 验证失败: {error}")
+
     for registration_number, trial_id in page_trials:
-        url = f"{base_url}?proj={trial_id}"
+        # 安全地构建 URL（防止 URL 注入）
+        success, url, url_error = build_safe_url(base_url, {"proj": trial_id})
+        if not success:
+            raise ValueError(f"URL 构建失败: {url_error}")
+
         page = context.new_page()
         pages.append((registration_number, trial_id, page))
         # 导航到页面（不等待加载完成，让所有页面并行加载）
         page.goto(url, wait_until="domcontentloaded")
 
-    # 等待所有页面加载完成
+    # 等待所有页面加载完成（使用配置的超时时间，优化点 #1）
     for registration_number, trial_id, page in pages:
         try:
-            page.wait_for_load_state("networkidle", timeout=30000)
+            page.wait_for_load_state("networkidle", timeout=timeout_page_load)
         except Exception:
             pass  # 如果超时，继续处理
 
@@ -140,6 +235,8 @@ def _open_pages(context, page_trials: list, base_url: str) -> list:
 def _create_browser_context(playwright, download_config: Dict):
     """创建浏览器和上下文
 
+    使用 common.browser 中的统一函数创建浏览器和上下文。
+
     Args:
         playwright: Playwright 实例
         download_config: 下载配置字典
@@ -147,35 +244,21 @@ def _create_browser_context(playwright, download_config: Dict):
     Returns:
         tuple: (browser, context)
     """
-    browser = create_browser(
-        playwright,
-        headless=download_config.get("headless", True),
-        slow_mo=download_config.get("slow_mo", 500),
-    )
-
-    user_agent = download_config.get("user_agent")
-    context = create_browser_context(
-        browser,
-        viewport_width=download_config.get("viewport_width", 1920),
-        viewport_height=download_config.get("viewport_height", 1080),
-        user_agent=user_agent if user_agent else None,
-        locale=download_config.get("locale", "zh-CN"),
-        timezone_id=download_config.get("timezone", "Asia/Shanghai"),
-        permissions=download_config.get("permissions", ["geolocation"]),
-    )
-
-    return browser, context
+    # 使用 common.browser 中的统一函数（供所有程序公用）
+    return create_browser_context_from_config(playwright, download_config)
 
 
 def _process_trial_batch(
-    context,
-    page_trials: list,
+    context: "BrowserContext",
+    page_trials: List[Tuple[str, str]],
     base_url: str,
     download_path: Path,
     thread_db: SQLiteClient,
     thread_id: int,
+    use_batch: bool = True,
+    timeout_page_load: int = 10000,
 ) -> tuple[int, int]:
-    """处理一批试验数据
+    """处理一批试验数据（支持批量更新优化）
 
     Args:
         context: 浏览器上下文
@@ -184,16 +267,21 @@ def _process_trial_batch(
         download_path: 下载保存路径
         thread_db: 数据库连接
         thread_id: 线程ID
+        use_batch: 是否使用批量更新（默认 True，优化点 #3, #26）
+        timeout_page_load: 页面加载超时时间（毫秒，优化点 #1）
 
     Returns:
         tuple: (成功数量, 失败数量)
     """
-    # 打开所有标签页
-    pages = _open_pages(context, page_trials, base_url)
+    # 打开所有标签页（传入超时配置）
+    pages = _open_pages(
+        context, page_trials, base_url, timeout_page_load=timeout_page_load
+    )
 
     # 逐个处理每个页面
     success_count = 0
     error_count = 0
+    success_reg_numbers = []  # 收集成功的注册号（用于批量更新）
 
     for registration_number, trial_id, page in pages:
         success = _download_and_save_page(
@@ -203,8 +291,37 @@ def _process_trial_batch(
         logger.info(format_trial_complete(thread_id, registration_number, success))
         if success:
             success_count += 1
+            if use_batch:
+                # 收集成功的注册号，稍后批量更新
+                success_reg_numbers.append(registration_number)
+            else:
+                # 不使用批量更新，立即更新
+                try:
+                    update_ctr_trials_is_download(thread_db, registration_number, 1)
+                except Exception as e:
+                    logger.warning(
+                        f"线程 {thread_id} 更新 is_download 失败：注册号={registration_number}, 错误={e}"
+                    )
         else:
             error_count += 1
+
+    # 批量更新成功的记录（优化点 #3, #26）
+    if use_batch and success_reg_numbers:
+        try:
+            updated = batch_update_ctr_trials_is_download(
+                thread_db, success_reg_numbers, is_download=1
+            )
+            logger.info(
+                f"线程 {thread_id} 批量更新 {updated} 条记录的 is_download 字段"
+            )
+        except Exception as e:
+            logger.warning(f"线程 {thread_id} 批量更新失败，回退到逐条更新: {e}")
+            # 回退到逐条更新
+            for reg_num in success_reg_numbers:
+                try:
+                    update_ctr_trials_is_download(thread_db, reg_num, 1)
+                except Exception:
+                    pass
 
     return success_count, error_count
 
@@ -275,8 +392,12 @@ def process_trials_range(
 
     # 步骤3: 在线程中创建独立的数据库连接（整个线程生命周期内复用）
     # 注意：每个线程必须使用独立的数据库连接，这是 SQLite 多线程操作的要求
-    thread_db = SQLiteClient(database_path)
-    thread_db.conn.execute("PRAGMA busy_timeout = 30000")
+    # 优化点 #3：使用统一的数据库初始化函数，确保配置一致（WAL模式、busy_timeout等）
+    from store import initialize_database
+
+    download_config = config.get("download", {})
+    use_wal_mode = download_config.get("use_wal_mode", True)
+    thread_db = initialize_database(database_path, use_wal_mode)
 
     try:
         # 步骤4: 从数据库获取该索引范围内的未下载数据
@@ -294,6 +415,13 @@ def process_trials_range(
         # 步骤6: 从配置中获取下载配置，设置分页大小（每批处理的记录数）
         download_config = config.get("download", {})
         page_size = 10  # 分页大小（每批处理的记录数）
+        # 步骤6.1: 获取是否启用批量操作的配置（优化点 #3, #26）
+        use_batch = download_config.get("db_batch_enabled", True)
+        # 步骤6.2: 获取超时时间配置（优化点 #1）
+        timeout_page_load = download_config.get("timeout_page_load", 10000)
+        timeout_page_load_download = download_config.get(
+            "timeout_page_load_download", 30000
+        )
 
         # 步骤7: 初始化统计变量，用于记录处理过程中的成功数、失败数和处理总数
         total_processed = 0
@@ -322,6 +450,8 @@ def process_trials_range(
                         download_path_abs,
                         thread_db,
                         thread_id,
+                        use_batch=use_batch,
+                        timeout_page_load=timeout_page_load_download,
                     )
 
                     # 步骤14: 累计统计信息（累加成功数、失败数，增加处理总数）
@@ -341,14 +471,14 @@ def process_trials_range(
 
             finally:
                 # 步骤16: 清理浏览器资源（关闭上下文和浏览器，释放系统资源）
-                try:
-                    context.close()
-                    browser.close()
-                except Exception:
-                    pass
+                # 优化点 #20 - 资源清理不完整：使用统一的资源清理函数，确保所有资源都被正确清理
+                # 使用 common.browser 中的统一函数（供所有程序公用）
+                cleanup_browser_resources(browser, context, None, thread_id, logger)
     finally:
         # 步骤17: 关闭数据库连接（在整个线程处理完成后统一关闭，确保资源释放）
+        # 优化点 #3：确保连接正确关闭，避免资源泄漏
         try:
-            thread_db.close()
-        except Exception:
-            pass
+            if thread_db:
+                thread_db.close()
+        except Exception as e:
+            logger.warning(f"线程 {thread_id} 关闭数据库连接时出错: {e}")

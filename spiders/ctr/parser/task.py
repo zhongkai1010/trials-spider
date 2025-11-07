@@ -82,12 +82,14 @@ def process_files_range(
 
             try:
                 # 步骤7: 调用辅助函数处理单个文件（读取、解析、写入数据库、复制文件、删除文件）
+                # 优化点 #3：复用数据库连接，避免每个文件都创建新连接
                 success, skipped = process_single_file(
                     file,
                     database_path,
                     delete_source_file,
                     save_path,
                     use_wal_mode,
+                    db=db,  # 传入复用的连接
                 )
                 # 步骤8: 根据处理结果更新计数器并记录日志（跳过也算错误，成功则增加成功计数）
                 if skipped:
@@ -118,10 +120,12 @@ def process_files_range(
                 logger.error(format_file_process_error(thread_id, file_name, error_msg))
     finally:
         # 步骤11: 关闭数据库连接（确保资源释放）
+        # 优化点 #3：确保连接正确关闭，避免资源泄漏，连接在整个进程生命周期内复用
         try:
-            db.close()
-        except Exception:
-            pass
+            if db:
+                db.close()
+        except Exception as e:
+            logger.warning(f"线程 {thread_id} 关闭数据库连接时出错: {e}")
 
     # 步骤12: 构建处理结果字典，包含线程ID、索引范围、处理统计等信息
     result = {

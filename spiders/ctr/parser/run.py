@@ -176,11 +176,13 @@ def run(config: Dict):
     ]
 
     # 步骤15: 使用进程池执行任务（HTML 解析是 CPU 密集型任务，使用进程池而非线程池）
+    # 优化点 #11 - 缺少进度显示：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
     results = run_process_pool_tasks(
         task_args,
         process_files_range,
         max_workers=max_workers,
         desc="解析 HTML 文件并写入数据库",
+        show_progress=True,
     )
 
     # 步骤16: 汇总所有进程的处理结果（统计成功和失败数量）

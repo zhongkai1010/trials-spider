@@ -106,11 +106,20 @@ def run(config: Dict):
     # 使用线程池执行任务
     logger.info(format_download_start(total_count, max_workers))
     logger.info("-" * 60)
-    run_thread_pool_tasks(
+    # 优化点 #11 - 缺少进度显示：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
+    results = run_thread_pool_tasks(
         thread_args,
         process_trials_range,
         max_workers=max_workers,
+        desc="下载页面",
+        show_progress=True,
     )
+
+    # 汇总统计结果
+    total_success = sum(r.get("success_count", 0) for r in results if isinstance(r, dict))
+    total_error = sum(r.get("error_count", 0) for r in results if isinstance(r, dict))
+    total_processed = sum(r.get("total_processed", 0) for r in results if isinstance(r, dict))
+    logger.info(f"下载任务完成统计: 总处理={total_processed}, 成功={total_success}, 失败={total_error}")
     logger.info("-" * 60)
     logger.info("=" * 60)
     logger.info("CHICTR 页面下载任务执行完成")

@@ -2,13 +2,23 @@
 
 提供 Playwright 浏览器和页面的创建、管理等功能，包括浏览器上下文创建、
 页面初始化、标签页管理等工具函数。
+- URL 格式验证
+- 页码验证
+- 安全 URL 构建（防止 URL 注入）
+- 浏览器资源管理（创建、验证、清理）
+- 浏览器错误处理
 """
 
 import html
+import logging
 import re
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
+from urllib.parse import urlparse, urlencode
 
 from playwright.sync_api import Page, Playwright, BrowserContext
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Browser
 
 
 def create_browser(playwright: Playwright, headless: bool = True, slow_mo: int = 500):
@@ -482,3 +492,441 @@ def clean_text(text: str) -> str:
     cleaned = re.sub(r"\s+", " ", cleaned)
 
     return cleaned
+
+
+def validate_url(url: str) -> Tuple[bool, str]:
+    """验证 URL 格式
+
+    优化点 #19 - 输入验证不足：提供 URL 格式验证，确保 URL 安全性。
+
+    Args:
+        url: URL 字符串
+
+    Returns:
+        Tuple[bool, str]: (是否有效, 错误信息)
+    """
+    if not url or not url.strip():
+        return False, "URL 不能为空"
+
+    url = url.strip()
+
+    try:
+        result = urlparse(url)
+        if not result.scheme:
+            return False, "URL 必须包含协议（如 http:// 或 https://）"
+        if not result.netloc:
+            return False, "URL 必须包含域名或 IP 地址"
+        if result.scheme not in ["http", "https"]:
+            return False, f"不支持的协议: {result.scheme}，仅支持 http 和 https"
+        return True, ""
+    except Exception as e:
+        return False, f"URL 解析失败: {str(e)}"
+
+
+def validate_page_number(
+    page_num: int, min_page: int = 1, max_page: int = 100000
+) -> Tuple[bool, str]:
+    """验证页码
+
+    优化点 #19 - 输入验证不足：提供页码验证，确保页码在合理范围内。
+
+    Args:
+        page_num: 页码
+        min_page: 最小页码（默认 1）
+        max_page: 最大页码（默认 100000）
+
+    Returns:
+        Tuple[bool, str]: (是否有效, 错误信息)
+    """
+    if not isinstance(page_num, int):
+        return False, f"页码必须是整数，当前类型: {type(page_num).__name__}"
+    if page_num < min_page:
+        return False, f"页码必须大于等于 {min_page}，当前值: {page_num}"
+    if page_num > max_page:
+        return False, f"页码必须小于等于 {max_page}，当前值: {page_num}"
+    return True, ""
+
+
+def build_safe_url(base_url: str, params: dict) -> Tuple[bool, str, str]:
+    """安全地构建 URL（防止 URL 注入）
+
+    优化点 #19 - 输入验证不足：使用 urlencode 安全地编码 URL 参数，防止 URL 注入攻击。
+
+    Args:
+        base_url: 基础 URL
+        params: URL 参数字典
+
+    Returns:
+        Tuple[bool, str, str]: (是否成功, 完整 URL 或空字符串, 错误信息)
+    """
+    # 验证基础 URL
+    valid, error = validate_url(base_url)
+    if not valid:
+        return False, "", f"基础 URL 验证失败: {error}"
+
+    try:
+        # 使用 urlencode 安全地编码参数
+        query_string = urlencode(params)
+        full_url = f"{base_url}?{query_string}"
+        return True, full_url, ""
+    except Exception as e:
+        return False, "", f"URL 构建失败: {str(e)}"
+
+
+# =============================================================================
+# 浏览器错误检测函数
+# =============================================================================
+
+
+def is_browser_error(error: Exception) -> bool:
+    """判断异常是否是浏览器相关的错误
+
+    Args:
+        error: 异常对象
+
+    Returns:
+        bool: 如果是浏览器相关错误返回 True，否则返回 False
+    """
+    error_msg = str(error).lower()
+    error_type = type(error).__name__
+
+    # 检查是否是浏览器相关的异常
+    return (
+        any(
+            keyword in error_msg
+            for keyword in [
+                "browser",
+                "context",
+                "target closed",
+                "connection",
+                "closed",
+                "disconnected",
+            ]
+        )
+        or "TargetClosed" in error_type
+        or "BrowserContext" in error_type
+    )
+
+
+def is_browser_connection_error(error: Exception) -> bool:
+    """判断异常是否是浏览器连接异常（用于监听循环等场景）
+
+    Args:
+        error: 异常对象
+
+    Returns:
+        bool: 如果是浏览器连接异常返回 True，否则返回 False
+    """
+    error_msg = str(error).lower()
+    error_type = type(error).__name__
+
+    # 检查是否是浏览器连接相关的异常
+    return (
+        any(
+            keyword in error_msg
+            for keyword in [
+                "connection closed",
+                "target closed",
+                "browser",
+                "context",
+                "disconnected",
+                "closed",
+            ]
+        )
+        or "TargetClosed" in error_type
+        or "BrowserContext" in error_type
+    )
+
+
+# =============================================================================
+# 浏览器资源管理函数
+# =============================================================================
+
+
+def create_browser_context_from_config(
+    playwright: Playwright, config: Dict[str, Any]
+) -> Tuple["Browser", BrowserContext]:
+    """根据配置创建浏览器和上下文
+
+    提供统一的浏览器创建接口，从配置字典中读取参数并创建浏览器和上下文。
+    适用于 scraper、download 等模块。
+
+    Args:
+        playwright: Playwright 实例
+        config: 配置字典，包含以下可选键：
+            - headless: 是否无头模式（默认 True）
+            - slow_mo: 操作延迟（毫秒，默认 500）
+            - viewport_width: 视口宽度（默认 1920）
+            - viewport_height: 视口高度（默认 1080）
+            - user_agent: User-Agent 字符串（可选）
+            - locale: 语言环境（默认 "zh-CN"）
+            - timezone: 时区（默认 "Asia/Shanghai"）
+            - permissions: 权限列表（默认 ["geolocation"]）
+
+    Returns:
+        tuple: (browser, context) - 浏览器和上下文对象
+    """
+    browser = create_browser(
+        playwright,
+        headless=config.get("headless", True),
+        slow_mo=config.get("slow_mo", 500),
+    )
+
+    user_agent = config.get("user_agent")
+    context = create_browser_context(
+        browser,
+        viewport_width=config.get("viewport_width", 1920),
+        viewport_height=config.get("viewport_height", 1080),
+        user_agent=user_agent if user_agent else None,
+        locale=config.get("locale", "zh-CN"),
+        timezone_id=config.get("timezone", "Asia/Shanghai"),
+        permissions=config.get("permissions", ["geolocation"]),
+    )
+
+    return browser, context
+
+
+def check_context_valid(context: Optional[BrowserContext]) -> bool:
+    """检查浏览器上下文是否有效
+
+    Args:
+        context: 浏览器上下文对象
+
+    Returns:
+        bool: 如果上下文有效返回 True，否则返回 False
+    """
+    try:
+        if not context:
+            return False
+
+        # 尝试访问 context.pages 来检查 context 是否正常
+        try:
+            context.pages  # 如果 context 已关闭会抛出异常
+            return True
+        except Exception:
+            return False
+    except Exception:
+        return False
+
+
+def check_page_valid(page: Optional[Page], context: Optional[BrowserContext]) -> bool:
+    """检查页面和上下文是否有效
+
+    Args:
+        page: 页面对象
+        context: 上下文对象
+
+    Returns:
+        bool: 如果页面和上下文有效返回 True，否则返回 False
+    """
+    try:
+        # 检查 context 是否有效
+        if not check_context_valid(context):
+            return False
+
+        # 检查页面是否在 context.pages 中
+        try:
+            if context is None:
+                return False
+            pages_list = context.pages
+            if page not in pages_list:
+                return False
+            return True
+        except Exception:
+            return False
+    except Exception:
+        return False
+
+
+def safe_close_resource(resource, resource_name: str, thread_id: int, logger) -> bool:
+    """安全关闭资源，记录异常但不抛出
+
+    优化点 #20 - 资源清理不完整：提供统一的资源关闭函数，确保资源被正确清理。
+
+    Args:
+        resource: 要关闭的资源对象（page, context, browser）
+        resource_name: 资源名称（用于日志）
+        thread_id: 线程ID（用于日志）
+        logger: 日志记录器
+
+    Returns:
+        bool: 是否成功关闭（True=成功，False=失败或资源为None）
+    """
+    if not resource:
+        return False
+
+    try:
+        # 检查资源是否已关闭（通过检查是否有 close 方法）
+        if hasattr(resource, "close"):
+            resource.close()
+            logger.debug(f"线程 {thread_id} 成功关闭 {resource_name}")
+            return True
+        else:
+            logger.warning(f"线程 {thread_id} {resource_name} 没有 close 方法")
+            return False
+    except Exception as e:
+        # 记录异常但不抛出，确保其他资源也能被清理
+        error_type = type(e).__name__
+        error_msg = str(e)
+        logger.warning(
+            f"线程 {thread_id} 关闭 {resource_name} 时发生异常（{error_type}）：{error_msg}"
+        )
+        return False
+
+
+def cleanup_browser_resources(
+    browser: Optional["Browser"],
+    context: Optional[BrowserContext],
+    page: Optional[Page],
+    thread_id: int,
+    logger,
+) -> None:
+    """清理浏览器资源（按正确顺序关闭：page -> context -> browser）
+
+    优化点 #20 - 资源清理不完整：使用统一的资源清理函数，确保所有资源都被正确清理。
+
+    Args:
+        browser: 浏览器对象（可能已关闭）
+        context: 上下文对象（可能已关闭）
+        page: 页面对象（可能已关闭）
+        thread_id: 线程ID（用于日志）
+        logger: 日志记录器
+    """
+    # 按正确顺序关闭：先关闭页面，再关闭上下文，最后关闭浏览器
+    # 这样可以避免因依赖关系导致的清理失败
+
+    # 1. 关闭页面
+    safe_close_resource(page, "页面", thread_id, logger)
+
+    # 2. 关闭上下文（会自动关闭所有关联的页面）
+    safe_close_resource(context, "上下文", thread_id, logger)
+
+    # 3. 关闭浏览器（会自动关闭所有关联的上下文）
+    safe_close_resource(browser, "浏览器", thread_id, logger)
+
+
+def recreate_browser_resources(
+    playwright: Playwright,
+    config: Dict[str, Any],
+    browser: Optional["Browser"],
+    context: Optional[BrowserContext],
+    page: Optional[Page],
+    thread_id: int,
+) -> Tuple["Browser", BrowserContext, Page]:
+    """重新创建浏览器资源（浏览器、上下文、页面）
+
+    优化点 #20 - 资源清理不完整：使用统一的资源清理函数，确保旧资源被正确清理。
+
+    Args:
+        playwright: Playwright 实例
+        config: 浏览器配置字典
+        browser: 旧的浏览器对象（可能已关闭）
+        context: 旧的上下文对象（可能已关闭）
+        page: 旧的页面对象（可能已关闭）
+        thread_id: 线程ID（用于日志）
+
+    Returns:
+        tuple: (browser, context, page) 新创建的浏览器资源
+
+    Raises:
+        Exception: 如果重新创建浏览器资源失败
+    """
+    logger = logging.getLogger(__name__)
+
+    # 清理旧的浏览器资源（使用统一的清理函数，确保所有资源都被正确清理）
+    logger.debug(f"线程 {thread_id} 开始清理旧的浏览器资源...")
+    cleanup_browser_resources(browser, context, page, thread_id, logger)
+
+    # 重新创建浏览器、上下文和页面
+    logger.info(f"线程 {thread_id} 正在重新创建浏览器资源...")
+    # 创建配置副本，强制将 headless 设置为 False
+    # TODO: 优化点 #5 - 浏览器重启重试机制
+    # 问题：只尝试一次，如果失败就返回错误
+    # 建议：添加重试机制（最多N次），重试间隔递增，记录重试次数和失败原因
+    recreate_config = config.copy()
+    recreate_config["headless"] = False
+
+    try:
+        browser, context = create_browser_context_from_config(
+            playwright, recreate_config
+        )
+
+        page = create_browser_page(context)
+
+        logger.info(f"线程 {thread_id} 浏览器资源重新创建成功")
+        return browser, context, page
+    except Exception as e:
+        # 如果创建失败，清理已创建的资源
+        error_type = type(e).__name__
+        error_msg = str(e)
+        logger.error(
+            f"线程 {thread_id} 重新创建浏览器资源失败（{error_type}）：{error_msg}，"
+            f"正在清理已创建的资源..."
+        )
+        # 清理可能已创建的部分资源
+        cleanup_browser_resources(browser, context, page, thread_id, logger)
+        # 重新抛出异常，让调用方处理
+        raise
+
+
+def handle_browser_error(
+    error: Exception,
+    playwright: Playwright,
+    config: Dict[str, Any],
+    browser: Optional["Browser"],
+    context: Optional[BrowserContext],
+    page: Optional[Page],
+    thread_id: int,
+    page_num: int,
+) -> tuple[bool, tuple]:
+    """处理浏览器错误，如果检测到浏览器异常则重新创建资源
+
+    提供统一的浏览器错误处理机制，自动检测浏览器相关错误并重新创建资源。
+
+    Args:
+        error: 异常对象
+        playwright: Playwright 实例
+        config: 浏览器配置字典
+        browser: 当前的浏览器对象
+        context: 当前的上下文对象
+        page: 当前的页面对象
+        thread_id: 线程ID
+        page_num: 当前处理的页码
+
+    Returns:
+        tuple: (should_retry, (browser, context, page))
+            - should_retry: 是否应该重试当前页面（True=重试，False=跳过）
+            - (browser, context, page): 新的浏览器资源（如果重新创建成功）
+    """
+    logger = logging.getLogger(__name__)
+
+    if not is_browser_error(error):
+        # 不是浏览器错误，返回 False 表示不重试
+        return False, (browser, context, page)
+
+    error_type = type(error).__name__
+    error_msg = str(error)
+
+    logger.warning(
+        f"线程 {thread_id} 检测到浏览器异常（{error_type}）：{error_msg}，"
+        f"将重新创建浏览器并从页面 {page_num} 继续处理"
+    )
+
+    try:
+        # 重新创建浏览器资源（内部会检查停止标志）
+        new_browser, new_context, new_page = recreate_browser_resources(
+            playwright, config, browser, context, page, thread_id
+        )
+        logger.info(f"线程 {thread_id} 浏览器资源重新创建成功，继续处理页面 {page_num}")
+        # 返回 True 表示应该重试当前页面
+        return True, (new_browser, new_context, new_page)
+    except SystemExit:
+        # 重新创建过程中检测到停止请求，重新抛出
+        raise
+    except Exception as recreate_error:
+        # 重新创建失败，记录错误
+        logger.error(
+            f"线程 {thread_id} 重新创建浏览器失败：{recreate_error}，跳过页面 {page_num}"
+        )
+        # 返回 False 表示不重试，跳过当前页面
+        return False, (browser, context, page)

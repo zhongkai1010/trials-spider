@@ -2,3 +2,4 @@ playwright
 orjson
 selectolax
 PyPDF2
+tqdm

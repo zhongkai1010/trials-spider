@@ -58,14 +58,19 @@ def run(config: Dict):
     logger.info("开始执行 CHICTR 数据抓取任务")
     logger.info("=" * 60)
 
-    # 从配置中读取抓取任务配置（配置已在主函数中验证）
+    # 从配置中读取抓取任务配置（配置已在主函数中通过 ConfigManager 统一验证，优化点 #8）
     scraper_config = config.get("scraper", {})
     start_page = scraper_config.get("start_page", 1)
     end_page = scraper_config.get("end_page", 10)
     max_workers = scraper_config.get("max_workers", 5)
-    base_url = scraper_config.get(
-        "base_url", "https://www.chictr.org.cn/searchproj.html"
+    from spiders.ctr.scraper.constants import (
+        BASE_URL,
+        RESULT_KEY_SUCCESS_COUNT,
+        RESULT_KEY_ERROR_COUNT,
+        RESULT_KEY_TOTAL_PROCESSED,
     )
+
+    base_url = scraper_config.get("base_url", BASE_URL)
     use_wal_mode = scraper_config.get("use_wal_mode", True)
 
     logger.info(
@@ -113,10 +118,27 @@ def run(config: Dict):
     # 使用线程池执行任务
     logger.info("开始执行抓取任务...")
     logger.info("-" * 60)
-    run_thread_pool_tasks(
+    # 优化点 #11 - 缺少进度显示：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
+    results = run_thread_pool_tasks(
         thread_args,
         process_pages_range,
         max_workers=max_workers,
+        desc="CTR抓取页面数据",
+        show_progress=True,
+    )
+
+    # 汇总统计结果
+    total_success = sum(
+        r.get(RESULT_KEY_SUCCESS_COUNT, 0) for r in results if isinstance(r, dict)
+    )
+    total_error = sum(
+        r.get(RESULT_KEY_ERROR_COUNT, 0) for r in results if isinstance(r, dict)
+    )
+    total_processed = sum(
+        r.get(RESULT_KEY_TOTAL_PROCESSED, 0) for r in results if isinstance(r, dict)
+    )
+    logger.info(
+        f"抓取任务完成统计: 总处理={total_processed}, 成功={total_success}, 失败={total_error}"
     )
     logger.info("-" * 60)
     logger.info("=" * 60)

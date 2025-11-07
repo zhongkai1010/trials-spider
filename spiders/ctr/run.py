@@ -1,6 +1,16 @@
 """CHICTR 数据抓取主入口
 
 读取配置文件，初始化配置信息，并调用抓取程序执行数据抓取任务。
+
+主要功能：
+1. 加载和验证配置文件
+2. 初始化日志系统
+3. 依次执行抓取、下载、解析任务
+
+使用示例：
+    python run.py
+
+详细文档请参考：docs/18、CHICTR数据抓取项目使用文档.md
 """
 
 import os
@@ -13,65 +23,58 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 import logging
 
-from common.ini import load_ini
-from common.log import setup_logger_from_config
-
-from spiders.ctr.config import (
-    build_full_config,
-    validate_download_config,
-    validate_parser_config,
-    validate_scraper_config,
-)
+from spiders.ctr.config import ConfigManager, setup_all_loggers
 from spiders.ctr.download.run import run as download_run
 from spiders.ctr.parser.run import run as parser_run
 from spiders.ctr.scraper.run import run as scraper_run
 
 
-def _run(full_config: Dict):
-    """执行抓取和下载任务
+def _run(config_manager: ConfigManager):
+    """执行抓取、下载和解析任务
+
+    按照顺序执行三个主要任务：
+    1. 抓取任务（Scraper）：从网站抓取列表数据
+    2. 下载任务（Download）：下载详情页面 HTML
+    3. 解析任务（Parser）：解析 HTML 文件并提取数据
+
+    每个任务都会检查配置中的 enabled 标志，如果禁用则跳过。
 
     Args:
-        full_config: 完整配置字典
+        config_manager: 配置管理器实例，必须已调用 load() 方法加载配置
+
+    Raises:
+        RuntimeError: 如果配置验证失败，会记录错误并返回，不会抛出异常
     """
     logger = logging.getLogger(__name__)
 
-    # 验证抓取器配置
-    scraper_config = full_config.get("scraper", {})
-    valid, error_msg = validate_scraper_config(scraper_config)
+    # 验证所有配置（统一验证，优化点 #8）
+    valid, error_msg = config_manager.validate()
     if not valid:
         logger.error(f"配置验证失败: {error_msg}")
         return
 
-    # 验证下载器配置
-    download_config = full_config.get("download", {})
-    valid, error_msg = validate_download_config(download_config)
-    if not valid:
-        logger.error(f"下载配置验证失败: {error_msg}")
-        return
-
-    # 验证解析器配置
-    parser_config = full_config.get("parser", {})
-    valid, error_msg = validate_parser_config(parser_config)
-    if not valid:
-        logger.error(f"解析配置验证失败: {error_msg}")
-        return
+    # 获取完整配置
+    full_config = config_manager.get_full_config()
 
     # 执行抓取任务
     logger.info("=" * 60)
     logger.info("开始执行抓取任务")
     logger.info("=" * 60)
+    # 优化点 #11 - 缺少进度显示（已实现）：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
     scraper_run(full_config)
 
     # 执行下载任务
     logger.info("=" * 60)
     logger.info("开始执行下载任务")
     logger.info("=" * 60)
+    # 优化点 #11 - 缺少进度显示（已实现）：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
     download_run(full_config)
 
     # 执行解析任务
     logger.info("=" * 60)
     logger.info("开始执行解析任务")
     logger.info("=" * 60)
+    # 优化点 #11 - 缺少进度显示（已实现）：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
     parser_run(full_config)
 
     # 任务完成
@@ -83,92 +86,44 @@ def _run(full_config: Dict):
 def main():
     """主函数
 
-    读取配置文件，初始化日志，验证配置信息，并将配置传递给抓取程序执行数据抓取任务。
+    程序入口点，负责：
+    1. 创建配置管理器并加载配置文件
+    2. 初始化所有模块的日志记录器
+    3. 验证配置有效性
+    4. 执行抓取、下载、解析任务
+
+    配置文件位置：spiders/ctr/config.ini
+
+    异常处理：
+    - 配置文件加载失败：打印错误信息并退出
+    - 配置验证失败：记录错误日志并退出
+    - 用户中断（Ctrl+C）：记录警告日志并退出
+
+    示例：
+        # 直接运行
+        python run.py
+
+        # 或在代码中调用
+        from spiders.ctr.run import main
+        main()
     """
     try:
-        # 获取配置文件路径（读取当前文件所在目录下的 config.ini）
+        # 步骤1: 创建配置管理器并加载配置（优化点 #8 - 统一配置管理）
         config_path = Path(__file__).parent / "config.ini"
+        config_manager = ConfigManager(config_path)
 
-        # 加载配置文件
-        try:
-            config = load_ini(config_path)
-        except Exception as e:
-            print(f"[错误] 加载配置文件失败: {e}")
+        if not config_manager.load():
+            print("[错误] 配置文件加载失败，程序退出")
             return
 
-        # 构建完整配置（包含路径处理）
-        full_config = build_full_config(config, config_path)
+        # 步骤2: 获取完整配置字典
+        full_config = config_manager.get_full_config()
 
-        # 初始化日志（统一在入口处初始化所有模块的 logger）
-        log_config = full_config.get("log", {})
-        log_dir = log_config.get("log_dir")
+        # 步骤3: 初始化所有模块的 logger（统一在入口处初始化，优化代码组织）
+        setup_all_loggers(full_config)
 
-        # 初始化主入口 logger
-        setup_logger_from_config(
-            config=full_config,
-            logger_name=__name__,
-            default_log_filename="run.log",
-            default_log_dir=log_dir,
-        )
-
-        # 初始化抓取模块 logger
-        setup_logger_from_config(
-            config=full_config,
-            logger_name="spiders.ctr.scraper.run",
-            default_log_filename="scraper.log",
-            default_log_dir=log_dir,
-        )
-
-        # 初始化抓取任务模块 logger
-        setup_logger_from_config(
-            config=full_config,
-            logger_name="spiders.ctr.scraper.task",
-            default_log_filename="scraper.log",
-            default_log_dir=log_dir,
-        )
-
-        # 初始化下载模块 logger
-        setup_logger_from_config(
-            config=full_config,
-            logger_name="spiders.ctr.download.run",
-            default_log_filename="download.log",
-            default_log_dir=log_dir,
-        )
-
-        # 初始化下载任务模块 logger
-        setup_logger_from_config(
-            config=full_config,
-            logger_name="spiders.ctr.download.task",
-            default_log_filename="download.log",
-            default_log_dir=log_dir,
-        )
-
-        # 初始化解析模块 logger
-        setup_logger_from_config(
-            config=full_config,
-            logger_name="spiders.ctr.parser.run",
-            default_log_filename="parser.log",
-            default_log_dir=log_dir,
-        )
-
-        # 初始化解析任务模块 logger
-        setup_logger_from_config(
-            config=full_config,
-            logger_name="spiders.ctr.parser.task",
-            default_log_filename="parser.log",
-            default_log_dir=log_dir,
-        )
-
-        # 初始化解析工具模块 logger
-        setup_logger_from_config(
-            config=full_config,
-            logger_name="spiders.ctr.parser.utils",
-            default_log_filename="parser.log",
-            default_log_dir=log_dir,
-        )
-
-        # 执行任务
-        _run(full_config)
+        # 执行任务（传入配置管理器，优化点 #8）
+        _run(config_manager)
 
     except KeyboardInterrupt:
         logger = logging.getLogger(__name__)

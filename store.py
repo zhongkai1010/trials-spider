@@ -607,6 +607,153 @@ def update_ctr_trials_is_download(
     db.execute_and_commit(update_sql, (is_download, registration_number))
 
 
+def batch_insert_or_update_ctr_trials(
+    db: SQLiteClient, data_list: List[dict]
+) -> tuple[int, int]:
+    """批量插入或更新 ctr_trials 表数据（优化点 #3, #26）
+
+    使用事务批量处理多条数据，大幅提升写入性能。
+    添加重试机制处理数据库锁定问题。
+
+    Args:
+        db: SQLite 客户端对象
+        data_list: 数据字典列表
+
+    Returns:
+        tuple: (插入数量, 更新数量)
+
+    Raises:
+        Exception: 如果重试后仍然失败
+    """
+    if not data_list:
+        return 0, 0
+
+    max_retries = 3
+    retry_delay = 0.1  # 初始延迟 100ms
+
+    for attempt in range(max_retries):
+        try:
+            insert_count = 0
+            update_count = 0
+
+            # 使用事务批量处理
+            db.conn.execute("BEGIN TRANSACTION")
+
+            try:
+                current_timestamp = _get_current_timestamp()
+
+                for data in data_list:
+                    registration_number = data.get("registration_number") or ""
+                    research_title = data.get("research_title") or ""
+                    institution = data.get("institution") or ""
+                    proj_id = data.get("id") or ""
+                    research_type = data.get("research_type") or ""
+                    registration_time = data.get("registration_time") or ""
+
+                    # 检查是否存在
+                    if ctr_trials_exists(db, registration_number):
+                        # 更新 is_download = 0
+                        update_sql = """
+                        UPDATE ctr_trials SET 
+                            is_download = 0,
+                            updated_at = ?
+                        WHERE registration_number = ?
+                        """
+                        db.conn.execute(
+                            update_sql, (current_timestamp, registration_number)
+                        )
+                        update_count += 1
+                    else:
+                        # 插入新数据
+                        insert_sql = """
+                        INSERT INTO ctr_trials (
+                            registration_number, research_title, institution, id,
+                            research_type, registration_time, is_download,
+                            created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+                        """
+                        params = (
+                            registration_number,
+                            research_title,
+                            institution,
+                            proj_id,
+                            research_type,
+                            registration_time,
+                            current_timestamp,
+                            current_timestamp,
+                        )
+                        db.conn.execute(insert_sql, params)
+                        insert_count += 1
+
+                db.conn.execute("COMMIT")
+                return insert_count, update_count
+
+            except Exception as e:
+                db.conn.execute("ROLLBACK")
+                raise e
+
+        except Exception as e:
+            error_msg = str(e).lower()
+            # 如果是数据库锁定错误且还有重试次数
+            if (
+                "locked" in error_msg or "database is locked" in error_msg
+            ) and attempt < max_retries - 1:
+                # 指数退避：延迟时间逐渐增加
+                time.sleep(retry_delay * (2**attempt))
+                continue
+            else:
+                # 其他错误或重试次数用尽，直接抛出异常
+                raise
+
+    # 理论上不会到达这里（所有重试都失败会抛出异常），但为了类型检查
+    return 0, 0
+
+
+def batch_update_ctr_trials_is_download(
+    db: SQLiteClient,
+    registration_numbers: List[str],
+    is_download: int = 1,
+) -> int:
+    """批量更新 ctr_trials 表的 is_download 字段（优化点 #3, #26）
+
+    使用事务批量更新多条记录，提升更新性能。
+
+    Args:
+        db: SQLite 客户端对象
+        registration_numbers: 注册号列表
+        is_download: 是否已下载（1=已下载，0=未下载）
+
+    Returns:
+        int: 更新的记录数
+    """
+    if not registration_numbers:
+        return 0
+
+    try:
+        db.conn.execute("BEGIN TRANSACTION")
+
+        current_timestamp = _get_current_timestamp()
+        update_sql = """
+        UPDATE ctr_trials 
+        SET is_download = ?, updated_at = ?
+        WHERE registration_number = ?
+        """
+
+        updated_count = 0
+        for reg_num in registration_numbers:
+            cursor = db.conn.execute(
+                update_sql, (is_download, current_timestamp, reg_num)
+            )
+            updated_count += cursor.rowcount
+
+        db.conn.execute("COMMIT")
+        return updated_count
+
+    except Exception as e:
+        db.conn.execute("ROLLBACK")
+        raise e
+
+
 def create_ctr_trials_details_table(db: SQLiteClient) -> None:
     """创建 ctr_trials_details 数据表（如果不存在）
 
