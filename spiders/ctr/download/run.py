@@ -18,8 +18,14 @@ from store import (
     get_ctr_trials_undownloaded_count,
     initialize_database,
 )
-from spiders.ctr.download.task import process_trials_range
-from spiders.ctr.download.utils import format_task_range, format_download_start
+from spiders.ctr.download.browser import process_trials_range
+from spiders.ctr.download.log import format_task_range, format_download_start
+from spiders.ctr.download.constants import (
+    BASE_URL,
+    RESULT_KEY_SUCCESS_COUNT,
+    RESULT_KEY_ERROR_COUNT,
+    RESULT_KEY_TOTAL_PROCESSED,
+)
 
 
 def run(config: Dict):
@@ -69,9 +75,7 @@ def run(config: Dict):
     logger.info(f"数据库路径: {database_path}")
     logger.info(f"下载保存路径: {download_path}")
 
-    base_url = download_config.get(
-        "base_url", "https://www.chictr.org.cn/showproj.html"
-    )
+    base_url = download_config.get("base_url", BASE_URL)
     max_workers = download_config.get("max_workers", 5)
     use_wal_mode = download_config.get("use_wal_mode", True)
 
@@ -116,10 +120,18 @@ def run(config: Dict):
     )
 
     # 汇总统计结果
-    total_success = sum(r.get("success_count", 0) for r in results if isinstance(r, dict))
-    total_error = sum(r.get("error_count", 0) for r in results if isinstance(r, dict))
-    total_processed = sum(r.get("total_processed", 0) for r in results if isinstance(r, dict))
-    logger.info(f"下载任务完成统计: 总处理={total_processed}, 成功={total_success}, 失败={total_error}")
+    total_success = sum(
+        r.get(RESULT_KEY_SUCCESS_COUNT, 0) for r in results if isinstance(r, dict)
+    )
+    total_error = sum(
+        r.get(RESULT_KEY_ERROR_COUNT, 0) for r in results if isinstance(r, dict)
+    )
+    total_processed = sum(
+        r.get(RESULT_KEY_TOTAL_PROCESSED, 0) for r in results if isinstance(r, dict)
+    )
+    logger.info(
+        f"下载任务完成统计: 总处理={total_processed}, 成功={total_success}, 失败={total_error}"
+    )
     logger.info("-" * 60)
     logger.info("=" * 60)
     logger.info("CHICTR 页面下载任务执行完成")

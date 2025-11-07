@@ -277,6 +277,12 @@ def get_download_config(config, config_dir: Path) -> Dict:
         "locale": config.get("download", "locale", default="zh-CN"),
         "timezone": config.get("download", "timezone", default="Asia/Shanghai"),
         "permissions": permissions,
+        # 分页处理配置（优化点 #27 - 硬编码分页大小配置化）
+        "page_size": config.getint("download", "page_size", default=10),
+        # 页面加载策略配置（优化点 #4 - 页面加载等待策略优化）
+        "page_load_strategy": config.get(
+            "download", "page_load_strategy", default="networkidle"
+        ),
         # 数据库批量操作配置（优化点 #3, #26）
         "db_batch_enabled": config.getboolean(
             "download", "db_batch_enabled", default=True
@@ -606,6 +612,25 @@ def validate_download_config(download_config: Dict) -> Tuple[bool, str]:
     if slow_mo < 0 or slow_mo > 10000:
         return False, f"操作延迟(slow_mo)={slow_mo}毫秒，建议范围：0-10000毫秒"
 
+    # 验证分页大小（优化点 #27）
+    page_size = download_config.get("page_size", 10)
+    if page_size < 1:
+        return False, f"分页大小(page_size)={page_size}，必须大于0"
+    if page_size > 100:
+        return (
+            False,
+            f"分页大小(page_size)={page_size}，建议不超过100以避免内存和浏览器资源问题",
+        )
+
+    # 验证页面加载策略（优化点 #4）
+    page_load_strategy = download_config.get("page_load_strategy", "networkidle")
+    valid_strategies = ["domcontentloaded", "load", "networkidle"]
+    if page_load_strategy not in valid_strategies:
+        return (
+            False,
+            f"页面加载策略(page_load_strategy)={page_load_strategy}，必须是以下之一: {', '.join(valid_strategies)}",
+        )
+
     # 验证下载路径（如果提供）
     download_path = download_config.get("download_path")
     if download_path:
@@ -842,10 +867,18 @@ def setup_all_loggers(full_config: Dict[str, Any]) -> None:
         default_log_dir=log_dir,
     )
 
-    # 初始化下载任务模块 logger
+    # 初始化下载浏览器管理模块 logger
     setup_logger_from_config(
         config=full_config,
-        logger_name="spiders.ctr.download.task",
+        logger_name="spiders.ctr.download.browser",
+        default_log_filename="download.log",
+        default_log_dir=log_dir,
+    )
+
+    # 初始化下载页面处理模块 logger
+    setup_logger_from_config(
+        config=full_config,
+        logger_name="spiders.ctr.download.page",
         default_log_filename="download.log",
         default_log_dir=log_dir,
     )
