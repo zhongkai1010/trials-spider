@@ -326,6 +326,154 @@ def create_browser_context_from_config(playwright, config: Dict):
     return browser, context
 
 
+def is_browser_error(error: Exception) -> bool:
+    """判断异常是否是浏览器相关的错误
+
+    Args:
+        error: 异常对象
+
+    Returns:
+        bool: 如果是浏览器相关错误返回 True，否则返回 False
+    """
+    error_msg = str(error).lower()
+    error_type = type(error).__name__
+
+    # 检查是否是浏览器相关的异常
+    return (
+        any(
+            keyword in error_msg
+            for keyword in [
+                "browser",
+                "context",
+                "target closed",
+                "connection",
+                "closed",
+                "disconnected",
+            ]
+        )
+        or "TargetClosed" in error_type
+        or "BrowserContext" in error_type
+    )
+
+
+def recreate_browser_resources(
+    playwright,
+    config: Dict,
+    browser,
+    context,
+    page,
+    thread_id: int,
+) -> tuple:
+    """重新创建浏览器资源（浏览器、上下文、页面）
+
+    Args:
+        playwright: Playwright 实例
+        config: 浏览器配置字典
+        browser: 旧的浏览器对象（可能已关闭）
+        context: 旧的上下文对象（可能已关闭）
+        page: 旧的页面对象（可能已关闭）
+        thread_id: 线程ID（用于日志）
+
+    Returns:
+        tuple: (browser, context, page) 新创建的浏览器资源
+    """
+    import logging
+
+    logger = logging.getLogger(__name__)
+
+    # 尝试关闭旧的浏览器资源
+    try:
+        if page:
+            page.close()
+    except Exception:
+        pass
+    try:
+        if context:
+            context.close()
+    except Exception:
+        pass
+    try:
+        if browser:
+            browser.close()
+    except Exception:
+        pass
+
+    # 重新创建浏览器、上下文和页面
+    logger.info(f"线程 {thread_id} 正在重新创建浏览器资源...")
+    browser, context = create_browser_context_from_config(playwright, config)
+
+    from common.browser import create_browser_page
+
+    page = create_browser_page(context)
+
+    logger.info(f"线程 {thread_id} 浏览器资源重新创建成功")
+
+    return browser, context, page
+
+
+def handle_browser_error(
+    error: Exception,
+    playwright,
+    config: Dict,
+    browser,
+    context,
+    page,
+    thread_id: int,
+    page_num: int,
+) -> tuple[bool, tuple]:
+    """处理浏览器错误，如果检测到浏览器异常则重新创建资源
+
+    Args:
+        error: 异常对象
+        playwright: Playwright 实例
+        config: 浏览器配置字典
+        browser: 当前的浏览器对象
+        context: 当前的上下文对象
+        page: 当前的页面对象
+        thread_id: 线程ID
+        page_num: 当前处理的页码
+
+    Returns:
+        tuple: (should_retry, (browser, context, page))
+            - should_retry: 是否应该重试当前页面（True=重试，False=跳过）
+            - (browser, context, page): 新的浏览器资源（如果重新创建成功）
+    """
+    import logging
+
+    logger = logging.getLogger(__name__)
+
+    if not is_browser_error(error):
+        # 不是浏览器错误，返回 False 表示不重试
+        return False, (browser, context, page)
+
+    error_type = type(error).__name__
+    error_msg = str(error)
+
+    logger.warning(
+        f"线程 {thread_id} 检测到浏览器异常（{error_type}）：{error_msg}，"
+        f"将重新创建浏览器并从页面 {page_num} 继续处理"
+    )
+
+    try:
+        # 重新创建浏览器资源（内部会检查停止标志）
+        new_browser, new_context, new_page = recreate_browser_resources(
+            playwright, config, browser, context, page, thread_id
+        )
+        logger.info(f"线程 {thread_id} 浏览器资源重新创建成功，继续处理页面 {page_num}")
+        # 返回 True 表示应该重试当前页面
+        return True, (new_browser, new_context, new_page)
+    except SystemExit:
+        # 重新创建过程中检测到停止请求，重新抛出
+        raise
+    except Exception as recreate_error:
+        # 重新创建失败，记录错误
+        logger.error(
+            f"线程 {thread_id} 重新创建浏览器失败：{recreate_error}，跳过页面 {page_num}"
+        )
+        # 返回 False 表示不重试，跳过当前页面
+        return False, (browser, context, page)
+
+
 def build_result(
     thread_id: int,
     start_page: int | None = None,

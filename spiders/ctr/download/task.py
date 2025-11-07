@@ -23,8 +23,8 @@ from common.browser import (
 from common.sqlite import SQLiteClient
 
 from store import (
-    get_ctr_trials_unparsed_data,
-    update_ctr_trials_is_parsed,
+    get_ctr_trials_undownloaded_data,
+    update_ctr_trials_is_download,
 )
 from spiders.ctr.download.utils import format_thread_start, format_trial_complete
 
@@ -90,8 +90,8 @@ def _download_and_save_page(
         # 保存到文件
         file_path.write_text(content, encoding="utf-8")
 
-        # 更新数据库，标记为已解析
-        update_ctr_trials_is_parsed(thread_db, registration_number, 1)
+        # 更新数据库，标记为已下载
+        update_ctr_trials_is_download(thread_db, registration_number, 1)
 
         return True
 
@@ -279,10 +279,10 @@ def process_trials_range(
     thread_db.conn.execute("PRAGMA busy_timeout = 30000")
 
     try:
-        # 步骤4: 从数据库获取该索引范围内的未解析数据
+        # 步骤4: 从数据库获取该索引范围内的未下载数据
         limit = end_index - start_index
         offset = start_index
-        all_trials = get_ctr_trials_unparsed_data(
+        all_trials = get_ctr_trials_undownloaded_data(
             thread_db, limit=limit, offset=offset
         )
         total_count = len(all_trials)

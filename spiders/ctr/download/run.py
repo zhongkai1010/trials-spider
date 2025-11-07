@@ -15,7 +15,7 @@ import logging
 from common.thread import calculate_thread_tasks, run_thread_pool_tasks
 
 from store import (
-    get_ctr_trials_unparsed_count,
+    get_ctr_trials_undownloaded_count,
     initialize_database,
 )
 from spiders.ctr.download.task import process_trials_range
@@ -75,13 +75,13 @@ def run(config: Dict):
     max_workers = download_config.get("max_workers", 5)
     use_wal_mode = download_config.get("use_wal_mode", True)
 
-    # 连接数据库，获取未解析的数据总数
-    logger.info("连接数据库，获取未解析的数据总数...")
+    # 连接数据库，获取未下载的数据总数
+    logger.info("连接数据库，获取未下载的数据总数...")
     db = initialize_database(str(database_path), use_wal_mode)
 
     try:
-        total_count = get_ctr_trials_unparsed_count(db)
-        logger.info(f"找到 {total_count} 条未解析的数据")
+        total_count = get_ctr_trials_undownloaded_count(db)
+        logger.info(f"找到 {total_count} 条未下载的数据")
     finally:
         db.close()
 

@@ -465,21 +465,12 @@ def create_ctr_trials_table(db: SQLiteClient) -> None:
         id TEXT,
         research_type TEXT,
         registration_time DATE,
-        is_parsed INTEGER DEFAULT 0,
+        is_download INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     """
     db.execute_and_commit(create_table_sql)
-
-    # 如果表已存在但没有 is_parsed 字段，则添加该字段
-    try:
-        db.execute_and_commit(
-            "ALTER TABLE ctr_trials ADD COLUMN is_parsed INTEGER DEFAULT 0"
-        )
-    except Exception:
-        # 字段已存在或表不存在，忽略错误
-        pass
 
 
 def ctr_trials_exists(db: SQLiteClient, registration_number: str) -> bool:
@@ -518,7 +509,7 @@ def insert_ctr_trials_if_not_exists(db: SQLiteClient, data: dict) -> bool:
     if ctr_trials_exists(db, registration_number):
         return False
 
-    # 插入新数据（is_parsed 默认为 0）
+    # 插入新数据（is_download 默认为 0）
     # 使用24小时制格式的时间戳
     current_timestamp = _get_current_timestamp()
     insert_sql = """
@@ -529,7 +520,7 @@ def insert_ctr_trials_if_not_exists(db: SQLiteClient, data: dict) -> bool:
         id,
         research_type,
         registration_time,
-        is_parsed,
+        is_download,
         created_at,
         updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
@@ -548,29 +539,29 @@ def insert_ctr_trials_if_not_exists(db: SQLiteClient, data: dict) -> bool:
     return True
 
 
-def get_ctr_trials_unparsed_count(db: SQLiteClient) -> int:
-    """获取 ctr_trials 表中未解析的试验数据总数（is_parsed = 0）
+def get_ctr_trials_undownloaded_count(db: SQLiteClient) -> int:
+    """获取 ctr_trials 表中未下载的试验数据总数（is_download = 0）
 
     Args:
         db: SQLite 客户端对象
 
     Returns:
-        int: 未解析的数据总数
+        int: 未下载的数据总数
     """
     query_sql = """
     SELECT COUNT(*) 
     FROM ctr_trials 
-    WHERE is_parsed = 0 AND id IS NOT NULL AND id != ''
+    WHERE is_download = 0 AND id IS NOT NULL AND id != ''
     """
     result = db.execute(query_sql)
     row = result.fetchone()
     return row[0] if row else 0
 
 
-def get_ctr_trials_unparsed_data(
+def get_ctr_trials_undownloaded_data(
     db: SQLiteClient, limit: Optional[int] = None, offset: int = 0
 ) -> List[Tuple[str, str]]:
-    """获取 ctr_trials 表中未解析的试验数据（is_parsed = 0），支持分页
+    """获取 ctr_trials 表中未下载的试验数据（is_download = 0），支持分页
 
     Args:
         db: SQLite 客户端对象
@@ -584,7 +575,7 @@ def get_ctr_trials_unparsed_data(
         query_sql = """
         SELECT registration_number, id 
         FROM ctr_trials 
-        WHERE is_parsed = 0 AND id IS NOT NULL AND id != ''
+        WHERE is_download = 0 AND id IS NOT NULL AND id != ''
         ORDER BY registration_number
         LIMIT ? OFFSET ?
         """
@@ -593,7 +584,7 @@ def get_ctr_trials_unparsed_data(
         query_sql = """
         SELECT registration_number, id 
         FROM ctr_trials 
-        WHERE is_parsed = 0 AND id IS NOT NULL AND id != ''
+        WHERE is_download = 0 AND id IS NOT NULL AND id != ''
         ORDER BY registration_number
         """
         result = db.execute(query_sql)
@@ -602,18 +593,18 @@ def get_ctr_trials_unparsed_data(
     return [(row[0], row[1]) for row in rows]
 
 
-def update_ctr_trials_is_parsed(
-    db: SQLiteClient, registration_number: str, is_parsed: int = 1
+def update_ctr_trials_is_download(
+    db: SQLiteClient, registration_number: str, is_download: int = 1
 ) -> None:
-    """更新 ctr_trials 表的 is_parsed 字段
+    """更新 ctr_trials 表的 is_download 字段
 
     Args:
         db: SQLite 客户端对象
         registration_number: 注册号
-        is_parsed: 是否已解析（1=已解析，0=未解析）
+        is_download: 是否已下载（1=已下载，0=未下载）
     """
-    update_sql = "UPDATE ctr_trials SET is_parsed = ? WHERE registration_number = ?"
-    db.execute_and_commit(update_sql, (is_parsed, registration_number))
+    update_sql = "UPDATE ctr_trials SET is_download = ? WHERE registration_number = ?"
+    db.execute_and_commit(update_sql, (is_download, registration_number))
 
 
 def create_ctr_trials_details_table(db: SQLiteClient) -> None:
@@ -722,12 +713,22 @@ def create_ctr_trials_details_table(db: SQLiteClient) -> None:
         data_management_en TEXT,
         safety_committee TEXT,
         safety_committee_en TEXT,
+        is_parsed INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (registration_number) REFERENCES ctr_trials(registration_number)
     )
     """
     db.execute_and_commit(create_table_sql)
+
+    # 如果表已存在但没有 is_parsed 字段，则添加该字段
+    try:
+        db.execute_and_commit(
+            "ALTER TABLE ctr_trials_details ADD COLUMN is_parsed INTEGER DEFAULT 0"
+        )
+    except Exception:
+        # 字段已存在或表不存在，忽略错误
+        pass
 
 
 def ctr_trials_details_exists(db: SQLiteClient, registration_number: str) -> bool:
@@ -765,11 +766,12 @@ def insert_or_replace_ctr_trials_details(db: SQLiteClient, data: dict) -> bool:
     field_values = [data.get(field, "") or "" for field in _CTR_TRIALS_DETAILS_FIELDS]
 
     if exists:
-        # 更新数据
+        # 更新数据：更新所有字段，设置 is_parsed = 1 和 updated_at
         set_clause = ", ".join([f"{field} = ?" for field in _CTR_TRIALS_DETAILS_FIELDS])
         update_sql = f"""
         UPDATE ctr_trials_details SET
             {set_clause},
+            is_parsed = 1,
             updated_at = CURRENT_TIMESTAMP
         WHERE registration_number = ?
         """
@@ -777,15 +779,15 @@ def insert_or_replace_ctr_trials_details(db: SQLiteClient, data: dict) -> bool:
         db.execute_and_commit(update_sql, params)
         return False  # 返回 False 表示更新
     else:
-        # 插入新数据
+        # 插入新数据：包含 is_parsed = 1（表示已解析）
         columns = ", ".join(
             ["registration_number"]
             + _CTR_TRIALS_DETAILS_FIELDS
-            + ["created_at", "updated_at"]
+            + ["is_parsed", "created_at", "updated_at"]
         )
         placeholders = (
             ", ".join(["?"] * (len(_CTR_TRIALS_DETAILS_FIELDS) + 1))
-            + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
+            + ", 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
         )
         insert_sql = f"""
         INSERT INTO ctr_trials_details ({columns})
@@ -794,3 +796,19 @@ def insert_or_replace_ctr_trials_details(db: SQLiteClient, data: dict) -> bool:
         params = (registration_number,) + tuple(field_values)
         db.execute_and_commit(insert_sql, params)
         return True  # 返回 True 表示插入
+
+
+def update_ctr_trials_details_is_parsed(
+    db: SQLiteClient, registration_number: str, is_parsed: int = 1
+) -> None:
+    """更新 ctr_trials_details 表的 is_parsed 字段
+
+    Args:
+        db: SQLite 客户端对象
+        registration_number: 注册号
+        is_parsed: 是否已解析（1=已解析，0=未解析）
+    """
+    update_sql = (
+        "UPDATE ctr_trials_details SET is_parsed = ? WHERE registration_number = ?"
+    )
+    db.execute_and_commit(update_sql, (is_parsed, registration_number))

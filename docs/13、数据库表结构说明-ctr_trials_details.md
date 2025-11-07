@@ -166,8 +166,9 @@
 
 | 序号 | 字段名       | 数据类型  | 约束 | 默认值            | 说明         |
 | ---- | ------------ | --------- | ---- | ----------------- | ------------ |
-| 99   | `created_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录创建时间 |
-| 100  | `updated_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录更新时间 |
+| 99   | `is_parsed`  | INTEGER   |      | 0                 | 是否已解析（0=未解析，1=已解析） |
+| 100  | `created_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录创建时间 |
+| 101  | `updated_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录更新时间 |
 
 ---
 
@@ -290,6 +291,7 @@ CREATE TABLE IF NOT EXISTS ctr_trials_details (
     data_management_en TEXT,
     safety_committee TEXT,
     safety_committee_en TEXT,
+    is_parsed INTEGER DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (registration_number) REFERENCES ctr_trials(registration_number)
@@ -608,9 +610,15 @@ CREATE TABLE IF NOT EXISTS ctr_trials_details (
 - **位置**: `store.py`
 - **说明**:
   - 根据 `registration_number` 判断记录是否存在
-  - 存在则更新所有字段（除 `registration_number`, `created_at`）
-  - 不存在则插入新记录
+  - 存在则更新所有字段（除 `registration_number`, `created_at`），并自动设置 `is_parsed = 1`
+  - 不存在则插入新记录，并自动设置 `is_parsed = 1`
   - 返回 `True` 表示插入，`False` 表示更新
+
+### 更新解析状态
+
+- **函数**: `update_ctr_trials_details_is_parsed(db: SQLiteClient, registration_number: str, is_parsed: int = 1) -> None`
+- **位置**: `store.py`
+- **说明**: 更新记录的 `is_parsed` 字段
 
 ---
 
@@ -620,7 +628,8 @@ CREATE TABLE IF NOT EXISTS ctr_trials_details (
 
    - 从 HTML 文件解析临床试验详细信息
    - 调用 `insert_or_replace_ctr_trials_details()` 插入或更新数据
-   - 更新 `ctr_trials.is_parsed = 1` 标记为已解析
+   - 自动设置 `is_parsed = 1` 标记为已解析
+   - 更新 `ctr_trials.is_download = 1` 标记为已下载
 
 2. **数据查询**
    - 通过 `registration_number` 查询完整的研究信息
@@ -635,4 +644,5 @@ CREATE TABLE IF NOT EXISTS ctr_trials_details (
 3. **数据完整性**: 插入前应确保对应的 `ctr_trials` 记录已存在
 4. **JSON 字段**: `interventions`, `recruitment_locations`, `outcomes`, `sample_collection` 存储 JSON 格式数据，使用时需要解析
 5. **时间戳**: `created_at` 在插入时设置，`updated_at` 在插入和更新时都会更新
-6. **字段数量**: 表包含 100 个字段，是系统中字段最多的表
+6. **字段数量**: 表包含 101 个字段，是系统中字段最多的表
+7. **解析状态**: `is_parsed` 字段用于追踪数据解析进度（0=未解析，1=已解析）

@@ -4,7 +4,6 @@
 """
 
 import os
-import signal
 import sys
 from pathlib import Path
 from typing import Dict
@@ -27,18 +26,6 @@ from spiders.ctr.download.run import run as download_run
 from spiders.ctr.parser.run import run as parser_run
 from spiders.ctr.scraper.run import run as scraper_run
 
-# 全局停止标志
-_stop_requested = False
-
-
-def _signal_handler(signum, frame):
-    """信号处理函数，用于优雅停止程序"""
-    global _stop_requested
-    if not _stop_requested:
-        _stop_requested = True
-    else:
-        sys.exit(1)
-
 
 def _run(full_config: Dict):
     """执行抓取和下载任务
@@ -46,13 +33,12 @@ def _run(full_config: Dict):
     Args:
         full_config: 完整配置字典
     """
-    global _stop_requested
+    logger = logging.getLogger(__name__)
 
     # 验证抓取器配置
     scraper_config = full_config.get("scraper", {})
     valid, error_msg = validate_scraper_config(scraper_config)
     if not valid:
-        logger = logging.getLogger(__name__)
         logger.error(f"配置验证失败: {error_msg}")
         return
 
@@ -60,7 +46,6 @@ def _run(full_config: Dict):
     download_config = full_config.get("download", {})
     valid, error_msg = validate_download_config(download_config)
     if not valid:
-        logger = logging.getLogger(__name__)
         logger.error(f"下载配置验证失败: {error_msg}")
         return
 
@@ -68,48 +53,38 @@ def _run(full_config: Dict):
     parser_config = full_config.get("parser", {})
     valid, error_msg = validate_parser_config(parser_config)
     if not valid:
-        logger = logging.getLogger(__name__)
         logger.error(f"解析配置验证失败: {error_msg}")
         return
 
     # 执行抓取任务
-    if not _stop_requested:
-        try:
-            scraper_run(full_config)
-        except KeyboardInterrupt:
-            _stop_requested = True
+    logger.info("=" * 60)
+    logger.info("开始执行抓取任务")
+    logger.info("=" * 60)
+    scraper_run(full_config)
 
     # 执行下载任务
-    if not _stop_requested:
-        try:
-            download_run(full_config)
-        except KeyboardInterrupt:
-            _stop_requested = True
+    logger.info("=" * 60)
+    logger.info("开始执行下载任务")
+    logger.info("=" * 60)
+    download_run(full_config)
 
     # 执行解析任务
-    if not _stop_requested:
-        try:
-            parser_run(full_config)
-        except KeyboardInterrupt:
-            _stop_requested = True
+    logger.info("=" * 60)
+    logger.info("开始执行解析任务")
+    logger.info("=" * 60)
+    parser_run(full_config)
+
+    # 任务完成
+    logger.info("=" * 60)
+    logger.info("所有任务执行完成")
+    logger.info("=" * 60)
 
 
 def main():
     """主函数
 
     读取配置文件，初始化日志，验证配置信息，并将配置传递给抓取程序执行数据抓取任务。
-    支持通过 Ctrl+C 优雅停止程序。
     """
-    global _stop_requested
-
-    # 注册信号处理器，支持 Ctrl+C 优雅停止
-    # 注意：signal.SIGINT 在 Windows 上可用，但行为可能略有不同
-    try:
-        signal.signal(signal.SIGINT, _signal_handler)
-    except (ValueError, OSError):
-        # 如果信号注册失败（某些特殊环境），只依赖 KeyboardInterrupt 处理
-        pass
-
     try:
         # 获取配置文件路径（读取当前文件所在目录下的 config.ini）
         config_path = Path(__file__).parent / "config.ini"
@@ -196,7 +171,8 @@ def main():
         _run(full_config)
 
     except KeyboardInterrupt:
-        _stop_requested = True
+        logger = logging.getLogger(__name__)
+        logger.warning("程序被用户中断")
 
 
 if __name__ == "__main__":
