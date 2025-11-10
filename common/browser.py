@@ -639,6 +639,29 @@ def is_browser_connection_error(error: Exception) -> bool:
     )
 
 
+def _interruptible_sleep(duration: float) -> None:
+    """可中断的 sleep，确保能响应 SystemExit
+
+    将长 sleep 拆分为多个短 sleep，确保能响应 SystemExit 和 KeyboardInterrupt。
+
+    Args:
+        duration: 休眠时长（秒）
+    """
+    # 将长 sleep 拆分为多个短 sleep，确保能响应 SystemExit
+    sleep_interval = 0.5  # 每次 sleep 0.5 秒
+    elapsed = 0.0
+
+    while elapsed < duration:
+        remaining = duration - elapsed
+        sleep_time = min(sleep_interval, remaining)
+        try:
+            time.sleep(sleep_time)
+            elapsed += sleep_time
+        except (KeyboardInterrupt, SystemExit):
+            # 如果收到退出信号，立即重新抛出
+            raise
+
+
 # =============================================================================
 # 浏览器资源管理函数
 # =============================================================================
@@ -872,7 +895,8 @@ def recreate_browser_resources(
                     f"线程 {thread_id} 重新创建浏览器资源失败（第 {attempt} 次尝试），"
                     f"等待 {wait_time:.2f} 秒后重试..."
                 )
-                time.sleep(wait_time)
+                # 使用可中断的 sleep，确保能响应 SystemExit
+                _interruptible_sleep(wait_time)
 
             logger.info(
                 f"线程 {thread_id} 正在重新创建浏览器资源（尝试 {attempt + 1}/{max_retries + 1}）..."
@@ -889,16 +913,35 @@ def recreate_browser_resources(
             )
             return browser, context, page
 
+        except SystemExit:
+            # 重新创建过程中检测到停止请求，立即退出
+            raise
         except Exception as e:
             last_error = e
             error_type = type(e).__name__
-            error_msg = str(e)
+            error_msg = str(e).lower()
+
+            # 检查是否是 Playwright 底层连接错误
+            is_playwright_error = (
+                "browsertype.launch" in error_msg and "connection closed" in error_msg
+            ) or ("playwright" in error_msg and "connection closed" in error_msg)
+
+            # 如果是 Playwright 连接错误，立即失败，不要重试
+            if is_playwright_error:
+                logger.error(
+                    f"线程 {thread_id} Playwright 底层连接已断开，"
+                    f"无法重新创建浏览器，立即退出。错误：{error_type} - {str(e)}"
+                )
+                # 清理可能已创建的部分资源
+                cleanup_browser_resources(browser, context, page, thread_id, logger)
+                # 立即抛出异常，不重试
+                raise RuntimeError(f"Playwright 连接断开，无法重新创建浏览器") from e
 
             # 记录错误信息
             if attempt < max_retries:
                 logger.warning(
                     f"线程 {thread_id} 重新创建浏览器资源失败（第 {attempt + 1} 次尝试，"
-                    f"{error_type}）：{error_msg}"
+                    f"{error_type}）：{str(e)}"
                 )
                 # 清理可能已创建的部分资源
                 cleanup_browser_resources(browser, context, page, thread_id, logger)
@@ -906,7 +949,7 @@ def recreate_browser_resources(
                 # 最后一次尝试失败
                 logger.error(
                     f"线程 {thread_id} 重新创建浏览器资源失败（已尝试 {max_retries + 1} 次，"
-                    f"最终失败：{error_type}）：{error_msg}"
+                    f"最终失败：{error_type}）：{str(e)}"
                 )
                 # 清理可能已创建的部分资源
                 cleanup_browser_resources(browser, context, page, thread_id, logger)

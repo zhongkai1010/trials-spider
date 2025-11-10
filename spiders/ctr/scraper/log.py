@@ -117,7 +117,11 @@ def format_page_error(
     Returns:
         str: 格式化后的日志消息
     """
-    return f"线程 {thread_id} (范围: {start_page}-{end_page}) 处理第 {page_num} 页时出错: {error}"
+    error_type = type(error).__name__
+    return (
+        f"线程 {thread_id} (范围: {start_page}-{end_page}) 处理第 {page_num} 页时出错: "
+        f"{error_type} - {error}"
+    )
 
 
 def format_page_range_complete(
@@ -324,3 +328,62 @@ def format_stop_request(thread_id: int) -> str:
     """
     return f"线程 {thread_id} 收到停止请求，退出页面处理循环"
 
+
+def format_browser_connection_error_exit(
+    thread_id: int, start_page: int, end_page: int, processed_count: int
+) -> str:
+    """格式化浏览器连接错误退出日志
+
+    Args:
+        thread_id: 线程ID
+        start_page: 起始页范围
+        end_page: 结束页范围
+        processed_count: 已处理页数
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return (
+        f"线程 {thread_id} (范围: {start_page}-{end_page}) 检测到浏览器连接错误，"
+        f"已处理 {processed_count} 页，正在退出..."
+    )
+
+
+def format_browser_resources_cleared(thread_id: int) -> str:
+    """格式化浏览器资源引用已清空日志
+
+    Args:
+        thread_id: 线程ID
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return f"线程 {thread_id} 已清空浏览器资源引用，准备返回结果..."
+
+
+def format_result_built(thread_id: int) -> str:
+    """格式化结果已构建日志
+
+    Args:
+        thread_id: 线程ID
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return f"线程 {thread_id} 结果已构建，正在退出函数..."
+
+
+def format_cleanup_browser_resources_error(thread_id: int, error: Exception) -> str:
+    """格式化清理浏览器资源异常日志
+
+    Args:
+        thread_id: 线程ID
+        error: 异常对象
+
+    Returns:
+        str: 格式化后的日志消息
+    """
+    return (
+        f"线程 {thread_id} 清理浏览器资源时发生异常（已忽略）："
+        f"{type(error).__name__} - {str(error)}"
+    )

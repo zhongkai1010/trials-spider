@@ -17,7 +17,6 @@ _project_root = Path(__file__).parent.parent.parent.resolve()
 sys.path.insert(0, str(_project_root))
 
 from common.browser import clean_text
-from spiders.ctr.scraper.error import log_exception_details
 from spiders.ctr.scraper.constants import (
     BASE_URL,
     URL_PARAM_PAGE,
@@ -214,6 +213,7 @@ def process_table_rows(
     clean_text_func: Callable[[str], str],
     extract_row_data_func: Callable,
     timeout_row_visible: int = 5000,
+    pages_pbar: Optional[Any] = None,
 ) -> List[dict]:
     """处理表格所有行
 
@@ -223,6 +223,7 @@ def process_table_rows(
         clean_text_func: 文本清理函数
         extract_row_data_func: 数据提取函数
         timeout_row_visible: 行元素可见超时时间（毫秒，优化点 #1）
+        pages_pbar: 页面进度条对象（可选），用于更新数据条数进度
 
     Returns:
         List[dict]: 所有行的数据字典列表
@@ -244,28 +245,21 @@ def process_table_rows(
 
             # 添加到输出列表
             output_data.append(row_data)
+            
+            # 每处理一条数据就更新进度条
+            if pages_pbar:
+                pages_pbar.update(1)
 
         except (TimeoutError, AttributeError, ValueError, RuntimeError) as row_error:
-            # 优化点 #6 - 异常信息详细化：记录处理表格行时的异常
-            # 注意：此函数没有 thread_id 和 logger 参数，异常信息在 DEBUG 级别记录
-            # 如果需要更详细的日志，可以在调用方处理
+            # 记录处理表格行时的异常（仅在 DEBUG 级别记录，避免日志过多）
             import logging
 
             logger = logging.getLogger(__name__)
-            # 仅在 DEBUG 级别记录，避免日志过多
             if logger.isEnabledFor(logging.DEBUG):
-                log_exception_details(
-                    row_error,
-                    "处理表格行",
-                    thread_id=0,  # 这里没有 thread_id，使用 0
-                    logger=logger,
-                    level="debug",
-                    additional_info={
-                        "行号": row_num,
-                        "说明": "处理表格行时发生异常，跳过该行",
-                    },
+                logger.debug(
+                    f"处理表格行 {row_num} 时发生异常：{type(row_error).__name__} - {str(row_error)}"
                 )
-            # 错误处理由调用方决定是否记录
+            # 跳过该行，继续处理下一行
             continue
 
     return output_data

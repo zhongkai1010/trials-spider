@@ -30,10 +30,6 @@ from spiders.ctr.download.constants import (
     DEFAULT_PAGE_LOAD_STRATEGY,
     SCRIPT_TAG_PATTERN,
 )
-from spiders.ctr.scraper.error import (
-    is_ignorable_exception,
-    log_exception_details,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -102,37 +98,10 @@ def download_and_save_page(
         try:
             page.wait_for_load_state(load_state, timeout=timeout_page_load)
         except Exception as load_state_error:
-            # 优化点 #6 - 异常信息详细化：详细记录异常信息，区分可忽略异常
-
-            # 判断是否可忽略（超时异常在页面加载场景下通常可忽略，因为页面可能已经加载完成）
-            if is_ignorable_exception(load_state_error):
-                # 可忽略异常，记录 DEBUG 级别日志
-                log_exception_details(
-                    load_state_error,
-                    "等待页面加载完成（可忽略）",
-                    thread_id,
-                    logger,
-                    level="debug",
-                    additional_info={
-                        "注册号": registration_number,
-                        "操作": "继续处理",
-                        "说明": "页面可能已加载完成，继续处理",
-                    },
-                )
-            else:
-                # 需处理异常，记录 WARNING 级别日志
-                log_exception_details(
-                    load_state_error,
-                    "等待页面加载完成",
-                    thread_id,
-                    logger,
-                    level="warning",
-                    additional_info={
-                        "注册号": registration_number,
-                        "操作": "继续处理",
-                        "说明": "页面加载状态等待异常，但继续处理",
-                    },
-                )
+            # 记录异常信息
+            logger.error(
+                f"线程 {thread_id} 等待页面加载完成时发生异常：{type(load_state_error).__name__} - {str(load_state_error)}"
+            )
             # 如果已加载完成或超时，继续处理
             pass
 
@@ -184,17 +153,9 @@ def download_and_save_page(
         try:
             page.close()
         except Exception as close_error:
-            # 优化点 #6 - 异常信息详细化：记录关闭页面时的异常
-            log_exception_details(
-                close_error,
-                "关闭页面",
-                thread_id,
-                logger,
-                level="warning",
-                additional_info={
-                    "注册号": registration_number,
-                    "说明": "关闭页面时发生异常，但不影响主流程",
-                },
+            # 记录关闭页面时的异常
+            logger.warning(
+                f"线程 {thread_id} 关闭页面时发生异常：{type(close_error).__name__} - {str(close_error)}"
             )
 
 

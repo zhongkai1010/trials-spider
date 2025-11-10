@@ -110,14 +110,20 @@ def run(config: Dict):
     # 使用线程池执行任务
     logger.info(format_download_start(total_count, max_workers))
     logger.info("-" * 60)
-    # 优化点 #11 - 缺少进度显示：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
-    results = run_thread_pool_tasks(
-        thread_args,
-        process_trials_range,
-        max_workers=max_workers,
-        desc="下载页面",
-        show_progress=True,
-    )
+    try:
+        results = run_thread_pool_tasks(
+            thread_args,
+            process_trials_range,
+            max_workers=max_workers,
+            desc="下载页面",
+            show_progress=True,
+        )
+    except SystemExit:
+        logger.warning("下载任务被中断")
+        raise  # 重新抛出，让上层处理
+    except KeyboardInterrupt:
+        logger.warning("下载任务被用户中断")
+        raise SystemExit("用户中断下载任务")
 
     # 汇总统计结果
     total_success = sum(

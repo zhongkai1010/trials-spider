@@ -13,11 +13,12 @@ from typing import Dict
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 import logging
+from tqdm import tqdm
 
 from common.thread import calculate_page_range_tasks, run_thread_pool_tasks
 
 from store import create_ctr_trials_table, initialize_database
-from spiders.ctr.scraper.browser import process_pages_range
+from spiders.ctr.scraper.task import process_pages_range
 
 # 创建 logger（将在 run 函数中根据配置初始化）
 logger = logging.getLogger(__name__)
@@ -109,23 +110,37 @@ def run(config: Dict):
     for i, (start, end) in enumerate(tasks, 1):
         logger.info(f"  任务 {i}: 第 {start} 页到第 {end} 页")
 
-    # 构建线程参数，传入配置信息
+    # 创建页面总数进度条（用于显示所有页面的处理进度）
+    # 注意：tqdm 在多线程环境下是线程安全的，可以直接共享使用
+    pages_pbar = tqdm(
+        total=total_pages,
+        desc="CTR抓取任务页面处理",
+        unit="页",
+        ncols=100,
+        position=0,
+        leave=True,
+    )
+
+    # 构建线程参数，传入配置信息和进度条
     thread_args = [
-        (start, end, i + 1, str(database_path), base_url, config)
+        (start, end, i + 1, str(database_path), base_url, config, pages_pbar)
         for i, (start, end) in enumerate(tasks)
     ]
 
-    # 使用线程池执行任务
+    # 使用线程池执行任务（只使用页面级别的进度条）
     logger.info("开始执行抓取任务...")
     logger.info("-" * 60)
-    # 优化点 #11 - 缺少进度显示：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
-    results = run_thread_pool_tasks(
-        thread_args,
-        process_pages_range,
-        max_workers=max_workers,
-        desc="CTR抓取页面数据",
-        show_progress=True,
-    )
+    try:
+        results = run_thread_pool_tasks(
+            thread_args,
+            process_pages_range,
+            max_workers=max_workers,
+            desc="CTR抓取任务",
+            show_progress=False,  # 不使用任务级别的进度条，只使用页面级别的进度条
+        )
+    finally:
+        # 关闭页面进度条
+        pages_pbar.close()
 
     # 汇总统计结果
     total_success = sum(

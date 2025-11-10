@@ -43,6 +43,7 @@ def _run(config_manager: ConfigManager):
         config_manager: 配置管理器实例，必须已调用 load() 方法加载配置
 
     Raises:
+        SystemExit: 如果收到退出信号（包括 KeyboardInterrupt 转换后的），会抛出 SystemExit 以优雅退出
         RuntimeError: 如果配置验证失败，会记录错误并返回，不会抛出异常
     """
     logger = logging.getLogger(__name__)
@@ -56,31 +57,35 @@ def _run(config_manager: ConfigManager):
     # 获取完整配置
     full_config = config_manager.get_full_config()
 
-    # 执行抓取任务
-    logger.info("=" * 60)
-    logger.info("开始执行抓取任务")
-    logger.info("=" * 60)
-    # 优化点 #11 - 缺少进度显示（已实现）：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
-    scraper_run(full_config)
+    try:
+        # 执行抓取任务
+        logger.info("=" * 60)
+        logger.info("开始执行抓取任务")
+        logger.info("=" * 60)
+        scraper_run(full_config)
 
-    # 执行下载任务
-    logger.info("=" * 60)
-    logger.info("开始执行下载任务")
-    logger.info("=" * 60)
-    # 优化点 #11 - 缺少进度显示（已实现）：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
-    download_run(full_config)
+        # 执行下载任务
+        logger.info("=" * 60)
+        logger.info("开始执行下载任务")
+        logger.info("=" * 60)
+        download_run(full_config)
 
-    # 执行解析任务
-    logger.info("=" * 60)
-    logger.info("开始执行解析任务")
-    logger.info("=" * 60)
-    # 优化点 #11 - 缺少进度显示（已实现）：使用 tqdm 显示进度条，实时统计成功/失败数量，预估剩余时间
-    parser_run(full_config)
+        # 执行解析任务
+        logger.info("=" * 60)
+        logger.info("开始执行解析任务")
+        logger.info("=" * 60)
+        parser_run(full_config)
 
-    # 任务完成
-    logger.info("=" * 60)
-    logger.info("所有任务执行完成")
-    logger.info("=" * 60)
+        # 任务完成
+        logger.info("=" * 60)
+        logger.info("所有任务执行完成")
+        logger.info("=" * 60)
+    except KeyboardInterrupt:
+        # 捕获 KeyboardInterrupt 并重新抛出为 SystemExit
+        raise SystemExit("用户中断程序")
+    except SystemExit:
+        # 重新抛出 SystemExit，让主函数处理
+        raise
 
 
 def main():
@@ -97,7 +102,7 @@ def main():
     异常处理：
     - 配置文件加载失败：打印错误信息并退出
     - 配置验证失败：记录错误日志并退出
-    - 用户中断（Ctrl+C）：记录警告日志并退出
+    - 用户中断（Ctrl+C）：记录警告日志并优雅退出
 
     示例：
         # 直接运行
@@ -127,7 +132,14 @@ def main():
 
     except KeyboardInterrupt:
         logger = logging.getLogger(__name__)
-        logger.warning("程序被用户中断")
+        logger.warning("CTR 数据抓取程序退出: 用户中断程序")
+        sys.exit(0)
+    except SystemExit as e:
+        logger = logging.getLogger(__name__)
+        # 如果 SystemExit 有消息，记录日志；否则只退出
+        if str(e):
+            logger.warning(f"CTR 数据抓取程序退出: {e}")
+        sys.exit(0 if not str(e) else 1)
 
 
 if __name__ == "__main__":

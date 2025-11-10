@@ -156,39 +156,18 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
         "locale": config.get("scraper", "locale", default="zh-CN"),
         "timezone": config.get("scraper", "timezone", default="Asia/Shanghai"),
         "permissions": permissions,
-        # 休眠时间配置（优化点 #2）
-        "sleep_base_interval": config.getfloat(
-            "scraper", "sleep_base_interval", default=0.5
-        ),
-        "sleep_max_interval": config.getfloat(
-            "scraper", "sleep_max_interval", default=5.0
-        ),
-        "sleep_backoff_factor": config.getfloat(
-            "scraper", "sleep_backoff_factor", default=1.5
-        ),
+        # 休眠时间配置
         "sleep_page_load_delay": config.getfloat(
             "scraper", "sleep_page_load_delay", default=1.0
-        ),
-        "sleep_tab_switch_delay": config.getfloat(
-            "scraper", "sleep_tab_switch_delay", default=0.5
-        ),
-        "sleep_error_retry_delay": config.getfloat(
-            "scraper", "sleep_error_retry_delay", default=1.0
         ),
         # 数据库批量操作配置（优化点 #3, #26）
         "db_batch_enabled": config.getboolean(
             "scraper", "db_batch_enabled", default=True
         ),
         "db_batch_size": config.getint("scraper", "db_batch_size", default=100),
-        # 超时时间配置（优化点 #1）
-        "timeout_listening_table": config.getint(
-            "scraper", "timeout_listening_table", default=300
-        ),
+        # 超时时间配置
         "timeout_table_visible": config.getint(
             "scraper", "timeout_table_visible", default=10000
-        ),
-        "timeout_table_check": config.getint(
-            "scraper", "timeout_table_check", default=2000
         ),
         "timeout_cell_text": config.getint(
             "scraper", "timeout_cell_text", default=3000
@@ -208,28 +187,6 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
         # 页面加载等待策略配置（优化点 #4）
         "page_load_strategy": config.get(
             "scraper", "page_load_strategy", default="networkidle"
-        ),
-        # 浏览器重启重试配置（优化点 #5）
-        "browser_recreate_max_retries": config.getint(
-            "scraper", "browser_recreate_max_retries", default=3
-        ),
-        "browser_recreate_retry_interval": config.getfloat(
-            "scraper", "browser_recreate_retry_interval", default=2.0
-        ),
-        "browser_recreate_retry_backoff_factor": config.getfloat(
-            "scraper", "browser_recreate_retry_backoff_factor", default=1.5
-        ),
-        "browser_recreate_retry_max_interval": config.getfloat(
-            "scraper", "browser_recreate_retry_max_interval", default=15.0
-        ),
-        # 重试机制配置（优化点 #13）
-        "retry_max_retries": config.getint("scraper", "retry_max_retries", default=3),
-        "retry_interval": config.getfloat("scraper", "retry_interval", default=1.0),
-        "retry_backoff_factor": config.getfloat(
-            "scraper", "retry_backoff_factor", default=1.5
-        ),
-        "retry_max_interval": config.getfloat(
-            "scraper", "retry_max_interval", default=10.0
         ),
     }
 
@@ -422,9 +379,7 @@ def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
 
     # 验证超时时间范围（毫秒）
     timeout_configs = {
-        "timeout_listening_table": (10, 3600, "监听表格超时时间"),  # 10秒到1小时
         "timeout_table_visible": (1000, 60000, "表格可见超时时间"),  # 1秒到60秒
-        "timeout_table_check": (500, 10000, "表格检查超时时间"),  # 0.5秒到10秒
         "timeout_cell_text": (500, 10000, "单元格文本超时时间"),  # 0.5秒到10秒
         "timeout_element_attribute": (500, 10000, "元素属性超时时间"),  # 0.5秒到10秒
         "timeout_row_visible": (1000, 30000, "行可见超时时间"),  # 1秒到30秒
@@ -447,12 +402,7 @@ def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
 
     # 验证休眠时间范围（秒）
     sleep_configs = {
-        "sleep_base_interval": (0.1, 10.0, "基础休眠间隔"),
-        "sleep_max_interval": (0.5, 60.0, "最大休眠间隔"),
-        "sleep_backoff_factor": (1.0, 5.0, "退避因子"),
         "sleep_page_load_delay": (0.1, 10.0, "页面加载延迟"),
-        "sleep_tab_switch_delay": (0.1, 5.0, "标签切换延迟"),
-        "sleep_error_retry_delay": (0.5, 30.0, "错误重试延迟"),
     }
 
     for sleep_key, (min_val, max_val, desc) in sleep_configs.items():
@@ -835,10 +785,10 @@ def setup_all_loggers(full_config: Dict[str, Any]) -> None:
         default_log_dir=log_dir,
     )
 
-    # 初始化抓取浏览器管理模块 logger
+    # 初始化抓取任务模块 logger
     setup_logger_from_config(
         config=full_config,
-        logger_name="spiders.ctr.scraper.browser",
+        logger_name="spiders.ctr.scraper.task",
         default_log_filename="scraper.log",
         default_log_dir=log_dir,
     )
