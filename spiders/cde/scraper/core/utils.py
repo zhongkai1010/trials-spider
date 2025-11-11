@@ -14,6 +14,103 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 from playwright.sync_api import Page  # type: ignore
 
 
+def compute_speed_eta(done: int, total: int, start_time: float, now_ts: float | None = None) -> tuple[float, int]:
+    """
+    基于已完成数量/总量与起始时间计算速率与预计剩余秒数
+
+    Args:
+        done: 已完成数量
+        total: 总数量（可为0）
+        start_time: 起始时间戳（time.time()）
+        now_ts: 当前时间戳（可选，为空时取 time.time()）
+
+    Returns:
+        (speed, eta_sec): speed 单位为 每秒完成数量；eta_sec 为预计剩余秒数（向下取整）
+    """
+    import time as _t
+
+    now_v = now_ts if now_ts is not None else _t.time()
+    elapsed = max(1e-6, now_v - start_time)
+    speed = float(done) / elapsed
+    remain = max(0, int((total - done))) if total else 0
+    eta_sec = int(remain / speed) if speed > 0 else 0
+    return speed, eta_sec
+
+
+def build_postfix_cn(stats: dict, done: int, total: int, tip: str = "", now_ts: float | None = None) -> str:
+    """
+    组装中文进度条后缀字符串（不做任何日志输出，仅返回字符串）
+
+    Args:
+        stats: 抓取统计字典，包含 success/fail/skip/retry/start_time
+        done: tqdm 已完成数量（通常为 pages_pbar.n）
+        total: tqdm 总数量（通常为 pages_pbar.total）
+        tip: 额外提示（如“翻页重试”“异常”），可为空
+        now_ts: 当前时间戳（可选）
+
+    Returns:
+        str: 中文后缀字符串
+    """
+    start_time = float(stats.get("start_time", 0.0))
+    speed, eta_sec = compute_speed_eta(done, total, start_time, now_ts=now_ts)
+    base = (
+        f"成功={int(stats.get('success', 0))} "
+        f"失败={int(stats.get('fail', 0))} "
+        f"跳过={int(stats.get('skip', 0))} "
+        f"重试={int(stats.get('retry', 0))} "
+        f"速率={speed:.2f}页/秒 预计剩余={eta_sec:.0f}秒"
+    )
+    return f"{base} {tip}" if tip else base
+
+
+def incr_stats(stats: dict, key: str, delta: int = 1) -> int:
+    """
+    对统计字典中某个键进行累加计数（不做日志输出）。
+
+    Args:
+        stats: 统计字典
+        key: 计数字段名（如 success/fail/skip/retry）
+        delta: 增量，默认 +1
+
+    Returns:
+        int: 累加后的值
+    """
+    value = int(stats.get(key, 0)) + int(delta)
+    stats[key] = value
+    return value
+
+
+def update_pbar_postfix(pages_pbar, stats: dict | None, pbar_lock, tip: str = "") -> None:
+    """
+    线程安全地更新 tqdm 进度条的后缀展示（不写日志）。
+
+    Args:
+        pages_pbar: tqdm 进度条实例
+        stats: 抓取统计字典（包含 start_time、success/fail/skip/retry 等键）
+        pbar_lock: 线程锁（可为 None）；存在时加锁更新
+        tip: 附加提示（可选）
+    """
+    if pages_pbar is None or stats is None:
+        return
+
+    if pbar_lock is not None:
+        try:
+            pbar_lock.acquire()
+            done = pages_pbar.n
+            total = pages_pbar.total or 0
+            postfix = build_postfix_cn(stats, done, total, tip=tip)
+            pages_pbar.set_postfix_str(postfix, refresh=False)
+        finally:
+            try:
+                pbar_lock.release()
+            except Exception:
+                pass
+    else:
+        done = pages_pbar.n
+        total = pages_pbar.total or 0
+        postfix = build_postfix_cn(stats, done, total, tip=tip)
+        pages_pbar.set_postfix_str(postfix, refresh=False)
+
 def navigate_to_detail_page(page: Page, target_url: str) -> Page:
     """
     访问目标网站，导航到详情页

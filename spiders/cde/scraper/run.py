@@ -6,7 +6,6 @@
 
 import os
 import sys
-from pathlib import Path
 from typing import Dict
 
 # 必须在导入 common 包之前添加项目根目录到 sys.path
@@ -14,6 +13,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 import logging
 from tqdm import tqdm
+import threading
+import time
 
 from common.thread import split_page_range, run_with_thread_pool
 
@@ -23,6 +24,7 @@ from spiders.cde.scraper.core.log import (
     format_extra_pages,
     format_task_range,
 )
+from spiders.cde.scraper.core.utils import update_pbar_postfix
 
 # isort: on
 
@@ -76,7 +78,6 @@ def run(config: Dict):
 
     # 步骤5: 使用任务分配函数按起始页和结束页将页面范围分配给各个线程
     tasks = split_page_range(start_page, end_page, max_workers)
-    # TODO[SCR-5 动态并发/限流]: 基于错误率/RTT 自适应调整 max_workers；并支持全局速率限制
 
     # 步骤6: 记录任务执行前的统计信息（总页面数、线程数量、平均分配情况等）
     logger.info(f"总页面数: {total_pages}")
@@ -104,11 +105,24 @@ def run(config: Dict):
         position=0,
         leave=True,
     )
-    # TODO[SCR-6 进度条后缀]: 展示成功/失败/跳过/速率/ETA；异常/重试事件短暂提示
+
+    # 共享统计对象与锁，用于多线程安全更新进度条后缀
+    stats = {
+        "success": 0,
+        "fail": 0,
+        "skip": 0,
+        "retry": 0,
+        "start_time": time.time(),
+    }
+    pbar_lock = threading.Lock()
+
+    # 初始化一次后缀
+    update_pbar_postfix(pages_pbar, stats, pbar_lock)
 
     # 步骤10: 构建线程参数列表，每个线程接收（起始页、结束页、线程ID、完整配置、进度条）
     thread_args = [
-        (start, end, i + 1, config, pages_pbar) for i, (start, end) in enumerate(tasks)
+        (start, end, i + 1, config, pages_pbar, stats, pbar_lock)
+        for i, (start, end) in enumerate(tasks)
     ]
 
     # 步骤11: 使用线程池执行任务，并发执行所有线程的页面抓取工作

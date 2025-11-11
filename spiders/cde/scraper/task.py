@@ -5,7 +5,6 @@
 
 import os
 import sys
-from pathlib import Path
 from typing import Dict, Optional, Any
 
 from playwright.sync_api import sync_playwright  # type: ignore
@@ -31,10 +30,17 @@ from spiders.cde.scraper.core.log import (
     format_result_built,
     format_cleanup_browser_resources_error,
 )
-from spiders.cde.scraper.core.utils import go_to_next_trial, navigate_to_detail_page
+from spiders.cde.scraper.core.utils import (
+    go_to_next_trial,
+    navigate_to_detail_page,
+    incr_stats,
+    update_pbar_postfix,
+)
 from spiders.cde.scraper.page import process_single_page
 
 logger = logging.getLogger(__name__)
+
+
 
 
 def process_pages_range(
@@ -43,6 +49,8 @@ def process_pages_range(
     thread_id: int,
     config: Dict,
     pages_pbar: Optional[Any] = None,
+    stats: Optional[Dict] = None,
+    pbar_lock: Optional[Any] = None,
 ) -> dict:
     """处理指定范围的页面
 
@@ -128,9 +136,11 @@ def process_pages_range(
                     if success:
                         processed_count += 1
                         # 更新页面进度条（每成功保存一个页面就+1）
-                        if pages_pbar:
-                            pages_pbar.update(1)
-                            # TODO[SCR-12 进度条后缀]: 更新后缀为成功/失败计数与短周期速率
+                    if pages_pbar:
+                        pages_pbar.update(1)
+                    if stats is not None:
+                        incr_stats(stats, "success", 1)
+                    update_pbar_postfix(pages_pbar, stats, pbar_lock)
 
 
                     # 步骤14: 如果不是最后一页，跳转到下一页继续处理
@@ -143,7 +153,9 @@ def process_pages_range(
                             logger.warning(
                                 f"线程 {thread_id} 跳转到第 {next_page_num} 页失败: {e}，将继续处理"
                             )
-                            pass
+                            if stats is not None:
+                                incr_stats(stats, "retry", 1)
+                            update_pbar_postfix(pages_pbar, stats, pbar_lock, tip="翻页重试")
                             # TODO[SCR-13 翻页冷却]: 失败后短暂 sleep 冷却并尝试刷新再跳转
 
 
@@ -157,6 +169,9 @@ def process_pages_range(
                     # 更新页面进度条（即使失败，也算处理了一页）
                     if pages_pbar:
                         pages_pbar.update(1)
+                    if stats is not None:
+                        incr_stats(stats, "fail", 1)
+                    update_pbar_postfix(pages_pbar, stats, pbar_lock, tip="异常")
 
                     # 检测是否是浏览器连接错误，如果是则立即退出
                     if is_browser_connection_error(e):
