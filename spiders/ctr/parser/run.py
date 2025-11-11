@@ -200,7 +200,7 @@ def run(config: Dict):
 
     # 步骤15: 使用进程池执行任务（HTML 解析是 CPU 密集型任务，使用进程池而非线程池）
     try:
-        results = run_process_pool_tasks(
+        results = run_with_process_pool(
             task_args,
             process_files_range,
             max_workers=max_workers,

@@ -15,14 +15,13 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 import logging
 
 from store import initialize_database
-from spiders.ctr.scraper.utils import build_result
-from spiders.ctr.scraper.log import (
+from spiders.ctr.scraper.core.utils import build_result
+from spiders.ctr.scraper.core.log import (
     format_page_range_start,
     format_page_start,
     format_page_complete,
     format_page_error,
     format_page_range_complete,
-    format_stop_request,
     format_database_close_error,
     format_browser_connection_error_exit,
     format_browser_resources_cleared,
@@ -37,7 +36,6 @@ from common.browser import (
 )
 
 
-from spiders.ctr.scraper.sleep import SleepManager
 from spiders.ctr.scraper.page import process_single_page
 
 logger = logging.getLogger(__name__)
@@ -72,9 +70,8 @@ def process_pages_range(
     use_wal_mode = scraper_config.get("use_wal_mode", True)
     # 步骤2.1: 获取是否启用批量操作的配置（优化点 #3, #26）
     use_batch = scraper_config.get("db_batch_enabled", True)
-
-    # 步骤2.5: 创建休眠管理器（从配置中读取休眠时间参数）
-    sleep_manager = SleepManager.from_config(scraper_config)
+    # 步骤2.2: 获取页面加载延迟时间（从配置中读取）
+    page_load_delay = scraper_config.get("sleep_page_load_delay", 1.0)
 
     # 步骤3: 在线程中创建独立的数据库连接（整个线程生命周期内复用）
     # 注意：每个线程必须使用独立的数据库连接，这是 SQLite 多线程操作的要求
@@ -130,12 +127,11 @@ def process_pages_range(
                         # 步骤11: 处理单个页面（加载页面、提取数据、保存到数据库）
                         success_count, error_count = process_single_page(
                             page,
-                            context,
                             page_num,
                             base_url,
                             thread_db,
                             thread_id,
-                            sleep_manager,
+                            page_load_delay=page_load_delay,
                             use_batch=use_batch,
                             timeout_config=scraper_config,
                             pages_pbar=pages_pbar,
@@ -144,8 +140,6 @@ def process_pages_range(
                         total_success += success_count
                         total_error += error_count
                         processed_count += 1
-                        # 页面处理成功，重置退避计数器
-                        sleep_manager.reset_backoff()
                         # 更新页面进度条（每完成一个页面就+1）
                         if pages_pbar:
                             pages_pbar.update(1)

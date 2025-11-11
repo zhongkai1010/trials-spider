@@ -60,7 +60,7 @@ def run(config: Dict):
     )
     setup_logger_from_config(
         config=config,
-        logger_name="spiders.ctr.scraper.browser",
+        logger_name="spiders.ctr.scraper.task",
         default_log_filename="scraper.log",
         default_log_dir=log_dir,
     )
@@ -72,13 +72,15 @@ def run(config: Dict):
     )
     setup_logger_from_config(
         config=config,
-        logger_name="spiders.ctr.scraper.data",
+        logger_name="spiders.ctr.scraper.core.data",
         default_log_filename="scraper.log",
         default_log_dir=log_dir,
     )
 
-    # 检查是否启用
+    # 从配置中读取抓取任务配置
     scraper_config = config.get("scraper", {})
+
+    # 检查是否启用
     if not scraper_config.get("enabled", True):
         logger.info("抓取任务已禁用，跳过执行")
         return
@@ -86,13 +88,10 @@ def run(config: Dict):
     logger.info("=" * 60)
     logger.info("开始执行 CHICTR 数据抓取任务")
     logger.info("=" * 60)
-
-    # 从配置中读取抓取任务配置
-    scraper_config = config.get("scraper", {})
     start_page = scraper_config.get("start_page", 1)
     end_page = scraper_config.get("end_page", 10)
     max_workers = scraper_config.get("max_workers", 5)
-    from spiders.ctr.scraper.constants import (
+    from spiders.ctr.scraper.core.constants import (
         BASE_URL,
         RESULT_KEY_SUCCESS_COUNT,
         RESULT_KEY_ERROR_COUNT,
@@ -159,7 +158,7 @@ def run(config: Dict):
     logger.info("开始执行抓取任务...")
     logger.info("-" * 60)
     try:
-        results = run_thread_pool_tasks(
+        results = run_with_thread_pool(
             thread_args,
             process_pages_range,
             max_workers=max_workers,

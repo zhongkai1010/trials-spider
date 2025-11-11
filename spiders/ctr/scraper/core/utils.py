@@ -5,7 +5,7 @@
 
 import sys
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TYPE_CHECKING
+from typing import Callable, Dict, List, Tuple, TYPE_CHECKING
 
 from playwright.sync_api import Page
 
@@ -17,9 +17,7 @@ _project_root = Path(__file__).parent.parent.parent.resolve()
 sys.path.insert(0, str(_project_root))
 
 from common.browser import clean_text
-from spiders.ctr.scraper.constants import (
-    BASE_URL,
-    URL_PARAM_PAGE,
+from spiders.ctr.scraper.core.constants import (
     URL_PARAM_PROJ_PREFIX,
     URL_PARAM_SEPARATOR,
     TABLE_SELECTOR,
@@ -31,10 +29,6 @@ from spiders.ctr.scraper.constants import (
     FIELD_ID,
     FIELD_RESEARCH_TYPE,
     FIELD_REGISTRATION_TIME,
-    PAGE_LOAD_STATE_DOMCONTENTLOADED,
-    PAGE_LOAD_STATE_LOAD,
-    PAGE_LOAD_STATE_NETWORKIDLE,
-    DEFAULT_PAGE_LOAD_STRATEGY,
     COLUMN_3_SPLIT_SEPARATOR,
     COLUMN_3_INSTITUTION_INDEX,
     DEFAULT_EMPTY_STRING,
@@ -49,63 +43,6 @@ from spiders.ctr.scraper.constants import (
     RESULT_KEY_END_INDEX,
     RESULT_STATUS_COMPLETED,
 )
-
-
-def load_page(
-    page: Page,
-    page_num: int,
-    base_url: str = BASE_URL,
-    timeout_page_load: int = 30000,
-    page_load_strategy: str = DEFAULT_PAGE_LOAD_STRATEGY,
-) -> None:
-    """
-    加载指定页面的内容
-
-    Args:
-        page: Playwright 页面对象
-        page_num: 页码
-        base_url: 基础 URL
-        timeout_page_load: 页面加载超时时间（毫秒）
-        page_load_strategy: 页面加载等待策略
-            可选值：domcontentloaded, load, networkidle
-    """
-    from common.browser import (
-        validate_url,
-        validate_page_number,
-        build_safe_url,
-    )
-
-    # 验证页码
-    valid, error = validate_page_number(page_num)
-    if not valid:
-        raise ValueError(f"页码验证失败: {error}")
-
-    # 验证 base_url
-    valid, error = validate_url(base_url)
-    if not valid:
-        raise ValueError(f"URL 验证失败: {error}")
-
-    # 验证页面加载策略
-    valid_strategies = [
-        PAGE_LOAD_STATE_DOMCONTENTLOADED,
-        PAGE_LOAD_STATE_LOAD,
-        PAGE_LOAD_STATE_NETWORKIDLE,
-    ]
-    if page_load_strategy not in valid_strategies:
-        page_load_strategy = DEFAULT_PAGE_LOAD_STRATEGY
-
-    # 安全地构建 URL（防止 URL 注入）
-    success, url, url_error = build_safe_url(base_url, {URL_PARAM_PAGE: page_num})
-    if not success:
-        raise ValueError(f"URL 构建失败: {url_error}")
-
-    page.goto(url)
-    # 类型转换：确保 page_load_strategy 是 Literal 类型
-    load_state: Literal["domcontentloaded", "load", "networkidle"] = (
-        page_load_strategy  # type: ignore[assignment]
-    )
-    page.wait_for_load_state(load_state, timeout=timeout_page_load)
-    # 注意：不再使用固定的 time.sleep(1)，如果需要延迟，由调用方通过 SleepManager 控制
 
 
 def get_table_rows(
@@ -211,7 +148,6 @@ def process_table_rows(
     clean_text_func: Callable[[str], str],
     extract_row_data_func: Callable,
     timeout_row_visible: int = 5000,
-    pages_pbar: Optional[Any] = None,
 ) -> List[dict]:
     """处理表格所有行
 
@@ -220,8 +156,7 @@ def process_table_rows(
         rows_count: 总行数
         clean_text_func: 文本清理函数
         extract_row_data_func: 数据提取函数
-        timeout_row_visible: 行元素可见超时时间（毫秒，优化点 #1）
-        pages_pbar: 页面进度条对象（可选），用于更新数据条数进度
+        timeout_row_visible: 行元素可见超时时间（毫秒）
 
     Returns:
         List[dict]: 所有行的数据字典列表
@@ -243,10 +178,6 @@ def process_table_rows(
 
             # 添加到输出列表
             output_data.append(row_data)
-            
-            # 每处理一条数据就更新进度条
-            if pages_pbar:
-                pages_pbar.update(1)
 
         except (TimeoutError, AttributeError, ValueError, RuntimeError) as row_error:
             # 记录处理表格行时的异常（仅在 DEBUG 级别记录，避免日志过多）

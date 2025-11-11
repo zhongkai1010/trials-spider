@@ -385,3 +385,4 @@ def format_cleanup_browser_resources_error(thread_id: int, error: Exception) -> 
         f"线程 {thread_id} 清理浏览器资源时发生异常（已忽略）："
         f"{type(error).__name__} - {str(error)}"
     )
+

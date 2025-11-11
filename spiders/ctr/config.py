@@ -804,7 +804,7 @@ def setup_all_loggers(full_config: Dict[str, Any]) -> None:
     # 初始化抓取数据处理模块 logger
     setup_logger_from_config(
         config=full_config,
-        logger_name="spiders.ctr.scraper.data",
+        logger_name="spiders.ctr.scraper.core.data",
         default_log_filename="scraper.log",
         default_log_dir=log_dir,
     )

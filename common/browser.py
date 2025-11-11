@@ -868,6 +868,12 @@ def recreate_browser_resources(
     recreate_config = config.copy()
     recreate_config["headless"] = False
 
+    # 从配置中获取重试参数，使用默认值
+    max_retries = config.get("recreate_max_retries", 3)
+    retry_interval = config.get("recreate_retry_interval", 1.0)
+    backoff_factor = config.get("recreate_backoff_factor", 1.5)
+    max_retry_interval = config.get("recreate_max_retry_interval", 10.0)
+
     # 优化点 #5 - 浏览器重启重试机制：添加重试循环
     last_error = None
     for attempt in range(max_retries + 1):  # +1 因为第一次尝试不算重试
@@ -885,15 +891,11 @@ def recreate_browser_resources(
                 # 使用可中断的 sleep，确保能响应 SystemExit
                 _interruptible_sleep(wait_time)
 
-    try:
-        browser, context = create_browser_context_from_config(
-            playwright, recreate_config
-        )
+            browser, context = create_browser_context_from_config(
+                playwright, recreate_config
+            )
 
-        page = create_browser_page(context)
-
-        logger.info(f"线程 {thread_id} 浏览器资源重新创建成功")
-        return browser, context, page
+            page = create_browser_page(context)
 
             logger.info(
                 f"线程 {thread_id} 浏览器资源重新创建成功（第 {attempt + 1} 次尝试）"

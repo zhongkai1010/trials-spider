@@ -6,10 +6,10 @@
 import os
 import sys
 import time
-from typing import Any, Dict, Optional, TYPE_CHECKING, Any as AnyType
+from typing import Any, Dict, Literal, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from playwright.sync_api import BrowserContext, Page
+    from playwright.sync_api import Page
 
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
@@ -19,16 +19,15 @@ import logging
 from common.browser import clean_text
 from common.sqlite import SQLiteClient
 
-from spiders.ctr.scraper.utils import (
+from spiders.ctr.scraper.core.utils import (
     extract_row_data,
     get_table_rows,
     process_table_rows,
 )
-from spiders.ctr.scraper.log import (
+from spiders.ctr.scraper.core.log import (
     format_table_found,
 )
-from spiders.ctr.scraper.sleep import SleepManager
-from spiders.ctr.scraper.constants import (
+from spiders.ctr.scraper.core.constants import (
     URL_PARAM_PAGE,
     TABLE_SELECTOR,
     PAGE_LOAD_STATE_DOMCONTENTLOADED,
@@ -36,36 +35,34 @@ from spiders.ctr.scraper.constants import (
     PAGE_LOAD_STATE_NETWORKIDLE,
     DEFAULT_PAGE_LOAD_STRATEGY,
 )
-from spiders.ctr.scraper.data import save_page_data
+from spiders.ctr.scraper.core.data import save_page_data
 
 logger = logging.getLogger(__name__)
 
 
 def process_single_page(
     page: "Page",
-    context: "BrowserContext",
     page_num: int,
     base_url: str,
     thread_db: SQLiteClient,
     thread_id: int,
-    sleep_manager: SleepManager,
+    page_load_delay: float = 1.0,
     use_batch: bool = True,
     timeout_config: Optional[Dict[str, Any]] = None,
-    pages_pbar: Optional[AnyType] = None,
+    pages_pbar: Optional[Any] = None,
 ) -> tuple[int, int]:
     """处理单个页面
 
     Args:
         page: Playwright 页面对象
-        context: 浏览器上下文对象
         page_num: 页码
         base_url: 基础URL
         thread_db: 数据库连接
         thread_id: 线程ID
-        sleep_manager: 休眠管理器，用于页面加载后的延迟
+        page_load_delay: 页面加载后延迟时间（秒，默认 1.0）
         use_batch: 是否使用批量操作（默认 True）
         timeout_config: 超时时间配置字典
-        pages_pbar: 页面进度条对象（可选），用于更新数据条数进度
+        pages_pbar: 页面进度条对象（可选，已废弃，保留以兼容旧代码）
 
     Returns:
         tuple: (成功数量, 失败数量)
@@ -117,15 +114,14 @@ def process_single_page(
         page_load_strategy = DEFAULT_PAGE_LOAD_STRATEGY
 
     # 类型转换：确保 page_load_strategy 是 Literal 类型
-    from typing import Literal
-
     load_state: Literal["domcontentloaded", "load", "networkidle"] = (
         page_load_strategy  # type: ignore[assignment]
     )
 
     # 导航到页面，设置超时时间（优化：显式设置超时，避免无限等待）
     page.goto(url, timeout=timeout_page_load, wait_until=load_state)
-    sleep_manager.sleep_after_page_load()
+    # 页面加载后延迟，等待页面完全加载
+    time.sleep(page_load_delay)
 
     # 直接等待表格元素可见
     table_selector = TABLE_SELECTOR
@@ -162,12 +158,11 @@ def process_single_page(
         clean_text,
         extract_row_data_with_timeout,
         timeout_row_visible=timeout_row_visible,
-        pages_pbar=pages_pbar,
     )
 
     # 将本页的所有行数据写入数据库（使用批量操作优化）
     success_count, error_count = save_page_data(
-        row_data_list, thread_db, thread_id, use_batch=use_batch, pages_pbar=pages_pbar
+        row_data_list, thread_db, thread_id, use_batch=use_batch
     )
 
     return success_count, error_count
