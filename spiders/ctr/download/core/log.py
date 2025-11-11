@@ -132,3 +132,4 @@ def format_update_is_download_error(
         str: 格式化后的日志消息
     """
     return f"线程 {thread_id} 更新 is_download 失败：注册号={registration_number}, 错误={error}"
+

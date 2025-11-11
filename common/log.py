@@ -80,7 +80,7 @@ def setup_logger(
             file_handler.setFormatter(formatter)
             logger.addHandler(file_handler)
 
-            logger.info(f"日志文件已配置: {log_file}")
+            # logger.info(f"日志文件已配置: {log_file}")
         except Exception as e:
             # 如果无法创建文件处理器，使用 print 输出错误信息
             print(f"警告: 无法创建日志文件: {e}")

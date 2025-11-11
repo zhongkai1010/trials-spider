@@ -1,4 +1,4 @@
-"""CHICTR 下载浏览器管理模块
+"""CHICTR 下载任务管理模块
 
 提供浏览器生命周期管理、任务协调等功能。
 
@@ -40,8 +40,8 @@ from store import (
     batch_update_ctr_trials_is_download,
     initialize_database,
 )
-from spiders.ctr.download.utils import build_result
-from spiders.ctr.download.log import (
+from spiders.ctr.download.core.utils import build_result
+from spiders.ctr.download.core.log import (
     format_thread_start,
     format_trial_complete,
     format_batch_update_success,

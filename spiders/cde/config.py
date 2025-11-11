@@ -34,6 +34,7 @@ def _resolve_path(path_str: str, config_dir: Path, default_path: Path) -> Path:
 
     # 如果是相对路径，相对于配置文件目录
     return (config_dir / path_str).resolve()
+    # TODO[CFG-1](健壮性): 增加路径存在性与可写性校验，必要时创建目录
 
 
 def load_config_file(config_path: Path) -> Tuple[bool, Any]:
@@ -51,6 +52,7 @@ def load_config_file(config_path: Path) -> Tuple[bool, Any]:
         return True, config
     except Exception as e:
         return False, str(e)
+    # TODO[CFG-2](体验): 读取失败给出修复建议（缺节、键名拼写、非法值）
 
 
 def get_scraper_config(config, config_dir: Path) -> Dict:
@@ -100,6 +102,8 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
         "timezone": config.get("scraper", "timezone", default="Asia/Shanghai"),
         "permissions": permissions,
     }
+    # TODO[CFG-3](优化): 支持从环境变量覆盖关键配置（如 save_dir、数据库路径）
+    # TODO[CFG-4](扩展): 增加反爬参数位点（代理池、指纹随机化开关、重试策略）
 
 
 def get_parser_config(config, config_dir: Path) -> Dict:
@@ -145,6 +149,7 @@ def get_parser_config(config, config_dir: Path) -> Dict:
         "timeout": config.getint("parser", "timeout", default=20),
         "use_wal_mode": config.getboolean("parser", "use_wal_mode", default=True),
     }
+    # TODO[CFG-5](校验): 对 max_workers/timeout 等范围做边界检查与矫正
 
 
 def get_log_config(config, config_dir: Path) -> Dict:
@@ -256,6 +261,7 @@ def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
         return False, "抓取任务启用时，保存目录不能为空！"
 
     return True, ""
+    # TODO[CFG-6](体验): 返回多条错误信息汇总，便于一次性修复配置
 
 
 def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
@@ -288,6 +294,7 @@ def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
     # save_dir 是可选的，不需要验证
 
     return True, ""
+    # TODO[CFG-7](校验): 校验 parser_dir 与 save_dir 不应相同，避免覆盖
 
 
 def validate_config(full_config: Dict) -> Tuple[bool, str]:

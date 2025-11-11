@@ -10,14 +10,14 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 # 必须在导入 common 包之前添加项目根目录到 sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
 
 import logging
 
 from common.file import delete_file, get_file_content
 from common.sqlite import SQLiteClient
 
-from spiders.ctr.parser.parser import parse_from_html
+from spiders.ctr.parser.core.parser import parse_from_html
 from store import (
     insert_or_replace_ctr_trials_details,
     initialize_database,
@@ -183,3 +183,4 @@ def process_single_file(
         file_name = file.name if hasattr(file, "name") else str(file)
         logger.error(format_file_process_error_simple(file_name, error_msg))
         return False, False  # 失败
+

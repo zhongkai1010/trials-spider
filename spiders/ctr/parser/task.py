@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 import logging
 
-from spiders.ctr.parser.utils import (
+from spiders.ctr.parser.core.utils import (
     format_file_process_error,
     format_file_process_failed,
     format_file_process_skipped,

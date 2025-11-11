@@ -19,9 +19,9 @@ from store import (
     get_ctr_trials_undownloaded_count,
     initialize_database,
 )
-from spiders.ctr.download.browser import process_trials_range
-from spiders.ctr.download.log import format_task_range, format_download_start
-from spiders.ctr.download.constants import (
+from spiders.ctr.download.task import process_trials_range
+from spiders.ctr.download.core.log import format_task_range, format_download_start
+from spiders.ctr.download.core.constants import (
     BASE_URL,
     RESULT_KEY_SUCCESS_COUNT,
     RESULT_KEY_ERROR_COUNT,
@@ -63,7 +63,7 @@ def run(config: Dict):
     )
     setup_logger_from_config(
         config=config,
-        logger_name="spiders.ctr.download.browser",
+        logger_name="spiders.ctr.download.task",
         default_log_filename="download.log",
         default_log_dir=log_dir,
     )
@@ -134,7 +134,7 @@ def run(config: Dict):
     logger.info(format_download_start(total_count, max_workers))
     logger.info("-" * 60)
     try:
-        results = run_thread_pool_tasks(
+        results = run_with_thread_pool(
             thread_args,
             process_trials_range,
             max_workers=max_workers,

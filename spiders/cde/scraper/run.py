@@ -13,11 +13,12 @@ from typing import Dict
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 import logging
+from tqdm import tqdm
 
 from common.thread import split_page_range, run_with_thread_pool
 
 from spiders.cde.scraper.task import process_pages_range
-from spiders.cde.scraper.utils import (
+from spiders.cde.scraper.core.log import (
     format_avg_pages_per_thread,
     format_extra_pages,
     format_task_range,
@@ -75,16 +76,19 @@ def run(config: Dict):
 
     # 步骤5: 使用任务分配函数按起始页和结束页将页面范围分配给各个线程
     tasks = split_page_range(start_page, end_page, max_workers)
+    # TODO[1](优化): 根据总页数与目标站响应时间自适应 max_workers；并发上限来自配置规则
 
     # 步骤6: 记录任务执行前的统计信息（总页面数、线程数量、平均分配情况等）
     logger.info(f"总页面数: {total_pages}")
     logger.info(f"线程数量: {max_workers}")
     logger.info(format_avg_pages_per_thread(total_pages, max_workers))
     logger.info(format_extra_pages(total_pages, max_workers))
+    # TODO[2](可观测性): 记录任务开始时间与预计耗时（基于历史均值）
 
     # 步骤7: 记录文件保存路径（路径已在 config.py 中处理为绝对路径的 Path 对象）
     save_dir = scraper_config.get("save_dir")
     logger.info(f"文件保存路径: {save_dir}")
+    # TODO[3](健壮性): 启动前检查保存目录可写性与剩余磁盘空间阈值
 
     # 步骤8: 记录每个线程的任务分配详情（起始页、结束页、页面数量）
     logger.info("任务分配详情：")
@@ -92,12 +96,33 @@ def run(config: Dict):
         logger.info(format_task_range(i, start, end, end - start + 1))
     logger.info("开始执行抓取任务...")
 
-    # 步骤9: 构建线程参数列表，每个线程接收（起始页、结束页、线程ID、完整配置）
-    thread_args = [(start, end, i + 1, config) for i, (start, end) in enumerate(tasks)]
-
-    # 步骤10: 使用线程池执行任务，并发执行所有线程的页面抓取工作
-    run_with_thread_pool(
-        thread_args,
-        process_pages_range,
-        max_workers=max_workers,
+    # 步骤9: 创建页面总数进度条（用于显示所有页面的处理进度）
+    # 注意：tqdm 在多线程环境下是线程安全的，可以直接共享使用
+    pages_pbar = tqdm(
+        total=total_pages,
+        desc="CDE抓取任务页面处理",
+        unit="页",
+        ncols=100,
+        position=0,
+        leave=True,
     )
+    # TODO[4](体验): 进度条后缀展示汇总指标（成功/失败/速度/ETA）
+
+    # 步骤10: 构建线程参数列表，每个线程接收（起始页、结束页、线程ID、完整配置、进度条）
+    thread_args = [
+        (start, end, i + 1, config, pages_pbar) for i, (start, end) in enumerate(tasks)
+    ]
+
+    # 步骤11: 使用线程池执行任务，并发执行所有线程的页面抓取工作
+    try:
+        run_with_thread_pool(
+            thread_args,
+            process_pages_range,
+            max_workers=max_workers,
+            desc="CDE抓取任务",
+            show_progress=False,  # 不使用任务级别的进度条，只使用页面级别的进度条
+        )
+    finally:
+        # 关闭页面进度条
+        pages_pbar.close()
+        # TODO[5](清理): 追加结果汇总日志；在异常中断时输出已完成比例与重跑建议

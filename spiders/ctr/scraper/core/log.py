@@ -178,20 +178,6 @@ def format_page_invalid(thread_id: int, page_num: int) -> str:
     return f"线程 {thread_id} 页面或上下文无效，退出监听循环（页面 {page_num}）"
 
 
-def format_table_found(thread_id: int, page_num: int, rows_count: int) -> str:
-    """格式化找到表格元素日志
-
-    Args:
-        thread_id: 线程ID
-        page_num: 页码
-        rows_count: 行数
-
-    Returns:
-        str: 格式化后的日志消息
-    """
-    return f"线程 {thread_id} 在页面 {page_num} 找到表格元素，共 {rows_count} 行"
-
-
 def format_page_operation_error(thread_id: int, page_num: int, error: Exception) -> str:
     """格式化页面操作异常日志
 

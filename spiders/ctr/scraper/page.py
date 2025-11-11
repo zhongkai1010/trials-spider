@@ -14,8 +14,6 @@ if TYPE_CHECKING:
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-import logging
-
 from common.browser import clean_text
 from common.sqlite import SQLiteClient
 
@@ -23,9 +21,6 @@ from spiders.ctr.scraper.core.utils import (
     extract_row_data,
     get_table_rows,
     process_table_rows,
-)
-from spiders.ctr.scraper.core.log import (
-    format_table_found,
 )
 from spiders.ctr.scraper.core.constants import (
     URL_PARAM_PAGE,
@@ -36,8 +31,6 @@ from spiders.ctr.scraper.core.constants import (
     DEFAULT_PAGE_LOAD_STRATEGY,
 )
 from spiders.ctr.scraper.core.data import save_page_data
-
-logger = logging.getLogger(__name__)
 
 
 def process_single_page(
@@ -108,9 +101,6 @@ def process_single_page(
         PAGE_LOAD_STATE_NETWORKIDLE,
     ]
     if page_load_strategy not in valid_strategies:
-        logger.warning(
-            f"线程 {thread_id} 无效的页面加载策略: {page_load_strategy}，使用默认值: {DEFAULT_PAGE_LOAD_STRATEGY}"
-        )
         page_load_strategy = DEFAULT_PAGE_LOAD_STRATEGY
 
     # 类型转换：确保 page_load_strategy 是 Literal 类型
@@ -134,8 +124,6 @@ def process_single_page(
 
     if rows_count == 0:
         raise RuntimeError(f"线程 {thread_id} 页面 {page_num} 表格存在但无数据行")
-
-    logger.info(format_table_found(thread_id, page_num, rows_count))
 
     # 获取表格行
     rows_element, rows_count = get_table_rows(

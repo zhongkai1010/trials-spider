@@ -10,13 +10,13 @@ from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 # 必须在导入 common 包之前添加项目根目录到 sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
 
 import logging
 
 from common.file import delete_file, get_file_content
 
-from spiders.cde.parser.parser import parse_from_html
+from spiders.cde.parser.core.parser import parse_from_html
 from store import (
     create_database_connection,
     insert_or_replace_cde_trials_data,
@@ -113,3 +113,4 @@ def process_single_file(
         file_name = file.name if hasattr(file, "name") else str(file)
         logger.error(f"处理文件 {file_name} 时出错: {error_msg}")
         return False, False  # 失败
+

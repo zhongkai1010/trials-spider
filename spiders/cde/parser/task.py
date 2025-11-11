@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 import logging
 
 from common.log import setup_logger_from_config
-from spiders.cde.parser.utils import process_single_file
+from spiders.cde.parser.core.utils import process_single_file
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,7 @@ def process_files_range(
 
     # 步骤1: 转换路径字符串为 Path 对象（支持多进程序列化，因为进程间传递需要序列化）
     file_list_paths = [Path(f) if isinstance(f, str) else f for f in file_list]
+    # TODO[2](健壮性): 过滤不存在/不可读文件并记录；支持跳过大于上限的异常大文件
 
     # 步骤2: 初始化成功和失败计数器
     success_count = 0
@@ -106,6 +107,7 @@ def process_files_range(
             error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
             file_name = file.name if hasattr(file, "name") else str(file)
             logger.error(f"线程 {thread_id} 处理文件 {file_name} 时出错: {error_msg}")
+            # TODO[3](诊断): 采集失败样本（受限），含异常类型/堆栈摘要/文件大小
 
     # 步骤9: 构建处理结果字典，包含线程ID、索引范围、处理统计等信息
     result = {
@@ -117,6 +119,7 @@ def process_files_range(
         "error_count": error_count,
         "status": "completed",
     }
+    # TODO[4](统计): 汇总每类错误计数与占比（格式化为日志与返回字段）
 
     # 步骤10: 返回处理结果字典
     return result

@@ -15,7 +15,7 @@ from common.log import setup_logger_from_config
 from common.thread import split_tasks, run_with_process_pool
 
 from spiders.ctr.parser.task import process_files_range
-from spiders.ctr.parser.utils import (
+from spiders.ctr.parser.core.utils import (
     format_avg_files_per_task,
     format_extra_files,
     format_max_workers_auto_set,
@@ -90,7 +90,7 @@ def run(config: Dict):
     )
     setup_logger_from_config(
         config=config,
-        logger_name="spiders.ctr.parser.utils",
+        logger_name="spiders.ctr.parser.core.utils",
         default_log_filename="parser.log",
         default_log_dir=log_dir,
     )

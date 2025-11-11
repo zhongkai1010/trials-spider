@@ -820,7 +820,7 @@ def setup_all_loggers(full_config: Dict[str, Any]) -> None:
     # 初始化下载浏览器管理模块 logger
     setup_logger_from_config(
         config=full_config,
-        logger_name="spiders.ctr.download.browser",
+        logger_name="spiders.ctr.download.task",
         default_log_filename="download.log",
         default_log_dir=log_dir,
     )
@@ -852,7 +852,7 @@ def setup_all_loggers(full_config: Dict[str, Any]) -> None:
     # 初始化解析工具模块 logger
     setup_logger_from_config(
         config=full_config,
-        logger_name="spiders.ctr.parser.utils",
+        logger_name="spiders.ctr.parser.core.utils",
         default_log_filename="parser.log",
         default_log_dir=log_dir,
     )

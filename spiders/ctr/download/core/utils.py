@@ -5,7 +5,7 @@
 
 from typing import Dict
 
-from spiders.ctr.download.constants import (
+from spiders.ctr.download.core.constants import (
     RESULT_KEY_THREAD_ID,
     RESULT_KEY_START_INDEX,
     RESULT_KEY_END_INDEX,
@@ -47,3 +47,4 @@ def build_result(
         RESULT_KEY_ERROR_COUNT: error_count,
         RESULT_KEY_STATUS: RESULT_STATUS_COMPLETED,
     }
+

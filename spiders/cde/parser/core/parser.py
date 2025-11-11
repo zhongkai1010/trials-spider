@@ -1586,3 +1586,4 @@ def create_project(tree: HTMLParser) -> Dict:
     ).decode("utf-8")
 
     return project
+

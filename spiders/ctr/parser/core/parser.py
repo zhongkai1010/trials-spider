@@ -895,3 +895,4 @@ def parse_from_html(html_content: str) -> Dict:
     )
 
     return data
+

@@ -20,8 +20,8 @@ import logging
 from common.browser import validate_url, build_safe_url
 from common.sqlite import SQLiteClient
 
-from spiders.ctr.download.log import format_download_error
-from spiders.ctr.download.constants import (
+from spiders.ctr.download.core.log import format_download_error
+from spiders.ctr.download.core.constants import (
     FILE_EXTENSION_HTML,
     URL_PARAM_PROJ,
     PAGE_LOAD_STATE_DOMCONTENTLOADED,
