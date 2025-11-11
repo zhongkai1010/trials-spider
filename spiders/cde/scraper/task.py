@@ -57,6 +57,7 @@ def process_pages_range(
         dict: 处理结果
     """
     # 步骤1: 记录线程开始处理的日志信息
+    # TODO[SCR-7 用户中止]: 在线程层预留 KeyboardInterrupt 捕获与优雅收尾（入口也捕获）
     logger.info(format_thread_start(thread_id, start_page, end_page))
 
     # 步骤2: 在线程中创建独立的 playwright 实例（确保线程安全）
@@ -65,7 +66,9 @@ def process_pages_range(
         scraper_config = config.get("scraper", {})
         headless = scraper_config.get("headless", True)
         slow_mo = scraper_config.get("slow_mo", 500)
-        # TODO[1](优化): 支持慢操作与随机抖动组合，降低被反爬概率；将 slow_mo 支持范围校验
+        # TODO[SCR-8 重试参数接入]: 读取 retry_max/backoff 参数，用于导航/翻页/保存重试
+        # TODO[SCR-9 浏览器重建]: 读取 browser_retry_max，用于连接断开后的有限重建
+
 
         # 步骤4: 使用统一browser工具初始化浏览器实例
         browser = create_browser(playwright, headless=headless, slow_mo=slow_mo)
@@ -81,25 +84,27 @@ def process_pages_range(
             timezone_id=scraper_config.get("timezone", "Asia/Shanghai"),
             permissions=scraper_config.get("permissions", ["geolocation"]),
         )
-        # TODO[2](优化): 将 UA/语言/时区等指纹参数做成可轮换池，增加随机化
+
 
         try:
             # 步骤6: 从配置中读取目标URL和保存目录（路径已在 config.py 中处理为绝对路径的 Path 对象）
             target_url = scraper_config.get("target_url", "")
             save_dir = scraper_config.get("save_dir")
             page_timeout = scraper_config.get("page_timeout", 30) * 1000  # 转换为毫秒
-            # TODO[3](优化): 校验 target_url/save_dir/page_timeout 合法性；page_timeout 支持页面类型级别覆盖
+
 
             # 步骤7: 创建浏览器页面对象
             page = create_browser_page(context)
 
             # 步骤8: 导航到详情页（目标URL）
             detail_page = navigate_to_detail_page(page, target_url)
-            # TODO[4](健壮性): 失败时增加有限次重试与退避；失败采样上报
+            # TODO[SCR-10 导航重试]: 导航失败时按指数退避策略重试；网络错误与目标站错误分类记录
+
 
             # 步骤9: 跳转到配置的起始页面
             go_to_next_trial(detail_page, start_page)
-            # TODO[5](健壮性): 若起始页跳转失败，支持从最近成功页断点续跑
+            # TODO[SCR-11 翻页重试]: 连续翻页失败达阈值后重建上下文/页面并续跑
+
 
             # 步骤10: 计算总页面数和初始化处理计数器
             total_pages = end_page - start_page + 1
@@ -125,7 +130,8 @@ def process_pages_range(
                         # 更新页面进度条（每成功保存一个页面就+1）
                         if pages_pbar:
                             pages_pbar.update(1)
-                            # TODO[6](可观测性): set_postfix 显示当前线程/页码/耗时等关键指标
+                            # TODO[SCR-12 进度条后缀]: 更新后缀为成功/失败计数与短周期速率
+
 
                     # 步骤14: 如果不是最后一页，跳转到下一页继续处理
                     if i < end_page:
@@ -138,13 +144,15 @@ def process_pages_range(
                                 f"线程 {thread_id} 跳转到第 {next_page_num} 页失败: {e}，将继续处理"
                             )
                             pass
-                        # TODO[7](健壮性): 连续多次跳转失败时触发上下文/页面重建（有限次数）
+                            # TODO[SCR-13 翻页冷却]: 失败后短暂 sleep 冷却并尝试刷新再跳转
+
 
                 except Exception as e:
                     # 捕获所有异常，记录日志
                     processed_count += 1  # 即使失败，也算处理了一页
                     logger.error(f"线程 {thread_id} 处理第 {i} 页时出错: {e}")
-                    # TODO[8](诊断): 为异常链路添加更多上下文（选择器/URL/线程/时间消耗）
+                    # TODO[SCR-14 单页重试]: 单页保存失败时可按 retry_max 重试；超过阈值标记失败并继续
+
 
                     # 更新页面进度条（即使失败，也算处理了一页）
                     if pages_pbar:
@@ -172,6 +180,7 @@ def process_pages_range(
                         }
                         logger.info(format_result_built(thread_id))
                         return result
+                        # TODO[SCR-15 断连续跑]: 调用方可在更高层按 browser_retry_max 重建后继续该区间
 
                     # 其他异常，跳过当前页面继续处理
                     continue
@@ -184,7 +193,8 @@ def process_pages_range(
                 "total_processed": processed_count,
                 "status": "completed",
             }
-            # TODO[9](统计): 返回成功/失败明细计数与失败样本（受限大小），便于复盘
+            # TODO[SCR-16 区间摘要]: 返回成功/失败/重试次数统计，便于全局汇总与对账
+
 
             # 步骤22: 记录线程完成处理的日志信息
             logger.info(format_thread_complete(thread_id, processed_count, total_pages))
@@ -200,4 +210,5 @@ def process_pages_range(
                 logger.warning(
                     format_cleanup_browser_resources_error(thread_id, cleanup_error)
                 )
-            # TODO[10](资源): 统计清理耗时与失败率，作为稳定性指标
+            # TODO[SCR-17 资源指标]: 记录清理耗时与失败率，辅助稳定性评估
+

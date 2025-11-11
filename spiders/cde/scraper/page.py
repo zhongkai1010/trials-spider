@@ -48,11 +48,11 @@ def process_single_page(
     try:
         # 步骤1: 设置页面超时时间
         page.set_default_timeout(page_timeout)
-        # TODO[1](健壮性): 对关键步骤添加单页级别的重试（有限次数+退避）
+
 
         # 步骤2: 从页面中提取文件名（通过页面元素定位）
         filename = get_filename(page)
-        # TODO[2](健壮性): 若文件名为空/过长/包含非法字符，生成回退文件名（含页码与时间戳）
+
 
         # 步骤3: 保存页面内容到文件
         filepath = save_page(
@@ -60,7 +60,7 @@ def process_single_page(
             filename,
             save_dir,
         )
-        # TODO[3](性能): 可选开启 gzip 压缩保存大页面；或仅保存关键片段
+
 
         # 步骤4: 确保 filepath 是绝对路径（用于日志记录）
         filepath_abs = str(Path(filepath).resolve())
@@ -76,4 +76,4 @@ def process_single_page(
         # 步骤7: 捕获页面处理异常，记录错误日志
         logger.error(format_page_error(thread_id, page_num, e))
         return False
-    # TODO[4](可观测性): 为每个页面处理采集耗时指标（提取/保存/总计）
+

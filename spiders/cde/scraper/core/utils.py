@@ -26,9 +26,11 @@ def navigate_to_detail_page(page: Page, target_url: str) -> Page:
         Page: 详情页页面对象
     """
     # 访问目标网站
+    # TODO[SCR-3 导航重试/退避]: 失败时按 retry_max + 指数退避重试；必要时刷新后重试
+    # - 识别网络错误（超时/连接复位）与目标站错误，分别计数与日志分类
     page.goto(target_url, wait_until="networkidle", timeout=60000)
     page.wait_for_load_state("networkidle")
-    # TODO[1](健壮性): 进入后验证关键元素是否可见；失败时重试或刷新
+
 
     return page
 
@@ -42,10 +44,12 @@ def go_to_next_trial(page: Page, page_num: int) -> None:
         page_num: 目标页面序号
     """
     # 等待 gotopage 函数加载完成
+    # TODO[SCR-4 翻页健壮性]: 将 max_retries/刷新次数改为可配置；失败时备用定位策略
+    # - 连续失败达到阈值时重建上下文/页面（由调用方控制次数与节奏）
     max_retries = 10
     refresh_count = 0  # 刷新重试次数
     max_refresh_retries = 2  # 最大刷新重试次数
-    # TODO[2](可配置): 将上述重试/刷新参数接入 config.scraper 并支持不同页面策略
+
 
     for retry in range(max_retries):
         try:
@@ -100,7 +104,7 @@ def go_to_next_trial(page: Page, page_num: int) -> None:
     # 等待页面加载完成
     page.wait_for_load_state("networkidle")
     time.sleep(1)
-    # TODO[3](健壮性): 跳转后等待目标区域元素出现校验；必要时二次刷新
+
 
 
 def get_filename(page: Page) -> str:
@@ -116,7 +120,7 @@ def get_filename(page: Page) -> str:
     all_elements = page.locator(
         "#collapseTwo > div > table:nth-child(2) > tbody > tr:nth-child(1) > td"
     ).all()
-    # TODO[4](鲁棒性): 增加备用选择器与内容抽取策略（多行/截断/去噪）
+
 
     for elem in all_elements:
         text = elem.text_content()
@@ -130,7 +134,7 @@ def get_filename(page: Page) -> str:
         filename = filename.replace("*", "-").replace("?", "-").replace('"', "-")
         filename = filename.replace("<", "-").replace(">", "-").replace("|", "-")
         filename = filename.strip()[:100]  # 限制文件名长度
-        # TODO[5](鲁棒性): 文件名冲突时追加去重后缀（如 -1, -2 或哈希）
+
 
         return filename
     return ""
@@ -161,7 +165,6 @@ def save_page(
 
     with open(filepath, "w", encoding="utf-8") as f:
         f.write(page_content)
-    # TODO[6](安全): 使用临时文件+原子重命名，降低部分写入导致文件损坏风险
-    # TODO[7](扩展): 支持 gzip 压缩保存与去重（内容哈希）
+
 
     return str(filepath)

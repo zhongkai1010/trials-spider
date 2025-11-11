@@ -67,7 +67,8 @@ def process_files_range(
 
     # 步骤1: 转换路径字符串为 Path 对象（支持多进程序列化，因为进程间传递需要序列化）
     file_list_paths = [Path(f) if isinstance(f, str) else f for f in file_list]
-    # TODO[2](健壮性): 过滤不存在/不可读文件并记录；支持跳过大于上限的异常大文件
+    # TODO[PAR-7 Rerun 入口]: 若启用 rerun_fail_list，则仅加载清单中的文件集合
+
 
     # 步骤2: 初始化成功和失败计数器
     success_count = 0
@@ -107,7 +108,8 @@ def process_files_range(
             error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
             file_name = file.name if hasattr(file, "name") else str(file)
             logger.error(f"线程 {thread_id} 处理文件 {file_name} 时出错: {error_msg}")
-            # TODO[3](诊断): 采集失败样本（受限），含异常类型/堆栈摘要/文件大小
+            # TODO[PAR-8 失败清单]: 将失败文件名与原因输出到 fail_list_path（由上层聚合）
+
 
     # 步骤9: 构建处理结果字典，包含线程ID、索引范围、处理统计等信息
     result = {
@@ -119,7 +121,8 @@ def process_files_range(
         "error_count": error_count,
         "status": "completed",
     }
-    # TODO[4](统计): 汇总每类错误计数与占比（格式化为日志与返回字段）
+    # TODO[PAR-9 统计摘要]: 返回失败原因分布与解析/写库耗时汇总，便于全局日志输出
+
 
     # 步骤10: 返回处理结果字典
     return result

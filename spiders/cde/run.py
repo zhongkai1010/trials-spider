@@ -44,6 +44,8 @@ def _run(full_config: Dict):
         logger.info("=" * 60)
         logger.info("开始执行抓取任务")
         logger.info("=" * 60)
+        # TODO[ENT-1 CLI 覆盖参数]: 入口支持命令行覆盖页码/并发/限流/仅抓取或仅解析
+        # TODO[ENT-2 优雅退出]: 在子模块返回统计后统一汇总，并在 SystemExit/KeyboardInterrupt 场景打印对账摘要
         scraper_run(full_config)
 
         # 2. 调用解析程序，传入配置信息（enabled 判断在 parser/run.py 中）

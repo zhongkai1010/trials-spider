@@ -34,7 +34,7 @@ def _resolve_path(path_str: str, config_dir: Path, default_path: Path) -> Path:
 
     # 如果是相对路径，相对于配置文件目录
     return (config_dir / path_str).resolve()
-    # TODO[CFG-1](健壮性): 增加路径存在性与可写性校验，必要时创建目录
+
 
 
 def load_config_file(config_path: Path) -> Tuple[bool, Any]:
@@ -52,7 +52,7 @@ def load_config_file(config_path: Path) -> Tuple[bool, Any]:
         return True, config
     except Exception as e:
         return False, str(e)
-    # TODO[CFG-2](体验): 读取失败给出修复建议（缺节、键名拼写、非法值）
+
 
 
 def get_scraper_config(config, config_dir: Path) -> Dict:
@@ -83,6 +83,16 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
 
     user_agent = config.get("scraper", "user_agent", default="")
 
+    # TODO[SCR-1 配置扩展]: 预留重试/退避/限流/优雅退出参数读取（不改逻辑，仅注释）
+    # retry_max = config.getint("scraper", "retry_max", default=3)
+    # retry_backoff_ms = config.getint("scraper", "retry_backoff_ms", default=500)
+    # retry_backoff_multiplier = config.getfloat("scraper", "retry_backoff_multiplier", default=1.8)
+    # retry_max_backoff_ms = config.getint("scraper", "retry_max_backoff_ms", default=10000)
+    # browser_retry_max = config.getint("scraper", "browser_retry_max", default=2)
+    # network_retry_max = config.getint("scraper", "network_retry_max", default=4)
+    # rate_limit_per_sec = config.getint("scraper", "rate_limit_per_sec", default=0)  # 0 表示不限
+    # graceful_shutdown_timeout_sec = config.getint("scraper", "graceful_shutdown_timeout_sec", default=20)
+
     return {
         "enabled": config.getboolean("scraper", "enabled", default=True),
         "start_page": config.getint("scraper", "start_page", default=1),
@@ -102,8 +112,8 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
         "timezone": config.get("scraper", "timezone", default="Asia/Shanghai"),
         "permissions": permissions,
     }
-    # TODO[CFG-3](优化): 支持从环境变量覆盖关键配置（如 save_dir、数据库路径）
-    # TODO[CFG-4](扩展): 增加反爬参数位点（代理池、指纹随机化开关、重试策略）
+
+
 
 
 def get_parser_config(config, config_dir: Path) -> Dict:
@@ -134,6 +144,12 @@ def get_parser_config(config, config_dir: Path) -> Dict:
     default_database_path = config_dir / "data" / "database.db"
     database_path = _resolve_path(database_path_str, config_dir, default_database_path)
 
+    # TODO[PAR-1 失败清单与重跑]: 预留解析失败清单/批处理参数读取（不改逻辑，仅注释）
+    # fail_list_path = config.get("parser", "fail_list_path", default="")
+    # rerun_fail_list = config.getboolean("parser", "rerun_fail_list", default=False)
+    # batch_size = config.getint("parser", "batch_size", default=1000)
+    # sort_strategy = config.get("parser", "sort_strategy", default="mtime")  # mtime/size/name
+
     return {
         "enabled": config.getboolean("parser", "enabled", default=True),
         "max_workers": config.getint("parser", "max_workers", default=1),
@@ -149,7 +165,7 @@ def get_parser_config(config, config_dir: Path) -> Dict:
         "timeout": config.getint("parser", "timeout", default=20),
         "use_wal_mode": config.getboolean("parser", "use_wal_mode", default=True),
     }
-    # TODO[CFG-5](校验): 对 max_workers/timeout 等范围做边界检查与矫正
+
 
 
 def get_log_config(config, config_dir: Path) -> Dict:
@@ -261,7 +277,7 @@ def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
         return False, "抓取任务启用时，保存目录不能为空！"
 
     return True, ""
-    # TODO[CFG-6](体验): 返回多条错误信息汇总，便于一次性修复配置
+
 
 
 def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
@@ -294,7 +310,7 @@ def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
     # save_dir 是可选的，不需要验证
 
     return True, ""
-    # TODO[CFG-7](校验): 校验 parser_dir 与 save_dir 不应相同，避免覆盖
+
 
 
 def validate_config(full_config: Dict) -> Tuple[bool, str]:

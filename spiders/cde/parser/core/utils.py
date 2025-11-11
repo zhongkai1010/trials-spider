@@ -51,13 +51,13 @@ def handle_file_after_parsing(
             except Exception as e:
                 error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
                 logger.error(f"保存文件到 {save_dir} 时出错: {error_msg}")
-                # 保存失败不影响后续删除操作
+
 
         # 删除原始文件（如果配置要求删除）
         if delete_source_file:
             delete_file(str(file))
     except Exception:
-        # 忽略删除错误，继续执行
+
         pass
 
 

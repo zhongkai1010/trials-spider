@@ -45,7 +45,8 @@ def get_html_files(parser_path: Path) -> Optional[List[Path]]:
     except (FileNotFoundError, NotADirectoryError) as e:
         logger.error(f"错误: {e}")
         return None
-    # TODO[1](健壮性): 支持递归搜索与按时间/大小过滤；提供采样预览
+    # TODO[PAR-2 调度排序]: 支持按 mtime/size/name 排序与采样预览，便于负载均衡
+
 
 
 def run(config: Dict):
@@ -83,7 +84,7 @@ def run(config: Dict):
     save_dir = parser_config.get("save_dir")  # 可能是 None 或 Path 对象
     create_if_not_exists = parser_config.get("create_if_not_exists", True)
     use_wal_mode = parser_config.get("use_wal_mode", True)
-    # TODO[2](配置): 校验 parser_dir/database_path/save_dir 可访问性与可写性
+
 
     # 步骤4: 验证必需路径（解析目录和数据库路径不能为空）
     if not parser_dir or not database_path:
@@ -98,7 +99,7 @@ def run(config: Dict):
     # 步骤6: 确保数据库文件/目录存在
     if not ensure_database_file_exists(database_path_obj, create_if_not_exists):
         return
-    # TODO[3](健壮性): 记录数据库大小与磁盘剩余空间，避免写满
+
 
     # 步骤6.1: 初始化数据库连接并创建表结构
     db = initialize_database(database_path_obj, use_wal_mode)
@@ -112,7 +113,8 @@ def run(config: Dict):
     file_list = get_html_files(parser_path)
     if file_list is None:
         return
-    # TODO[4](性能): 大量文件时启用分批拉取与分阶段提交，降低内存峰值
+    # TODO[PAR-3 批处理与限额]: 大批量时分批提交（batch_size），降低内存峰值与锁竞争
+
 
     # 步骤8: 记录文件信息（解析目录、文件数量、数据库路径）
     logger.info(f"解析目录: {parser_path}")
@@ -136,7 +138,7 @@ def run(config: Dict):
         )
     else:
         max_workers = int(max_workers)
-    # TODO[5](优化): 允许通过配置设置上限，并根据文件大小分桶调度
+
 
     # 步骤11: 确保 max_workers 至少为 1（防止无效值）
     if max_workers < 1:
@@ -149,7 +151,8 @@ def run(config: Dict):
 
     # 步骤13: 使用任务分配函数将文件列表分配给各个进程（索引从0开始）
     tasks = split_tasks(total_files, max_workers, start_index=0)
-    # TODO[6](调度): 尝试按文件大小或修改时间做负载均衡切分
+    # TODO[PAR-4 失败清单]: 为每个进程输出失败文件清单，支持后续按清单重跑
+
 
     # 步骤14: 构建任务参数列表（将 Path 对象转换为字符串以支持多进程序列化）
     file_list_str = [str(f) for f in file_list]
@@ -180,12 +183,14 @@ def run(config: Dict):
         max_workers=max_workers,
         desc="解析 HTML 文件并写入数据库",
     )
-    # TODO[7](健壮性): 支持失败重试批次与失败文件名单独重跑
+    # TODO[PAR-5 分位指标]: 采集解析/写库耗时分位（p50/p90/p99），定位瓶颈
+
 
     # 步骤16: 汇总所有进程的处理结果（统计成功和失败数量）
     total_success = sum(r.get("success_count", 0) for r in results)
     total_error = sum(r.get("error_count", 0) for r in results)
-    # TODO[8](可观测性): 输出每秒解析速率与单文件平均耗时等指标
+    # TODO[PAR-6 对账校验]: 成功+失败是否等于扫描文件数；不等时输出差异清单路径
+
 
     # 步骤17: 记录最终处理统计信息（成功和失败数量）
     logger.info(f"处理完成: 成功 {total_success} 个，失败 {total_error} 个")

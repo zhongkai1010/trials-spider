@@ -76,19 +76,17 @@ def run(config: Dict):
 
     # 步骤5: 使用任务分配函数按起始页和结束页将页面范围分配给各个线程
     tasks = split_page_range(start_page, end_page, max_workers)
-    # TODO[1](优化): 根据总页数与目标站响应时间自适应 max_workers；并发上限来自配置规则
+    # TODO[SCR-5 动态并发/限流]: 基于错误率/RTT 自适应调整 max_workers；并支持全局速率限制
 
     # 步骤6: 记录任务执行前的统计信息（总页面数、线程数量、平均分配情况等）
     logger.info(f"总页面数: {total_pages}")
     logger.info(f"线程数量: {max_workers}")
     logger.info(format_avg_pages_per_thread(total_pages, max_workers))
     logger.info(format_extra_pages(total_pages, max_workers))
-    # TODO[2](可观测性): 记录任务开始时间与预计耗时（基于历史均值）
 
     # 步骤7: 记录文件保存路径（路径已在 config.py 中处理为绝对路径的 Path 对象）
     save_dir = scraper_config.get("save_dir")
     logger.info(f"文件保存路径: {save_dir}")
-    # TODO[3](健壮性): 启动前检查保存目录可写性与剩余磁盘空间阈值
 
     # 步骤8: 记录每个线程的任务分配详情（起始页、结束页、页面数量）
     logger.info("任务分配详情：")
@@ -106,7 +104,7 @@ def run(config: Dict):
         position=0,
         leave=True,
     )
-    # TODO[4](体验): 进度条后缀展示汇总指标（成功/失败/速度/ETA）
+    # TODO[SCR-6 进度条后缀]: 展示成功/失败/跳过/速率/ETA；异常/重试事件短暂提示
 
     # 步骤10: 构建线程参数列表，每个线程接收（起始页、结束页、线程ID、完整配置、进度条）
     thread_args = [
@@ -125,4 +123,3 @@ def run(config: Dict):
     finally:
         # 关闭页面进度条
         pages_pbar.close()
-        # TODO[5](清理): 追加结果汇总日志；在异常中断时输出已完成比例与重跑建议
