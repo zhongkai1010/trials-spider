@@ -8,34 +8,34 @@ from typing import List, Tuple, Callable, Any, Dict, Optional
 import time
 
 
-def calculate_thread_tasks(
-    total_count: int, thread_count: int, start_index: int = 1
+def split_tasks(
+    total_count: int, num_workers: int, start_index: int = 1
 ) -> List[Tuple[int, int]]:
     """
-    按总数量(total_count)与线程数(thread_count)智能分配任务区间。
+    按总数量和并发数智能分配任务区间。
 
     Args:
         total_count: 要处理的数据总量或页数
-        thread_count: 并发线程数
+        num_workers: 并发数（线程或进程）
         start_index: 起始编号(如页码/索引, 默认为1)
     Returns:
-        List[(start, end)]: 每个线程的任务(含起止, 闭区间)
+        List[(start, end)]: 每个工作单元的任务区间(含起止, 闭区间)
     """
     if total_count <= 0:
         return []
 
-    if thread_count <= 0:
-        thread_count = 1
+    if num_workers <= 0:
+        num_workers = 1
 
-    if thread_count >= total_count:
-        # 如果线程数大于等于总数，每个线程处理一个项目
+    if num_workers >= total_count:
+        # 如果并发数大于等于总数，每个工作单元处理一个项目
         return [(start_index + i, start_index + i) for i in range(total_count)]
 
-    base_num = total_count // thread_count
-    left = total_count % thread_count
+    base_num = total_count // num_workers
+    left = total_count % num_workers
     result = []
     start = start_index
-    for i in range(thread_count):
+    for i in range(num_workers):
         end = start + base_num - 1
         if i < left:
             end += 1
@@ -44,42 +44,42 @@ def calculate_thread_tasks(
     return result
 
 
-def calculate_page_range_tasks(
-    start_page: int, end_page: int, thread_count: int
+def split_page_range(
+    start_page: int, end_page: int, num_workers: int
 ) -> List[Tuple[int, int]]:
     """
-    按起始页、结束页与线程数智能分配任务区间。
+    按起始页、结束页与并发数智能分配任务区间。
 
     Args:
         start_page: 起始页码（含）
         end_page: 结束页码（含）
-        thread_count: 并发线程数
+        num_workers: 并发数（线程或进程）
     Returns:
-        List[(start, end)]: 每个线程的任务区间（含起止，闭区间）
+        List[(start, end)]: 每个工作单元的任务区间（含起止，闭区间）
 
     示例:
-        calculate_page_range_tasks(100, 110, 2)
+        split_page_range(100, 110, 2)
         # 返回: [(100, 105), (106, 110)]
 
-        calculate_page_range_tasks(1, 10, 3)
+        split_page_range(1, 10, 3)
         # 返回: [(1, 4), (5, 7), (8, 10)]
     """
     total_count = end_page - start_page + 1
     if total_count <= 0:
         return []
 
-    if thread_count <= 0:
-        thread_count = 1
+    if num_workers <= 0:
+        num_workers = 1
 
-    if thread_count >= total_count:
-        # 如果线程数大于等于总页数，每个线程处理一页
+    if num_workers >= total_count:
+        # 如果并发数大于等于总页数，每个工作单元处理一页
         return [(start_page + i, start_page + i) for i in range(total_count)]
 
-    # 使用原有的 calculate_thread_tasks 函数，传入起始页
-    return calculate_thread_tasks(total_count, thread_count, start_index=start_page)
+    # 使用 split_tasks 函数，传入起始页
+    return split_tasks(total_count, num_workers, start_index=start_page)
 
 
-def run_thread_pool_tasks(
+def run_with_thread_pool(
     tasks: List[Tuple],
     fn: Callable[..., Any],
     max_workers: int = 5,
@@ -128,7 +128,7 @@ def run_thread_pool_tasks(
     return results
 
 
-def run_process_pool_tasks(
+def run_with_process_pool(
     tasks: List[Tuple],
     fn: Callable[..., Any],
     max_workers: int = 5,
@@ -180,5 +180,5 @@ def run_process_pool_tasks(
 # For example:
 # def work(start, end, tid):
 #     print(tid, start, end)
-# calculate_thread_tasks(53, 4)
-# run_thread_pool_tasks([(1,10,1),(11,20,2)], work, max_workers=2)
+# split_tasks(53, 4)
+# run_with_thread_pool([(1,10,1),(11,20,2)], work, max_workers=2)

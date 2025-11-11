@@ -83,7 +83,6 @@ def process_single_page(
         "page_load_strategy", DEFAULT_PAGE_LOAD_STRATEGY
     )
     # 加载指定页面
-    # 优化点 #19 - 输入验证不足：验证 URL 和页码
     from common.browser import (
         validate_url,
         validate_page_number,
@@ -147,7 +146,7 @@ def process_single_page(
         page, timeout_table_visible=timeout_table_visible
     )
 
-    # 处理所有行，获取数据列表（传递超时配置，优化点 #1）
+    # 处理所有行，获取数据列表
     # 创建带超时配置的 extract_row_data 包装函数
     def extract_row_data_with_timeout(cells, clean_text_func):
         return extract_row_data(

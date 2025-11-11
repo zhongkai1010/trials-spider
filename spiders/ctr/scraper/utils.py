@@ -65,11 +65,10 @@ def load_page(
         page: Playwright 页面对象
         page_num: 页码
         base_url: 基础 URL
-        timeout_page_load: 页面加载超时时间（毫秒，优化点 #1）
-        page_load_strategy: 页面加载等待策略（优化点 #4）
+        timeout_page_load: 页面加载超时时间（毫秒）
+        page_load_strategy: 页面加载等待策略
             可选值：domcontentloaded, load, networkidle
     """
-    # 优化点 #19 - 输入验证不足：验证 URL 和页码
     from common.browser import (
         validate_url,
         validate_page_number,
@@ -101,7 +100,6 @@ def load_page(
         raise ValueError(f"URL 构建失败: {url_error}")
 
     page.goto(url)
-    # 优化点 #4 - 页面加载等待策略优化：使用配置的等待策略，移除固定 sleep
     # 类型转换：确保 page_load_strategy 是 Literal 类型
     load_state: Literal["domcontentloaded", "load", "networkidle"] = (
         page_load_strategy  # type: ignore[assignment]
@@ -119,14 +117,14 @@ def get_table_rows(
 
     Args:
         page: Playwright 页面对象
-        timeout_table_visible: 表格可见超时时间（毫秒，优化点 #1）
+        timeout_table_visible: 表格可见超时时间（毫秒）
 
     Returns:
         tuple: (rows_element, rows_count) - 行元素定位器和行数
     """
     table_element = page.locator(TABLE_SELECTOR)
 
-    # 等待表格加载（使用配置的超时时间，优化点 #1）
+    # 等待表格加载
     table_element.wait_for(state="visible", timeout=timeout_table_visible)
 
     rows_element = table_element.locator(TABLE_ROW_SELECTOR)
@@ -147,15 +145,15 @@ def extract_row_data(
     Args:
         cells: 单元格定位器列表
         clean_text_func: 文本清理函数
-        timeout_cell_text: 单元格文本提取超时时间（毫秒，优化点 #1）
-        timeout_element_attribute: 元素属性获取超时时间（毫秒，优化点 #1）
+        timeout_cell_text: 单元格文本提取超时时间（毫秒）
+        timeout_element_attribute: 元素属性获取超时时间（毫秒）
 
     Returns:
         dict: 包含注册号、注册题目、机构、ID、研究类型、注册时间的字典
     """
     processed_cells = []
     for i, cell in enumerate(cells, 1):
-        # 直接提取单元格内所有文本（使用配置的超时时间，优化点 #1）
+        # 直接提取单元格内所有文本
         cell_text = cell.text_content(timeout=timeout_cell_text)
         # 清理文本：去除首尾空格，处理 HTML 特殊字符
         # 处理 None 情况（text_content 可能返回 None）
@@ -168,7 +166,7 @@ def extract_row_data(
             try:
                 a_element = cell.locator("a").first
                 if a_element.count() > 0:
-                    # 获取链接属性（使用配置的超时时间，优化点 #1）
+                    # 获取链接属性
                     href = (
                         a_element.get_attribute(
                             "href", timeout=timeout_element_attribute
@@ -234,7 +232,7 @@ def process_table_rows(
         try:
             row_element = rows_element.nth(row_num - 1)
 
-            # 等待行元素可见（使用配置的超时时间，优化点 #1）
+            # 等待行元素可见
             row_element.wait_for(state="visible", timeout=timeout_row_visible)
 
             # 获取该行的所有文本内容

@@ -16,14 +16,15 @@
 import os
 import sys
 from pathlib import Path
-from typing import Dict
 
 # 必须在导入项目模块之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 import logging
 
-from spiders.ctr.config import ConfigManager, setup_all_loggers
+from common.log import setup_logger_from_config
+
+from spiders.ctr.config import ConfigManager
 from spiders.ctr.download.run import run as download_run
 from spiders.ctr.parser.run import run as parser_run
 from spiders.ctr.scraper.run import run as scraper_run
@@ -48,7 +49,7 @@ def _run(config_manager: ConfigManager):
     """
     logger = logging.getLogger(__name__)
 
-    # 验证所有配置（统一验证，优化点 #8）
+    # 验证所有配置
     valid, error_msg = config_manager.validate()
     if not valid:
         logger.error(f"配置验证失败: {error_msg}")
@@ -93,9 +94,9 @@ def main():
 
     程序入口点，负责：
     1. 创建配置管理器并加载配置文件
-    2. 初始化所有模块的日志记录器
+    2. 初始化主入口日志记录器
     3. 验证配置有效性
-    4. 执行抓取、下载、解析任务
+    4. 执行抓取、下载、解析任务（各模块会自行初始化日志）
 
     配置文件位置：spiders/ctr/config.ini
 
@@ -113,7 +114,7 @@ def main():
         main()
     """
     try:
-        # 步骤1: 创建配置管理器并加载配置（优化点 #8 - 统一配置管理）
+        # 步骤1: 创建配置管理器并加载配置
         config_path = Path(__file__).parent / "config.ini"
         config_manager = ConfigManager(config_path)
 
@@ -124,10 +125,17 @@ def main():
         # 步骤2: 获取完整配置字典
         full_config = config_manager.get_full_config()
 
-        # 步骤3: 初始化所有模块的 logger（统一在入口处初始化，优化代码组织）
-        setup_all_loggers(full_config)
+        # 步骤3: 初始化主入口 logger
+        log_config = full_config.get("log", {})
+        log_dir = log_config.get("log_dir")
+        setup_logger_from_config(
+            config=full_config,
+            logger_name="spiders.ctr.run",
+            default_log_filename="run.log",
+            default_log_dir=log_dir,
+        )
 
-        # 执行任务（传入配置管理器，优化点 #8）
+        # 执行任务
         _run(config_manager)
 
     except KeyboardInterrupt:

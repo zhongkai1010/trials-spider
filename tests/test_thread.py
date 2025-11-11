@@ -2,21 +2,21 @@ import sys
 import os
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from common.thread import calculate_thread_tasks, run_thread_pool_tasks
+from common.thread import split_tasks, run_with_thread_pool
 
 
-def test_calculate_thread_tasks():
-    print("===== 开始: 线程区间计算测试 =====")
-    r = calculate_thread_tasks(10, 2)
+def test_split_tasks():
+    print("===== 开始: 任务区间计算测试 =====")
+    r = split_tasks(10, 2)
     print(f"分配(10,2)：{r}")
     assert r == [(1, 5), (6, 10)]
-    r2 = calculate_thread_tasks(11, 3)
+    r2 = split_tasks(11, 3)
     print(f"分配(11,3)：{r2}")
     assert r2 == [(1, 4), (5, 8), (9, 11)]
-    r3 = calculate_thread_tasks(8, 2, start_index=3)
+    r3 = split_tasks(8, 2, start_index=3)
     print(f"分配(8,2,3)：{r3}")
     assert r3 == [(3, 6), (7, 10)]
-    print("===== 完成: 线程区间计算测试 =====")
+    print("===== 完成: 任务区间计算测试 =====")
 
 
 def fake_task(start, end, tid):
@@ -25,10 +25,10 @@ def fake_task(start, end, tid):
     return {"tid": tid, "sum": sum(range(start, end + 1))}
 
 
-def test_run_thread_pool_tasks():
+def test_run_with_thread_pool():
     print("===== 开始: 线程池并发调度测试 =====")
     tasks = [(1, 3, 1), (4, 5, 2)]
-    res = run_thread_pool_tasks(tasks, fake_task, max_workers=2)
+    res = run_with_thread_pool(tasks, fake_task, max_workers=2)
     print("聚合结果：", res)
     assert isinstance(res, list)
     ids = sorted([x["tid"] for x in res])

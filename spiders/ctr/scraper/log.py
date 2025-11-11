@@ -1,7 +1,6 @@
 """CHICTR 数据抓取日志格式化模块
 
 提供统一的日志格式化函数，用于生成标准化的日志消息。
-优化点 #10 - 日志格式统一：所有日志消息使用统一的格式化函数。
 """
 
 
@@ -157,12 +156,11 @@ def format_listening_start(thread_id: int, page_num: int, timeout_seconds: int) 
     Args:
         thread_id: 线程ID
         page_num: 页码
-        timeout_seconds: 超时时间（秒，优化点 #1）
+        timeout_seconds: 超时时间（秒）
 
     Returns:
         str: 格式化后的日志消息
     """
-    # 优化点 #1 - 硬编码超时时间配置化：使用传入的超时时间参数
     timeout_minutes = timeout_seconds / 60
     return f"线程 {thread_id} 开始监听表格元素（页面 {page_num}），超时时间：{timeout_minutes:.1f}分钟"
 

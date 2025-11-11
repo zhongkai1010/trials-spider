@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 import logging
 
-from common.thread import calculate_page_range_tasks, run_thread_pool_tasks
+from common.thread import split_page_range, run_with_thread_pool
 
 from spiders.cde.scraper.task import process_pages_range
 from spiders.cde.scraper.utils import (
@@ -74,7 +74,7 @@ def run(config: Dict):
     total_pages = end_page - start_page + 1
 
     # 步骤5: 使用任务分配函数按起始页和结束页将页面范围分配给各个线程
-    tasks = calculate_page_range_tasks(start_page, end_page, max_workers)
+    tasks = split_page_range(start_page, end_page, max_workers)
 
     # 步骤6: 记录任务执行前的统计信息（总页面数、线程数量、平均分配情况等）
     logger.info(f"总页面数: {total_pages}")
@@ -96,7 +96,7 @@ def run(config: Dict):
     thread_args = [(start, end, i + 1, config) for i, (start, end) in enumerate(tasks)]
 
     # 步骤10: 使用线程池执行任务，并发执行所有线程的页面抓取工作
-    run_thread_pool_tasks(
+    run_with_thread_pool(
         thread_args,
         process_pages_range,
         max_workers=max_workers,

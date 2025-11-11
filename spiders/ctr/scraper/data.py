@@ -57,7 +57,7 @@ def save_page_data(
     if not row_data_list:
         return 0, 0
 
-    # 优先使用批量操作（优化点 #3, #26）
+    # 优先使用批量操作
     if use_batch:
         try:
             insert_count, update_count = batch_insert_or_update_ctr_trials(
@@ -80,7 +80,6 @@ def save_page_data(
 
         except Exception as e:
             # 批量操作失败，回退到逐条处理（兼容性）
-            # 优化点 #10 - 日志格式统一：使用格式化函数
             logger.warning(format_batch_operation_fallback(thread_id, e))
             return save_page_data_fallback(row_data_list, thread_db, thread_id, pages_pbar)
 

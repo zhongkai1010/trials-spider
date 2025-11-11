@@ -6,7 +6,6 @@
 
 import os
 import sys
-from pathlib import Path
 from typing import Dict
 
 # 必须在导入 common 包之前添加项目根目录到 sys.path
@@ -15,7 +14,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 import logging
 from tqdm import tqdm
 
-from common.thread import calculate_page_range_tasks, run_thread_pool_tasks
+from common.log import setup_logger_from_config
+from common.thread import split_page_range, run_with_thread_pool
 
 from store import create_ctr_trials_table, initialize_database
 from spiders.ctr.scraper.task import process_pages_range
@@ -49,6 +49,34 @@ def run(config: Dict):
                 - timezone: 时区
                 - permissions: 权限列表
     """
+    # 初始化抓取模块日志
+    log_config = config.get("log", {})
+    log_dir = log_config.get("log_dir")
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.scraper.run",
+        default_log_filename="scraper.log",
+        default_log_dir=log_dir,
+    )
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.scraper.browser",
+        default_log_filename="scraper.log",
+        default_log_dir=log_dir,
+    )
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.scraper.page",
+        default_log_filename="scraper.log",
+        default_log_dir=log_dir,
+    )
+    setup_logger_from_config(
+        config=config,
+        logger_name="spiders.ctr.scraper.data",
+        default_log_filename="scraper.log",
+        default_log_dir=log_dir,
+    )
+
     # 检查是否启用
     scraper_config = config.get("scraper", {})
     if not scraper_config.get("enabled", True):
@@ -59,7 +87,7 @@ def run(config: Dict):
     logger.info("开始执行 CHICTR 数据抓取任务")
     logger.info("=" * 60)
 
-    # 从配置中读取抓取任务配置（配置已在主函数中通过 ConfigManager 统一验证，优化点 #8）
+    # 从配置中读取抓取任务配置
     scraper_config = config.get("scraper", {})
     start_page = scraper_config.get("start_page", 1)
     end_page = scraper_config.get("end_page", 10)
@@ -103,7 +131,7 @@ def run(config: Dict):
 
     # 使用新函数按起始页和结束页分配任务
     logger.info("开始分配任务...")
-    tasks = calculate_page_range_tasks(start_page, end_page, max_workers)
+    tasks = split_page_range(start_page, end_page, max_workers)
     total_pages = end_page - start_page + 1
     logger.info(f"总页面数: {total_pages}")
     logger.info(f"任务分配: {len(tasks)} 个任务")
