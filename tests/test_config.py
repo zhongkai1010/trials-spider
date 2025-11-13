@@ -22,11 +22,12 @@ def load_ini_config(config_path: str) -> configparser.ConfigParser:
     Returns:
         configparser.ConfigParser: 配置解析器对象
     """
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"读取 INI 配置文件: {config_path}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
-    config = configparser.ConfigParser()
+    # 禁用插值功能，避免将 %(asctime)s 等日志格式字符串误认为配置项引用
+    config = configparser.ConfigParser(interpolation=None)
     config.read(config_path, encoding="utf-8")
 
     return config

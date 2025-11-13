@@ -1,7 +1,7 @@
 """INI 配置文件处理工具模块
 
-提供 INI 配置文件的读取、写入、类型转换等功能。
-支持读取、写入、验证配置文件，并提供便捷的类型转换方法。
+提供 INI 配置文件的读取、类型转换等功能。
+支持读取、验证配置文件，并提供便捷的类型转换方法。
 """
 
 import configparser
@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 class IniConfig:
     """INI 配置文件处理类
 
-    提供 INI 配置文件的读取、写入、类型转换等功能。
+    提供 INI 配置文件的读取、类型转换等功能。
     """
 
     def __init__(self, config_path: Union[str, Path], encoding: str = "utf-8"):
@@ -26,17 +26,15 @@ class IniConfig:
         """
         self.config_path = Path(config_path)
         self.encoding = encoding
-        self.config = configparser.ConfigParser()
+        # 禁用插值功能，避免将 %(asctime)s 等日志格式字符串误认为配置项引用
+        self.config = configparser.ConfigParser(interpolation=None)
 
         # 如果配置文件存在，读取它
         if self.config_path.exists():
             self.config.read(self.config_path, encoding=self.encoding)
         else:
-            # 如果文件不存在，创建空的配置对象
-            # 确保 ConfigParser 区分大小写
-            self.config = configparser.ConfigParser()
-            # 默认情况下，ConfigParser 会将键名转换为小写
-            # 我们可以通过自定义选项来保留原始大小写
+            # 如果文件不存在，创建空的配置对象（只读模式）
+            self.config = configparser.ConfigParser(interpolation=None)
 
     def reload(self) -> bool:
         """
@@ -227,32 +225,6 @@ class IniConfig:
                 return default
             return []
 
-    def set(
-        self,
-        section: str,
-        option: str,
-        value: Union[str, int, float, bool],
-    ) -> None:
-        """
-        设置配置项的值
-
-        Args:
-            section: 配置节名称（如果不存在会自动创建）
-            option: 配置项名称
-            value: 配置项的值（会自动转换为字符串）
-        """
-        # 如果节不存在，创建它
-        if not self.config.has_section(section):
-            self.config.add_section(section)
-
-        # 将值转换为字符串
-        if isinstance(value, bool):
-            value_str = "true" if value else "false"
-        else:
-            value_str = str(value)
-
-        self.config.set(section, option, value_str)
-
     def get_section(self, section: str) -> Dict[str, str]:
         """
         获取整个配置节的所有配置项
@@ -293,13 +265,13 @@ class IniConfig:
             # 根据类型提示进行转换
             if option in type_hints:
                 target_type = type_hints[option]
-                if target_type == int:
+                if target_type is int:
                     result[option] = self.config.getint(section, option)
-                elif target_type == float:
+                elif target_type is float:
                     result[option] = self.config.getfloat(section, option)
-                elif target_type == bool:
+                elif target_type is bool:
                     result[option] = self.config.getboolean(section, option)
-                elif target_type == list:
+                elif target_type is list:
                     result[option] = self.getlist(section, option)
                 else:
                     result[option] = value
@@ -332,53 +304,6 @@ class IniConfig:
             bool: 是否存在该配置项
         """
         return self.config.has_option(section, option)
-
-    def remove_section(self, section: str) -> bool:
-        """
-        删除配置节
-
-        Args:
-            section: 配置节名称
-
-        Returns:
-            bool: 是否成功删除
-        """
-        return self.config.remove_section(section)
-
-    def remove_option(self, section: str, option: str) -> bool:
-        """
-        删除配置项
-
-        Args:
-            section: 配置节名称
-            option: 配置项名称
-
-        Returns:
-            bool: 是否成功删除
-        """
-        return self.config.remove_option(section, option)
-
-    def save(self, config_path: Optional[Union[str, Path]] = None) -> bool:
-        """
-        保存配置文件
-
-        Args:
-            config_path: 保存路径（如果为 None，则使用初始化时的路径）
-
-        Returns:
-            bool: 是否成功保存
-        """
-        try:
-            save_path = Path(config_path) if config_path else self.config_path
-            # 确保目录存在
-            save_path.parent.mkdir(parents=True, exist_ok=True)
-
-            # 写入文件
-            with open(save_path, "w", encoding=self.encoding) as f:
-                self.config.write(f)
-            return True
-        except Exception:
-            return False
 
     def sections(self) -> List[str]:
         """
@@ -426,50 +351,6 @@ def load_ini(config_path: Union[str, Path], encoding: str = "utf-8") -> IniConfi
         ```
     """
     return IniConfig(config_path, encoding=encoding)
-
-
-def create_ini(
-    config_path: Union[str, Path],
-    sections: Optional[Dict[str, Dict[str, Any]]] = None,
-    encoding: str = "utf-8",
-) -> IniConfig:
-    """
-    创建新的 INI 配置文件（便捷函数）
-
-    Args:
-        config_path: 配置文件路径
-        sections: 配置节字典，格式：{"section_name": {"option": "value"}}
-        encoding: 文件编码，默认 utf-8
-
-    Returns:
-        IniConfig: 配置文件对象
-
-    Example:
-        ```python
-        from common.ini import create_ini
-
-        config = create_ini('config.ini', {
-            'scraper': {
-                'start_page': 1,
-                'end_page': 100,
-                'thread_count': 5,
-            },
-            'redis': {
-                'host': 'localhost',
-                'port': 6379,
-            }
-        })
-        config.save()
-        ```
-    """
-    ini_config = IniConfig(config_path, encoding=encoding)
-
-    if sections:
-        for section_name, options in sections.items():
-            for option, value in options.items():
-                ini_config.set(section_name, option, value)
-
-    return ini_config
 
 
 class ConfigManager:
