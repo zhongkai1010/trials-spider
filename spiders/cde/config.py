@@ -36,7 +36,6 @@ def _resolve_path(path_str: str, config_dir: Path, default_path: Path) -> Path:
     return (config_dir / path_str).resolve()
 
 
-
 def load_config_file(config_path: Path) -> Tuple[bool, Any]:
     """
     加载配置文件
@@ -52,7 +51,6 @@ def load_config_file(config_path: Path) -> Tuple[bool, Any]:
         return True, config
     except Exception as e:
         return False, str(e)
-
 
 
 def get_scraper_config(config, config_dir: Path) -> Dict:
@@ -83,16 +81,6 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
 
     user_agent = config.get("scraper", "user_agent", default="")
 
-    # TODO[SCR-1 配置扩展]: 预留重试/退避/限流/优雅退出参数读取（不改逻辑，仅注释）
-    # retry_max = config.getint("scraper", "retry_max", default=3)
-    # retry_backoff_ms = config.getint("scraper", "retry_backoff_ms", default=500)
-    # retry_backoff_multiplier = config.getfloat("scraper", "retry_backoff_multiplier", default=1.8)
-    # retry_max_backoff_ms = config.getint("scraper", "retry_max_backoff_ms", default=10000)
-    # browser_retry_max = config.getint("scraper", "browser_retry_max", default=2)
-    # network_retry_max = config.getint("scraper", "network_retry_max", default=4)
-    # rate_limit_per_sec = config.getint("scraper", "rate_limit_per_sec", default=0)  # 0 表示不限
-    # graceful_shutdown_timeout_sec = config.getint("scraper", "graceful_shutdown_timeout_sec", default=20)
-
     return {
         "enabled": config.getboolean("scraper", "enabled", default=True),
         "start_page": config.getint("scraper", "start_page", default=1),
@@ -102,6 +90,9 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
         "save_dir": save_dir,
         "request_delay": config.getint("scraper", "request_delay", default=500),
         "page_timeout": config.getint("scraper", "page_timeout", default=30),
+        "filename_retry_limit": config.getint(
+            "scraper", "filename_retry_limit", default=3
+        ),
         "headless": config.getboolean("scraper", "headless", default=True),
         "slow_mo": config.getint("scraper", "slow_mo", default=500),
         # 浏览器配置
@@ -112,8 +103,6 @@ def get_scraper_config(config, config_dir: Path) -> Dict:
         "timezone": config.get("scraper", "timezone", default="Asia/Shanghai"),
         "permissions": permissions,
     }
-
-
 
 
 def get_parser_config(config, config_dir: Path) -> Dict:
@@ -144,12 +133,6 @@ def get_parser_config(config, config_dir: Path) -> Dict:
     default_database_path = config_dir / "data" / "database.db"
     database_path = _resolve_path(database_path_str, config_dir, default_database_path)
 
-    # TODO[PAR-1 失败清单与重跑]: 预留解析失败清单/批处理参数读取（不改逻辑，仅注释）
-    # fail_list_path = config.get("parser", "fail_list_path", default="")
-    # rerun_fail_list = config.getboolean("parser", "rerun_fail_list", default=False)
-    # batch_size = config.getint("parser", "batch_size", default=1000)
-    # sort_strategy = config.get("parser", "sort_strategy", default="mtime")  # mtime/size/name
-
     return {
         "enabled": config.getboolean("parser", "enabled", default=True),
         "max_workers": config.getint("parser", "max_workers", default=1),
@@ -162,10 +145,10 @@ def get_parser_config(config, config_dir: Path) -> Dict:
         "create_if_not_exists": config.getboolean(
             "parser", "create_if_not_exists", default=True
         ),
-        "timeout": config.getint("parser", "timeout", default=20),
         "use_wal_mode": config.getboolean("parser", "use_wal_mode", default=True),
+        "sort_by": config.get("parser", "sort_by", default="name"),
+        "sort_order": config.get("parser", "sort_order", default="asc"),
     }
-
 
 
 def get_log_config(config, config_dir: Path) -> Dict:
@@ -279,7 +262,6 @@ def validate_scraper_config(scraper_config: Dict) -> Tuple[bool, str]:
     return True, ""
 
 
-
 def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
     """
     验证解析任务配置
@@ -310,7 +292,6 @@ def validate_parser_config(parser_config: Dict) -> Tuple[bool, str]:
     # save_dir 是可选的，不需要验证
 
     return True, ""
-
 
 
 def validate_config(full_config: Dict) -> Tuple[bool, str]:

@@ -5,6 +5,8 @@
 
 import os
 import sys
+import time
+import threading
 from typing import Dict, Optional, Any
 
 from playwright.sync_api import sync_playwright  # type: ignore
@@ -26,8 +28,6 @@ from spiders.cde.scraper.core.log import (
     format_thread_complete,
     format_thread_start,
     format_browser_connection_error_exit,
-    format_browser_resources_cleared,
-    format_result_built,
     format_cleanup_browser_resources_error,
 )
 from spiders.cde.scraper.core.utils import (
@@ -41,8 +41,6 @@ from spiders.cde.scraper.page import process_single_page
 logger = logging.getLogger(__name__)
 
 
-
-
 def process_pages_range(
     start_page: int,
     end_page: int,
@@ -51,6 +49,7 @@ def process_pages_range(
     pages_pbar: Optional[Any] = None,
     stats: Optional[Dict] = None,
     pbar_lock: Optional[Any] = None,
+    shutdown_event: Optional[threading.Event] = None,
 ) -> dict:
     """处理指定范围的页面
 
@@ -64,65 +63,70 @@ def process_pages_range(
     Returns:
         dict: 处理结果
     """
-    # 步骤1: 记录线程开始处理的日志信息
-    # TODO[SCR-7 用户中止]: 在线程层预留 KeyboardInterrupt 捕获与优雅收尾（入口也捕获）
+    # 步骤1: 记录线程启动日志
     logger.info(format_thread_start(thread_id, start_page, end_page))
 
-    # 步骤2: 在线程中创建独立的 playwright 实例（确保线程安全）
+    # 步骤2: 初始化 Playwright 实例
     with sync_playwright() as playwright:
-        # 步骤3: 从配置中读取抓取任务配置（包含浏览器配置）
+        # 步骤3: 初始化浏览器资源 (browser, context)
         scraper_config = config.get("scraper", {})
         headless = scraper_config.get("headless", True)
         slow_mo = scraper_config.get("slow_mo", 500)
-        # TODO[SCR-8 重试参数接入]: 读取 retry_max/backoff 参数，用于导航/翻页/保存重试
-        # TODO[SCR-9 浏览器重建]: 读取 browser_retry_max，用于连接断开后的有限重建
 
-
-        # 步骤4: 使用统一browser工具初始化浏览器实例
         browser = create_browser(playwright, headless=headless, slow_mo=slow_mo)
-
-        # 步骤5: 创建浏览器上下文，配置视口、User-Agent、语言环境等参数
-        user_agent = scraper_config.get("user_agent")
         context = create_browser_context(
             browser,
             viewport_width=scraper_config.get("viewport_width", 1920),
             viewport_height=scraper_config.get("viewport_height", 1080),
-            user_agent=user_agent if user_agent else None,  # type: ignore
+            user_agent=scraper_config.get("user_agent"),
             locale=scraper_config.get("locale", "zh-CN"),
             timezone_id=scraper_config.get("timezone", "Asia/Shanghai"),
             permissions=scraper_config.get("permissions", ["geolocation"]),
         )
 
+        # 步骤4: 初始化页面、结果和统计变量
+        page = None
+        result = {}
+        processed_count = 0
+        success_count = 0
+        fail_count = 0
+        total_pages = end_page - start_page + 1
 
+        # 步骤5: 主逻辑 try...finally 块，确保资源最终被清理
         try:
-            # 步骤6: 从配置中读取目标URL和保存目录（路径已在 config.py 中处理为绝对路径的 Path 对象）
+            # 步骤6: 页面初始化与导航
             target_url = scraper_config.get("target_url", "")
             save_dir = scraper_config.get("save_dir")
-            page_timeout = scraper_config.get("page_timeout", 30) * 1000  # 转换为毫秒
+            page_timeout = scraper_config.get("page_timeout", 30) * 1000
 
-
-            # 步骤7: 创建浏览器页面对象
             page = create_browser_page(context)
-
-            # 步骤8: 导航到详情页（目标URL）
             detail_page = navigate_to_detail_page(page, target_url)
-            # TODO[SCR-10 导航重试]: 导航失败时按指数退避策略重试；网络错误与目标站错误分类记录
+            go_to_next_trial(detail_page, start_page, shutdown_event=shutdown_event)
 
-
-            # 步骤9: 跳转到配置的起始页面
-            go_to_next_trial(detail_page, start_page)
-            # TODO[SCR-11 翻页重试]: 连续翻页失败达阈值后重建上下文/页面并续跑
-
-
-            # 步骤10: 计算总页面数和初始化处理计数器
-            total_pages = end_page - start_page + 1
-            processed_count = 0
-
-            # 步骤11: 循环处理每一页（从 start_page 到 end_page）
+            # 步骤7: 循环处理指定范围内的每一页
             for i in range(start_page, end_page + 1):
+                # 步骤7.1: 检查外部中断信号
+                if shutdown_event and shutdown_event.is_set():
+                    logger.warning(f"线程 {thread_id} 检测到关闭信号，正在退出...")
+                    break
+
+                # 步骤7.2: 验证页面对象是否有效
+                if detail_page is None:
+                    logger.error(
+                        f"线程 {thread_id} 页面对象为 None，无法处理第 {i} 页，跳过"
+                    )
+                    processed_count += 1
+                    fail_count += 1
+                    if pages_pbar:
+                        pages_pbar.update(1)
+                    if stats:
+                        incr_stats(stats, "fail", 1)
+                    update_pbar_postfix(pages_pbar, stats, pbar_lock, tip="页面无效")
+                    continue
+
+                # 步骤7.3: 处理单个页面（包含内部的异常处理）
                 try:
-                    # 步骤12: 处理单个页面（提取文件名、保存文件）
-                    success = process_single_page(
+                    page_result = process_single_page(
                         detail_page,
                         i,
                         save_dir,
@@ -130,100 +134,122 @@ def process_pages_range(
                         start_page,
                         end_page,
                         page_timeout,
+                        filename_retry_limit=scraper_config.get(
+                            "filename_retry_limit", 3
+                        ),
+                        shutdown_event=shutdown_event,
                     )
+                    processed_count += 1
+                    if bool(page_result):
+                        success_count += 1
+                        if stats:
+                            incr_stats(stats, "success", 1)
+                        update_pbar_postfix(pages_pbar, stats, pbar_lock)
+                    else:
+                        fail_count += 1
+                        if stats:
+                            incr_stats(stats, "fail", 1)
+                        update_pbar_postfix(
+                            pages_pbar, stats, pbar_lock, tip="保存失败"
+                        )
 
-                    # 步骤13: 根据处理结果更新计数器和进度条
-                    if success:
-                        processed_count += 1
-                        # 更新页面进度条（每成功保存一个页面就+1）
                     if pages_pbar:
                         pages_pbar.update(1)
-                    if stats is not None:
-                        incr_stats(stats, "success", 1)
-                    update_pbar_postfix(pages_pbar, stats, pbar_lock)
 
-
-                    # 步骤14: 如果不是最后一页，跳转到下一页继续处理
+                    # 步骤7.4: 导航到下一页
                     if i < end_page:
-                        try:
-                            next_page_num = i + 1
-                            go_to_next_trial(detail_page, next_page_num)
-                        except Exception as e:  # pylint: disable=broad-except
-                            # 跳转失败时记录错误日志，但继续处理，不中断循环
-                            logger.warning(
-                                f"线程 {thread_id} 跳转到第 {next_page_num} 页失败: {e}，将继续处理"
-                            )
-                            if stats is not None:
-                                incr_stats(stats, "retry", 1)
-                            update_pbar_postfix(pages_pbar, stats, pbar_lock, tip="翻页重试")
-                            # TODO[SCR-13 翻页冷却]: 失败后短暂 sleep 冷却并尝试刷新再跳转
+                        go_to_next_trial(
+                            detail_page, i + 1, shutdown_event=shutdown_event
+                        )
 
-
+                except KeyboardInterrupt:
+                    logger.warning(
+                        f"线程 {thread_id} 收到用户中断信号，当前页({i})处理完成后退出"
+                    )
+                    break
                 except Exception as e:
-                    # 捕获所有异常，记录日志
-                    processed_count += 1  # 即使失败，也算处理了一页
+                    processed_count += 1
+                    fail_count += 1
                     logger.error(f"线程 {thread_id} 处理第 {i} 页时出错: {e}")
-                    # TODO[SCR-14 单页重试]: 单页保存失败时可按 retry_max 重试；超过阈值标记失败并继续
-
-
-                    # 更新页面进度条（即使失败，也算处理了一页）
                     if pages_pbar:
                         pages_pbar.update(1)
-                    if stats is not None:
+                    if stats:
                         incr_stats(stats, "fail", 1)
                     update_pbar_postfix(pages_pbar, stats, pbar_lock, tip="异常")
 
-                    # 检测是否是浏览器连接错误，如果是则立即退出
+                    # 步骤7.5: 处理浏览器连接断开的致命错误
                     if is_browser_connection_error(e):
                         logger.warning(
                             format_browser_connection_error_exit(
                                 thread_id, start_page, end_page, processed_count
                             )
                         )
-                        # 将资源设为 None，避免 finally 块中的清理操作阻塞
-                        # 因为连接已关闭，清理操作可能会阻塞
-                        page = None
-                        context = None
-                        browser = None
-                        logger.info(format_browser_resources_cleared(thread_id))
-                        result = {
-                            "thread_id": thread_id,
-                            "start_page": start_page,
-                            "end_page": end_page,
-                            "total_processed": processed_count,
-                            "status": "browser_connection_error",
-                        }
-                        logger.info(format_result_built(thread_id))
-                        return result
-                        # TODO[SCR-15 断连续跑]: 调用方可在更高层按 browser_retry_max 重建后继续该区间
+                        browser = None  # 设为None以跳过下面的清理
+                        break
 
-                    # 其他异常，跳过当前页面继续处理
-                    continue
+        # 步骤8: 捕获顶层中断和异常
+        except KeyboardInterrupt:
+            logger.warning(f"线程 {thread_id} 收到用户中断信号，正在优雅退出")
 
-            # 步骤21: 构建处理结果字典，包含线程ID、页面范围、处理数量等
+        except Exception as e:
+            logger.error(f"线程 {thread_id} 发生未处理的异常: {e}", exc_info=True)
+            fail_count += total_pages - processed_count
+            processed_count = total_pages
+
+        # 步骤9: 兜底清理与结果构建
+        finally:
+            # 步骤9.1: 确定最终状态
+            is_interrupted = (shutdown_event and shutdown_event.is_set()) or (
+                processed_count < total_pages
+            )
+            status = (
+                "user_interrupted"
+                if is_interrupted and browser is not None
+                else "completed"
+            )
+            if browser is None:
+                status = "browser_connection_error"
+
+            # 步骤9.2: 构建返回结果字典
             result = {
                 "thread_id": thread_id,
                 "start_page": start_page,
                 "end_page": end_page,
                 "total_processed": processed_count,
-                "status": "completed",
+                "status": status,
+                "success_count": success_count,
+                "fail_count": fail_count,
             }
-            # TODO[SCR-16 区间摘要]: 返回成功/失败/重试次数统计，便于全局汇总与对账
 
-
-            # 步骤22: 记录线程完成处理的日志信息
-            logger.info(format_thread_complete(thread_id, processed_count, total_pages))
-            return result
-
-        finally:
-            # 步骤23: 清理浏览器资源（关闭页面、上下文和浏览器，释放系统资源）
-            # 注意：如果检测到连接错误，清理可能会失败，但不影响函数返回
-            try:
-                cleanup_browser_resources(browser, context, page, thread_id, logger)
-            except Exception as cleanup_error:
-                # 清理过程中的异常不应该阻止函数返回
+            # 步骤9.3: 记录最终状态日志
+            if status == "user_interrupted":
                 logger.warning(
-                    format_cleanup_browser_resources_error(thread_id, cleanup_error)
+                    f"线程 {thread_id} 因用户中断退出: 已完成 {processed_count}/{total_pages} 页"
                 )
-            # TODO[SCR-17 资源指标]: 记录清理耗时与失败率，辅助稳定性评估
+            elif status == "completed":
+                logger.info(
+                    format_thread_complete(thread_id, processed_count, total_pages)
+                )
 
+            # 步骤9.4: 清理浏览器资源
+            cleanup_start_time = time.time()
+            cleanup_failed = False
+            if browser:
+                try:
+                    cleanup_browser_resources(browser, context, page, thread_id, logger)
+                except Exception as cleanup_error:
+                    cleanup_failed = True
+                    logger.warning(
+                        format_cleanup_browser_resources_error(thread_id, cleanup_error)
+                    )
+
+            # 步骤9.5: 记录清理耗时并附加到结果中
+            cleanup_duration_ms = int((time.time() - cleanup_start_time) * 1000)
+            result["cleanup_duration_ms"] = cleanup_duration_ms
+            result["cleanup_failed"] = cleanup_failed
+            if cleanup_duration_ms > 1000:
+                logger.warning(
+                    f"线程 {thread_id} 资源清理耗时较长: {cleanup_duration_ms}ms"
+                )
+
+        return result

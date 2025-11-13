@@ -41,19 +41,25 @@ def _run(full_config: Dict):
 
     try:
         # 1. 调用抓取程序，传入配置信息（enabled 判断在 scraper/run.py 中）
-        logger.info("=" * 60)
-        logger.info("开始执行抓取任务")
-        logger.info("=" * 60)
-        # TODO[ENT-1 CLI 覆盖参数]: 入口支持命令行覆盖页码/并发/限流/仅抓取或仅解析
-        # TODO[ENT-2 优雅退出]: 在子模块返回统计后统一汇总，并在 SystemExit/KeyboardInterrupt 场景打印对账摘要
-        scraper_run(full_config)
+        scraper_config = full_config.get("scraper", {})
+        if scraper_config.get("enabled", True):
+            logger.info("=" * 60)
+            logger.info("开始执行抓取任务")
+            logger.info("=" * 60)
+            scraper_run(full_config)
+        else:
+            logger.info("跳过抓取任务（配置中已禁用）")
 
         # 2. 调用解析程序，传入配置信息（enabled 判断在 parser/run.py 中）
         # 解析程序会直接写入数据库，不再需要单独的存储程序
-        logger.info("=" * 60)
-        logger.info("开始执行解析任务")
-        logger.info("=" * 60)
-        parser_run(full_config)
+        parser_config = full_config.get("parser", {})
+        if parser_config.get("enabled", True):
+            logger.info("=" * 60)
+            logger.info("开始执行解析任务")
+            logger.info("=" * 60)
+            parser_run(full_config)
+        else:
+            logger.info("跳过解析任务（配置中已禁用）")
 
         # 任务完成
         logger.info("=" * 60)
@@ -63,7 +69,7 @@ def _run(full_config: Dict):
         # 捕获 KeyboardInterrupt 并重新抛出为 SystemExit
         raise SystemExit("用户中断程序")
     except SystemExit:
-        # 重新抛出 SystemExit，让主函数处理
+        # 重新抛出 SystemExit，让上层处理
         raise
 
 
@@ -81,6 +87,10 @@ def main():
         - log: 日志配置字典
         - scraper: 抓取器配置字典（包含浏览器配置）
         - parser: 解析配置字典（包含 SQLite 数据库配置）
+
+    任务执行控制：
+        - scraper.enabled: 控制是否执行抓取任务（True/False）
+        - parser.enabled: 控制是否执行解析任务（True/False）
 
     异常处理：
     - 配置文件加载失败：打印错误信息并退出

@@ -19,11 +19,6 @@ import time
 from common.thread import split_page_range, run_with_thread_pool
 
 from spiders.cde.scraper.task import process_pages_range
-from spiders.cde.scraper.core.log import (
-    format_avg_pages_per_thread,
-    format_extra_pages,
-    format_task_range,
-)
 from spiders.cde.scraper.core.utils import update_pbar_postfix
 
 # isort: on
@@ -39,64 +34,33 @@ def run(config: Dict):
     并显示处理进度和结果统计。
 
     Args:
-        config: 配置信息字典，包含以下字段：
-            - log: 日志配置字典
-            - scraper: 抓取任务配置字典
-                - enabled: 是否启用抓取任务
-                - start_page: 起始页数
-                - end_page: 结束页数
-                - max_workers: 线程处理最多个数
-                - target_url: 目标URL（可选）
-                - save_dir: 保存目录
-                - request_delay: 请求延迟（毫秒）
-                - page_timeout: 页面超时（秒）
-                - headless: 是否无头模式
-                - slow_mo: 操作延迟（毫秒）
-                - viewport_width: 视口宽度
-                - viewport_height: 视口高度
-                - user_agent: User-Agent（可选）
-                - locale: 语言环境
-                - timezone: 时区
-                - permissions: 权限列表
-                - browser相关配置（视口、User-Agent、语言环境、时区、权限等）
+        config: 配置信息字典
     """
     # 步骤1: 从配置中读取抓取任务配置字典
     scraper_config = config.get("scraper", {})
 
-    # 步骤2: 检查是否启用抓取任务（如果未启用则直接返回）
+    # 步骤2: 检查是否启用抓取任务
     if not scraper_config.get("enabled", True):
         logger.info("抓取任务已禁用，跳过执行")
         return
 
-    # 步骤3: 从配置中读取起始页、结束页和最大线程数
+    # 步骤3: 从配置中读取任务参数
     start_page = scraper_config.get("start_page", 1)
     end_page = scraper_config.get("end_page", 100)
     max_workers = scraper_config.get("max_workers", 5)
-
-    # 步骤4: 计算总页面数（用于后续统计和任务分配）
+    save_dir = scraper_config.get("save_dir")
     total_pages = end_page - start_page + 1
 
-    # 步骤5: 使用任务分配函数按起始页和结束页将页面范围分配给各个线程
-    tasks = split_page_range(start_page, end_page, max_workers)
+    # 定义批处理大小
+    BATCH_SIZE = 1000
 
-    # 步骤6: 记录任务执行前的统计信息（总页面数、线程数量、平均分配情况等）
-    logger.info(f"总页面数: {total_pages}")
+    # 步骤4: 记录任务执行前的总体信息
+    logger.info(f"总页面数: {total_pages} (从 {start_page} 到 {end_page})")
     logger.info(f"线程数量: {max_workers}")
-    logger.info(format_avg_pages_per_thread(total_pages, max_workers))
-    logger.info(format_extra_pages(total_pages, max_workers))
-
-    # 步骤7: 记录文件保存路径（路径已在 config.py 中处理为绝对路径的 Path 对象）
-    save_dir = scraper_config.get("save_dir")
     logger.info(f"文件保存路径: {save_dir}")
+    logger.info(f"批处理大小: {BATCH_SIZE}")
 
-    # 步骤8: 记录每个线程的任务分配详情（起始页、结束页、页面数量）
-    logger.info("任务分配详情：")
-    for i, (start, end) in enumerate(tasks, 1):
-        logger.info(format_task_range(i, start, end, end - start + 1))
-    logger.info("开始执行抓取任务...")
-
-    # 步骤9: 创建页面总数进度条（用于显示所有页面的处理进度）
-    # 注意：tqdm 在多线程环境下是线程安全的，可以直接共享使用
+    # 步骤5: 创建共享资源：进度条、统计字典、锁和关闭事件
     pages_pbar = tqdm(
         total=total_pages,
         desc="CDE抓取任务页面处理",
@@ -105,35 +69,68 @@ def run(config: Dict):
         position=0,
         leave=True,
     )
-
-    # 共享统计对象与锁，用于多线程安全更新进度条后缀
-    stats = {
-        "success": 0,
-        "fail": 0,
-        "skip": 0,
-        "retry": 0,
-        "start_time": time.time(),
-    }
+    stats = {"success": 0, "fail": 0, "skip": 0, "start_time": time.time()}
     pbar_lock = threading.Lock()
+    shutdown_event = threading.Event()
 
     # 初始化一次后缀
     update_pbar_postfix(pages_pbar, stats, pbar_lock)
 
-    # 步骤10: 构建线程参数列表，每个线程接收（起始页、结束页、线程ID、完整配置、进度条）
-    thread_args = [
-        (start, end, i + 1, config, pages_pbar, stats, pbar_lock)
-        for i, (start, end) in enumerate(tasks)
-    ]
-
-    # 步骤11: 使用线程池执行任务，并发执行所有线程的页面抓取工作
+    all_results = []
     try:
-        run_with_thread_pool(
-            thread_args,
-            process_pages_range,
-            max_workers=max_workers,
-            desc="CDE抓取任务",
-            show_progress=False,  # 不使用任务级别的进度条，只使用页面级别的进度条
-        )
+        # 步骤6: 按批次处理所有页面
+        for batch_start in range(start_page, end_page + 1, BATCH_SIZE):
+            batch_end = min(batch_start + BATCH_SIZE - 1, end_page)
+            logger.info(f"开始处理批次: {batch_start} - {batch_end}")
+
+            # 为当前批次分配任务
+            tasks = split_page_range(batch_start, batch_end, max_workers)
+            thread_args = [
+                (s, e, i + 1, config, pages_pbar, stats, pbar_lock, shutdown_event)
+                for i, (s, e) in enumerate(tasks)
+            ]
+
+            # 执行当前批次的任务
+            batch_results = run_with_thread_pool(
+                thread_args,
+                process_pages_range,
+                max_workers=max_workers,
+                desc=f"批次 {batch_start}-{batch_end}",
+                show_progress=False,
+            )
+            if batch_results:
+                all_results.extend(batch_results)
+
+            # 如果收到中断信号，则停止处理后续批次
+            if shutdown_event.is_set():
+                logger.warning("检测到中断信号，停止处理后续批次。")
+                break
+
+    except KeyboardInterrupt:
+        # 用户中断：设置关闭事件并记录日志
+        logger.warning("收到用户中断信号，正在通知所有线程停止...")
+        shutdown_event.set()
+        # 等待线程池优雅关闭
+
     finally:
-        # 关闭页面进度条
+        # 步骤7: 关闭页面进度条并汇总最终统计
         pages_pbar.close()
+        if all_results:
+            total_success = sum(r.get("success_count", 0) for r in all_results if isinstance(r, dict))
+            total_fail = sum(r.get("fail_count", 0) for r in all_results if isinstance(r, dict))
+            total_processed = sum(r.get("total_processed", 0) for r in all_results if isinstance(r, dict))
+            
+            logger.info(
+                f"抓取任务汇总统计: 成功={total_success} 失败={total_fail} "
+                f"总处理={total_processed}/{total_pages}"
+            )
+            if total_success + total_fail != total_processed:
+                logger.warning(
+                    f"统计对账异常: 成功({total_success}) + 失败({total_fail}) != 总处理({total_processed})"
+                )
+        else:
+            # 如果没有结果，使用共享统计（作为后备）
+            logger.info(
+                f"抓取任务统计: 成功={stats.get('success', 0)} "
+                f"失败={stats.get('fail', 0)} 跳过={stats.get('skip', 0)}"
+            )

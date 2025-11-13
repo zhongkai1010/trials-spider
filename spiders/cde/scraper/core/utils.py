@@ -6,15 +6,23 @@
 import os
 import sys
 import time
+import threading
 from pathlib import Path
+from typing import Optional
 
 # 必须在导入 common 包之前添加项目根目录到 sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from playwright.sync_api import Page  # type: ignore
 
+import logging
 
-def compute_speed_eta(done: int, total: int, start_time: float, now_ts: float | None = None) -> tuple[float, int]:
+logger = logging.getLogger(__name__)
+
+
+def compute_speed_eta(
+    done: int, total: int, start_time: float, now_ts: float | None = None
+) -> tuple[float, int]:
     """
     基于已完成数量/总量与起始时间计算速率与预计剩余秒数
 
@@ -37,15 +45,17 @@ def compute_speed_eta(done: int, total: int, start_time: float, now_ts: float | 
     return speed, eta_sec
 
 
-def build_postfix_cn(stats: dict, done: int, total: int, tip: str = "", now_ts: float | None = None) -> str:
+def build_postfix_cn(
+    stats: dict, done: int, total: int, tip: str = "", now_ts: float | None = None
+) -> str:
     """
     组装中文进度条后缀字符串（不做任何日志输出，仅返回字符串）
 
     Args:
-        stats: 抓取统计字典，包含 success/fail/skip/retry/start_time
+        stats: 抓取统计字典，包含 success/fail/skip/start_time
         done: tqdm 已完成数量（通常为 pages_pbar.n）
         total: tqdm 总数量（通常为 pages_pbar.total）
-        tip: 额外提示（如“翻页重试”“异常”），可为空
+        tip: 额外提示（如"翻页失败""异常"），可为空
         now_ts: 当前时间戳（可选）
 
     Returns:
@@ -57,7 +67,6 @@ def build_postfix_cn(stats: dict, done: int, total: int, tip: str = "", now_ts: 
         f"成功={int(stats.get('success', 0))} "
         f"失败={int(stats.get('fail', 0))} "
         f"跳过={int(stats.get('skip', 0))} "
-        f"重试={int(stats.get('retry', 0))} "
         f"速率={speed:.2f}页/秒 预计剩余={eta_sec:.0f}秒"
     )
     return f"{base} {tip}" if tip else base
@@ -80,13 +89,15 @@ def incr_stats(stats: dict, key: str, delta: int = 1) -> int:
     return value
 
 
-def update_pbar_postfix(pages_pbar, stats: dict | None, pbar_lock, tip: str = "") -> None:
+def update_pbar_postfix(
+    pages_pbar, stats: dict | None, pbar_lock, tip: str = ""
+) -> None:
     """
     线程安全地更新 tqdm 进度条的后缀展示（不写日志）。
 
     Args:
         pages_pbar: tqdm 进度条实例
-        stats: 抓取统计字典（包含 start_time、success/fail/skip/retry 等键）
+        stats: 抓取统计字典（包含 start_time、success/fail/skip 等键）
         pbar_lock: 线程锁（可为 None）；存在时加锁更新
         tip: 附加提示（可选）
     """
@@ -111,6 +122,7 @@ def update_pbar_postfix(pages_pbar, stats: dict | None, pbar_lock, tip: str = ""
         postfix = build_postfix_cn(stats, done, total, tip=tip)
         pages_pbar.set_postfix_str(postfix, refresh=False)
 
+
 def navigate_to_detail_page(page: Page, target_url: str) -> Page:
     """
     访问目标网站，导航到详情页
@@ -121,34 +133,48 @@ def navigate_to_detail_page(page: Page, target_url: str) -> Page:
 
     Returns:
         Page: 详情页页面对象
+
+    Raises:
+        Exception: 如果导航失败，抛出异常
     """
-    # 访问目标网站
-    # TODO[SCR-3 导航重试/退避]: 失败时按 retry_max + 指数退避重试；必要时刷新后重试
-    # - 识别网络错误（超时/连接复位）与目标站错误，分别计数与日志分类
-    page.goto(target_url, wait_until="networkidle", timeout=60000)
-    page.wait_for_load_state("networkidle")
+    try:
+        # 访问目标网站
+        page.goto(target_url, wait_until="networkidle", timeout=60000)
+        page.wait_for_load_state("networkidle")
+        # 导航成功，返回页面对象
+        return page
+    except Exception as e:
+        logger.error(f"导航到 {target_url} 失败: {e}")
+        raise Exception(f"导航到 {target_url} 失败: {e}") from e
 
 
-    return page
-
-
-def go_to_next_trial(page: Page, page_num: int) -> None:
+def go_to_next_trial(
+    page: Page,
+    page_num: int,
+    max_retries: int = 10,
+    max_refresh_retries: int = 2,
+    shutdown_event: Optional[threading.Event] = None,
+) -> None:
     """
     跳转到指定的试验页面
 
     Args:
         page: Playwright 页面对象
         page_num: 目标页面序号
-    """
-    # 等待 gotopage 函数加载完成
-    # TODO[SCR-4 翻页健壮性]: 将 max_retries/刷新次数改为可配置；失败时备用定位策略
-    # - 连续失败达到阈值时重建上下文/页面（由调用方控制次数与节奏）
-    max_retries = 10
-    refresh_count = 0  # 刷新重试次数
-    max_refresh_retries = 2  # 最大刷新重试次数
+        max_retries: 最大重试次数（默认 10）
+        max_refresh_retries: 最大刷新重试次数（默认 2）
+        shutdown_event: 优雅退出的事件（可选）
 
+    Raises:
+        Exception: 如果所有重试策略都失败，抛出异常
+        KeyboardInterrupt: 如果接收到中断信号
+    """
+    refresh_count = 0  # 刷新重试次数
 
     for retry in range(max_retries):
+        if shutdown_event and shutdown_event.is_set():
+            raise KeyboardInterrupt("接收到中断信号，退出翻页")
+
         try:
             # 检查 gotopage 函数是否存在
             result = page.evaluate("typeof gotopage !== 'undefined'")
@@ -169,12 +195,16 @@ def go_to_next_trial(page: Page, page_num: int) -> None:
                             )
                             page.reload(wait_until="networkidle", timeout=60000)
                             page.wait_for_load_state("networkidle")
+                            if shutdown_event and shutdown_event.is_set():
+                                raise KeyboardInterrupt
                             time.sleep(1)  # 等待页面稳定
                             refresh_count += 1
                             continue  # 刷新后立即重试，不增加 retry 计数
                         except Exception as reload_error:
                             print(f"刷新页面失败: {reload_error}，继续等待...")
                     # 如果已经刷新过或刷新失败，等待后重试
+                    if shutdown_event and shutdown_event.is_set():
+                        raise KeyboardInterrupt
                     time.sleep(0.5)
                 else:
                     raise Exception("gotopage 函数未在页面上找到")
@@ -187,6 +217,8 @@ def go_to_next_trial(page: Page, page_num: int) -> None:
                         print(f"尝试 {retry + 1}/{max_retries}: {e}, 刷新页面后重试...")
                         page.reload(wait_until="networkidle", timeout=60000)
                         page.wait_for_load_state("networkidle")
+                        if shutdown_event and shutdown_event.is_set():
+                            raise KeyboardInterrupt
                         time.sleep(1)  # 等待页面稳定
                         refresh_count += 1
                         continue  # 刷新后立即重试，不增加 retry 计数
@@ -194,14 +226,19 @@ def go_to_next_trial(page: Page, page_num: int) -> None:
                         print(f"刷新页面失败: {reload_error}，继续等待...")
                 # 如果已经刷新过或刷新失败，等待后重试
                 print(f"尝试 {retry + 1}/{max_retries}: {e}, 等待后重试...")
+                if shutdown_event and shutdown_event.is_set():
+                    raise KeyboardInterrupt
                 time.sleep(0.5)
             else:
                 raise Exception(f"无法调用 gotopage({page_num}): {e}")
 
     # 等待页面加载完成
+    if shutdown_event and shutdown_event.is_set():
+        raise KeyboardInterrupt("接收到中断信号，退出等待")
     page.wait_for_load_state("networkidle")
+    if shutdown_event and shutdown_event.is_set():
+        raise KeyboardInterrupt
     time.sleep(1)
-
 
 
 def get_filename(page: Page) -> str:
@@ -218,7 +255,6 @@ def get_filename(page: Page) -> str:
         "#collapseTwo > div > table:nth-child(2) > tbody > tr:nth-child(1) > td"
     ).all()
 
-
     for elem in all_elements:
         text = elem.text_content()
         if text is None:
@@ -231,7 +267,6 @@ def get_filename(page: Page) -> str:
         filename = filename.replace("*", "-").replace("?", "-").replace('"', "-")
         filename = filename.replace("<", "-").replace(">", "-").replace("|", "-")
         filename = filename.strip()[:100]  # 限制文件名长度
-
 
         return filename
     return ""
@@ -262,6 +297,5 @@ def save_page(
 
     with open(filepath, "w", encoding="utf-8") as f:
         f.write(page_content)
-
 
     return str(filepath)

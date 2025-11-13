@@ -4,8 +4,7 @@
 """
 
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
-from typing import List, Tuple, Callable, Any, Dict, Optional
-import time
+from typing import List, Tuple, Callable, Any, Optional
 
 
 def split_tasks(
@@ -85,7 +84,7 @@ def run_with_thread_pool(
     max_workers: int = 5,
     desc: Optional[str] = None,
     show_progress: bool = True,
-) -> List[Dict]:
+) -> List[Any]:
     """
     多线程并发调度执行任务，各任务(参数tuple)交由fn执行，返回所有结果。
 
@@ -93,38 +92,26 @@ def run_with_thread_pool(
         tasks: List[Tuple]，每个元素是fn的参数元组
         fn: 任务处理函数, 需兼容 *args 方式，异常由函数内部处理
         max_workers: 最大并发线程数
-        desc: 进度条描述（可选）
-        show_progress: 是否显示进度条（默认 True）
+        desc: 任务描述（保留参数，用于兼容性，当前未使用）
+        show_progress: 是否显示进度条（保留参数，用于兼容性，当前未使用）
     Returns:
-        results: List[Dict|Any]，函数返回的结果列表
+        results: List[Any]，函数返回的结果列表
+    Raises:
+        KeyboardInterrupt: 当用户中断（Ctrl+C）时抛出
     """
-    start_time = time.time()
     results = []
-    total_tasks = len(tasks)
-    completed = 0
-    total_success = 0
-    total_error = 0
-
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         future_to_task = {executor.submit(fn, *args): args for args in tasks}
-        for future in as_completed(future_to_task):
-            args = future_to_task[future]
-            res = future.result()
-            results.append(res)
-            # 统计成功和失败数量（从结果字典中提取）
-            if isinstance(res, dict):
-                total_success += res.get("success_count", 0)
-                total_error += res.get("error_count", 0)
-            completed += 1
+        try:
+            for future in as_completed(future_to_task):
+                res = future.result()
+                results.append(res)
+        except KeyboardInterrupt:
+            # 取消所有未完成的任务
+            for f in future_to_task:
+                f.cancel()
+            raise
 
-    elapsed_time = time.time() - start_time
-    # 打印简单统计
-    if show_progress:
-        print(
-            f"全部完成: {completed}/{total_tasks} 任务, "
-            f"成功: {total_success}, 失败: {total_error}, "
-            f"用时: {elapsed_time:.2f}s\n"
-        )
     return results
 
 
@@ -134,7 +121,8 @@ def run_with_process_pool(
     max_workers: int = 5,
     desc: Optional[str] = None,
     show_progress: bool = True,
-) -> List[Dict]:
+    progress_callback: Optional[Callable[[Any], None]] = None,
+) -> List[Any]:
     """
     多进程并发调度执行任务，各任务(参数tuple)交由fn执行，返回所有结果。
 
@@ -142,43 +130,43 @@ def run_with_process_pool(
         tasks: List[Tuple]，每个元素是fn的参数元组
         fn: 任务处理函数, 需兼容 *args 方式，异常由函数内部处理
         max_workers: 最大并发进程数
-        desc: 用于打印的任务描述（也用作进度条描述）
-        show_progress: 是否显示进度条（默认 True）
+        desc: 任务描述（保留参数，用于兼容性，当前未使用）
+        show_progress: 是否显示进度条（保留参数，用于兼容性，当前未使用）
+        progress_callback: 可选的进度回调函数，每次任务完成时调用，参数为任务结果
     Returns:
-        results: List[Dict|Any]，函数返回的结果列表
+        results: List[Any]，函数返回的结果列表
+    Raises:
+        KeyboardInterrupt: 当用户中断（Ctrl+C）时抛出
+        SystemExit: 当系统退出时抛出
     """
-    start_time = time.time()
     results = []
-    total_tasks = len(tasks)
-    completed = 0
-    total_success = 0
-    total_error = 0
-
-    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+    executor = None
+    try:
+        executor = ProcessPoolExecutor(max_workers=max_workers)
         future_to_task = {executor.submit(fn, *args): args for args in tasks}
         for future in as_completed(future_to_task):
-            args = future_to_task[future]
-            res = future.result()
-            results.append(res)
-            # 统计成功和失败数量（从结果字典中提取）
-            if isinstance(res, dict):
-                total_success += res.get("success_count", 0)
-                total_error += res.get("error_count", 0)
-            completed += 1
+            try:
+                res = future.result()
+                results.append(res)
+                # 如果提供了进度回调函数，调用它
+                if progress_callback:
+                    progress_callback(res)
+            except KeyboardInterrupt:
+                # 取消所有未完成的任务
+                for f in future_to_task:
+                    f.cancel()
+                # 等待已提交的任务完成或取消
+                if executor:
+                    executor.shutdown(wait=False)
+                raise
+    except KeyboardInterrupt:
+        # 确保资源清理
+        if executor:
+            executor.shutdown(wait=False)
+        raise
+    finally:
+        # 确保 executor 被正确关闭
+        if executor:
+            executor.shutdown(wait=True)
 
-    elapsed_time = time.time() - start_time
-    # 打印简单统计
-    if show_progress:
-        print(
-            f"全部完成: {completed}/{total_tasks} 任务, "
-            f"成功: {total_success}, 失败: {total_error}, "
-            f"用时: {elapsed_time:.2f}s\n"
-        )
     return results
-
-
-# For example:
-# def work(start, end, tid):
-#     print(tid, start, end)
-# split_tasks(53, 4)
-# run_with_thread_pool([(1,10,1),(11,20,2)], work, max_workers=2)
