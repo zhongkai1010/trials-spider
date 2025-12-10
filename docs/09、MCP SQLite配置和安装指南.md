@@ -51,6 +51,7 @@ uv --version
 `uvx` 是 `uv` 提供的工具，可以自动下载并运行 Python 包，无需手动安装。
 
 **优点**:
+
 - 无需手动安装 `mcp-server-sqlite` 包
 - 自动管理依赖
 - 版本隔离
@@ -89,24 +90,24 @@ pip install mcp-server-sqlite
 
 ```json
 {
-    "mcpServers": {
-        "mcp-sqlite-cde": {
-            "command": "uvx",
-            "args": [
-                "mcp-server-sqlite",
-                "--db-path",
-                "D:\\projects\\python-examples\\spiders\\cde\\data\\database.db"
-            ]
-        },
-        "mcp-sqlite-ctr": {
-            "command": "uvx",
-            "args": [
-                "mcp-server-sqlite",
-                "--db-path",
-                "D:\\projects\\python-examples\\spiders\\ctr\\data\\database.db"
-            ]
-        }
+  "mcpServers": {
+    "mcp-sqlite-cde": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\spiders\\cde\\data\\database.db"
+      ]
+    },
+    "mcp-sqlite-ctr": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\spiders\\ctr\\data\\database.db"
+      ]
     }
+  }
 }
 ```
 
@@ -122,8 +123,8 @@ pip install mcp-server-sqlite
 **路径格式**:
 
 - Windows: 使用双反斜杠 `\\` 或正斜杠 `/`
-  - 示例: `D:\\projects\\python-examples\\spiders\\cde\\data\\database.db`
-  - 或: `D:/projects/python-examples/spiders/cde/data/database.db`
+  - 示例: `D:\\projects\\spider-trials\\spiders\\cde\\data\\database.db`
+  - 或: `D:/projects/spider-trials/spiders/cde/data/database.db`
 - Linux/macOS: 使用正斜杠 `/`
   - 示例: `/home/user/projects/database.db`
 
@@ -141,18 +142,18 @@ pip install mcp-server-sqlite
 
 ```json
 {
-    "mcp": {
-        "servers": {
-            "sqlite": {
-                "command": "uvx",
-                "args": [
-                    "mcp-server-sqlite",
-                    "--db-path",
-                    "${workspaceFolder}/spiders/cde/data/database.db"
-                ]
-            }
-        }
+  "mcp": {
+    "servers": {
+      "sqlite": {
+        "command": "uvx",
+        "args": [
+          "mcp-server-sqlite",
+          "--db-path",
+          "${workspaceFolder}/spiders/cde/data/database.db"
+        ]
+      }
     }
+  }
 }
 ```
 
@@ -162,26 +163,22 @@ pip install mcp-server-sqlite
 
 ```json
 {
-    "mcp": {
-        "inputs": [
-            {
-                "type": "promptString",
-                "id": "db_path",
-                "description": "SQLite Database Path",
-                "default": "${workspaceFolder}/db.sqlite"
-            }
-        ],
-        "servers": {
-            "sqlite": {
-                "command": "uvx",
-                "args": [
-                    "mcp-server-sqlite",
-                    "--db-path",
-                    "${input:db_path}"
-                ]
-            }
-        }
+  "mcp": {
+    "inputs": [
+      {
+        "type": "promptString",
+        "id": "db_path",
+        "description": "SQLite Database Path",
+        "default": "${workspaceFolder}/db.sqlite"
+      }
+    ],
+    "servers": {
+      "sqlite": {
+        "command": "uvx",
+        "args": ["mcp-server-sqlite", "--db-path", "${input:db_path}"]
+      }
     }
+  }
 }
 ```
 
@@ -194,6 +191,7 @@ pip install mcp-server-sqlite
 在 Claude Desktop 中，配置文件位于用户目录。
 
 **配置文件路径**:
+
 - Windows: `%APPDATA%\Claude\claude_desktop_config.json`
 - macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
 - Linux: `~/.config/Claude/claude_desktop_config.json`
@@ -202,19 +200,19 @@ pip install mcp-server-sqlite
 
 ```json
 {
-    "mcpServers": {
-        "sqlite": {
-            "command": "uv",
-            "args": [
-                "--directory",
-                "parent_of_servers_repo/servers/src/sqlite",
-                "run",
-                "mcp-server-sqlite",
-                "--db-path",
-                "~/test.db"
-            ]
-        }
+  "mcpServers": {
+    "sqlite": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "parent_of_servers_repo/servers/src/sqlite",
+        "run",
+        "mcp-server-sqlite",
+        "--db-path",
+        "~/test.db"
+      ]
     }
+  }
 }
 ```
 
@@ -222,16 +220,12 @@ pip install mcp-server-sqlite
 
 ```json
 {
-    "mcpServers": {
-        "sqlite": {
-            "command": "uvx",
-            "args": [
-                "mcp-server-sqlite",
-                "--db-path",
-                "~/test.db"
-            ]
-        }
+  "mcpServers": {
+    "sqlite": {
+      "command": "uvx",
+      "args": ["mcp-server-sqlite", "--db-path", "~/test.db"]
     }
+  }
 }
 ```
 
@@ -296,30 +290,37 @@ MCP SQLite 服务器环境验证
 ### 查询工具
 
 #### read_query
+
 执行 SELECT 查询读取数据
 
 **输入**:
+
 - `query` (string): SELECT SQL 查询语句
 
 **返回**: 查询结果数组（对象数组）
 
 **示例**:
+
 ```
 查询: SELECT * FROM clinical_trials LIMIT 5
 ```
 
 #### write_query
+
 执行 INSERT、UPDATE 或 DELETE 查询
 
 **输入**:
+
 - `query` (string): SQL 修改语句
 
 **返回**: `{ affected_rows: number }` - 受影响的行数
 
 #### create_table
+
 创建新表
 
 **输入**:
+
 - `query` (string): CREATE TABLE SQL 语句
 
 **返回**: 表创建确认信息
@@ -329,6 +330,7 @@ MCP SQLite 服务器环境验证
 ### 模式工具
 
 #### list_tables
+
 列出数据库中的所有表
 
 **输入**: 无
@@ -336,23 +338,27 @@ MCP SQLite 服务器环境验证
 **返回**: 表名数组
 
 **示例输出**:
+
 ```json
 [
-  {"name": "clinical_trials"},
-  {"name": "chictr_trials"},
-  {"name": "chictr_trials_details"}
+  { "name": "clinical_trials" },
+  { "name": "chictr_trials" },
+  { "name": "chictr_trials_details" }
 ]
 ```
 
 #### describe-table
+
 查看表的详细结构信息
 
 **输入**:
+
 - `table_name` (string): 表名
 
 **返回**: 列定义数组（包含列名和类型）
 
 **示例**:
+
 ```
 查询: describe-table clinical_trials
 ```
@@ -362,9 +368,11 @@ MCP SQLite 服务器环境验证
 ### 分析工具
 
 #### append_insight
+
 添加业务洞察到备忘录资源
 
 **输入**:
+
 - `insight` (string): 从数据分析中发现的业务洞察
 
 **返回**: 洞察添加确认信息
@@ -444,10 +452,11 @@ uv --version
 1. 检查数据库文件路径是否正确
 2. 确保路径使用绝对路径
 3. 检查文件是否存在：
+
    ```bash
    # Windows
-   dir "D:\projects\python-examples\spiders\cde\data\database.db"
-   
+   dir "D:\projects\spider-trials\spiders\cde\data\database.db"
+
    # Linux/macOS
    ls /path/to/database.db
    ```
@@ -461,16 +470,19 @@ uv --version
 **解决方法**:
 
 1. **检查配置文件格式**:
+
    - 确保 JSON 格式正确
    - 检查引号和逗号
    - 验证路径格式
 
 2. **检查数据库路径**:
+
    - 使用绝对路径
    - Windows 路径使用 `\\` 或 `/`
    - 确保文件存在且有读写权限
 
 3. **重启 IDE**:
+
    - 完全关闭 Cursor/VS Code
    - 重新打开
    - 检查 MCP 连接状态（通常在状态栏或设置中）
@@ -502,12 +514,14 @@ uv --version
 **解决方法**:
 
 1. **检查文件权限**:
+
    ```bash
    # Linux/macOS
    chmod 644 database.db
    ```
 
 2. **检查目录权限**:
+
    - 确保数据库文件所在目录有读取权限
    - 确保可以创建临时文件（WAL 模式需要）
 
@@ -523,36 +537,37 @@ uv --version
 
 ```json
 {
-    "mcpServers": {
-        "mcp-sqlite-cde": {
-            "command": "uvx",
-            "args": [
-                "mcp-server-sqlite",
-                "--db-path",
-                "D:\\projects\\python-examples\\spiders\\cde\\data\\database.db"
-            ]
-        },
-        "mcp-sqlite-ctr": {
-            "command": "uvx",
-            "args": [
-                "mcp-server-sqlite",
-                "--db-path",
-                "D:\\projects\\python-examples\\spiders\\ctr\\data\\database.db"
-            ]
-        },
-        "mcp-sqlite-custom": {
-            "command": "uvx",
-            "args": [
-                "mcp-server-sqlite",
-                "--db-path",
-                "D:\\projects\\python-examples\\data\\custom.db"
-            ]
-        }
+  "mcpServers": {
+    "mcp-sqlite-cde": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\spiders\\cde\\data\\database.db"
+      ]
+    },
+    "mcp-sqlite-ctr": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\spiders\\ctr\\data\\database.db"
+      ]
+    },
+    "mcp-sqlite-custom": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\custom.db"
+      ]
     }
+  }
 }
 ```
 
 **命名建议**:
+
 - 使用描述性的名称，如 `mcp-sqlite-项目名` 或 `mcp-sqlite-数据库名`
 - 保持命名一致性
 
@@ -596,21 +611,24 @@ pip install --upgrade uv
 
 1. **项目已归档**: 根据 PyPI 页面，`mcp-server-sqlite` 项目已被维护者标记为已归档（archived），不再会有新版本发布。但这不影响当前使用。
 
-2. **数据库路径**: 
+2. **数据库路径**:
+
    - 必须使用绝对路径
    - Windows 路径建议使用正斜杠或双反斜杠
    - 路径中的空格不需要特殊处理
 
-3. **并发访问**: 
+3. **并发访问**:
+
    - SQLite 支持多进程读取（使用 WAL 模式）
    - 建议在应用中使用 WAL 模式以提高并发性能
 
-4. **性能**: 
+4. **性能**:
+
    - 对于大型数据库，查询可能较慢
    - 建议使用索引优化查询性能
    - 复杂查询可能需要较长时间
 
-5. **安全性**: 
+5. **安全性**:
    - MCP 服务器可以执行任意 SQL 查询
    - 在生产环境中注意权限控制
    - 避免执行 DROP、DELETE 等危险操作
@@ -632,20 +650,23 @@ pip install --upgrade uv
 
 ## 💡 使用技巧
 
-1. **使用描述性查询**: 
+1. **使用描述性查询**:
+
    - "查询注册号为 CTR20130001 的临床试验详细信息"
    - "统计各个试验阶段的数量"
 
-2. **结合表结构文档**: 
+2. **结合表结构文档**:
+
    - 参考 `docs/12、数据库表结构说明-chictr_trials.md`
    - 参考 `docs/13、数据库表结构说明-chictr_trials_details.md`
    - 参考 `docs/14、数据库表结构说明-clinical_trials.md`
 
-3. **JSON 字段处理**: 
+3. **JSON 字段处理**:
+
    - 某些字段存储为 JSON 字符串，需要解析
    - 使用 `json.loads()` 解析 JSON 字段
 
-4. **批量查询**: 
+4. **批量查询**:
    - 可以一次查询多个表
    - 可以执行复杂的 JOIN 查询
 
@@ -663,4 +684,3 @@ pip install --upgrade uv
 ---
 
 **配置完成后，你就可以在 Cursor 中通过自然语言查询和操作 SQLite 数据库了！** 🎉
-

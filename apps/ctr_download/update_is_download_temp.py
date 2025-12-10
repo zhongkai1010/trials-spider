@@ -18,7 +18,7 @@ def main():
     """主函数"""
     # 配置路径
     folder_path = Path(r"D:\中国临床试验注册中心")
-    database_path = r"D:\projects\python-examples\data\database.db"
+    database_path = r"D:\projects\spider-trials\data\database.db"
 
     print("=" * 60)
     print("开始更新 is_download 字段")
