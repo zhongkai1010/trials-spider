@@ -12,6 +12,8 @@ def run(
     max_page: int,
     config: configparser.ConfigParser,
     logger: logging.Logger,
+    pages_pbar=None,
+    pbar_lock=None,
 ) -> None:
     """
     运行多线程任务，并支持 Ctrl+C 优雅中断。
@@ -24,6 +26,8 @@ def run(
         max_page: 需要处理的总数量（例如总页面数）
         config: 配置对象
         logger: 日志对象
+        pages_pbar: tqdm 进度条对象（可选）
+        pbar_lock: 进度条更新锁（可选，用于多线程安全更新）
     """
     # 创建共享的中断事件
     shutdown_event = threading.Event()
@@ -73,6 +77,8 @@ def run(
                     config=config,
                     shutdown_event=shutdown_event,
                     logger=logger,
+                    pages_pbar=pages_pbar,
+                    pbar_lock=pbar_lock,
                 )
                 futures.append(future)
 

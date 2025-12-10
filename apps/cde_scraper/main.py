@@ -1,8 +1,15 @@
 import os
+from threading import Lock
 from pathlib import Path
 
+from tqdm import tqdm
+
 from utils.config import load_config, get_thread_max_workers
-from utils.log import setup_logger_from_config
+from utils.log import (
+    restore_handlers_from_config,
+    setup_logger_from_config,
+    remove_console_handlers,
+)
 from run import run
 
 APP_NAME = "CDE临床试验数据采集"
@@ -44,9 +51,27 @@ def main():
     max_page = config.getint("task", "max_page", fallback=1000)
     logger.info(f"任务总量配置: max_page = {max_page}")
 
-    # 步骤6: 运行多线程任务（按范围分配给每个线程）
+    # 仅保留文件日志，将控制台日志移除，保证终端只显示 tqdm 进度条
+    remove_console_handlers(logger)
+
+    # 步骤6: 运行多线程任务（按范围分配给每个线程），使用 tqdm 展示实时进度
     logger.info("开始执行多线程任务，按范围分配给各线程")
-    run(max_workers=max_workers, max_page=max_page, config=config, logger=logger)
+    pbar = tqdm(total=max_page, desc=APP_NAME, unit="页")
+    pbar_lock = Lock()
+    try:
+        run(
+            max_workers=max_workers,
+            max_page=max_page,
+            config=config,
+            logger=logger,
+            pages_pbar=pbar,
+            pbar_lock=pbar_lock,
+        )
+    finally:
+        pbar.close()
+
+    # 恢复日志处理器
+    restore_handlers_from_config(logger, config, clear_all=False)
 
     # 显示程序结束信息
     logger.info("=" * 60)

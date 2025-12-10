@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any, Optional
 
 from playwright.sync_api import sync_playwright  # type: ignore
 
@@ -34,6 +35,8 @@ def execute_task(
     config: configparser.ConfigParser,
     shutdown_event: threading.Event,
     logger: logging.Logger,
+    pages_pbar: Optional[Any] = None,
+    pbar_lock: Optional[threading.Lock] = None,
 ) -> None:
     """
     执行具体的任务逻辑（浏览器操作）。
@@ -113,6 +116,13 @@ def execute_task(
                     )
                     processed_count += 1
                     fail_count += 1
+                    # 更新进度条
+                    if pages_pbar is not None:
+                        if pbar_lock is not None:
+                            with pbar_lock:
+                                pages_pbar.update(1)
+                        else:
+                            pages_pbar.update(1)
                     continue
 
                 # 步骤6.3: 处理单个页面（包含内部的异常处理）
@@ -134,6 +144,14 @@ def execute_task(
                         success_count += 1
                     else:
                         fail_count += 1
+
+                    # 更新进度条
+                    if pages_pbar is not None:
+                        if pbar_lock is not None:
+                            with pbar_lock:
+                                pages_pbar.update(1)
+                        else:
+                            pages_pbar.update(1)
 
                     # 步骤6.4: 导航到下一页
                     if i < end_index:
@@ -161,6 +179,14 @@ def execute_task(
                         i,
                         e,
                     )
+
+                    # 更新进度条
+                    if pages_pbar is not None:
+                        if pbar_lock is not None:
+                            with pbar_lock:
+                                pages_pbar.update(1)
+                        else:
+                            pages_pbar.update(1)
 
                     # 步骤6.5: 处理浏览器连接断开的致命错误
                     if is_browser_connection_error(e):
