@@ -1,7 +1,12 @@
 import logging
 import os
 import threading
-from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+from concurrent.futures import (
+    CancelledError,
+    FIRST_COMPLETED,
+    ThreadPoolExecutor,
+    wait,
+)
 from typing import Dict, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -12,7 +17,9 @@ from utils.log import (
     format_thread_assignment,
     format_thread_wait_start,
     format_thread_execution_error,
+    remove_console_handlers,
 )
+from utils.thread import split_index_range
 
 
 def run(
@@ -40,41 +47,27 @@ def run(
     # 创建共享的中断事件
     shutdown_event = threading.Event()
 
+    # 计算并记录任务区间，随后移除控制台日志以保护 tqdm 显示
+    if max_page <= 0 or max_workers <= 0:
+        logger.warning("max_page 或 max_workers 配置不合法，跳过执行")
+        return
+    task_ranges = split_index_range(max_page, max_workers, start_index=1)
+    if not task_ranges:
+        logger.warning("无法分配任务区间，跳过执行")
+        return
+    for worker_id, start_index, end_index in task_ranges:
+        count = end_index - start_index + 1
+        logger.info(format_thread_assignment(worker_id, start_index, end_index, count))
+
+    # 移除控制台 handler，避免日志干扰 tqdm 进度条显示
+    remove_console_handlers(logger)
+
     try:
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             futures = []
+            future_meta = {}
 
-            # TODO-08: 线程分配逻辑优化 - 参考 ctr_scraper/utils/thread.py 的 split_page_range() 函数
-            #       提取为独立函数，提高可读性和可测试性
-            # 计算每个线程的起始和结束范围
-            if max_page <= 0 or max_workers <= 0:
-                logger.warning("max_page 或 max_workers 配置不合法，跳过执行")
-                return
-
-            base = max_page // max_workers
-            remainder = max_page % max_workers
-
-            current_start = 1
-            for worker_id in range(1, max_workers + 1):
-                # 为前 remainder 个线程多分配 1 个
-                count = base + (1 if worker_id <= remainder else 0)
-                if count <= 0:
-                    logger.info("线程 %s 未分配任务，跳过", worker_id)
-                    continue
-
-                start_index = current_start
-                end_index = start_index + count - 1
-                if start_index > max_page:
-                    logger.info("线程 %s 起始位置超过 max_page，跳过", worker_id)
-                    break
-                if end_index > max_page:
-                    end_index = max_page
-                    count = end_index - start_index + 1
-
-                logger.info(
-                    format_thread_assignment(worker_id, start_index, end_index, count)
-                )
-
+            for worker_id, start_index, end_index in task_ranges:
                 future = executor.submit(
                     execute_task,
                     worker_id=worker_id,
@@ -87,10 +80,11 @@ def run(
                     pbar_lock=pbar_lock,
                 )
                 futures.append(future)
-
-                current_start = end_index + 1
-                if current_start > max_page:
-                    break
+                future_meta[future] = {
+                    "worker_id": worker_id,
+                    "start_index": start_index,
+                    "end_index": end_index,
+                }
 
             # 等待所有线程完成，使用 wait 配合超时可以更快响应中断
             try:
@@ -101,6 +95,10 @@ def run(
                         remaining_futures, timeout=0.1, return_when=FIRST_COMPLETED
                     )
                     for future in done:
+                        meta = future_meta.get(future, {})
+                        worker_id = meta.get("worker_id")
+                        start_index = meta.get("start_index")
+                        end_index = meta.get("end_index")
                         try:
                             logger.debug(
                                 f"等待线程完成，剩余: {len(remaining_futures)}"
@@ -109,12 +107,27 @@ def run(
                             logger.debug(
                                 f"线程已完成，剩余: {len(remaining_futures) - 1}"
                             )
+                        except CancelledError as e:
+                            logger.warning(
+                                format_thread_execution_error(
+                                    worker_id,
+                                    start_index,
+                                    end_index,
+                                    e,
+                                    len(remaining_futures) - 1,
+                                    cancelled=True,
+                                )
+                            )
                         except Exception as e:
-                            # TODO-09: 错误处理优化 - 区分不同类型的异常，提供更详细的错误信息
                             logger.error(
                                 format_thread_execution_error(
-                                    e, len(remaining_futures) - 1
-                                )
+                                    worker_id,
+                                    start_index,
+                                    end_index,
+                                    e,
+                                    len(remaining_futures) - 1,
+                                ),
+                                exc_info=True,
                             )
                         remaining_futures.remove(future)
                 logger.info("所有线程正常完成")

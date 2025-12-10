@@ -471,15 +471,35 @@ def format_thread_wait_start(remaining_count: int) -> str:
     return f"开始等待所有线程完成，剩余线程数: {remaining_count}"
 
 
-def format_thread_execution_error(error: Exception, remaining_count: int) -> str:
+def format_thread_execution_error(
+    worker_id: int | None,
+    start_index: int | None,
+    end_index: int | None,
+    error: Exception,
+    remaining_count: int,
+    cancelled: bool = False,
+) -> str:
     """格式化线程执行异常日志
 
     Args:
+        worker_id: 工作线程 ID（可能为空）
+        start_index: 起始位置（可能为空）
+        end_index: 结束位置（可能为空）
         error: 异常对象
         remaining_count: 剩余线程数
+        cancelled: 是否为被取消的 future
 
     Returns:
         str: 格式化后的日志消息
     """
     error_type = type(error).__name__
-    return f"线程执行异常: {error_type} - {error}, 剩余: {remaining_count}"
+    range_info = (
+        f"线程 {worker_id} 范围[{start_index}-{end_index}] "
+        if worker_id is not None and start_index is not None and end_index is not None
+        else ""
+    )
+    status_prefix = "线程被取消" if cancelled else "线程执行异常"
+    return (
+        f"{range_info}{status_prefix}: {error_type} - {error}, "
+        f"剩余: {remaining_count}"
+    )

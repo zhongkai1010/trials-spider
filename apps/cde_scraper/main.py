@@ -8,7 +8,6 @@ from utils.config import load_config, build_config
 from utils.log import (
     restore_handlers_from_config,
     setup_logger_from_config,
-    remove_console_handlers,
 )
 from utils.constants import APP_NAME
 from run import run
@@ -56,9 +55,6 @@ def main():
     max_page = scraper_config.get("max_page", 1000)
     logger.info(f"线程池配置: max_workers = {max_workers}")
     logger.info(f"任务总量配置: max_page = {max_page}")
-
-    # 仅保留文件日志，将控制台日志移除，保证终端只显示 tqdm 进度条
-    remove_console_handlers(logger)
 
     # 步骤6: 运行多线程任务（按范围分配给每个线程），使用 tqdm 展示实时进度
     logger.info("开始执行多线程任务，按范围分配给各线程")
