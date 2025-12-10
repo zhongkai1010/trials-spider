@@ -4,15 +4,14 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from utils.config import load_config, get_thread_max_workers
+from utils.config import load_config, build_config
 from utils.log import (
     restore_handlers_from_config,
     setup_logger_from_config,
     remove_console_handlers,
 )
+from utils.constants import APP_NAME
 from run import run
-
-APP_NAME = "CDE临床试验数据采集"
 
 
 def main():
@@ -43,12 +42,19 @@ def main():
     logger.info(f"{APP_NAME} 任务开始执行")
     logger.info("=" * 60)
 
-    # 步骤4: 读取线程配置
-    max_workers = get_thread_max_workers(config, default=10)
-    logger.info(f"线程池配置: max_workers = {max_workers}")
+    # 步骤4: 使用统一的 build_config() 函数解析所有配置（包含配置验证）
+    try:
+        scraper_config = build_config(config, config_path)
+        logger.info("步骤4完成: 配置参数解析完成")
+    except ValueError as exc:
+        logger.error("配置验证失败:")
+        logger.error(str(exc))
+        logger.error("=" * 60)
+        return
 
-    # 步骤5: 读取任务总量配置（max_page）
-    max_page = config.getint("task", "max_page", fallback=1000)
+    max_workers = scraper_config.get("max_workers", 5)
+    max_page = scraper_config.get("max_page", 1000)
+    logger.info(f"线程池配置: max_workers = {max_workers}")
     logger.info(f"任务总量配置: max_page = {max_page}")
 
     # 仅保留文件日志，将控制台日志移除，保证终端只显示 tqdm 进度条
@@ -62,7 +68,7 @@ def main():
         run(
             max_workers=max_workers,
             max_page=max_page,
-            config=config,
+            scraper_config=scraper_config,
             logger=logger,
             pages_pbar=pbar,
             pbar_lock=pbar_lock,

@@ -11,6 +11,13 @@ from typing import Optional
 
 from playwright.sync_api import Page  # type: ignore
 
+from utils.file import get_filename, save_page
+from utils.log import (
+    format_page_save_success,
+    format_page_process_success,
+    format_page_process_error,
+)
+
 
 def navigate_to_detail_page(
     page: Page, target_url: str, logger: logging.Logger
@@ -51,17 +58,24 @@ def go_to_next_trial(
     """
     跳转到指定的试验页面。
 
+    本函数通过调用页面上的 JavaScript 函数 `gotopage()` 来跳转到指定页面。
+    如果函数不存在或执行失败，会尝试刷新页面并重试。
+
     Args:
         page: Playwright 页面对象
         page_num: 目标页面序号
         logger: 日志对象
-        max_retries: 最大重试次数（默认 10）
-        max_refresh_retries: 最大刷新重试次数（默认 2）
-        shutdown_event: 优雅退出的事件（可选）
+        max_retries: 最大重试次数（默认 10，应与配置文件 [retry] max_retries 保持一致）
+        max_refresh_retries: 最大刷新重试次数（默认 2，应与配置文件 [retry] max_refresh_retries 保持一致）
+        shutdown_event: 优雅退出的事件（可选），用于响应中断信号
 
     Raises:
         Exception: 如果所有重试策略都失败，抛出异常
         KeyboardInterrupt: 如果接收到中断信号
+
+    Note:
+        - 默认值仅作为后备值，实际使用时应该从配置文件中读取并传递
+        - 默认值应该与 config.ini 中 [retry] 部分的默认值保持一致
     """
     refresh_count = 0  # 刷新重试次数
 
@@ -146,37 +160,6 @@ def go_to_next_trial(
     time.sleep(1)
 
 
-def get_filename(page: Page) -> str:
-    """
-    获取并格式化文件名。
-
-    Args:
-        page: Playwright 页面对象
-
-    Returns:
-        str: 格式化后的文件名，已去除特殊字符
-    """
-    all_elements = page.locator(
-        "#collapseTwo > div > table:nth-child(2) > tbody > tr:nth-child(1) > td"
-    ).all()
-
-    for elem in all_elements:
-        text = elem.text_content()
-        if text is None:
-            continue
-
-        filename = text.strip()
-
-        # 清理文件名，去除特殊字符
-        filename = filename.replace("/", "-").replace("\\", "-").replace(":", "-")
-        filename = filename.replace("*", "-").replace("?", "-").replace('"', "-")
-        filename = filename.replace("<", "-").replace(">", "-").replace("|", "-")
-        filename = filename.strip()[:100]  # 限制文件名长度
-
-        return filename
-    return ""
-
-
 def process_single_page(
     page: Page,
     page_num: int,
@@ -192,6 +175,12 @@ def process_single_page(
     """
     处理单个页面（提取文件名、保存文件）。
 
+    本函数负责处理单个页面的完整流程：
+    1. 设置页面超时时间
+    2. 尝试获取文件名（支持重试机制）
+    3. 保存页面内容到文件
+    4. 记录处理结果日志
+
     Args:
         page: Playwright 页面对象
         page_num: 当前页面号
@@ -201,11 +190,18 @@ def process_single_page(
         end_index: 结束位置（用于日志）
         page_timeout: 页面超时时间（毫秒）
         logger: 日志对象
-        filename_retry_limit: 获取文件名的最大重试次数
+        filename_retry_limit: 获取文件名的最大重试次数（默认 3，应与配置文件 [retry] filename_retry_limit 保持一致）
         shutdown_event: 关闭事件（可选），用于在处理中断任务
 
     Returns:
-        bool: 是否成功处理
+        bool: 是否成功处理。True 表示成功，False 表示失败（如无法获取文件名）
+
+    Raises:
+        KeyboardInterrupt: 当接收到中断信号时抛出
+
+    Note:
+        - 默认值仅作为后备值，实际使用时应该从配置文件中读取并传递
+        - 默认值应该与 config.ini 中 [retry] 部分的默认值保持一致
     """
     try:
         # 步骤1: 设置页面超时时间
@@ -261,8 +257,6 @@ def process_single_page(
         # 步骤3: 保存页面内容到文件
         if shutdown_event and shutdown_event.is_set():
             raise KeyboardInterrupt("接收到中断信号，停止页面保存")
-        from utils.file import save_page
-
         filepath = save_page(page, filename, save_dir)
 
         # 步骤4: 确保 filepath 是绝对路径（用于日志记录）
@@ -270,19 +264,12 @@ def process_single_page(
 
         # 步骤5: 记录页面保存成功的日志信息（使用绝对路径）
         logger.info(
-            "线程 %s 范围[%s-%s] 当前第%s项 页面已保存到: %s",
-            worker_id,
-            start_index,
-            end_index,
-            page_num,
-            filepath_abs,
+            format_page_save_success(
+                worker_id, start_index, end_index, page_num, filepath_abs
+            )
         )
         logger.info(
-            "线程 %s 范围[%s-%s] 当前第%s项 处理成功",
-            worker_id,
-            start_index,
-            end_index,
-            page_num,
+            format_page_process_success(worker_id, start_index, end_index, page_num)
         )
 
         return True
@@ -290,11 +277,6 @@ def process_single_page(
     except (TimeoutError, RuntimeError, ValueError) as e:
         # 捕获页面处理异常，记录错误日志
         logger.error(
-            "线程 %s 范围[%s-%s] 当前第%s项 处理失败: %s",
-            worker_id,
-            start_index,
-            end_index,
-            page_num,
-            e,
+            format_page_process_error(worker_id, start_index, end_index, page_num, e)
         )
         return False

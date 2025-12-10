@@ -1,75 +1,192 @@
 """CDE 数据抓取任务处理模块
 
 提供线程级别的页面处理逻辑，包括页面抓取、文件保存等功能。
+
+本模块是 CDE 数据抓取程序的核心任务处理模块，负责：
+- 浏览器资源的创建和管理（使用上下文管理器确保资源正确释放）
+- 页面导航和数据抓取
+- HTML 文件保存
+- 错误处理和重试机制
+- 进度条更新
+- 优雅的中断处理（支持 Ctrl+C）
+
+主要函数：
+    execute_task: 执行具体的抓取任务，处理指定范围内的页面
+
+使用示例：
+    基本用法（在 run.py 中调用）：
+
+    >>> import logging
+    >>> import threading
+    >>> from task import execute_task
+    >>>
+    >>> # 准备配置
+    >>> scraper_config = {
+    ...     "target_url": "https://example.com",
+    ...     "save_dir": Path("./data/html"),
+    ...     "page_timeout": 60000,
+    ...     "max_retries": 10,
+    ...     "max_refresh_retries": 2,
+    ...     "filename_retry_limit": 3,
+    ... }
+    >>>
+    >>> # 创建日志对象和关闭事件
+    >>> logger = logging.getLogger(__name__)
+    >>> shutdown_event = threading.Event()
+    >>>
+    >>> # 执行任务（处理第 1 到第 10 页）
+    >>> execute_task(
+    ...     worker_id=1,
+    ...     start_index=1,
+    ...     end_index=10,
+    ...     scraper_config=scraper_config,
+    ...     shutdown_event=shutdown_event,
+    ...     logger=logger,
+    ... )
+
+注意事项：
+    - 本模块使用 Playwright 进行浏览器自动化操作
+    - 浏览器资源通过上下文管理器自动管理，无需手动清理
+    - 支持多线程并发执行，每个线程处理不同的页面范围
+    - 支持优雅中断，可以通过 shutdown_event 通知线程退出
+    - 进度条更新是线程安全的，使用锁保护更新操作
 """
 
-import configparser
 import logging
 import os
 import sys
 import threading
-import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Dict, Optional, TYPE_CHECKING
 
 from playwright.sync_api import sync_playwright  # type: ignore
+
+if TYPE_CHECKING:
+    from tqdm import tqdm as TqdmType
 
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from common.browser import (
-    create_browser,
-    create_browser_context,
+    create_browser_context_from_config,
     create_browser_page,
-    cleanup_browser_resources,
     is_browser_connection_error,
 )
+from utils.browser import browser_resource_manager
 
 from utils.page import navigate_to_detail_page, go_to_next_trial, process_single_page
+from utils.log import (
+    format_task_range_start,
+    format_task_range_complete,
+    format_task_range_interrupted,
+    format_shutdown_signal_detected,
+    format_page_none_error,
+    format_page_process_error,
+    format_browser_connection_error,
+    format_task_end,
+    format_unhandled_exception,
+)
+from utils.progress import update_progress_bar
+from utils.constants import (
+    TASK_STATUS_COMPLETED,
+    TASK_STATUS_USER_INTERRUPTED,
+    TASK_STATUS_BROWSER_CONNECTION_ERROR,
+)
 
 
 def execute_task(
     worker_id: int,
     start_index: int,
     end_index: int,
-    config: configparser.ConfigParser,
+    scraper_config: Dict,
     shutdown_event: threading.Event,
     logger: logging.Logger,
-    pages_pbar: Optional[Any] = None,
+    pages_pbar: Optional["TqdmType"] = None,
     pbar_lock: Optional[threading.Lock] = None,
 ) -> None:
     """
     执行具体的任务逻辑（浏览器操作）。
 
+    本函数是线程级别的任务执行函数，负责处理指定范围内的页面抓取任务。
+    使用 Playwright 进行浏览器自动化，自动管理浏览器资源，支持错误处理和重试。
+
+    执行流程：
+        1. 初始化 Playwright 实例
+        2. 创建浏览器和上下文（根据配置）
+        3. 使用上下文管理器管理资源生命周期
+        4. 初始化页面并导航到起始位置
+        5. 循环处理范围内的每一页：
+           - 检查中断信号
+           - 验证页面对象有效性
+           - 处理单个页面（保存 HTML 文件）
+           - 更新进度条
+           - 导航到下一页
+        6. 记录最终状态和统计信息
+        7. 自动清理浏览器资源（通过上下文管理器）
+
     Args:
-        worker_id: 工作线程 ID
-        start_index: 起始位置（包含）
-        end_index: 结束位置（包含）
-        config: 配置对象
-        shutdown_event: 关闭事件，用于通知线程退出
-        logger: 日志对象
+        worker_id: 工作线程 ID，用于日志标识和资源管理
+        start_index: 起始位置（包含），页面编号的起始值
+        end_index: 结束位置（包含），页面编号的结束值
+        scraper_config: 抓取任务配置字典，包含以下键：
+            - target_url: 目标 URL
+            - save_dir: 保存目录（Path 对象）
+            - page_timeout: 页面超时时间（毫秒）
+            - max_retries: 最大重试次数
+            - max_refresh_retries: 最大刷新重试次数
+            - filename_retry_limit: 文件名重试限制
+        shutdown_event: 关闭事件（threading.Event），用于通知线程退出
+        logger: 日志对象，用于记录执行过程
+        pages_pbar: tqdm 进度条对象（可选），用于显示进度
+        pbar_lock: 进度条更新锁（可选），用于多线程安全更新进度条
+
+    Returns:
+        None: 函数不返回值，结果通过日志和进度条展示
+
+    Raises:
+        KeyboardInterrupt: 当收到用户中断信号时抛出（会被捕获并优雅退出）
+        Exception: 其他未预期的异常会被捕获并记录日志
+
+    示例：
+        >>> import logging
+        >>> import threading
+        >>> from pathlib import Path
+        >>> from task import execute_task
+        >>>
+        >>> logger = logging.getLogger(__name__)
+        >>> shutdown_event = threading.Event()
+        >>> scraper_config = {
+        ...     "target_url": "https://www.chinadrugtrials.org.cn",
+        ...     "save_dir": Path("./data/html"),
+        ...     "page_timeout": 60000,
+        ...     "max_retries": 10,
+        ...     "max_refresh_retries": 2,
+        ...     "filename_retry_limit": 3,
+        ... }
+        >>>
+        >>> # 执行任务：处理第 1 到第 5 页
+        >>> execute_task(
+        ...     worker_id=1,
+        ...     start_index=1,
+        ...     end_index=5,
+        ...     scraper_config=scraper_config,
+        ...     shutdown_event=shutdown_event,
+        ...     logger=logger,
+        ... )
+
+    注意事项：
+        - 函数使用上下文管理器自动管理浏览器资源，无需手动清理
+        - 支持通过 shutdown_event 优雅中断执行
+        - 进度条更新是线程安全的（如果提供了 pbar_lock）
+        - 浏览器连接错误会自动检测并通知所有线程退出
     """
-    logger.info(
-        "线程 %s 范围[%s-%s] 开始执行",
-        worker_id,
-        start_index,
-        end_index,
-    )
+    logger.info(format_task_range_start(worker_id, start_index, end_index))
 
     # 步骤1: 初始化 Playwright 实例
     with sync_playwright() as playwright:
-        # 步骤2: 初始化浏览器资源 (browser, context)
-        headless = config.getboolean("browser", "headless", fallback=True)
-        slow_mo = config.getint("browser", "slow_mo", fallback=500)
-
-        browser = create_browser(playwright, headless=headless, slow_mo=slow_mo)
-        context = create_browser_context(
-            browser,
-            viewport_width=1920,
-            viewport_height=1080,
-            locale="zh-CN",
-            timezone_id="Asia/Shanghai",
-            permissions=["geolocation"],
+        # 步骤2: 使用配置创建浏览器和上下文
+        browser, context = create_browser_context_from_config(
+            playwright, scraper_config
         )
 
         # 步骤3: 初始化页面、结果和统计变量
@@ -79,214 +196,171 @@ def execute_task(
         fail_count = 0
         total_pages = end_index - start_index + 1
 
-        # 步骤4: 主逻辑 try...finally 块，确保资源最终被清理
-        try:
-            # 步骤5: 页面初始化与导航
-            target_url = config.get("browser", "target_url", fallback="")
-            save_dir_str = config.get("task", "save_dir", fallback="")
-            save_dir = Path(save_dir_str) if save_dir_str else Path(".")
-            page_timeout = config.getint("browser", "page_timeout", fallback=60) * 1000
+        # 步骤4: 使用上下文管理器管理浏览器资源，确保资源最终被清理
+        with browser_resource_manager(
+            browser, context, page, worker_id, start_index, end_index, logger
+        ):
+            # 步骤5: 主逻辑 try...except 块，处理业务逻辑和异常
+            try:
+                # 步骤5.1: 页面初始化与导航
+                target_url = scraper_config.get("target_url", "")
+                save_dir = scraper_config.get("save_dir", Path("."))
+                page_timeout = scraper_config.get("page_timeout", 60000)
 
-            page = create_browser_page(context)
-            detail_page = navigate_to_detail_page(page, target_url, logger)
-            go_to_next_trial(
-                detail_page, start_index, logger, shutdown_event=shutdown_event
-            )
+                page = create_browser_page(context)
+                detail_page = navigate_to_detail_page(page, target_url, logger)
+                go_to_next_trial(
+                    detail_page,
+                    start_index,
+                    logger,
+                    max_retries=scraper_config.get("max_retries", 10),
+                    max_refresh_retries=scraper_config.get("max_refresh_retries", 2),
+                    shutdown_event=shutdown_event,
+                )
 
-            # 步骤6: 循环处理指定范围内的每一页
-            for i in range(start_index, end_index + 1):
-                # 步骤6.1: 检查外部中断信号
-                if shutdown_event.is_set():
-                    logger.warning(
-                        "线程 %s 范围[%s-%s] 检测到关闭信号，正在退出...",
-                        worker_id,
-                        start_index,
-                        end_index,
-                    )
-                    break
-
-                # 步骤6.2: 验证页面对象是否有效
-                if detail_page is None:
-                    logger.error(
-                        "线程 %s 范围[%s-%s] 页面对象为 None，无法处理第 %s 页，跳过",
-                        worker_id,
-                        start_index,
-                        end_index,
-                        i,
-                    )
-                    processed_count += 1
-                    fail_count += 1
-                    # 更新进度条
-                    if pages_pbar is not None:
-                        if pbar_lock is not None:
-                            with pbar_lock:
-                                pages_pbar.update(1)
-                        else:
-                            pages_pbar.update(1)
-                    continue
-
-                # 步骤6.3: 处理单个页面（包含内部的异常处理）
-                try:
-                    page_result = process_single_page(
-                        detail_page,
-                        i,
-                        save_dir,
-                        worker_id,
-                        start_index,
-                        end_index,
-                        page_timeout,
-                        logger,
-                        filename_retry_limit=3,
-                        shutdown_event=shutdown_event,
-                    )
-                    processed_count += 1
-                    if bool(page_result):
-                        success_count += 1
-                    else:
-                        fail_count += 1
-
-                    # 更新进度条
-                    if pages_pbar is not None:
-                        if pbar_lock is not None:
-                            with pbar_lock:
-                                pages_pbar.update(1)
-                        else:
-                            pages_pbar.update(1)
-
-                    # 步骤6.4: 导航到下一页
-                    if i < end_index:
-                        go_to_next_trial(
-                            detail_page, i + 1, logger, shutdown_event=shutdown_event
-                        )
-
-                except KeyboardInterrupt:
-                    logger.warning(
-                        "线程 %s 范围[%s-%s] 收到用户中断信号，当前页(%s)处理完成后退出",
-                        worker_id,
-                        start_index,
-                        end_index,
-                        i,
-                    )
-                    break
-                except Exception as e:
-                    processed_count += 1
-                    fail_count += 1
-                    logger.error(
-                        "线程 %s 范围[%s-%s] 处理第 %s 页时出错: %s",
-                        worker_id,
-                        start_index,
-                        end_index,
-                        i,
-                        e,
-                    )
-
-                    # 更新进度条
-                    if pages_pbar is not None:
-                        if pbar_lock is not None:
-                            with pbar_lock:
-                                pages_pbar.update(1)
-                        else:
-                            pages_pbar.update(1)
-
-                    # 步骤6.5: 处理浏览器连接断开的致命错误
-                    if is_browser_connection_error(e):
+                # 步骤6: 循环处理指定范围内的每一页
+                for i in range(start_index, end_index + 1):
+                    # 步骤6.1: 检查外部中断信号
+                    if shutdown_event.is_set():
                         logger.warning(
-                            "线程 %s 范围[%s-%s] 检测到浏览器连接错误，通知所有线程退出",
+                            format_shutdown_signal_detected(
+                                worker_id, start_index, end_index
+                            )
+                        )
+                        break
+
+                    # 步骤6.2: 验证页面对象是否有效
+                    if detail_page is None:
+                        logger.error(
+                            format_page_none_error(worker_id, start_index, end_index, i)
+                        )
+                        processed_count += 1
+                        fail_count += 1
+                        # 更新进度条
+                        update_progress_bar(pages_pbar, pbar_lock)
+                        continue
+
+                    # 步骤6.3: 处理单个页面（包含内部的异常处理）
+                    try:
+                        page_result = process_single_page(
+                            detail_page,
+                            i,
+                            save_dir,
                             worker_id,
                             start_index,
                             end_index,
+                            page_timeout,
+                            logger,
+                            filename_retry_limit=scraper_config.get(
+                                "filename_retry_limit", 3
+                            ),
+                            shutdown_event=shutdown_event,
                         )
-                        # 标记浏览器相关资源失效，避免后续清理时报错
-                        browser = None
-                        context = None
-                        page = None
-                        # 通知线程池中的所有任务尽快退出
-                        shutdown_event.set()
+                        processed_count += 1
+                        if bool(page_result):
+                            success_count += 1
+                        else:
+                            fail_count += 1
+
+                        # 更新进度条
+                        update_progress_bar(pages_pbar, pbar_lock)
+
+                        # 步骤6.4: 导航到下一页
+                        if i < end_index:
+                            go_to_next_trial(
+                                detail_page,
+                                i + 1,
+                                logger,
+                                max_retries=scraper_config.get("max_retries", 10),
+                                max_refresh_retries=scraper_config.get(
+                                    "max_refresh_retries", 2
+                                ),
+                                shutdown_event=shutdown_event,
+                            )
+
+                    except KeyboardInterrupt:
+                        logger.warning(
+                            format_shutdown_signal_detected(
+                                worker_id, start_index, end_index
+                            )
+                        )
                         break
+                    except Exception as e:
+                        processed_count += 1
+                        fail_count += 1
+                        logger.error(
+                            format_page_process_error(
+                                worker_id, start_index, end_index, i, e
+                            )
+                        )
 
-        # 步骤7: 捕获顶层中断和异常
-        except KeyboardInterrupt:
-            logger.warning(
-                "线程 %s 范围[%s-%s] 收到用户中断信号，正在优雅退出",
-                worker_id,
-                start_index,
-                end_index,
-            )
+                        # 更新进度条
+                        update_progress_bar(pages_pbar, pbar_lock)
 
-        except Exception as e:
-            logger.error(
-                "线程 %s 范围[%s-%s] 发生未处理的异常: %s",
-                worker_id,
-                start_index,
-                end_index,
-                e,
-                exc_info=True,
-            )
-            fail_count += total_pages - processed_count
-            processed_count = total_pages
+                        # 步骤6.5: 处理浏览器连接断开的致命错误
+                        if is_browser_connection_error(e):
+                            logger.warning(
+                                format_browser_connection_error(
+                                    worker_id, start_index, end_index
+                                )
+                            )
+                            # 标记浏览器相关资源失效，避免后续清理时报错
+                            browser = None
+                            context = None
+                            page = None
+                            # 通知线程池中的所有任务尽快退出
+                            shutdown_event.set()
+                            break
 
-        # 步骤8: 兜底清理与结果构建
-        finally:
-            # 步骤8.1: 确定最终状态
-            is_interrupted = shutdown_event.is_set() or (processed_count < total_pages)
-            status = (
-                "user_interrupted"
-                if is_interrupted and browser is not None
-                else "completed"
-            )
-            if browser is None:
-                status = "browser_connection_error"
-
-            # 步骤8.2: 记录最终状态日志
-            if status == "user_interrupted":
+            # 步骤7: 捕获顶层中断和异常
+            except KeyboardInterrupt:
                 logger.warning(
-                    "线程 %s 范围[%s-%s] 因用户中断退出: 已完成 %s/%s 页",
-                    worker_id,
-                    start_index,
-                    end_index,
-                    processed_count,
-                    total_pages,
-                )
-            elif status == "completed":
-                logger.info(
-                    "线程 %s 范围[%s-%s] 完成处理: 成功 %s, 失败 %s, 总计 %s",
-                    worker_id,
-                    start_index,
-                    end_index,
-                    success_count,
-                    fail_count,
-                    processed_count,
+                    format_shutdown_signal_detected(worker_id, start_index, end_index)
                 )
 
-            # 步骤8.3: 清理浏览器资源（仅在浏览器仍然有效时执行）
-            cleanup_start_time = time.time()
-            if browser or context or page:
-                try:
-                    cleanup_browser_resources(browser, context, page, worker_id, logger)
-                except Exception as cleanup_error:
+            except Exception as e:
+                logger.error(
+                    format_unhandled_exception(worker_id, start_index, end_index, e),
+                    exc_info=True,
+                )
+                fail_count += total_pages - processed_count
+                processed_count = total_pages
+
+            # 步骤8: 记录最终状态日志
+            finally:
+                # 步骤8.1: 确定最终状态
+                is_interrupted = shutdown_event.is_set() or (
+                    processed_count < total_pages
+                )
+                status = (
+                    TASK_STATUS_USER_INTERRUPTED
+                    if is_interrupted and browser is not None
+                    else TASK_STATUS_COMPLETED
+                )
+                if browser is None:
+                    status = TASK_STATUS_BROWSER_CONNECTION_ERROR
+
+                # 步骤8.2: 记录最终状态日志
+                if status == TASK_STATUS_USER_INTERRUPTED:
                     logger.warning(
-                        "线程 %s 范围[%s-%s] 清理浏览器资源时发生异常: %s",
-                        worker_id,
-                        start_index,
-                        end_index,
-                        cleanup_error,
+                        format_task_range_interrupted(
+                            worker_id,
+                            start_index,
+                            end_index,
+                            processed_count,
+                            total_pages,
+                        )
+                    )
+                elif status == TASK_STATUS_COMPLETED:
+                    logger.info(
+                        format_task_range_complete(
+                            worker_id,
+                            start_index,
+                            end_index,
+                            processed_count,
+                            success_count,
+                            fail_count,
+                        )
                     )
 
-            # 步骤8.4: 记录清理耗时
-            cleanup_duration_ms = int((time.time() - cleanup_start_time) * 1000)
-            if cleanup_duration_ms > 1000:
-                logger.warning(
-                    "线程 %s 范围[%s-%s] 资源清理耗时较长: %sms",
-                    worker_id,
-                    start_index,
-                    end_index,
-                    cleanup_duration_ms,
-                )
-
-    logger.info(
-        "线程 %s 范围[%s-%s] 结束线程，共处理 %s 个",
-        worker_id,
-        start_index,
-        end_index,
-        processed_count,
-    )
+    logger.info(format_task_end(worker_id, start_index, end_index, processed_count))

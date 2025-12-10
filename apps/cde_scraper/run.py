@@ -1,19 +1,27 @@
-import configparser
 import logging
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+from typing import Dict, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tqdm import tqdm as TqdmType
 
 from task import execute_task
+from utils.log import (
+    format_thread_assignment,
+    format_thread_wait_start,
+    format_thread_execution_error,
+)
 
 
 def run(
     max_workers: int,
     max_page: int,
-    config: configparser.ConfigParser,
+    scraper_config: Dict,
     logger: logging.Logger,
-    pages_pbar=None,
-    pbar_lock=None,
+    pages_pbar: Optional["TqdmType"] = None,
+    pbar_lock: Optional[threading.Lock] = None,
 ) -> None:
     """
     运行多线程任务，并支持 Ctrl+C 优雅中断。
@@ -24,7 +32,7 @@ def run(
     Args:
         max_workers: 最大工作线程数
         max_page: 需要处理的总数量（例如总页面数）
-        config: 配置对象
+        scraper_config: 抓取任务配置字典
         logger: 日志对象
         pages_pbar: tqdm 进度条对象（可选）
         pbar_lock: 进度条更新锁（可选，用于多线程安全更新）
@@ -36,6 +44,8 @@ def run(
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             futures = []
 
+            # TODO-08: 线程分配逻辑优化 - 参考 ctr_scraper/utils/thread.py 的 split_page_range() 函数
+            #       提取为独立函数，提高可读性和可测试性
             # 计算每个线程的起始和结束范围
             if max_page <= 0 or max_workers <= 0:
                 logger.warning("max_page 或 max_workers 配置不合法，跳过执行")
@@ -62,11 +72,7 @@ def run(
                     count = end_index - start_index + 1
 
                 logger.info(
-                    "分配线程 %s 处理范围[%s-%s]，共 %s 个",
-                    worker_id,
-                    start_index,
-                    end_index,
-                    count,
+                    format_thread_assignment(worker_id, start_index, end_index, count)
                 )
 
                 future = executor.submit(
@@ -74,7 +80,7 @@ def run(
                     worker_id=worker_id,
                     start_index=start_index,
                     end_index=end_index,
-                    config=config,
+                    scraper_config=scraper_config,
                     shutdown_event=shutdown_event,
                     logger=logger,
                     pages_pbar=pages_pbar,
@@ -89,9 +95,7 @@ def run(
             # 等待所有线程完成，使用 wait 配合超时可以更快响应中断
             try:
                 remaining_futures = set(futures)
-                logger.info(
-                    f"开始等待所有线程完成，剩余线程数: {len(remaining_futures)}"
-                )
+                logger.info(format_thread_wait_start(len(remaining_futures)))
                 while remaining_futures:
                     done, not_done = wait(
                         remaining_futures, timeout=0.1, return_when=FIRST_COMPLETED
@@ -106,8 +110,11 @@ def run(
                                 f"线程已完成，剩余: {len(remaining_futures) - 1}"
                             )
                         except Exception as e:
+                            # TODO-09: 错误处理优化 - 区分不同类型的异常，提供更详细的错误信息
                             logger.error(
-                                f"线程执行异常: {e}, 剩余: {len(remaining_futures) - 1}"
+                                format_thread_execution_error(
+                                    e, len(remaining_futures) - 1
+                                )
                             )
                         remaining_futures.remove(future)
                 logger.info("所有线程正常完成")
