@@ -17,13 +17,14 @@ from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from task import process_pages_range
 
 
+# TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
 def run(
-    scraper_config: Dict,
+    scraper_config: Dict,  # TODO #2: 配置字典传递过多
     logger: logging.Logger,
-    thread_args: list,
+    thread_args: list,  # TODO #18: 类型提示不完整 - 补充完整类型提示
     max_workers: int,
-    pages_pbar=None,
-) -> list:
+    pages_pbar=None,  # TODO #18: 类型提示不完整
+) -> list:  # TODO #18: 类型提示不完整
     """运行抓取任务
 
     使用多线程并发抓取数据，并支持 Ctrl+C 优雅中断。
@@ -60,7 +61,7 @@ def run(
                     try:
                         result = future.result()
                         results.append(result)
-                    except Exception as e:
+                    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                         logger.error(f"线程执行异常: {e}")
                     remaining_futures.remove(future)
             return results
@@ -84,7 +85,7 @@ def run(
                         result = future.result()
                         if result not in results:
                             results.append(result)
-                    except Exception as e:
+                    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                         logger.warning(f"获取任务结果时异常: {e}")
 
             logger.warning("步骤3: 所有线程已终止")

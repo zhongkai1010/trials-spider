@@ -6,6 +6,8 @@
 
 from typing import List, Tuple, Any
 
+from utils.constants import PROGRESS_UPDATE_TIMEOUT
+
 
 def split_tasks(
     total_count: int, num_workers: int, start_index: int = 0
@@ -57,7 +59,7 @@ def progress_updater(pbar: Any, progress_queue: Any, total_files: int) -> None:
     while processed_count < total_files:
         try:
             # 从队列中获取进度更新信号（阻塞等待）
-            signal = progress_queue.get(timeout=1)
+            signal = progress_queue.get(timeout=PROGRESS_UPDATE_TIMEOUT)
             if signal is None:  # 结束信号
                 break
             processed_count += signal

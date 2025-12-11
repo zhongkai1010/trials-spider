@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import List
 
+# TODO #1: sys.path重复插入 - 统一在入口文件处理，或使用相对导入
 # 将项目根目录加入 sys.path，便于导入 common 包
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
 
@@ -31,6 +32,8 @@ def _get_current_timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+# TODO #16: 数据库连接未使用上下文管理器 - 使用上下文管理器确保资源释放
+# TODO #5: 数据库连接复用不足 - 考虑连接池或优化批量操作大小
 def create_database_connection(
     database_path: str,
     use_wal_mode: bool = True,
@@ -159,6 +162,7 @@ def update_ctr_trials_is_download(
     db.execute_and_commit(update_sql, (is_download, registration_number))
 
 
+# TODO #9: 数据库批量操作批次大小固定 - 实际使用配置的批次大小
 def batch_insert_or_update_ctr_trials(
     db: SQLiteClient, data_list: List[dict]
 ) -> tuple[int, int]:
@@ -180,8 +184,9 @@ def batch_insert_or_update_ctr_trials(
     if not data_list:
         return 0, 0
 
-    max_retries = 3
-    retry_delay = 0.1  # 初始延迟 100ms
+    # TODO #12: 数据库锁定处理 - 使用指数退避，增加最大重试次数配置
+    max_retries = 3  # TODO #28: 魔法数字 - 提取为命名常量
+    retry_delay = 0.1  # 初始延迟 100ms  # TODO #28: 魔法数字
 
     for attempt in range(max_retries):
         try:
@@ -240,11 +245,11 @@ def batch_insert_or_update_ctr_trials(
                 db.conn.execute("COMMIT")
                 return insert_count, update_count
 
-            except Exception as e:
+            except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                 db.conn.execute("ROLLBACK")
                 raise e
 
-        except Exception as e:
+        except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
             error_msg = str(e).lower()
             # 如果是数据库锁定错误且还有重试次数
             if (
@@ -262,6 +267,7 @@ def batch_insert_or_update_ctr_trials(
     return 0, 0
 
 
+# TODO #9: 数据库批量操作批次大小固定 - 实际使用配置的批次大小进行分批处理
 def save_page_data(
     row_data_list: List[dict],
     thread_db: SQLiteClient,
@@ -302,7 +308,7 @@ def save_page_data(
 
             return success_count, 0
 
-        except Exception as e:
+        except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
             # 批量操作失败，回退到逐条处理（兼容性）
             import logging
 
@@ -356,7 +362,7 @@ def save_page_data_fallback(
                     f"线程 {thread_id} 数据已存在，跳过：注册号={registration_number}"
                 )
                 success_count += 1
-        except Exception as e:
+        except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
             error_count += 1
             logger.error(
                 f"线程 {thread_id} 新增数据失败：注册号={registration_number}, 错误={e}"

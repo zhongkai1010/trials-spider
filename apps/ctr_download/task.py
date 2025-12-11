@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright  # type: ignore
 if TYPE_CHECKING:
     from playwright.sync_api import BrowserContext
 
+# TODO #1: sys.path重复插入 - 统一在入口文件处理，或使用相对导入
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
@@ -83,7 +84,8 @@ def build_result(
     }
 
 
-def create_browser_context(playwright, download_config: Dict):
+# TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
+def create_browser_context(playwright, download_config: Dict):  # TODO #2: 配置字典传递过多
     """创建浏览器和上下文
 
     使用 common.browser 中的统一函数创建浏览器和上下文。
@@ -99,6 +101,7 @@ def create_browser_context(playwright, download_config: Dict):
     return create_browser_context_from_config(playwright, download_config)
 
 
+# TODO #3: 函数参数过多 - 封装为配置对象或使用**kwargs配合类型检查
 def process_trial_batch(
     context: "BrowserContext",
     page_trials: List[Tuple[str, str]],
@@ -107,7 +110,7 @@ def process_trial_batch(
     thread_db: SQLiteClient,
     thread_id: int,
     logger: logging.Logger,
-    trials_pbar: Optional[Any] = None,
+    trials_pbar: Optional[Any] = None,  # TODO #18: 类型提示不完整 - 补充完整类型提示
     use_batch: bool = True,
     timeout_page_load: int = 10000,
     page_load_strategy: str = "networkidle",
@@ -167,7 +170,7 @@ def process_trial_batch(
                 # 不使用批量更新，立即更新
                 try:
                     update_ctr_trials_is_download(thread_db, registration_number, 1)
-                except Exception as e:
+                except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                     logger.warning(
                         format_update_is_download_error(
                             thread_id, registration_number, e
@@ -188,18 +191,19 @@ def process_trial_batch(
                 thread_db, success_reg_numbers, is_download=1
             )
             logger.info(format_batch_update_success(thread_id, updated))
-        except Exception as e:
+        except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
             logger.warning(format_batch_update_fallback(thread_id, e))
             # 回退到逐条更新
             for reg_num in success_reg_numbers:
                 try:
                     update_ctr_trials_is_download(thread_db, reg_num, 1)
-                except Exception:
+                except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                     pass
 
     return success_count, error_count
 
 
+# TODO #3: 函数参数过多 - 封装为配置对象或使用**kwargs配合类型检查
 def process_trials_range(
     start_index: int,
     end_index: int,
@@ -207,10 +211,10 @@ def process_trials_range(
     database_path: str,
     base_url: str,
     download_path: Path,
-    download_config: Dict,
+    download_config: Dict,  # TODO #2: 配置字典传递过多
     logger: logging.Logger,
-    trials_pbar: Optional[Any] = None,
-) -> Dict:
+    trials_pbar: Optional[Any] = None,  # TODO #18: 类型提示不完整
+) -> Dict:  # TODO #18: 类型提示不完整
     """处理指定范围的试验数据
 
     每个线程创建一个浏览器实例，按分页处理数据。
@@ -236,6 +240,8 @@ def process_trials_range(
     # 步骤2: 转换为绝对路径（目录已在 run.py 中创建）
     download_path_abs = Path(download_path).resolve()
 
+    # TODO #16: 数据库连接未使用上下文管理器 - 使用上下文管理器确保资源释放
+    # TODO #5: 数据库连接复用不足 - 考虑连接池或优化批量操作大小
     # 步骤3: 在线程中创建独立的数据库连接（整个线程生命周期内复用）
     # 注意：每个线程必须使用独立的数据库连接，这是 SQLite 多线程操作的要求
     use_wal_mode = download_config.get("use_wal_mode", True)
@@ -268,6 +274,7 @@ def process_trials_range(
         total_success = 0
         total_error = 0
 
+        # TODO #17: Playwright实例生命周期管理 - 考虑共享Playwright实例（需注意线程安全）
         # 步骤8: 在线程中创建独立的 Playwright 实例和浏览器（整个线程生命周期内复用）
         # 使用 with 语句确保资源正确释放
         with sync_playwright() as playwright:
@@ -317,14 +324,16 @@ def process_trials_range(
                 )
 
             finally:
+                # TODO #15: 浏览器资源清理顺序 - 使用上下文管理器确保资源释放
                 # 步骤16: 清理浏览器资源（关闭上下文和浏览器，释放系统资源）
                 # 使用 common.browser 中的统一函数（供所有程序公用）
                 cleanup_browser_resources(browser, context, None, thread_id, logger)
     finally:
+        # TODO #16: 数据库连接未使用上下文管理器 - 使用上下文管理器确保资源释放
         # 步骤17: 关闭数据库连接（在整个线程处理完成后统一关闭，确保资源释放）
         # 确保连接正确关闭，避免资源泄漏
         try:
             if thread_db:
                 thread_db.close()
-        except Exception as e:
+        except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
             logger.warning(format_database_close_error(thread_id, e))

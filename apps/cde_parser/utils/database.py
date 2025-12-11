@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 import logging
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Callable, TypeVar
 import time
 
 # 将项目根目录加入 sys.path，便于导入 common 包
@@ -16,6 +16,50 @@ import time
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
 
 from common.sqlite import SQLiteClient  # type: ignore
+
+from utils.constants import DB_MAX_RETRIES, DB_RETRY_DELAY
+
+T = TypeVar("T")
+
+
+def _retry_on_database_lock(
+    operation: Callable[[], T], operation_name: str = "数据库操作"
+) -> T:
+    """
+    在数据库锁定错误时重试操作的装饰器函数。
+
+    Args:
+        operation: 要执行的操作函数（无参数）
+        operation_name: 操作名称，用于错误消息
+
+    Returns:
+        操作函数的返回值
+
+    Raises:
+        原始异常（如果重试次数用尽或不是锁定错误）
+    """
+    last_exception: Exception | None = None
+    for attempt in range(DB_MAX_RETRIES):
+        try:
+            return operation()
+        except Exception as e:
+            last_exception = e
+            error_msg = str(e).lower()
+            # 如果是数据库锁定错误且还有重试次数
+            if (
+                "locked" in error_msg or "database is locked" in error_msg
+            ) and attempt < DB_MAX_RETRIES - 1:
+                # 指数退避：延迟时间逐渐增加
+                delay = DB_RETRY_DELAY * (2**attempt)
+                time.sleep(delay)
+                continue
+            else:
+                # 其他错误或重试次数用尽，直接抛出异常
+                raise
+    # 理论上不会到达这里，但为了类型检查需要
+    if last_exception is not None:
+        raise last_exception
+    raise RuntimeError(f"{operation_name}失败：未知错误")
 
 
 def create_database_connection(
@@ -238,58 +282,41 @@ def insert_or_replace_cde_trials_data(db: SQLiteClient, data: Dict) -> None:
     # 获取字段参数
     field_params = _get_cde_field_params(data)
 
-    # 重试机制：最多重试 3 次
-    max_retries = 3
-    retry_delay = 0.1  # 初始延迟 100ms
+    def _insert_or_update_operation() -> None:
+        """执行插入或更新操作的内部函数。"""
+        exists = cde_trials_exists(db, registration_number)
 
-    for attempt in range(max_retries):
-        try:
-            exists = cde_trials_exists(db, registration_number)
+        if exists:
+            # 更新数据：更新所有字段并设置 updated_at
+            set_clause = ", ".join([f"{field} = ?" for field in _CDE_DATA_FIELDS])
+            update_sql = f"""
+            UPDATE cde_trials SET
+                {set_clause},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE registration_number = ?
+            """
+            params = field_params + (registration_number,)
+            db.execute_and_commit(update_sql, params)
+        else:
+            # 插入新数据：包含 registration_number, 所有字段, created_at 和 updated_at 由数据库自动设置
+            columns_insert = ", ".join(
+                ["registration_number"]
+                + _CDE_DATA_FIELDS
+                + ["created_at", "updated_at"]
+            )
+            placeholders_insert = (
+                ", ".join(["?"] * (len(_CDE_DATA_FIELDS) + 1))
+                + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
+            )
+            insert_sql = f"""
+            INSERT INTO cde_trials ({columns_insert})
+            VALUES ({placeholders_insert})
+            """
+            params = (registration_number,) + field_params
+            db.execute_and_commit(insert_sql, params)
 
-            if exists:
-                # 更新数据：更新所有字段并设置 updated_at
-                set_clause = ", ".join([f"{field} = ?" for field in _CDE_DATA_FIELDS])
-                update_sql = f"""
-                UPDATE cde_trials SET
-                    {set_clause},
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE registration_number = ?
-                """
-                params = field_params + (registration_number,)
-                db.execute_and_commit(update_sql, params)
-            else:
-                # 插入新数据：包含 registration_number, 所有字段, created_at 和 updated_at 由数据库自动设置
-                columns_insert = ", ".join(
-                    ["registration_number"]
-                    + _CDE_DATA_FIELDS
-                    + ["created_at", "updated_at"]
-                )
-                placeholders_insert = (
-                    ", ".join(["?"] * (len(_CDE_DATA_FIELDS) + 1))
-                    + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
-                )
-                insert_sql = f"""
-                INSERT INTO cde_trials ({columns_insert})
-                VALUES ({placeholders_insert})
-                """
-                params = (registration_number,) + field_params
-                db.execute_and_commit(insert_sql, params)
-
-            # 成功执行，退出重试循环
-            return
-
-        except Exception as e:
-            error_msg = str(e).lower()
-            # 如果是数据库锁定错误且还有重试次数
-            if (
-                "locked" in error_msg or "database is locked" in error_msg
-            ) and attempt < max_retries - 1:
-                # 指数退避：延迟时间逐渐增加
-                time.sleep(retry_delay * (2**attempt))
-                continue
-            else:
-                # 其他错误或重试次数用尽，直接抛出异常
-                raise
+    # 使用重试机制执行操作
+    _retry_on_database_lock(_insert_or_update_operation, "插入或更新数据")
 
 
 def update_cde_trials_data(db: SQLiteClient, data: Dict) -> None:
@@ -311,45 +338,28 @@ def update_cde_trials_data(db: SQLiteClient, data: Dict) -> None:
     # 获取字段参数
     field_params = _get_cde_field_params(data)
 
-    # 重试机制：最多重试 3 次
-    max_retries = 3
-    retry_delay = 0.1  # 初始延迟 100ms
+    def _update_operation() -> None:
+        """执行更新操作的内部函数。"""
+        # 检查记录是否存在
+        exists = cde_trials_exists(db, registration_number)
+        if not exists:
+            raise RuntimeError(
+                f"记录不存在，无法更新: registration_number = {registration_number}"
+            )
 
-    for attempt in range(max_retries):
-        try:
-            # 检查记录是否存在
-            exists = cde_trials_exists(db, registration_number)
-            if not exists:
-                raise RuntimeError(
-                    f"记录不存在，无法更新: registration_number = {registration_number}"
-                )
+        # 更新数据：更新所有字段并设置 updated_at
+        set_clause = ", ".join([f"{field} = ?" for field in _CDE_DATA_FIELDS])
+        update_sql = f"""
+        UPDATE cde_trials SET
+            {set_clause},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE registration_number = ?
+        """
+        params = field_params + (registration_number,)
+        db.execute_and_commit(update_sql, params)
 
-            # 更新数据：更新所有字段并设置 updated_at
-            set_clause = ", ".join([f"{field} = ?" for field in _CDE_DATA_FIELDS])
-            update_sql = f"""
-            UPDATE cde_trials SET
-                {set_clause},
-                updated_at = CURRENT_TIMESTAMP
-            WHERE registration_number = ?
-            """
-            params = field_params + (registration_number,)
-            db.execute_and_commit(update_sql, params)
-
-            # 成功执行，退出重试循环
-            return
-
-        except Exception as e:
-            error_msg = str(e).lower()
-            # 如果是数据库锁定错误且还有重试次数
-            if (
-                "locked" in error_msg or "database is locked" in error_msg
-            ) and attempt < max_retries - 1:
-                # 指数退避：延迟时间逐渐增加
-                time.sleep(retry_delay * (2**attempt))
-                continue
-            else:
-                # 其他错误或重试次数用尽，直接抛出异常
-                raise
+    # 使用重试机制执行操作
+    _retry_on_database_lock(_update_operation, "更新数据")
 
 
 # CDE 数据表字段列表（排除 registration_number, created_at, updated_at）

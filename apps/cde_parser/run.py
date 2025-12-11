@@ -7,18 +7,26 @@
 import logging
 import threading
 from multiprocessing import Manager
-from typing import List, Tuple
+from typing import List, Tuple, TYPE_CHECKING
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from task import process_files_range
 from utils.process import progress_updater
+from utils.constants import (
+    TASK_ARGS_COUNT,
+    PROGRESS_THREAD_JOIN_TIMEOUT,
+    PROGRESS_THREAD_JOIN_TIMEOUT_SHORT,
+)
+
+if TYPE_CHECKING:
+    from tqdm import tqdm as TqdmType
 
 
 def run(
     logger: logging.Logger,
     max_workers: int,
     task_args: List[Tuple],
-    pbar,
+    pbar: "TqdmType",
 ) -> None:
     """
     运行多进程解析任务
@@ -40,7 +48,6 @@ def run(
             - delete_source_file: 是否删除源文件
             - save_dir: 保存目录
             - use_wal_mode: 是否启用WAL模式
-            - collect_failures: 是否收集失败信息
         pbar: tqdm 进度条对象
     """
     logger.info(
@@ -75,33 +82,65 @@ def run(
         executor = ProcessPoolExecutor(max_workers=max_workers)
         future_to_task = {}
         for args in task_args_with_queue:
-            # 确保 args 包含所有10个参数
-            if len(args) == 10:
-                future = executor.submit(process_files_range, *args)
+            # 确保 args 包含所有必需的参数（TASK_ARGS_COUNT + 1，因为包含 progress_queue）
+            expected_count = TASK_ARGS_COUNT + 1
+            if len(args) == expected_count:
+                # 显式展开参数，确保类型检查器能正确识别
+                (
+                    file_list,
+                    start_index,
+                    end_index,
+                    process_id,
+                    database_path,
+                    delete_source_file,
+                    save_dir,
+                    use_wal_mode,
+                    progress_queue,
+                ) = args
+                future = executor.submit(
+                    process_files_range,
+                    file_list,
+                    start_index,
+                    end_index,
+                    process_id,
+                    database_path,
+                    delete_source_file,
+                    save_dir,
+                    use_wal_mode,
+                    progress_queue,
+                )
                 future_to_task[future] = args
             else:
-                logger.error(f"任务参数数量不正确: 期望10个，实际{len(args)}个")
-                raise ValueError(f"任务参数数量不正确: 期望10个，实际{len(args)}个")
+                logger.error(
+                    f"任务参数数量不正确: 期望{expected_count}个，实际{len(args)}个"
+                )
+                raise ValueError(
+                    f"任务参数数量不正确: 期望{expected_count}个，实际{len(args)}个"
+                )
         for future in as_completed(future_to_task):
             try:
                 res = future.result()
                 results.append(res)
-            except Exception as e:
+            except (ValueError, OSError, FileNotFoundError, PermissionError) as e:
+                # 明确的异常类型：文件相关错误
                 logger.error(f"处理文件时发生异常: {e}", exc_info=True)
                 # 不在这里重新抛出，继续处理其他任务
-                pass
+            except Exception as e:
+                # 其他未知异常
+                logger.error(f"处理文件时发生未知异常: {e}", exc_info=True)
+                # 不在这里重新抛出，继续处理其他任务
 
         # 发送结束信号给进度更新线程
         progress_queue.put(None)
         # 等待进度更新线程完成
-        progress_thread.join(timeout=2)
+        progress_thread.join(timeout=PROGRESS_THREAD_JOIN_TIMEOUT)
         logger.info("所有任务执行完成")
     except KeyboardInterrupt:
         logger.warning("收到用户中断信号（Ctrl+C），正在停止解析任务...")
         if executor:
             executor.shutdown(wait=False)
         progress_queue.put(None)
-        progress_thread.join(timeout=1)
+        progress_thread.join(timeout=PROGRESS_THREAD_JOIN_TIMEOUT_SHORT)
         pbar.close()
         raise SystemExit("用户中断解析任务")
     except SystemExit:
@@ -109,7 +148,7 @@ def run(
         if executor:
             executor.shutdown(wait=False)
         progress_queue.put(None)
-        progress_thread.join(timeout=1)
+        progress_thread.join(timeout=PROGRESS_THREAD_JOIN_TIMEOUT_SHORT)
         pbar.close()
         raise
     except Exception as e:
@@ -117,7 +156,7 @@ def run(
         if executor:
             executor.shutdown(wait=False)
         progress_queue.put(None)
-        progress_thread.join(timeout=1)
+        progress_thread.join(timeout=PROGRESS_THREAD_JOIN_TIMEOUT_SHORT)
         pbar.close()
         raise
     finally:

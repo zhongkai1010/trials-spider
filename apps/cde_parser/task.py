@@ -8,7 +8,9 @@ import os
 import sys
 import shutil
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Any
+from typing import List, Optional, Tuple, Any
+
+from utils.constants import ProcessResult, FILE_ENCODING
 
 # 将项目根目录加入 sys.path，便于导入 common 包
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
@@ -29,6 +31,7 @@ def handle_file_after_parsing(
     file: Path,
     delete_source_file: bool,
     save_dir: Optional[str] = None,
+    logger: Optional[Any] = None,
 ) -> None:
     """
     处理解析后的文件（保存到 save_dir，然后删除或保留）
@@ -37,6 +40,7 @@ def handle_file_after_parsing(
         file: 原始 HTML 文件路径
         delete_source_file: 是否删除原始文件
         save_dir: 保存目录（如果提供，则在删除前先保存文件到此目录）
+        logger: 可选的日志对象，用于记录错误
     """
     try:
         # 如果提供了 save_dir，先保存文件
@@ -48,14 +52,20 @@ def handle_file_after_parsing(
                 # 复制文件到保存目录
                 dest_file = save_path / file.name
                 shutil.copy2(file, dest_file)
-            except Exception:
-                pass
+            except Exception as e:
+                if logger:
+                    logger.warning(f"保存文件失败: {file} -> {save_dir}, 错误: {e}")
 
         # 删除原始文件（如果配置要求删除）
         if delete_source_file:
-            delete_file(str(file))
-    except Exception:
-        pass
+            try:
+                delete_file(str(file))
+            except Exception as e:
+                if logger:
+                    logger.warning(f"删除文件失败: {file}, 错误: {e}")
+    except Exception as e:
+        if logger:
+            logger.warning(f"处理文件失败: {file}, 错误: {e}")
 
 
 def process_single_file(
@@ -85,7 +95,7 @@ def process_single_file(
 
     try:
         # 步骤1: 读取 HTML 文件内容
-        html_content = get_file_content(str(file), encoding="utf-8")
+        html_content = get_file_content(str(file), encoding=FILE_ENCODING)
 
         # 步骤2: 解析 HTML 内容，提取结构化数据
         parsed_data = parse_from_html(html_content)
@@ -105,12 +115,18 @@ def process_single_file(
         insert_or_replace_cde_trials_data(db, parsed_data)
 
         # 步骤6: 处理文件删除/保留逻辑（会在删除前保存到 save_dir）
+        # 注意：在进程环境中，logger 可能不可用，所以不传递 logger
         handle_file_after_parsing(file, delete_source_file, save_dir)
 
         return (True, False, "")
 
+    except (ValueError, OSError, FileNotFoundError, PermissionError) as e:
+        # 明确的异常类型：文件相关错误
+        error_msg = str(e)
+        return (False, False, error_msg)
     except Exception as e:
-        error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
+        # 其他未知异常
+        error_msg = repr(e)
         return (False, False, error_msg)
     finally:
         # 步骤7: 如果创建了新连接，则关闭它；如果复用现有连接，则不关闭
@@ -127,9 +143,8 @@ def process_files_range(
     delete_source_file: bool,
     save_dir: Optional[str] = None,
     use_wal_mode: bool = True,
-    collect_failures: bool = False,
     progress_queue: Optional[Any] = None,
-) -> Dict:
+) -> ProcessResult:
     """
     处理指定范围内的文件列表
 
@@ -144,7 +159,6 @@ def process_files_range(
         delete_source_file: 是否删除源文件
         save_dir: 保存目录（可选）
         use_wal_mode: 是否启用 WAL 模式
-        collect_failures: 是否收集失败信息（暂未使用）
         progress_queue: 可选的进度队列，用于通知主进程更新进度条
 
     Returns:
@@ -217,7 +231,7 @@ def process_files_range(
         db.close()
 
     # 步骤9: 构建处理结果字典，包含进程ID、索引范围、处理统计等信息
-    result = {
+    result: ProcessResult = {
         "thread_id": process_id,
         "start_index": start_index,
         "end_index": end_index,

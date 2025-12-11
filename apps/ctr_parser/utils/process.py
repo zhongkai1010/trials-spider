@@ -62,6 +62,6 @@ def progress_updater(pbar: Any, progress_queue: Any, total_files: int) -> None:
                 break
             processed_count += signal
             pbar.update(signal)
-        except Exception:
+        except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（Empty, TimeoutError等）
             # 超时或其他异常，继续循环
             continue

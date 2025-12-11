@@ -28,6 +28,9 @@ def load_config(
     return config
 
 
+# TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
+# TODO #23: 配置验证不足 - 添加配置验证，确保配置值合理
+# TODO #24: 配置默认值分散 - 集中管理默认配置
 def build_config(
     config: configparser.ConfigParser, config_path: Optional[Path] = None
 ) -> Dict:

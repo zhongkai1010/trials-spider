@@ -35,10 +35,18 @@ def main():
     config_path = Path(__file__).parent / "config.ini"
 
     # 步骤2: 读取配置文件
+    # 注意：在 logger 创建之前，使用临时 logger 记录错误
+    import logging
+
+    temp_logger = logging.getLogger(APP_NAME)
+    if not temp_logger.handlers:
+        temp_logger.addHandler(logging.StreamHandler())
+        temp_logger.setLevel(logging.WARNING)
+
     try:
         config = load_config(config_path)
     except FileNotFoundError as exc:
-        print(f"警告: {exc}")
+        temp_logger.warning(f"警告: {exc}")
         return
 
     # 步骤3: 初始化日志对象
@@ -51,7 +59,15 @@ def main():
     logger.info("步骤3完成: 日志系统初始化成功，logger名称 = %s", APP_NAME)
 
     # 步骤4: 读取解析配置并提取参数
+    from utils.config import validate_parser_config
+
     parser_config = build_parser_config(config)
+    try:
+        validate_parser_config(parser_config)
+    except ValueError as exc:
+        logger.error("步骤4失败: %s", str(exc))
+        return
+
     parser_dir = parser_config.get("parser_dir")
     database_path = parser_config.get("database_path")
     delete_source_file = parser_config.get("delete_source_file", False)
@@ -125,7 +141,6 @@ def main():
             delete_source_file,
             save_dir_str,
             use_wal_mode,
-            False,
         )
         for i, (start, end) in enumerate(tasks)
     ]
@@ -170,5 +185,8 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n程序被用户中断")
+        # 使用 sys.stderr 输出，避免与 tqdm 进度条冲突
+        import sys
+
+        sys.stderr.write("\n程序被用户中断\n")
         os._exit(1)

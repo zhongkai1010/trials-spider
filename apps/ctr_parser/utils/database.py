@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import List
 
+# TODO #1: sys.path重复插入 - 统一在入口文件处理，或使用相对导入
 # 将项目根目录加入 sys.path，便于导入 common 包
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
 
@@ -127,6 +128,8 @@ def _get_current_timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+# TODO #16: 数据库连接未使用上下文管理器 - 使用上下文管理器确保资源释放
+# TODO #5: 数据库连接复用不足 - 考虑连接池或优化批量操作大小
 def create_database_connection(
     database_path: str,
     use_wal_mode: bool = True,
@@ -143,8 +146,9 @@ def create_database_connection(
     # 步骤1: 创建数据库连接
     db = SQLiteClient(database_path)
 
+    # TODO #12: 数据库锁定处理 - 使用指数退避，增加最大重试次数配置
     # 步骤2: 设置 busy_timeout 为 30000 毫秒（30秒）以处理并发锁定
-    db.conn.execute("PRAGMA busy_timeout = 30000")
+    db.conn.execute("PRAGMA busy_timeout = 30000")  # TODO #28: 魔法数字 - 提取为命名常量
 
     # 步骤3: 如果配置了 WAL 模式，启用它（提高并发性能）
     if use_wal_mode:
@@ -292,7 +296,7 @@ def create_ctr_trials_details_table(db: SQLiteClient) -> None:
         db.execute_and_commit(
             "ALTER TABLE ctr_trials_details ADD COLUMN is_parsed INTEGER DEFAULT 0"
         )
-    except Exception:
+    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（OperationalError等）
         # 字段已存在或表不存在，忽略错误
         pass
 
@@ -415,7 +419,7 @@ def initialize_database_and_table(
         create_ctr_trials_details_table(db)
         logger.info("数据库表结构初始化完成")
         db.close()
-    except Exception as e:
+    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
         error_msg = f"数据库初始化失败: {e}"
         logger.error(error_msg)
         raise RuntimeError(error_msg) from e

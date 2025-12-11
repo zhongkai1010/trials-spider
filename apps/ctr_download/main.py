@@ -59,6 +59,7 @@ def main():
     logger.info(f"{APP_NAME} 任务开始执行")
     logger.info("=" * 60)
 
+    # TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
     # 步骤4: 读取下载配置并记录关键配置
     download_config = build_config(config, config_path)
     logger.info("步骤4完成: 配置参数解析完成")
@@ -89,7 +90,7 @@ def main():
             logger, database_path, create_if_not_exists=False, use_wal_mode=use_wal_mode
         )
         logger.info("步骤5完成: 数据库初始化成功，数据库路径 = %s", database_path_str)
-    except Exception as e:
+    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
         logger.error("步骤5失败: 数据库初始化失败: %s", e)
         return
 
@@ -101,7 +102,7 @@ def main():
     try:
         download_path.mkdir(parents=True, exist_ok=True)
         logger.info("步骤6完成: 下载目录准备完成，路径 = %s", download_path)
-    except Exception as e:
+    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
         logger.error("步骤6失败: 下载目录创建失败: %s", e)
         return
 
@@ -119,6 +120,7 @@ def main():
         logger.info("没有需要下载的数据，任务结束")
         return
 
+    # TODO #33: 断点续传功能 - 支持断点续传，记录已处理数据，从断点处继续
     # 步骤8: 根据 max_workers 分配任务范围
     logger.info("步骤8开始: 分配任务范围...")
     tasks = split_tasks(total_count, max_workers, start_index=0)

@@ -8,6 +8,7 @@ import sys
 import time
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TYPE_CHECKING
 
+# TODO #1: sys.path重复插入 - 统一在入口文件处理，或使用相对导入
 # 将项目根目录加入 sys.path，便于导入 common 包
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
 
@@ -136,6 +137,7 @@ def extract_row_data(
     }
 
 
+# TODO #7: 表格行处理串行化 - 对行提取使用线程池或异步处理
 def process_table_rows(
     rows_element: Any,
     rows_count: int,
@@ -173,7 +175,7 @@ def process_table_rows(
             # 添加到输出列表
             output_data.append(row_data)
 
-        except (TimeoutError, AttributeError, ValueError, RuntimeError) as row_error:
+        except (TimeoutError, AttributeError, ValueError, RuntimeError) as row_error:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
             # 记录处理表格行时的异常（仅在 DEBUG 级别记录，避免日志过多）
             import logging
 
@@ -188,16 +190,18 @@ def process_table_rows(
     return output_data
 
 
+# TODO #3: 函数参数过多 - 封装为配置对象或使用**kwargs配合类型检查
+# TODO #21: 函数职责不清 - 拆分为更小的函数，单一职责
 def process_single_page(
     page: "Page",
     page_num: int,
     base_url: str,
-    thread_db: Any,
+    thread_db: Any,  # TODO #18: 类型提示不完整 - 补充完整类型提示
     thread_id: int,
     page_load_delay: float = 1.0,
     use_batch: bool = True,
-    timeout_config: Optional[Dict[str, Any]] = None,
-    pages_pbar: Optional[Any] = None,
+    timeout_config: Optional[Dict[str, Any]] = None,  # TODO #2: 配置字典传递过多
+    pages_pbar: Optional[Any] = None,  # TODO #18: 类型提示不完整
 ) -> tuple[int, int]:
     """处理单个页面
 
@@ -223,6 +227,7 @@ def process_single_page(
     timeout_row_visible = timeout_config.get("timeout_row_visible", 5000)
     timeout_cell_text = timeout_config.get("timeout_cell_text", 3000)
     timeout_element_attribute = timeout_config.get("timeout_element_attribute", 3000)
+    # TODO #6: 页面加载策略可配置性不足 - 根据页面响应时间自动调整策略
     # 页面加载等待策略
     page_load_strategy = timeout_config.get(
         "page_load_strategy", DEFAULT_PAGE_LOAD_STRATEGY

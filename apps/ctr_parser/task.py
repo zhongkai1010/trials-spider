@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+# TODO #1: sys.path重复插入 - 统一在入口文件处理，或使用相对导入
 # 必须在导入 common 包之前添加项目根目录到 sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
@@ -36,13 +37,14 @@ from utils.log import (
 )
 
 
+# TODO #3: 函数参数过多 - 封装为配置对象或使用**kwargs配合类型检查
 def process_single_file(
     file: Path,
     database_path: str,
     delete_source_file: bool,
     save_path: Optional[str] = None,
     use_wal_mode: bool = True,
-    db: Optional[SQLiteClient] = None,
+    db: Optional[SQLiteClient] = None,  # TODO #5: 数据库连接复用不足 - 考虑连接池
 ) -> Tuple[bool, bool]:
     """
     处理单个文件（读取、解析、写入数据库、复制文件、删除文件）
@@ -72,6 +74,7 @@ def process_single_file(
         if not registration_number:
             return False, True  # 失败，但跳过（没有注册号）
 
+        # TODO #16: 数据库连接未使用上下文管理器 - 使用上下文管理器确保资源释放
         # 步骤4: 使用传入的连接或创建新连接（优化点 #3：连接复用）
         if db is None:
             db = initialize_database(database_path, use_wal_mode)
@@ -85,7 +88,7 @@ def process_single_file(
                 logger.info(format_data_insert_success(registration_number))
             else:
                 logger.info(format_data_update_success(registration_number))
-        except Exception as e:
+        except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（SQLite相关异常）
             # 捕获数据库写入异常，记录错误日志并重新抛出
             error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
             logger.error(format_data_write_error(registration_number, error_msg))
@@ -104,7 +107,7 @@ def process_single_file(
                 # 复制文件到保存目录
                 dest_file = save_path_obj / file.name
                 shutil.copy2(file, dest_file)
-            except Exception as e:
+            except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（IOError, PermissionError等）
                 error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
                 logger.error(format_file_save_error(save_path, error_msg))
                 # 保存失败不影响后续删除操作
@@ -113,21 +116,22 @@ def process_single_file(
         if delete_source_file:
             try:
                 delete_file(str(file))
-            except Exception:
+            except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（FileNotFoundError, PermissionError等）
                 # 忽略删除错误，继续执行
                 pass
 
         return True, False  # 成功
 
-    except Exception as e:
+    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
         error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
         file_name = file.name if hasattr(file, "name") else str(file)
         logger.error(format_file_process_error_simple(file_name, error_msg))
         return False, False  # 失败
 
 
+# TODO #3: 函数参数过多 - 封装为配置对象或使用**kwargs配合类型检查
 def process_files_range(
-    file_list: List,
+    file_list: List,  # TODO #18: 类型提示不完整 - 补充完整类型提示（List[str]或List[Path]）
     start_index: int,
     end_index: int,
     thread_id: int,
@@ -135,8 +139,8 @@ def process_files_range(
     delete_source_file: bool,
     save_path: Optional[str] = None,
     use_wal_mode: bool = True,
-    progress_queue=None,
-) -> Dict:
+    progress_queue=None,  # TODO #18: 类型提示不完整
+) -> Dict:  # TODO #18: 类型提示不完整
     """
     处理指定范围的文件
 
@@ -163,6 +167,8 @@ def process_files_range(
     success_count = 0
     error_count = 0
 
+    # TODO #16: 数据库连接未使用上下文管理器 - 使用上下文管理器确保资源释放
+    # TODO #5: 数据库连接复用不足 - 考虑连接池或优化批量操作大小
     # 步骤3: 创建数据库连接（用于更新 is_parsed 字段，整个进程生命周期内复用）
     db = initialize_database(database_path, use_wal_mode)
 
@@ -206,7 +212,7 @@ def process_files_range(
                             update_ctr_trials_details_is_parsed(
                                 db, registration_number, is_parsed=1
                             )
-                        except Exception as e:
+                        except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                             # 更新字段失败不影响主流程，只记录警告
                             logger.warning(
                                 f"线程 {thread_id} 更新 is_parsed 字段失败：注册号={registration_number}, 错误={e}"
@@ -219,9 +225,9 @@ def process_files_range(
                 if progress_queue is not None:
                     try:
                         progress_queue.put(1)
-                    except Exception:
+                    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                         pass
-            except Exception as e:
+            except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                 # 步骤10: 捕获处理文件的异常，记录错误日志并增加失败计数
                 error_count += 1
                 error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
@@ -231,15 +237,16 @@ def process_files_range(
                 if progress_queue is not None:
                     try:
                         progress_queue.put(1)
-                    except Exception:
+                    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                         pass
     finally:
+        # TODO #16: 数据库连接未使用上下文管理器 - 使用上下文管理器确保资源释放
         # 步骤11: 关闭数据库连接（确保资源释放）
         # 优化点 #3：确保连接正确关闭，避免资源泄漏，连接在整个进程生命周期内复用
         try:
             if db:
                 db.close()
-        except Exception as e:
+        except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
             logger.warning(f"线程 {thread_id} 关闭数据库连接时出错: {e}")
 
     # 步骤12: 构建处理结果字典，包含线程ID、索引范围、处理统计等信息

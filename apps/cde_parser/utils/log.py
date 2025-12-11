@@ -86,8 +86,10 @@ def _add_handlers_from_config(
                 file_handler.setFormatter(formatter)
                 logger.addHandler(file_handler)
             except Exception as e:
-                # 如果无法创建文件处理器，使用 print 输出错误信息
-                print(f"警告: 无法创建日志文件: {e}")
+                # 如果无法创建文件处理器，使用 sys.stderr 输出错误信息
+                import sys
+
+                sys.stderr.write(f"警告: 无法创建日志文件: {e}\n")
 
 
 def setup_logger_from_config(

@@ -62,6 +62,7 @@ def main():
     logger.info("步骤2完成: 配置文件读取成功")
     logger.info("步骤3完成: 日志系统初始化成功，logger名称 = %s", APP_NAME)
 
+    # TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
     # 步骤4: 读取解析配置并提取参数
     parser_config = build_config(config, config_path)
     parser_dir = parser_config.get("parser_dir")

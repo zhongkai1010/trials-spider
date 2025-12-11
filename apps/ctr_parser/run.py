@@ -14,12 +14,13 @@ from task import process_files_range
 from utils.process import progress_updater
 
 
+# TODO #18: 类型提示不完整 - 补充完整类型提示
 def run(
     logger: logging.Logger,
     max_workers: int,
-    task_args: List[Tuple],
-    pbar,
-) -> List[Dict]:
+    task_args: List[Tuple],  # TODO #18: 类型提示不完整 - 使用更具体的类型
+    pbar,  # TODO #18: 类型提示不完整
+) -> List[Dict]:  # TODO #18: 类型提示不完整
     """
     运行多进程解析任务
 
@@ -88,7 +89,7 @@ def run(
             try:
                 res = future.result()
                 results.append(res)
-            except Exception as e:
+            except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                 logger.error(f"处理文件时发生异常: {e}", exc_info=True)
                 # 不在这里重新抛出，继续处理其他任务
                 pass
@@ -114,7 +115,7 @@ def run(
         progress_thread.join(timeout=1)
         pbar.close()
         raise
-    except Exception as e:
+    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
         logger.error(f"处理文件时发生异常: {e}", exc_info=True)
         if executor:
             executor.shutdown(wait=False)
@@ -127,12 +128,12 @@ def run(
         if executor:
             try:
                 executor.shutdown(wait=True)
-            except Exception:
+            except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
                 pass
         # 关闭 Manager 和进度条
         try:
             manager.shutdown()
-        except Exception:
+        except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
             pass
         if pbar:
             pbar.close()

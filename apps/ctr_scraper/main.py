@@ -49,6 +49,7 @@ def main():
     logger.info(f"{APP_NAME} 任务开始执行")
     logger.info("=" * 60)
 
+    # TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
     # 步骤4: 读取抓取配置并记录关键配置
     scraper_config = build_config(config, config_path)
     logger.info("步骤4完成: 配置参数解析完成")
@@ -87,6 +88,7 @@ def main():
         logger.error("步骤5失败: 数据库初始化失败: %s", e)
         return
 
+    # TODO #33: 断点续传功能 - 支持断点续传，记录已处理页面，从断点处继续
     # 步骤6: 分配任务并记录任务分配信息
     logger.info("步骤6开始: 分配任务...")
     tasks = split_page_range(start_page, end_page, max_workers)

@@ -1,6 +1,7 @@
 import configparser
 from pathlib import Path
-from typing import Dict
+
+from utils.constants import ParserConfig
 
 
 def load_config(
@@ -28,7 +29,7 @@ def load_config(
     return config
 
 
-def build_parser_config(config: configparser.ConfigParser) -> Dict:
+def build_parser_config(config: configparser.ConfigParser) -> ParserConfig:
     """
     从 ConfigParser 构建解析配置字典。
 
@@ -57,14 +58,52 @@ def build_parser_config(config: configparser.ConfigParser) -> Dict:
     database_path = Path(database_path_str) if database_path_str else None
     save_dir = Path(save_dir_str) if save_dir_str else None
 
-    return {
-        "parser_dir": parser_dir,
-        "database_path": database_path,
-        "delete_source_file": delete_source_file,
-        "save_dir": save_dir,
-        "create_if_not_exists": create_if_not_exists,
-        "use_wal_mode": use_wal_mode,
-        "max_workers": max_workers,
-        "sort_by": sort_by,
-        "sort_order": sort_order,
-    }
+    # 构建配置字典，注意 TypedDict 允许 None 值（total=False）
+    config_dict: ParserConfig = {}
+    if parser_dir is not None:
+        config_dict["parser_dir"] = parser_dir
+    if database_path is not None:
+        config_dict["database_path"] = database_path
+    if save_dir is not None:
+        config_dict["save_dir"] = save_dir
+    config_dict["delete_source_file"] = delete_source_file
+    config_dict["create_if_not_exists"] = create_if_not_exists
+    config_dict["use_wal_mode"] = use_wal_mode
+    config_dict["max_workers"] = max_workers
+    config_dict["sort_by"] = sort_by
+    config_dict["sort_order"] = sort_order
+    return config_dict
+
+
+def validate_parser_config(config: ParserConfig) -> None:
+    """
+    验证解析器配置的有效性。
+
+    Args:
+        config: 解析器配置字典
+
+    Raises:
+        ValueError: 如果配置无效
+    """
+    if config.get("parser_dir") is None:
+        raise ValueError("配置错误: parser_dir 不能为空")
+    if config.get("database_path") is None:
+        raise ValueError("配置错误: database_path 不能为空")
+
+    max_workers = config.get("max_workers", 1)
+    if max_workers < 1:
+        raise ValueError(f"配置错误: max_workers 必须大于 0，当前值: {max_workers}")
+
+    sort_by = config.get("sort_by", "name")
+    valid_sort_by = ("name", "mtime", "size", "none")
+    if sort_by not in valid_sort_by:
+        raise ValueError(
+            f"配置错误: sort_by 必须是 {valid_sort_by} 之一，当前值: {sort_by}"
+        )
+
+    sort_order = config.get("sort_order", "asc")
+    valid_sort_order = ("asc", "desc")
+    if sort_order not in valid_sort_order:
+        raise ValueError(
+            f"配置错误: sort_order 必须是 {valid_sort_order} 之一，当前值: {sort_order}"
+        )
