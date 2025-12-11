@@ -1,6 +1,8 @@
 import configparser
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
+
+from utils.constants import ScraperConfig
 
 
 def load_config(
@@ -109,7 +111,7 @@ def validate_config(config: configparser.ConfigParser) -> Tuple[bool, List[str]]
 
 def build_config(
     config: configparser.ConfigParser, config_path: Optional[Path] = None
-) -> Dict:
+) -> ScraperConfig:
     """
     从配置文件中提取抓取任务相关配置。
 
@@ -222,18 +224,3 @@ def build_config(
 
     return scraper_config
 
-
-def get_thread_max_workers(config: configparser.ConfigParser, default: int = 10) -> int:
-    """
-    从配置中读取线程池的 max_workers 配置。
-
-    Args:
-        config: ConfigParser 对象
-        default: 默认线程数
-
-    Returns:
-        int: 线程池大小
-    """
-    if not config.has_section("thread"):
-        return default
-    return config.getint("thread", "max_workers", fallback=default)

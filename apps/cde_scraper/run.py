@@ -7,12 +7,13 @@ from concurrent.futures import (
     ThreadPoolExecutor,
     wait,
 )
-from typing import Dict, Optional, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from tqdm import tqdm as TqdmType
 
 from task import execute_task
+from utils.constants import ScraperConfig
 from utils.log import (
     format_thread_assignment,
     format_thread_wait_start,
@@ -25,7 +26,7 @@ from utils.thread import split_index_range
 def run(
     max_workers: int,
     max_page: int,
-    scraper_config: Dict,
+    scraper_config: ScraperConfig,
     logger: logging.Logger,
     pages_pbar: Optional["TqdmType"] = None,
     pbar_lock: Optional[threading.Lock] = None,

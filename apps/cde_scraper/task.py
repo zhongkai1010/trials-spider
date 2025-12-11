@@ -57,7 +57,7 @@ import os
 import sys
 import threading
 from pathlib import Path
-from typing import Dict, Optional, TYPE_CHECKING
+from typing import Any, Dict, Optional, TYPE_CHECKING, cast
 
 from playwright.sync_api import sync_playwright  # type: ignore
 
@@ -88,6 +88,7 @@ from utils.log import (
 )
 from utils.progress import update_progress_bar
 from utils.constants import (
+    ScraperConfig,
     TASK_STATUS_COMPLETED,
     TASK_STATUS_USER_INTERRUPTED,
     TASK_STATUS_BROWSER_CONNECTION_ERROR,
@@ -98,7 +99,7 @@ def execute_task(
     worker_id: int,
     start_index: int,
     end_index: int,
-    scraper_config: Dict,
+    scraper_config: ScraperConfig,
     shutdown_event: threading.Event,
     logger: logging.Logger,
     pages_pbar: Optional["TqdmType"] = None,
@@ -185,8 +186,9 @@ def execute_task(
     # 步骤1: 初始化 Playwright 实例
     with sync_playwright() as playwright:
         # 步骤2: 使用配置创建浏览器和上下文
+        # 类型转换：ScraperConfig TypedDict 在运行时就是 Dict，与函数签名兼容
         browser, context = create_browser_context_from_config(
-            playwright, scraper_config
+            playwright, cast(Dict[str, Any], scraper_config)
         )
 
         # 步骤3: 初始化页面、结果和统计变量

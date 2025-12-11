@@ -27,10 +27,18 @@ def main():
     config_path = Path(__file__).parent / "config.ini"
 
     # 步骤2: 读取配置文件
+    # 注意：在 logger 创建之前，使用临时 logger 记录错误
+    import logging
+
+    temp_logger = logging.getLogger(APP_NAME)
+    if not temp_logger.handlers:
+        temp_logger.addHandler(logging.StreamHandler())
+        temp_logger.setLevel(logging.WARNING)
+
     try:
         config = load_config(config_path)
     except FileNotFoundError as exc:
-        print(f"警告: {exc}")
+        temp_logger.warning(f"警告: {exc}")
         return
 
     # 步骤3: 根据配置文件初始化日志对象
@@ -85,6 +93,9 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n程序被用户中断")
+        # 使用 sys.stderr 输出，避免与 tqdm 进度条冲突
+        import sys
+
+        sys.stderr.write("\n程序被用户中断\n")
         # 强制立即退出进程，避免被阻塞的非守护线程拖住
         os._exit(1)

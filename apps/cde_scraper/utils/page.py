@@ -17,6 +17,53 @@ from utils.log import (
     format_page_process_success,
     format_page_process_error,
 )
+from utils.constants import (
+    DEFAULT_PAGE_NAVIGATION_TIMEOUT,
+    PAGE_REFRESH_STABILIZE_DELAY,
+    RETRY_WAIT_INTERVAL,
+)
+
+
+def _check_shutdown(shutdown_event: Optional[threading.Event]) -> None:
+    """
+    检查是否收到关闭信号，如果收到则抛出 KeyboardInterrupt。
+
+    Args:
+        shutdown_event: 关闭事件（可选）
+
+    Raises:
+        KeyboardInterrupt: 如果收到关闭信号
+    """
+    if shutdown_event and shutdown_event.is_set():
+        raise KeyboardInterrupt("接收到中断信号")
+
+
+def _reload_page_with_retry(
+    page: Page,
+    page_timeout: int,
+    logger: logging.Logger,
+    shutdown_event: Optional[threading.Event],
+    error_context: str = "",
+) -> None:
+    """
+    刷新页面并等待加载完成（带错误处理）。
+
+    Args:
+        page: Playwright 页面对象
+        page_timeout: 页面超时时间（毫秒）
+        logger: 日志对象
+        shutdown_event: 关闭事件（可选）
+        error_context: 错误上下文信息（用于日志）
+
+    Raises:
+        KeyboardInterrupt: 如果收到关闭信号
+        Exception: 如果刷新失败
+    """
+    _check_shutdown(shutdown_event)
+    page.reload(wait_until="networkidle", timeout=page_timeout)
+    page.wait_for_load_state("networkidle")
+    _check_shutdown(shutdown_event)
+    time.sleep(PAGE_REFRESH_STABILIZE_DELAY)
 
 
 def navigate_to_detail_page(
@@ -38,7 +85,11 @@ def navigate_to_detail_page(
     """
     try:
         # 访问目标网站
-        page.goto(target_url, wait_until="networkidle", timeout=60000)
+        page.goto(
+            target_url,
+            wait_until="networkidle",
+            timeout=DEFAULT_PAGE_NAVIGATION_TIMEOUT,
+        )
         page.wait_for_load_state("networkidle")
         # 导航成功，返回页面对象
         return page
@@ -80,8 +131,7 @@ def go_to_next_trial(
     refresh_count = 0  # 刷新重试次数
 
     for retry in range(max_retries):
-        if shutdown_event and shutdown_event.is_set():
-            raise KeyboardInterrupt("接收到中断信号，退出翻页")
+        _check_shutdown(shutdown_event)
 
         try:
             # 检查 gotopage 函数是否存在
@@ -103,21 +153,23 @@ def go_to_next_trial(
                                 retry + 1,
                                 max_retries,
                             )
-                            page.reload(wait_until="networkidle", timeout=60000)
-                            page.wait_for_load_state("networkidle")
-                            if shutdown_event and shutdown_event.is_set():
-                                raise KeyboardInterrupt
-                            time.sleep(1)  # 等待页面稳定
+                            _reload_page_with_retry(
+                                page,
+                                DEFAULT_PAGE_NAVIGATION_TIMEOUT,
+                                logger,
+                                shutdown_event,
+                            )
                             refresh_count += 1
                             continue  # 刷新后立即重试，不增加 retry 计数
+                        except KeyboardInterrupt:
+                            raise
                         except Exception as reload_error:
                             logger.warning(
                                 "刷新页面失败: %s，继续等待...", reload_error
                             )
                     # 如果已经刷新过或刷新失败，等待后重试
-                    if shutdown_event and shutdown_event.is_set():
-                        raise KeyboardInterrupt
-                    time.sleep(0.5)
+                    _check_shutdown(shutdown_event)
+                    time.sleep(RETRY_WAIT_INTERVAL)
                 else:
                     raise Exception("gotopage 函数未在页面上找到")
         except Exception as e:
@@ -132,32 +184,32 @@ def go_to_next_trial(
                             max_retries,
                             e,
                         )
-                        page.reload(wait_until="networkidle", timeout=60000)
-                        page.wait_for_load_state("networkidle")
-                        if shutdown_event and shutdown_event.is_set():
-                            raise KeyboardInterrupt
-                        time.sleep(1)  # 等待页面稳定
+                        _reload_page_with_retry(
+                            page,
+                            DEFAULT_PAGE_NAVIGATION_TIMEOUT,
+                            logger,
+                            shutdown_event,
+                        )
                         refresh_count += 1
                         continue  # 刷新后立即重试，不增加 retry 计数
+                    except KeyboardInterrupt:
+                        raise
                     except Exception as reload_error:
                         logger.warning("刷新页面失败: %s，继续等待...", reload_error)
                 # 如果已经刷新过或刷新失败，等待后重试
                 logger.warning(
                     "尝试 %s/%s: %s, 等待后重试...", retry + 1, max_retries, e
                 )
-                if shutdown_event and shutdown_event.is_set():
-                    raise KeyboardInterrupt
-                time.sleep(0.5)
+                _check_shutdown(shutdown_event)
+                time.sleep(RETRY_WAIT_INTERVAL)
             else:
                 raise Exception(f"无法调用 gotopage({page_num}): {e}") from e
 
     # 等待页面加载完成
-    if shutdown_event and shutdown_event.is_set():
-        raise KeyboardInterrupt("接收到中断信号，退出等待")
+    _check_shutdown(shutdown_event)
     page.wait_for_load_state("networkidle")
-    if shutdown_event and shutdown_event.is_set():
-        raise KeyboardInterrupt
-    time.sleep(1)
+    _check_shutdown(shutdown_event)
+    time.sleep(PAGE_REFRESH_STABILIZE_DELAY)
 
 
 def process_single_page(
@@ -205,16 +257,14 @@ def process_single_page(
     """
     try:
         # 步骤1: 设置页面超时时间
-        if shutdown_event and shutdown_event.is_set():
-            raise KeyboardInterrupt("接收到中断信号，停止页面处理")
+        _check_shutdown(shutdown_event)
         page.set_default_timeout(page_timeout)
 
         # 步骤2: 尝试获取文件名，失败时刷新页面并重试
         filename = ""
         retry_limit = max(1, int(filename_retry_limit))
         for attempt in range(1, retry_limit + 1):
-            if shutdown_event and shutdown_event.is_set():
-                raise KeyboardInterrupt("接收到中断信号，停止获取文件名")
+            _check_shutdown(shutdown_event)
             filename = get_filename(page)
             if filename:
                 break
@@ -230,11 +280,9 @@ def process_single_page(
 
             if attempt < retry_limit:
                 try:
-                    if shutdown_event and shutdown_event.is_set():
-                        raise KeyboardInterrupt("接收到中断信号，停止页面刷新")
-                    page.reload(wait_until="networkidle", timeout=page_timeout)
-                    page.wait_for_load_state("networkidle")
-                    time.sleep(1)
+                    _reload_page_with_retry(page, page_timeout, logger, shutdown_event)
+                except KeyboardInterrupt:
+                    raise
                 except Exception as reload_error:
                     logger.warning(
                         "线程 %s 范围[%s-%s] 刷新第 %s 页时出错: %s",
@@ -255,8 +303,7 @@ def process_single_page(
                 return False
 
         # 步骤3: 保存页面内容到文件
-        if shutdown_event and shutdown_event.is_set():
-            raise KeyboardInterrupt("接收到中断信号，停止页面保存")
+        _check_shutdown(shutdown_event)
         filepath = save_page(page, filename, save_dir)
 
         # 步骤4: 确保 filepath 是绝对路径（用于日志记录）
