@@ -4,27 +4,26 @@
 提供文件范围处理函数，用于多进程并发执行。
 """
 
+import logging
 import os
-import sys
 import shutil
+import sys
 from pathlib import Path
-from typing import List, Optional, Tuple, Any
+from typing import Any, List, Optional, Tuple
 
-from utils.constants import ProcessResult, FILE_ENCODING
+from utils.constants import FILE_ENCODING, ProcessResult
 
 # 将项目根目录加入 sys.path，便于导入 common 包
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from common.file import get_file_content, delete_file  # type: ignore
+from common.file import delete_file, get_file_content  # type: ignore
+from common.sqlite import SQLiteClient  # type: ignore
 
-from utils.html import parse_from_html
 from utils.database import (
     create_database_connection,
     insert_or_replace_cde_trials_data,
 )
-
-# 导入 SQLiteClient 类型用于类型提示
-from common.sqlite import SQLiteClient  # type: ignore
+from utils.html import parse_from_html
 
 
 def handle_file_after_parsing(
@@ -144,11 +143,20 @@ def process_files_range(
     save_dir: Optional[str] = None,
     use_wal_mode: bool = True,
     progress_queue: Optional[Any] = None,
+    logger: Optional[logging.Logger] = None,
 ) -> ProcessResult:
     """
     处理指定范围内的文件列表
 
     此函数用于多进程并发处理文件，每个进程处理一个文件范围。
+
+    执行流程：
+    1. 转换路径字符串为 Path 对象
+    2. 初始化成功和失败计数器
+    3. 创建数据库连接（进程级别复用）
+    4. 循环处理指定范围内的每个文件
+    5. 关闭数据库连接
+    6. 构建并返回处理结果
 
     Args:
         file_list: 文件路径列表（字符串列表）
@@ -160,6 +168,7 @@ def process_files_range(
         save_dir: 保存目录（可选）
         use_wal_mode: 是否启用 WAL 模式
         progress_queue: 可选的进度队列，用于通知主进程更新进度条
+        logger: 可选的日志对象，用于记录执行过程
 
     Returns:
         dict: 处理结果字典，包含：
@@ -170,29 +179,54 @@ def process_files_range(
             - error_count: 失败处理数量
             - total_processed: 总处理数量
     """
+    # 如果没有提供 logger，创建一个默认的
+    if logger is None:
+        logger = logging.getLogger(__name__)
+
+    logger.info(
+        "进程 %d - 步骤1开始: 转换路径字符串为 Path 对象，范围: %d - %d",
+        process_id,
+        start_index,
+        end_index,
+    )
     # 步骤1: 转换路径字符串为 Path 对象（支持多进程序列化）
     file_list_paths = [Path(f) if isinstance(f, str) else f for f in file_list]
+    logger.debug(
+        "进程 %d - 步骤1完成: 路径转换完成，共 %d 个文件",
+        process_id,
+        len(file_list_paths),
+    )
 
     # 步骤2: 初始化成功和失败计数器
+    logger.debug("进程 %d - 步骤2开始: 初始化成功和失败计数器", process_id)
     success_count = 0
     error_count = 0
+    logger.debug("进程 %d - 步骤2完成: 计数器初始化完成", process_id)
 
     # 步骤3: 在进程级别创建一次数据库连接，供该进程处理的所有文件复用
+    logger.info("进程 %d - 步骤3开始: 创建数据库连接（进程级别复用）", process_id)
     # 这样可以避免每个文件都创建和关闭连接的开销，提高性能
     db = create_database_connection(database_path, use_wal_mode)
+    logger.info("进程 %d - 步骤3完成: 数据库连接创建成功", process_id)
 
     try:
         # 步骤4: 循环处理指定索引范围内的每个文件（从 start_index 到 end_index）
+        logger.info(
+            "进程 %d - 步骤4开始: 开始循环处理文件，范围: %d - %d",
+            process_id,
+            start_index,
+            end_index,
+        )
         for i in range(start_index, end_index + 1):
-            # 步骤5: 检查索引是否超出文件列表长度（防止越界）
+            # 步骤4.1: 检查索引是否超出文件列表长度（防止越界）
             if i >= len(file_list_paths):
                 break
 
-            # 步骤6: 获取当前要处理的文件路径
+            # 步骤4.2: 获取当前要处理的文件路径
             file = file_list_paths[i]
 
             try:
-                # 步骤7: 调用辅助函数处理单个文件（读取、解析、写入数据库、删除文件）
+                # 步骤4.3: 调用辅助函数处理单个文件（读取、解析、写入数据库、删除文件）
                 # 传入 db 参数以复用数据库连接
                 success, skipped, message = process_single_file(
                     file,
@@ -203,7 +237,7 @@ def process_files_range(
                     db=db,
                 )
 
-                # 步骤8: 根据处理结果更新计数器（跳过也算错误，成功则增加成功计数）
+                # 步骤4.4: 根据处理结果更新计数器（跳过也算错误，成功则增加成功计数）
                 if skipped:
                     error_count += 1
                 elif success:
@@ -211,14 +245,14 @@ def process_files_range(
                 else:
                     error_count += 1
 
-                # 步骤9: 如果提供了进度队列，发送进度更新信号（每个文件处理完就更新）
+                # 步骤4.5: 如果提供了进度队列，发送进度更新信号（每个文件处理完就更新）
                 if progress_queue is not None:
                     try:
                         progress_queue.put(1)  # 发送更新信号，表示处理了1个文件
                     except Exception:
                         pass  # 忽略队列操作异常，避免影响主流程
             except Exception:
-                # 步骤10: 捕获处理文件的异常，增加失败计数
+                # 步骤4.6: 捕获处理文件的异常，增加失败计数
                 error_count += 1
                 # 即使出错，也发送进度更新信号
                 if progress_queue is not None:
@@ -226,11 +260,21 @@ def process_files_range(
                         progress_queue.put(1)
                     except Exception:
                         pass
+        logger.info(
+            "进程 %d - 步骤4完成: 文件循环处理完成，已处理 %d 个文件（成功: %d, 失败: %d）",
+            process_id,
+            success_count + error_count,
+            success_count,
+            error_count,
+        )
     finally:
-        # 步骤10: 关闭数据库连接
+        # 步骤5: 关闭数据库连接
+        logger.debug("进程 %d - 步骤5开始: 关闭数据库连接", process_id)
         db.close()
+        logger.debug("进程 %d - 步骤5完成: 数据库连接已关闭", process_id)
 
-    # 步骤9: 构建处理结果字典，包含进程ID、索引范围、处理统计等信息
+    # 步骤6: 构建处理结果字典，包含进程ID、索引范围、处理统计等信息
+    logger.debug("进程 %d - 步骤6开始: 构建处理结果字典", process_id)
     result: ProcessResult = {
         "thread_id": process_id,
         "start_index": start_index,
@@ -240,6 +284,13 @@ def process_files_range(
         "error_count": error_count,
         "status": "completed",
     }
+    logger.info(
+        "进程 %d - 步骤6完成: 处理结果构建完成，总处理: %d, 成功: %d, 失败: %d",
+        process_id,
+        result["total_processed"],
+        result["success_count"],
+        result["error_count"],
+    )
 
-    # 步骤10: 返回处理结果字典
+    # 步骤7: 返回处理结果字典
     return result

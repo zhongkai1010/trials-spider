@@ -1,18 +1,20 @@
+import logging
 import os
+import sys
 from pathlib import Path
 
 from tqdm import tqdm
 
-from utils.config import load_config, build_parser_config
+from run import run
+from utils.config import build_parser_config, load_config, validate_parser_config
+from utils.database import initialize_database_and_table
+from utils.file import get_html_files, process_and_validate_file_list
 from utils.log import (
-    setup_logger_from_config,
     remove_console_handlers,
     restore_handlers_from_config,
+    setup_logger_from_config,
 )
-from utils.file import get_html_files, process_and_validate_file_list
-from utils.database import initialize_database_and_table
 from utils.process import split_tasks
-from run import run
 
 APP_NAME = "解析CDE临床试验文件"
 
@@ -22,22 +24,23 @@ def main():
     apps/cde_parser 主函数入口
 
     执行流程：
-    1. 读取配置文件
-    2. 初始化日志系统
-    3. 解析配置参数
-    4. 初始化数据库和表结构
-    5. 获取并处理 HTML 文件列表
-    6. 构造任务参数（包含并发进程数配置）
-    7. 创建进度条
-    8. 执行多进程解析任务
+    1. 获取配置文件路径
+    2. 读取配置文件
+    3. 初始化日志系统
+    4. 解析配置参数
+    5. 验证必需路径
+    6. 初始化数据库和表结构
+    7. 获取并处理 HTML 文件列表
+    8. 构造任务参数（包含并发进程数配置）
+    9. 创建进度条
+    10. 执行多进程解析任务
+    11. 恢复日志处理器
     """
     # 步骤1: 获取配置文件路径（相对于当前文件）
     config_path = Path(__file__).parent / "config.ini"
 
     # 步骤2: 读取配置文件
     # 注意：在 logger 创建之前，使用临时 logger 记录错误
-    import logging
-
     temp_logger = logging.getLogger(APP_NAME)
     if not temp_logger.handlers:
         temp_logger.addHandler(logging.StreamHandler())
@@ -59,8 +62,6 @@ def main():
     logger.info("步骤3完成: 日志系统初始化成功，logger名称 = %s", APP_NAME)
 
     # 步骤4: 读取解析配置并提取参数
-    from utils.config import validate_parser_config
-
     parser_config = build_parser_config(config)
     try:
         validate_parser_config(parser_config)
@@ -152,6 +153,7 @@ def main():
         "  - 每个任务平均处理文件数: %.1f",
         total_files_all / task_count if task_count > 0 else 0,
     )
+
     # 步骤9: 创建进度条
     pbar = tqdm(
         total=total_files_all,
@@ -163,17 +165,26 @@ def main():
     )
     logger.info("")
     logger.info("步骤9完成: 进度条创建完成，总文件数 = %d", total_files_all)
+
     # 步骤10: 调用运行逻辑执行多进程解析任务
     logger.info("步骤10开始: 执行多进程解析任务...")
     remove_console_handlers(logger)
-    run(
-        logger=logger,
-        max_workers=max_workers,
-        task_args=task_args,
-        pbar=pbar,
-    )
-    restore_handlers_from_config(logger, config, clear_all=False)
+    try:
+        run(
+            logger=logger,
+            max_workers=max_workers,
+            task_args=task_args,
+            pbar=pbar,
+        )
+    except SystemExit:
+        logger.warning("解析任务被中断")
+        raise
+    finally:
+        restore_handlers_from_config(logger, config, clear_all=False)
     logger.info("步骤10完成: 多进程解析任务执行完成")
+
+    # 步骤11: 恢复日志处理器（已在 finally 中完成，这里仅记录）
+    logger.info("步骤11完成: 日志处理器恢复完成")
 
     # 显示程序结束信息
     logger.info("=" * 60)
@@ -186,7 +197,5 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         # 使用 sys.stderr 输出，避免与 tqdm 进度条冲突
-        import sys
-
         sys.stderr.write("\n程序被用户中断\n")
         os._exit(1)
