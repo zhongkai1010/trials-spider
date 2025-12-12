@@ -4,7 +4,8 @@
 提供任务拆分和进度更新功能，供 apps/ctr_parser 使用。
 """
 
-from typing import List, Tuple, Any
+import queue
+from typing import Any, List, Tuple
 
 
 def split_tasks(
@@ -62,6 +63,6 @@ def progress_updater(pbar: Any, progress_queue: Any, total_files: int) -> None:
                 break
             processed_count += signal
             pbar.update(signal)
-        except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（Empty, TimeoutError等）
-            # 超时或其他异常，继续循环
+        except queue.Empty:
+            # 超时或暂时没有进度更新，继续等待
             continue

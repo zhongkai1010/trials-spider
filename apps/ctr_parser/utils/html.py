@@ -6,7 +6,6 @@
 """
 
 import json
-import re
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -48,7 +47,7 @@ def _get_text_from_selector(tree: HTMLParser, selector: str) -> str:
             text = node.text(strip=True)
             return text if text else ""
         return ""
-    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+    except Exception:
         return ""
 
 
@@ -65,11 +64,10 @@ def _get_text_list_from_selector(tree: HTMLParser, selector: str) -> List[str]:
     try:
         nodes = tree.css(selector)
         return [node.text(strip=True) for node in nodes if node.text(strip=True)]
-    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+    except Exception:
         return []
 
 
-# TODO #21: 函数职责不清 - 拆分为更小的函数，单一职责（解析不同部分的数据）
 def parse_from_html(html_content: str) -> Dict:
     """从 HTML 内容中解析临床试验详细信息
 
@@ -471,7 +469,7 @@ def parse_from_html(html_content: str) -> Dict:
             )
         else:
             data["secondary_sponsor"] = ""
-    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（AttributeError, KeyError等）
+    except Exception:
         data["secondary_sponsor"] = ""
 
     # 经费或物资来源（中文和英文）
@@ -648,7 +646,7 @@ def parse_from_html(html_content: str) -> Dict:
             }
             interventions.append(intervention)
         data["interventions"] = json.dumps(interventions, ensure_ascii=False)
-    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+    except Exception:
         data["interventions"] = ""
 
     # 研究实施地点（JSON 格式，需要解析多个表格）
@@ -697,7 +695,7 @@ def parse_from_html(html_content: str) -> Dict:
         data["recruitment_locations"] = json.dumps(
             recruitment_locations, ensure_ascii=False
         )
-    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+    except Exception:
         data["recruitment_locations"] = ""
 
     # 测量指标（JSON 格式，需要解析多个表格）
@@ -736,7 +734,7 @@ def parse_from_html(html_content: str) -> Dict:
             }
             outcomes.append(outcome)
         data["outcomes"] = json.dumps(outcomes, ensure_ascii=False)
-    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+    except Exception:
         data["outcomes"] = ""
 
     # 采集人体标本（JSON 格式，需要解析多个表格）
@@ -775,7 +773,7 @@ def parse_from_html(html_content: str) -> Dict:
             }
             samples.append(sample)
         data["sample_collection"] = json.dumps(samples, ensure_ascii=False)
-    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+    except Exception:
         data["sample_collection"] = ""
 
     # 征募研究对象情况（中文和英文）

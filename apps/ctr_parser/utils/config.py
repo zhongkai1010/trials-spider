@@ -1,6 +1,7 @@
 import configparser
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Optional
 
 
 def load_config(
@@ -28,12 +29,31 @@ def load_config(
     return config
 
 
-# TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
-# TODO #23: 配置验证不足 - 添加配置验证，确保配置值合理
-# TODO #24: 配置默认值分散 - 集中管理默认配置
+@dataclass(frozen=True)
+class ParserConfig:
+    parser_dir: Path
+    database_path: Path
+    create_if_not_exists: bool
+    use_wal_mode: bool
+    delete_source_file: bool
+    save_path: Optional[Path]
+    max_workers: Optional[int]
+
+
+DEFAULT_PARSER_CONFIG = ParserConfig(
+    parser_dir=Path(""),
+    database_path=Path(""),
+    create_if_not_exists=True,
+    use_wal_mode=True,
+    delete_source_file=False,
+    save_path=None,
+    max_workers=None,
+)
+
+
 def build_config(
     config: configparser.ConfigParser, config_path: Optional[Path] = None
-) -> Dict:
+) -> ParserConfig:
     """
     从配置文件中提取解析任务相关配置。
 
@@ -45,72 +65,47 @@ def build_config(
         config_path: 配置文件路径（可选），用于解析相对路径
 
     Returns:
-        dict: 解析任务配置字典
+        ParserConfig: 解析任务配置
     """
-    parser_config = {}
+    if not config.has_section("parser"):
+        return DEFAULT_PARSER_CONFIG
 
-    # 从 [parser] 部分读取解析配置
-    if config.has_section("parser"):
-        # 处理 parser_dir（相对路径转换为绝对路径）
-        parser_dir_str = config.get("parser", "parser_dir", fallback="").strip()
-        if parser_dir_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            parser_dir = (config_dir / parser_dir_str).resolve()
-        else:
-            parser_dir = Path("")
-        parser_config["parser_dir"] = parser_dir
+    config_dir = config_path.parent if config_path else Path.cwd()
 
-        # 处理 database_path（相对路径转换为绝对路径）
-        database_path_str = config.get("parser", "database_path", fallback="").strip()
-        if database_path_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            database_path = (config_dir / database_path_str).resolve()
-        else:
-            database_path = Path("")
-        parser_config["database_path"] = database_path
+    parser_dir_str = config.get("parser", "parser_dir", fallback="").strip()
+    parser_dir = (config_dir / parser_dir_str).resolve() if parser_dir_str else Path("")
 
-        parser_config["create_if_not_exists"] = config.getboolean(
-            "parser", "create_if_not_exists", fallback=True
-        )
-        parser_config["use_wal_mode"] = config.getboolean(
-            "parser", "use_wal_mode", fallback=True
-        )
-        parser_config["delete_source_file"] = config.getboolean(
-            "parser", "delete_source_file", fallback=False
-        )
+    database_path_str = config.get("parser", "database_path", fallback="").strip()
+    database_path = (
+        (config_dir / database_path_str).resolve() if database_path_str else Path("")
+    )
 
-        # 处理 save_path（相对路径转换为绝对路径）
-        save_path_str = config.get("parser", "save_path", fallback="").strip()
-        if save_path_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            save_path = (config_dir / save_path_str).resolve()
-        else:
-            save_path = None
-        parser_config["save_path"] = save_path
+    create_if_not_exists = config.getboolean(
+        "parser",
+        "create_if_not_exists",
+        fallback=DEFAULT_PARSER_CONFIG.create_if_not_exists,
+    )
+    use_wal_mode = config.getboolean(
+        "parser", "use_wal_mode", fallback=DEFAULT_PARSER_CONFIG.use_wal_mode
+    )
+    delete_source_file = config.getboolean(
+        "parser",
+        "delete_source_file",
+        fallback=DEFAULT_PARSER_CONFIG.delete_source_file,
+    )
 
-        # max_workers 可能为 None（表示自动设置）
-        max_workers_str = config.get("parser", "max_workers", fallback="").strip()
-        if max_workers_str:
-            parser_config["max_workers"] = config.getint("parser", "max_workers")
-        else:
-            parser_config["max_workers"] = None
-    else:
-        # 默认解析配置
-        parser_config["parser_dir"] = Path("")
-        parser_config["database_path"] = Path("")
-        parser_config["create_if_not_exists"] = True
-        parser_config["use_wal_mode"] = True
-        parser_config["delete_source_file"] = False
-        parser_config["save_path"] = None
-        parser_config["max_workers"] = None
+    save_path_str = config.get("parser", "save_path", fallback="").strip()
+    save_path = (config_dir / save_path_str).resolve() if save_path_str else None
 
-    return parser_config
+    max_workers_str = config.get("parser", "max_workers", fallback="").strip()
+    max_workers = config.getint("parser", "max_workers") if max_workers_str else None
+
+    return ParserConfig(
+        parser_dir=parser_dir,
+        database_path=database_path,
+        create_if_not_exists=create_if_not_exists,
+        use_wal_mode=use_wal_mode,
+        delete_source_file=delete_source_file,
+        save_path=save_path,
+        max_workers=max_workers,
+    )

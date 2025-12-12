@@ -1,0 +1,31 @@
+# 项目代码生成/修改约束（spider-trials）
+
+## 通用风格
+- 语言：代码注释与日志文本默认使用中文简体。
+- 路径：优先使用 `pathlib.Path` 处理路径，避免硬编码分隔符。
+- 类型：补全类型提示，公共配置使用 `dataclass`（例：`ParserConfig`、`FileProcessOptions`）。
+- 配置：从 `config.ini` 读取时使用已有的 `utils.config.build_config`，不要在各处重复解析；默认值集中管理。
+- 日志：复用 `utils.log` 的格式化函数；运行入口用 `setup_logger_from_config`，长任务前用 `remove_console_handlers`/`restore_handlers_from_config`。
+- 异常：避免裸 `except Exception`，按场景细分（如 `sqlite3.Error`、`OSError`、`ValueError` 等）；记录详细日志，必要时继续抛出。
+- 资源：数据库连接、文件句柄等需用上下文管理（`with`/`closing`），确保释放。
+- 并发：解析/处理任务使用进程池（`ProcessPoolExecutor`），进度通过 `Manager().Queue()` + `tqdm`；进度队列结束信号用 `None`。
+- 数据库：SQLite 连接在子进程内复用单实例，不跨进程共享；启用 WAL/busy_timeout 配置时走 `utils.database`。
+- sys.path：如需修改，仅在入口防重复添加；优先相对导入。
+- 导入：所有导入语句必须在文件头部，禁止在函数或代码块内部使用 `import`（特殊情况如 `TYPE_CHECKING` 条件导入除外）。
+- TODO：新增 TODO 请编号并简述；处理后及时删除。
+
+## CTR 解析子项目 (apps/ctr_parser)
+- 任务参数：使用 `FileProcessOptions` 封装数据库路径、删除源文件、保存目录、WAL 配置；`run`/`task` 之间传递该对象。
+- 任务拆分：使用 `utils.process.split_tasks`；进度更新使用 `progress_updater`。
+- 结果聚合：键名沿用 `utils.constants`（如 `RESULT_KEY_SUCCESS_COUNT`/`RESULT_KEY_ERROR_COUNT`），汇总前转换为 `int`。
+- 文件处理：`process_single_file` 接受可选复用的 DB 连接，内部读取-解析-写库-复制-删除，异常日志要包含注册号/文件名。
+- 解析逻辑：HTML 解析放在 `utils.html`，不要在任务层重复解析规则。
+
+## 文档/提交
+- 若引入新规则或公共工具，请同步更新 `.cursorrules` 和相关 README/说明文档。
+
+## apps 目录结构规则
+- `apps/` 下每个子目录为独立程序，均包含 `main.py`、`run.py`、`task.py` 及 `utils/` 工具模块。
+- 跨子程序不要互相导入代码，公共逻辑放在对应 `common/` 或提炼到共享工具后再复用。
+- 每个子程序入口配置、日志、并发策略保持自洽，遵循本规则文件的通用约束。
+

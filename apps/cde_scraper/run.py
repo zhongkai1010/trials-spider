@@ -37,6 +37,15 @@ def run(
     通过 max_page 和 max_workers 计算每个线程的起始和结束范围，
     将 [start_index, end_index] 传入 execute_task。
 
+    执行流程：
+    1. 创建共享的中断事件
+    2. 验证配置参数
+    3. 计算并分配任务区间
+    4. 移除控制台日志处理器
+    5. 创建线程池并提交任务
+    6. 等待所有线程完成
+    7. 处理中断信号（如收到 Ctrl+C）
+
     Args:
         max_workers: 最大工作线程数
         max_page: 需要处理的总数量（例如总页面数）
@@ -45,24 +54,40 @@ def run(
         pages_pbar: tqdm 进度条对象（可选）
         pbar_lock: 进度条更新锁（可选，用于多线程安全更新）
     """
-    # 创建共享的中断事件
+    # 步骤1: 创建共享的中断事件
+    logger.debug("步骤1开始: 创建共享的中断事件")
     shutdown_event = threading.Event()
+    logger.debug("步骤1完成: 中断事件创建成功")
 
-    # 计算并记录任务区间，随后移除控制台日志以保护 tqdm 显示
+    # 步骤2: 验证配置参数
+    logger.debug("步骤2开始: 验证配置参数")
     if max_page <= 0 or max_workers <= 0:
-        logger.warning("max_page 或 max_workers 配置不合法，跳过执行")
+        logger.warning("步骤2失败: max_page 或 max_workers 配置不合法，跳过执行")
         return
+    logger.debug(
+        "步骤2完成: 配置参数验证通过，max_page = %d, max_workers = %d",
+        max_page,
+        max_workers,
+    )
+
+    # 步骤3: 计算并分配任务区间
+    logger.info("步骤3开始: 计算并分配任务区间")
     task_ranges = split_index_range(max_page, max_workers, start_index=1)
     if not task_ranges:
-        logger.warning("无法分配任务区间，跳过执行")
+        logger.warning("步骤3失败: 无法分配任务区间，跳过执行")
         return
     for worker_id, start_index, end_index in task_ranges:
         count = end_index - start_index + 1
         logger.info(format_thread_assignment(worker_id, start_index, end_index, count))
+    logger.info("步骤3完成: 任务区间分配完成，共 %d 个任务", len(task_ranges))
 
-    # 移除控制台 handler，避免日志干扰 tqdm 进度条显示
+    # 步骤4: 移除控制台 handler，避免日志干扰 tqdm 进度条显示
+    logger.debug("步骤4开始: 移除控制台日志处理器")
     remove_console_handlers(logger)
+    logger.debug("步骤4完成: 控制台日志处理器已移除")
 
+    # 步骤5: 创建线程池并提交任务
+    logger.info("步骤5开始: 创建线程池并提交任务")
     try:
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             futures = []
@@ -86,8 +111,10 @@ def run(
                     "start_index": start_index,
                     "end_index": end_index,
                 }
+            logger.info("步骤5完成: 线程池创建完成，已提交 %d 个任务", len(futures))
 
-            # 等待所有线程完成，使用 wait 配合超时可以更快响应中断
+            # 步骤6: 等待所有线程完成，使用 wait 配合超时可以更快响应中断
+            logger.info("步骤6开始: 等待所有线程完成...")
             try:
                 remaining_futures = set(futures)
                 logger.info(format_thread_wait_start(len(remaining_futures)))
@@ -131,18 +158,20 @@ def run(
                                 exc_info=True,
                             )
                         remaining_futures.remove(future)
-                logger.info("所有线程正常完成")
+                logger.info("步骤6完成: 所有线程正常完成")
             except KeyboardInterrupt:
-                # 收到 Ctrl+C，设置中断事件，通知所有线程退出
+                # 步骤7: 处理中断信号（收到 Ctrl+C）
                 logger.warning("\n" + "=" * 60)
-                logger.warning("收到中断信号（Ctrl+C）")
+                logger.warning("步骤7开始: 收到中断信号（Ctrl+C）")
                 logger.warning(f"当前剩余线程数: {len(remaining_futures)}")
-                logger.warning("步骤1: 设置 shutdown_event 通知所有线程退出")
+
+                # 步骤7.1: 设置 shutdown_event 通知所有线程退出
+                logger.warning("步骤7.1: 设置 shutdown_event 通知所有线程退出")
                 shutdown_event.set()
                 logger.warning("shutdown_event 已设置")
 
-                # 步骤2: 再等待一小段时间，让线程有机会自行退出
-                logger.warning("步骤2: 等待所有线程完成（超时2秒）")
+                # 步骤7.2: 再等待一小段时间，让线程有机会自行退出
+                logger.warning("步骤7.2: 等待所有线程完成（超时2秒）")
                 done, not_done = wait(remaining_futures, timeout=2.0)
                 logger.warning(
                     "等待完成，已完成: %s, 未完成: %s",
@@ -150,15 +179,15 @@ def run(
                     len(not_done),
                 )
 
-                # 步骤3: 取消仍未完成的任务，不再阻塞等待
-                logger.warning("步骤3: 取消所有未完成的 future，不再阻塞等待线程结束")
+                # 步骤7.3: 取消仍未完成的任务，不再阻塞等待
+                logger.warning("步骤7.3: 取消所有未完成的 future，不再阻塞等待线程结束")
                 for i, future in enumerate(not_done, 1):
                     cancelled = future.cancel()
                     logger.warning(
                         "future %s 已取消: %s", i, "是" if cancelled else "否"
                     )
 
-                logger.warning("步骤4: 所有线程已发出终止指令，主线程即将退出")
+                logger.warning("步骤7完成: 所有线程已发出终止指令，主线程即将退出")
                 logger.warning("=" * 60)
                 # 直接强制退出整个进程，避免被底层浏览器线程/驱动卡住
                 os._exit(1)

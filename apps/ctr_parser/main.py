@@ -4,7 +4,7 @@ from multiprocessing import cpu_count
 
 from tqdm import tqdm
 
-from utils.config import load_config, build_config
+from utils.config import ParserConfig, build_config, load_config
 from utils.log import (
     setup_logger_from_config,
     remove_console_handlers,
@@ -19,12 +19,9 @@ from utils.log import (
     format_extra_files,
     format_task_complete,
 )
-from utils.constants import (
-    RESULT_KEY_SUCCESS_COUNT,
-    RESULT_KEY_ERROR_COUNT,
-    RESULT_KEY_TOTAL_PROCESSED,
-)
+from utils.constants import RESULT_KEY_ERROR_COUNT, RESULT_KEY_SUCCESS_COUNT
 from run import run
+from task import FileProcessOptions
 
 APP_NAME = "CTR临床试验数据解析"
 
@@ -62,15 +59,14 @@ def main():
     logger.info("步骤2完成: 配置文件读取成功")
     logger.info("步骤3完成: 日志系统初始化成功，logger名称 = %s", APP_NAME)
 
-    # TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
     # 步骤4: 读取解析配置并提取参数
-    parser_config = build_config(config, config_path)
-    parser_dir = parser_config.get("parser_dir")
-    database_path = parser_config.get("database_path")
-    delete_source_file = parser_config.get("delete_source_file", False)
-    save_path = parser_config.get("save_path")
-    create_if_not_exists = parser_config.get("create_if_not_exists", True)
-    use_wal_mode = parser_config.get("use_wal_mode", True)
+    parser_config: ParserConfig = build_config(config, config_path)
+    parser_dir = parser_config.parser_dir
+    database_path = parser_config.database_path
+    delete_source_file = parser_config.delete_source_file
+    save_path = parser_config.save_path
+    create_if_not_exists = parser_config.create_if_not_exists
+    use_wal_mode = parser_config.use_wal_mode
     logger.info("步骤4完成: 配置参数解析完成")
     logger.info("  - 解析目录: %s", parser_dir)
     logger.info("  - 数据库路径: %s", database_path)
@@ -87,6 +83,9 @@ def main():
         or str(database_path) == ""
     ):
         logger.error("步骤5失败: 解析目录或数据库路径不能为空")
+        return
+    if not parser_dir.exists():
+        logger.error("步骤5失败: 解析目录不存在 - %s", parser_dir)
         return
     logger.info("步骤5完成: 必需路径验证通过")
 
@@ -120,7 +119,7 @@ def main():
     logger.info("步骤7完成: HTML文件列表处理完成，文件总数 = %d", total_files_all)
 
     # 步骤8: 构造任务参数（包含并发进程数配置）
-    max_workers = parser_config.get("max_workers")
+    max_workers = parser_config.max_workers
     if max_workers is None:
         cpu_count_val = cpu_count()
         max_workers = cpu_count_val
@@ -140,16 +139,20 @@ def main():
     tasks = split_tasks(total_files_all, max_workers, start_index=0)
     task_count = len(tasks)
 
+    options = FileProcessOptions(
+        database_path=database_path_str,
+        delete_source_file=delete_source_file,
+        save_path=save_path_str,
+        use_wal_mode=use_wal_mode,
+    )
+
     task_args = [
         (
             file_list_str,
             start,
             end,
             i + 1,
-            database_path_str,
-            delete_source_file,
-            save_path_str,
-            use_wal_mode,
+            options,
         )
         for i, (start, end) in enumerate(tasks)
     ]
@@ -192,10 +195,10 @@ def main():
 
     # 汇总统计结果
     total_success = sum(
-        r.get(RESULT_KEY_SUCCESS_COUNT, 0) for r in results if isinstance(r, dict)
+        int(r.get(RESULT_KEY_SUCCESS_COUNT, 0)) for r in results if isinstance(r, dict)
     )
     total_error = sum(
-        r.get(RESULT_KEY_ERROR_COUNT, 0) for r in results if isinstance(r, dict)
+        int(r.get(RESULT_KEY_ERROR_COUNT, 0)) for r in results if isinstance(r, dict)
     )
     logger.info(format_task_complete(total_success, total_error))
     logger.info("步骤10完成: 多进程解析任务执行完成")
