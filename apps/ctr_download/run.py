@@ -3,28 +3,34 @@
 从数据库中读取未解析的数据，下载详情页面源码并保存到本地。
 """
 
-import os
-import sys
-from typing import Dict, Optional, Any
-
-# TODO #1: sys.path重复插入 - 统一在入口文件处理，或使用相对导入
-# 将项目根目录加入 sys.path，便于导入 common 包
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-
 import logging
-from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 from task import process_trials_range
 
+DownloadConfig = Dict[str, Any]
+ThreadArgs = Tuple[
+    int,  # start_index
+    int,  # end_index
+    int,  # thread_id
+    str,  # database_path_str
+    str,  # base_url
+    Path,  # download_path
+    DownloadConfig,  # download_config
+    logging.Logger,  # logger
+    Optional[Any],  # trials_pbar
+]
 
-# TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
+
 def run(
-    download_config: Dict,  # TODO #2: 配置字典传递过多
+    download_config: DownloadConfig,
     logger: logging.Logger,
-    thread_args: list,  # TODO #18: 类型提示不完整 - 补充完整类型提示
+    thread_args: List[ThreadArgs],
     max_workers: int,
-    trials_pbar: Optional[Any] = None,  # TODO #18: 类型提示不完整
-) -> list:  # TODO #18: 类型提示不完整
+    trials_pbar: Optional[Any] = None,
+) -> List[dict]:
     """运行下载任务
 
     使用多线程并发下载数据，并支持 Ctrl+C 优雅中断。
@@ -43,7 +49,7 @@ def run(
     logger.info("开始执行下载任务...")
     logger.info("-" * 60)
 
-    results = []
+    results: List[dict] = []
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = []
         for task_args in thread_args:
@@ -61,8 +67,10 @@ def run(
                     try:
                         result = future.result()
                         results.append(result)
-                    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
-                        logger.error(f"线程执行异常: {e}")
+                    except (ValueError, OSError, RuntimeError) as e:
+                        logger.error("线程执行异常: %s", e)
+                    except Exception as e:
+                        logger.error("线程执行发生未知异常: %s", e, exc_info=True)
                     remaining_futures.remove(future)
             return results
         except KeyboardInterrupt:
@@ -75,7 +83,7 @@ def run(
             # 取消未完成的任务
             for i, future in enumerate(remaining_futures, 1):
                 cancelled = future.cancel()
-                logger.warning(f"future {i} 已取消: {'是' if cancelled else '否'}")
+                logger.warning("future %d 已取消: %s", i, "是" if cancelled else "否")
 
             # 尝试获取已完成任务的结果
             logger.warning("步骤2: 检索已完成任务的结果")
@@ -85,8 +93,12 @@ def run(
                         result = future.result()
                         if result not in results:
                             results.append(result)
-                    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
-                        logger.warning(f"获取任务结果时异常: {e}")
+                    except (ValueError, OSError, RuntimeError) as e:
+                        logger.warning("获取任务结果时异常: %s", e)
+                    except Exception as e:
+                        logger.warning(
+                            "获取任务结果时发生未知异常: %s", e, exc_info=True
+                        )
 
             logger.warning("步骤3: 所有线程已终止")
             logger.warning("=" * 60)

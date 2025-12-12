@@ -1,6 +1,31 @@
 import configparser
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
+
+# 统一默认配置，便于集中管理
+DEFAULT_DOWNLOAD_CONFIG: Dict[str, Any] = {
+    "base_url": "https://www.chictr.org.cn/showproj.html",
+    "max_workers": 10,
+    "download_path": Path(""),
+    "database_path": Path(""),
+    "use_wal_mode": True,
+    "db_batch_enabled": True,
+    "page_size": 10,
+    "timeout_page_load": 10000,
+    "timeout_page_load_download": 30000,
+    "page_load_strategy": "networkidle",
+}
+
+DEFAULT_BROWSER_CONFIG: Dict[str, Any] = {
+    "headless": True,
+    "slow_mo": 0,
+    "viewport_width": 1920,
+    "viewport_height": 1080,
+    "user_agent": "",
+    "locale": "zh-CN",
+    "timezone": "Asia/Shanghai",
+    "permissions": [],
+}
 
 
 def load_config(
@@ -28,12 +53,9 @@ def load_config(
     return config
 
 
-# TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
-# TODO #23: 配置验证不足 - 添加配置验证，确保配置值合理
-# TODO #24: 配置默认值分散 - 集中管理默认配置
 def build_config(
     config: configparser.ConfigParser, config_path: Optional[Path] = None
-) -> Dict:
+) -> Dict[str, Any]:
     """
     从配置文件中提取下载任务相关配置。
 
@@ -48,7 +70,7 @@ def build_config(
     Returns:
         dict: 下载任务配置字典
     """
-    download_config = {}
+    download_config: Dict[str, Any] = {}
 
     # 从 [download] 部分读取下载配置
     if config.has_section("download"):
@@ -102,17 +124,7 @@ def build_config(
             "download", "page_load_strategy", fallback="networkidle"
         )
     else:
-        # 默认下载配置
-        download_config["base_url"] = "https://www.chictr.org.cn/showproj.html"
-        download_config["max_workers"] = 10
-        download_config["download_path"] = Path("")
-        download_config["database_path"] = Path("")
-        download_config["use_wal_mode"] = True
-        download_config["db_batch_enabled"] = True
-        download_config["page_size"] = 10
-        download_config["timeout_page_load"] = 10000
-        download_config["timeout_page_load_download"] = 30000
-        download_config["page_load_strategy"] = "networkidle"
+        download_config.update(DEFAULT_DOWNLOAD_CONFIG)
 
     # 从 [browser] 部分读取浏览器配置
     if config.has_section("browser"):
@@ -139,14 +151,27 @@ def build_config(
             else []
         )
     else:
-        # 默认浏览器配置
-        download_config["headless"] = True
-        download_config["slow_mo"] = 0
-        download_config["viewport_width"] = 1920
-        download_config["viewport_height"] = 1080
-        download_config["user_agent"] = ""
-        download_config["locale"] = "zh-CN"
-        download_config["timezone"] = "Asia/Shanghai"
-        download_config["permissions"] = []
+        download_config.update(DEFAULT_BROWSER_CONFIG)
+
+    _validate_download_config(download_config)
 
     return download_config
+
+
+def _validate_download_config(download_config: Dict[str, Any]) -> None:
+    """校验配置字段的取值范围，确保关键参数合理。"""
+    max_workers = int(download_config.get("max_workers", 0))
+    page_size = int(download_config.get("page_size", 0))
+    timeout_page_load = int(download_config.get("timeout_page_load", 0))
+    timeout_page_load_download = int(
+        download_config.get("timeout_page_load_download", 0)
+    )
+
+    if max_workers < 1:
+        raise ValueError("max_workers 必须大于等于 1")
+    if page_size < 1:
+        raise ValueError("page_size 必须大于等于 1")
+    if timeout_page_load <= 0:
+        raise ValueError("timeout_page_load 必须为正数（毫秒）")
+    if timeout_page_load_download <= 0:
+        raise ValueError("timeout_page_load_download 必须为正数（毫秒）")

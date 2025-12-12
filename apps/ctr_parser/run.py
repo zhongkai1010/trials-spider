@@ -8,6 +8,7 @@ import logging
 import queue
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from queue import Queue
 from typing import Dict, List, Tuple
 
 from tqdm.std import tqdm

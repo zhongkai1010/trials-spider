@@ -6,6 +6,7 @@
 
 import os
 import sys
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from typing import List
@@ -15,6 +16,7 @@ _project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.
 if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
+# ruff: noqa: E402
 from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
 
 # CTR trials details 表字段列表（排除 registration_number, created_at, updated_at）
@@ -248,7 +250,7 @@ def create_ctr_trials_details_table(db: SQLiteClient) -> None:
         db.execute_and_commit(
             "ALTER TABLE ctr_trials_details ADD COLUMN is_parsed INTEGER DEFAULT 0"
         )
-    except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（OperationalError等）
+    except sqlite3.OperationalError:
         # 字段已存在或表不存在，忽略错误
         pass
 
@@ -374,7 +376,7 @@ def initialize_database_and_table(
         create_ctr_trials_details_table(db)
         logger.info("数据库表结构初始化完成")
         db.close()
-    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+    except (sqlite3.OperationalError, sqlite3.DatabaseError, OSError, ValueError) as e:
         error_msg = f"数据库初始化失败: {e}"
         logger.error(error_msg)
         raise RuntimeError(error_msg) from e

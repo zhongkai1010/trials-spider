@@ -7,6 +7,7 @@
 
 import os
 import sys
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -16,6 +17,8 @@ from typing import List, Optional, Tuple
 _project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
+
+# ruff: noqa: E402
 
 from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
 
@@ -137,7 +140,7 @@ def batch_update_ctr_trials_is_download(
         db.conn.execute("COMMIT")
         return updated_count
 
-    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+    except (sqlite3.OperationalError, sqlite3.DatabaseError) as e:
         db.conn.execute("ROLLBACK")
         raise e
 
@@ -180,7 +183,7 @@ def initialize_database_and_table(
         # 注意：这里不创建表，因为表应该已经由 scraper 创建
         # 如果表不存在，会在查询时出错，这是预期的行为
         db.close()
-    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+    except (sqlite3.OperationalError, sqlite3.DatabaseError, OSError, ValueError) as e:
         error_msg = f"数据库初始化失败: {e}"
         logger.error(error_msg)
         raise RuntimeError(error_msg) from e

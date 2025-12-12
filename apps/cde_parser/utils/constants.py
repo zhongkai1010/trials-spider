@@ -5,7 +5,7 @@
 """
 
 from pathlib import Path
-from typing import List, TypedDict
+from typing import  TypedDict
 
 
 # =============================================================================

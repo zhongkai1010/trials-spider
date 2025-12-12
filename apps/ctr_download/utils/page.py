@@ -3,33 +3,29 @@
 提供页面下载、保存等功能。
 """
 
-import os
+import logging
 import re
-import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, List, Literal, Tuple
 
-if TYPE_CHECKING:
-    from playwright.sync_api import BrowserContext, Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError  # type: ignore
 
-# TODO #1: sys.path重复插入 - 统一在入口文件处理，或使用相对导入
-# 必须在导入 common 包之前添加项目根目录到 sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
-
-import logging
-
-from common.browser import validate_url, build_safe_url  # type: ignore
+from common.browser import build_safe_url, validate_url  # type: ignore
 
 from utils.constants import (
+    DEFAULT_PAGE_LOAD_STRATEGY,
     FILE_EXTENSION_HTML,
-    URL_PARAM_PROJ,
     PAGE_LOAD_STATE_DOMCONTENTLOADED,
     PAGE_LOAD_STATE_LOAD,
     PAGE_LOAD_STATE_NETWORKIDLE,
-    DEFAULT_PAGE_LOAD_STRATEGY,
     SCRIPT_TAG_PATTERN,
+    URL_PARAM_PROJ,
 )
 from utils.log import format_download_error
+
+if TYPE_CHECKING:
+    from playwright.sync_api import BrowserContext, Page
+    from common.sqlite import SQLiteClient  # type: ignore
 
 
 def filter_script_tags(content: str) -> str:
@@ -49,12 +45,11 @@ def filter_script_tags(content: str) -> str:
     )
 
 
-# TODO #3: 函数参数过多 - 封装为配置对象或使用**kwargs配合类型检查
 def download_and_save_page(
     page: "Page",
     registration_number: str,
     download_path: Path,
-    thread_db,  # TODO #18: 类型提示不完整 - 补充完整类型提示
+    thread_db: "SQLiteClient",
     thread_id: int,
     logger: logging.Logger,
     timeout_page_load: int = 10000,
@@ -80,8 +75,6 @@ def download_and_save_page(
         page.bring_to_front()
 
         # 确保页面已加载完成（使用配置的超时时间和加载策略）
-        # TODO #6: 页面加载策略可配置性不足 - 根据页面响应时间自动调整策略
-        # 验证页面加载策略有效性
         valid_strategies = [
             PAGE_LOAD_STATE_DOMCONTENTLOADED,
             PAGE_LOAD_STATE_LOAD,
@@ -99,13 +92,13 @@ def download_and_save_page(
         )
         try:
             page.wait_for_load_state(load_state, timeout=timeout_page_load)
-        except Exception as load_state_error:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（TimeoutError等）
-            # 记录异常信息
+        except PlaywrightTimeoutError as load_state_error:
             logger.error(
-                f"线程 {thread_id} 等待页面加载完成时发生异常：{type(load_state_error).__name__} - {str(load_state_error)}"
+                "线程 %d 等待页面加载完成超时：%s - %s",
+                thread_id,
+                type(load_state_error).__name__,
+                str(load_state_error),
             )
-            # 如果已加载完成或超时，继续处理
-            pass
 
         # 获取页面源码
         content = page.content()
@@ -147,17 +140,21 @@ def download_and_save_page(
 
         return True
 
-    except Exception as e:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
-        logger.error(format_download_error(thread_id, registration_number, e))
+    except Exception as e:
+        logger.error(
+            format_download_error(thread_id, registration_number, e), exc_info=True
+        )
         return False
     finally:
         # 关闭当前标签页
         try:
             page.close()
-        except Exception as close_error:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
-            # 记录关闭页面时的异常
+        except Exception as close_error:
             logger.warning(
-                f"线程 {thread_id} 关闭页面时发生异常：{type(close_error).__name__} - {str(close_error)}"
+                "线程 %d 关闭页面时发生异常：%s - %s",
+                thread_id,
+                type(close_error).__name__,
+                str(close_error),
             )
 
 
@@ -188,7 +185,6 @@ def open_pages(
     if not valid:
         raise ValueError(f"基础 URL 验证失败: {error}")
 
-    # TODO #6: 页面加载策略可配置性不足 - 根据页面响应时间自动调整策略
     # 验证页面加载策略有效性
     valid_strategies = [
         PAGE_LOAD_STATE_DOMCONTENTLOADED,
@@ -219,7 +215,7 @@ def open_pages(
     for registration_number, trial_id, page in pages:
         try:
             page.wait_for_load_state(load_state, timeout=timeout_page_load)
-        except Exception:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型（TimeoutError等）
+        except PlaywrightTimeoutError:
             pass  # 如果超时，继续处理
 
     return pages

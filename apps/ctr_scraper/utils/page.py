@@ -11,6 +11,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TYPE_CHECKING
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError  # type: ignore
+
 # 将项目根目录加入 sys.path，便于导入 common 包
 # 使用防重复插入机制，避免多次插入
 _project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
@@ -233,11 +235,12 @@ def process_table_rows(
             output_data.append(row_data)
 
         except (
+            PlaywrightTimeoutError,
             TimeoutError,
             AttributeError,
             ValueError,
             RuntimeError,
-        ) as row_error:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+        ) as row_error:
             # 记录处理表格行时的异常（仅在 DEBUG 级别记录，避免日志过多）
             import logging
 
