@@ -3,19 +3,31 @@
 提供单个页面的处理逻辑，包括页面加载、数据提取等。
 """
 
+# ruff: noqa: E402
+
 import os
 import sys
 import time
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TYPE_CHECKING
 
-# TODO #1: sys.path重复插入 - 统一在入口文件处理，或使用相对导入
 # 将项目根目录加入 sys.path，便于导入 common 包
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
+# 使用防重复插入机制，避免多次插入
+_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
+    from tqdm import tqdm as TqdmType
+    from common.sqlite import SQLiteClient  # type: ignore
 
-from common.browser import clean_text, validate_url, validate_page_number, build_safe_url  # type: ignore
+from common.browser import (
+    clean_text,
+    validate_url,
+    validate_page_number,
+    build_safe_url,
+)  # type: ignore
 
 from utils.constants import (
     URL_PARAM_PAGE,
@@ -38,6 +50,52 @@ from utils.constants import (
     FIELD_REGISTRATION_TIME,
 )
 from utils.database import save_page_data
+
+
+# =============================================================================
+# 配置类型定义
+# =============================================================================
+
+
+@dataclass
+class PageProcessConfig:
+    """页面处理配置对象
+
+    封装页面处理相关的超时配置和加载策略，简化函数参数传递。
+    """
+
+    timeout_page_load: int = 10000  # 页面加载超时（毫秒）
+    timeout_table_visible: int = 10000  # 表格可见超时（毫秒）
+    timeout_row_visible: int = 5000  # 行可见超时（毫秒）
+    timeout_cell_text: int = 3000  # 单元格文本超时（毫秒）
+    timeout_element_attribute: int = 3000  # 元素属性超时（毫秒）
+    page_load_strategy: str = DEFAULT_PAGE_LOAD_STRATEGY  # 页面加载策略
+
+    @classmethod
+    def from_dict(cls, config_dict: Optional[Dict[str, Any]]) -> "PageProcessConfig":
+        """从配置字典创建配置对象
+
+        Args:
+            config_dict: 配置字典，如果为 None 则使用默认值
+
+        Returns:
+            PageProcessConfig: 配置对象
+        """
+        if config_dict is None:
+            return cls()
+
+        return cls(
+            timeout_page_load=config_dict.get("timeout_page_load", 10000),
+            timeout_table_visible=config_dict.get("timeout_table_visible", 10000),
+            timeout_row_visible=config_dict.get("timeout_row_visible", 5000),
+            timeout_cell_text=config_dict.get("timeout_cell_text", 3000),
+            timeout_element_attribute=config_dict.get(
+                "timeout_element_attribute", 3000
+            ),
+            page_load_strategy=config_dict.get(
+                "page_load_strategy", DEFAULT_PAGE_LOAD_STRATEGY
+            ),
+        )
 
 
 def get_table_rows(
@@ -137,7 +195,6 @@ def extract_row_data(
     }
 
 
-# TODO #7: 表格行处理串行化 - 对行提取使用线程池或异步处理
 def process_table_rows(
     rows_element: Any,
     rows_count: int,
@@ -175,7 +232,12 @@ def process_table_rows(
             # 添加到输出列表
             output_data.append(row_data)
 
-        except (TimeoutError, AttributeError, ValueError, RuntimeError) as row_error:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
+        except (
+            TimeoutError,
+            AttributeError,
+            ValueError,
+            RuntimeError,
+        ) as row_error:  # TODO #10: 异常捕获过于宽泛 - 细化异常类型
             # 记录处理表格行时的异常（仅在 DEBUG 级别记录，避免日志过多）
             import logging
 
@@ -190,18 +252,16 @@ def process_table_rows(
     return output_data
 
 
-# TODO #3: 函数参数过多 - 封装为配置对象或使用**kwargs配合类型检查
-# TODO #21: 函数职责不清 - 拆分为更小的函数，单一职责
 def process_single_page(
     page: "Page",
     page_num: int,
     base_url: str,
-    thread_db: Any,  # TODO #18: 类型提示不完整 - 补充完整类型提示
+    thread_db: "SQLiteClient",
     thread_id: int,
     page_load_delay: float = 1.0,
     use_batch: bool = True,
-    timeout_config: Optional[Dict[str, Any]] = None,  # TODO #2: 配置字典传递过多
-    pages_pbar: Optional[Any] = None,  # TODO #18: 类型提示不完整
+    timeout_config: Optional[Dict[str, Any]] = None,
+    pages_pbar: Optional["TqdmType"] = None,
 ) -> tuple[int, int]:
     """处理单个页面
 
@@ -209,29 +269,18 @@ def process_single_page(
         page: Playwright 页面对象
         page_num: 页码
         base_url: 基础URL
-        thread_db: 数据库连接
+        thread_db: 数据库连接对象
         thread_id: 线程ID
         page_load_delay: 页面加载后延迟时间（秒，默认 1.0）
         use_batch: 是否使用批量操作（默认 True）
-        timeout_config: 超时时间配置字典
+        timeout_config: 超时时间配置字典（可选，已废弃，建议使用 PageProcessConfig）
         pages_pbar: 页面进度条对象（可选，已废弃，保留以兼容旧代码）
 
     Returns:
         tuple: (成功数量, 失败数量)
     """
-    # 设置默认超时配置
-    if timeout_config is None:
-        timeout_config = {}
-    timeout_page_load = timeout_config.get("timeout_page_load", 10000)
-    timeout_table_visible = timeout_config.get("timeout_table_visible", 10000)
-    timeout_row_visible = timeout_config.get("timeout_row_visible", 5000)
-    timeout_cell_text = timeout_config.get("timeout_cell_text", 3000)
-    timeout_element_attribute = timeout_config.get("timeout_element_attribute", 3000)
-    # TODO #6: 页面加载策略可配置性不足 - 根据页面响应时间自动调整策略
-    # 页面加载等待策略
-    page_load_strategy = timeout_config.get(
-        "page_load_strategy", DEFAULT_PAGE_LOAD_STRATEGY
-    )
+    # 从配置字典创建配置对象
+    config = PageProcessConfig.from_dict(timeout_config)
 
     # 验证页码
     valid, error = validate_page_number(page_num)
@@ -254,23 +303,23 @@ def process_single_page(
         PAGE_LOAD_STATE_LOAD,
         PAGE_LOAD_STATE_NETWORKIDLE,
     ]
-    if page_load_strategy not in valid_strategies:
-        page_load_strategy = DEFAULT_PAGE_LOAD_STRATEGY
+    if config.page_load_strategy not in valid_strategies:
+        config.page_load_strategy = DEFAULT_PAGE_LOAD_STRATEGY
 
     # 类型转换：确保 page_load_strategy 是 Literal 类型
     load_state: Literal["domcontentloaded", "load", "networkidle"] = (
-        page_load_strategy  # type: ignore[assignment]
-    )
+        config.page_load_strategy
+    )  # type: ignore[assignment]
 
     # 导航到页面，设置超时时间（优化：显式设置超时，避免无限等待）
-    page.goto(url, timeout=timeout_page_load, wait_until=load_state)
+    page.goto(url, timeout=config.timeout_page_load, wait_until=load_state)
     # 页面加载后延迟，等待页面完全加载
     time.sleep(page_load_delay)
 
     # 直接等待表格元素可见
     table_selector = TABLE_SELECTOR
     table_element = page.locator(table_selector)
-    table_element.wait_for(state="visible", timeout=timeout_table_visible)
+    table_element.wait_for(state="visible", timeout=config.timeout_table_visible)
 
     # 检查表格是否有行
     rows_element = table_element.locator("tbody > tr")
@@ -281,7 +330,7 @@ def process_single_page(
 
     # 获取表格行
     rows_element, rows_count = get_table_rows(
-        page, timeout_table_visible=timeout_table_visible
+        page, timeout_table_visible=config.timeout_table_visible
     )
 
     # 处理所有行，获取数据列表
@@ -290,8 +339,8 @@ def process_single_page(
         return extract_row_data(
             cells,
             clean_text_func,
-            timeout_cell_text=timeout_cell_text,
-            timeout_element_attribute=timeout_element_attribute,
+            timeout_cell_text=config.timeout_cell_text,
+            timeout_element_attribute=config.timeout_element_attribute,
         )
 
     row_data_list = process_table_rows(
@@ -299,7 +348,7 @@ def process_single_page(
         rows_count,
         clean_text,
         extract_row_data_with_timeout,
-        timeout_row_visible=timeout_row_visible,
+        timeout_row_visible=config.timeout_row_visible,
     )
 
     # 将本页的所有行数据写入数据库（使用批量操作优化）
@@ -308,4 +357,3 @@ def process_single_page(
     )
 
     return success_count, error_count
-
