@@ -1,17 +1,26 @@
 import os
+import sys
 from pathlib import Path
 from tqdm import tqdm
 
-from utils.config import load_config, build_config
-from utils.log import (
+# 将项目根目录加入 sys.path，便于导入 common 包
+_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
+
+# ruff: noqa: E402
+
+from common.log import (  # type: ignore
+    remove_console_handlers,
     restore_handlers_from_config,
     setup_logger_from_config,
-    remove_console_handlers,
 )
+from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
+
+from utils.config import load_config, build_config
 from utils.database import (
     initialize_database_and_table,
     get_ctr_trials_undownloaded_count,
-    create_database_connection,
 )
 from utils.thread import split_tasks
 from utils.log import (
@@ -46,13 +55,13 @@ def main():
 
     # 步骤2: 读取配置文件
     try:
-        config = load_config(config_path)
+        app_config = load_config(config_path)
     except FileNotFoundError as exc:
         print(f"警告: {exc}")
         return
 
     # 步骤3: 根据配置文件初始化日志对象
-    logger = setup_logger_from_config(config, APP_NAME)
+    logger = setup_logger_from_config(app_config, APP_NAME)
 
     # 显示程序启动信息
     logger.info("=" * 60)
@@ -61,7 +70,7 @@ def main():
 
     # TODO #2: 配置字典传递过多 - 使用dataclass或TypedDict定义配置结构
     # 步骤4: 读取下载配置并记录关键配置
-    download_config = build_config(config, config_path)
+    download_config = build_config(app_config, config_path)
     logger.info("步骤4完成: 配置参数解析完成")
 
     max_workers = download_config.get("max_workers", 10)
@@ -108,7 +117,11 @@ def main():
 
     # 步骤7: 连接数据库，获取未下载的数据总数
     logger.info("步骤7开始: 获取未下载的数据总数...")
-    db = create_database_connection(database_path_str, use_wal_mode)
+    db_config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=False,
+    )
+    db = SQLiteClient(database_path_str, db_config)
     try:
         total_count = get_ctr_trials_undownloaded_count(db)
         logger.info("步骤7完成: 找到 %d 条未下载的数据", total_count)
@@ -120,7 +133,6 @@ def main():
         logger.info("没有需要下载的数据，任务结束")
         return
 
-    # TODO #33: 断点续传功能 - 支持断点续传，记录已处理数据，从断点处继续
     # 步骤8: 根据 max_workers 分配任务范围
     logger.info("步骤8开始: 分配任务范围...")
     tasks = split_tasks(total_count, max_workers, start_index=0)
@@ -206,7 +218,7 @@ def main():
     logger.info("步骤9完成: 多线程下载任务执行完成")
 
     # 恢复日志处理器
-    restore_handlers_from_config(logger, config, clear_all=False)
+    restore_handlers_from_config(logger, app_config, clear_all=False)
 
     # 显示程序结束信息
     logger.info("=" * 60)

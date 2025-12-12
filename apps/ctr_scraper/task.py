@@ -5,19 +5,28 @@
 
 import contextlib
 import logging
+import os
+import sys
 from typing import Any, Dict, Optional, cast
 
 from playwright.sync_api import sync_playwright  # type: ignore
+
+# 将项目根目录加入 sys.path，便于导入 common 包
+_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
+
+# ruff: noqa: E402
 
 from common.browser import (  # type: ignore
     create_browser_context_from_config,
     create_browser_page,
     is_browser_connection_error,
 )
+from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
 
 from utils.browser import browser_resource_manager
 from utils.config import ScraperConfig
-from utils.database import create_database_connection
 from utils.page import process_single_page
 from utils.log import (
     format_page_range_start,
@@ -115,9 +124,11 @@ def process_pages_range(
 
     # 步骤3: 在线程中创建独立的数据库连接（整个线程生命周期内复用）
     # 使用上下文管理器确保资源释放
-    with contextlib.closing(
-        create_database_connection(database_path, use_wal_mode)
-    ) as thread_db:
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=True,
+    )
+    with contextlib.closing(SQLiteClient(database_path, config)) as thread_db:
         # 步骤4: 初始化统计变量，用于记录处理过程中的成功数、失败数和处理页数
         processed_count = 0
         total_success = 0

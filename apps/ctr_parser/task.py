@@ -22,11 +22,10 @@ if PROJECT_ROOT not in sys.path:
 import logging
 
 from common.file import get_file_content, delete_file  # type: ignore  # ruff: noqa: E402
-from common.sqlite import SQLiteClient  # type: ignore  # ruff: noqa: E402
+from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore  # ruff: noqa: E402
 
 from utils.html import parse_from_html  # ruff: noqa: E402
 from utils.database import (  # ruff: noqa: E402
-    initialize_database,
     insert_or_replace_ctr_trials_details,
     update_ctr_trials_details_is_parsed,
 )
@@ -115,9 +114,11 @@ def process_single_file(
             return _process_with_db(db)
 
         # 使用上下文管理器确保连接关闭
-        with closing(
-            initialize_database(options.database_path, options.use_wal_mode)
-        ) as managed_db:
+        config = DatabaseConfig(
+            use_wal_mode=options.use_wal_mode,
+            create_if_not_exists=True,
+        )
+        with closing(SQLiteClient(options.database_path, config)) as managed_db:
             return _process_with_db(managed_db)
     except sqlite3.Error as e:
         error_msg = str(e) if isinstance(e, (ValueError, OSError)) else repr(e)
@@ -161,9 +162,11 @@ def process_files_range(
     error_count = 0
 
     # 步骤3: 创建数据库连接（用于更新 is_parsed 字段，整个进程生命周期内复用）
-    with closing(
-        initialize_database(options.database_path, options.use_wal_mode)
-    ) as db:
+    config = DatabaseConfig(
+        use_wal_mode=options.use_wal_mode,
+        create_if_not_exists=True,
+    )
+    with closing(SQLiteClient(options.database_path, config)) as db:
         # 步骤4: 循环处理指定索引范围内的每个文件（从 start_index 到 end_index）
         for i in range(start_index, end_index + 1):
             # 步骤5: 检查索引是否超出文件列表长度（防止越界）

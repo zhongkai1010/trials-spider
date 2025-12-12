@@ -1,6 +1,6 @@
 import configparser
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, cast
 
 from utils.constants import ScraperConfig
 
@@ -222,5 +222,4 @@ def build_config(
         scraper_config["max_refresh_retries"] = 2
         scraper_config["filename_retry_limit"] = 3
 
-    return scraper_config
-
+    return cast(ScraperConfig, scraper_config)

@@ -1,14 +1,13 @@
 """
 运行模块
 
-负责多进程任务调度和执行。
+负责多线程任务调度和执行。
 """
 
 import logging
+import queue
 import threading
-from concurrent.futures import ProcessPoolExecutor, as_completed
-from multiprocessing import Manager
-from queue import Queue
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Tuple
 
 from tqdm.std import tqdm
@@ -45,38 +44,33 @@ def run(
     pbar: tqdm,
 ) -> List[TaskResult]:
     """
-    运行多进程解析任务
+    运行多线程解析任务
 
     此函数负责：
-    1. 使用进程池并发执行文件解析任务
+    1. 使用线程池并发执行文件解析任务
     2. 处理异常和中断信号
     3. 确保进度条正确关闭
 
     Args:
         logger: 日志对象
-        max_workers: 最大并发进程数
+        max_workers: 最大并发线程数
         task_args: 任务参数列表，每个元素是一个元组，包含：
             - file_list: 文件路径列表
             - start_index: 起始索引
             - end_index: 结束索引
-            - process_id: 进程ID
-            - database_path: 数据库路径
-            - delete_source_file: 是否删除源文件
-            - save_path: 保存目录
-            - use_wal_mode: 是否启用WAL模式
+            - process_id: 线程ID
+            - options: FileProcessOptions 对象
         pbar: tqdm 进度条对象
 
     Returns:
         List[Dict]: 任务执行结果列表
     """
     logger.info(
-        "开始执行多进程任务，进程数 = %d，任务数 = %d", max_workers, len(task_args)
+        "开始执行多线程任务，线程数 = %d，任务数 = %d", max_workers, len(task_args)
     )
 
-    # 创建 Manager 和进度队列，用于子进程向主进程发送进度更新信号
-    # 使用 Manager().Queue() 而不是 Queue()，因为 Windows 上 Queue 不能直接传递给子进程
-    manager = Manager()
-    progress_queue: Queue[int | None] = manager.Queue()
+    # 创建进度队列，用于子线程向主线程发送进度更新信号
+    progress_queue: queue.Queue[int | None] = queue.Queue()
 
     # 从 pbar 中获取总文件数（用于进度更新线程）
     total_files = (
@@ -99,8 +93,8 @@ def run(
     executor = None
     results: List[TaskResult] = []
     try:
-        # 使用进程池并发执行任务
-        executor = ProcessPoolExecutor(max_workers=max_workers)
+        # 使用线程池并发执行任务
+        executor = ThreadPoolExecutor(max_workers=max_workers)
         future_to_task = {}
         for args in task_args_with_queue:
             # 确保 args 包含所有6个参数（5个原始参数 + progress_queue）
@@ -115,7 +109,7 @@ def run(
                 res = future.result()
                 results.append(res)
             except Exception as exc:
-                # 子进程可能抛出任意业务异常，这里记录后继续处理其他任务
+                # 子线程可能抛出任意业务异常，这里记录后继续处理其他任务
                 logger.error("处理文件时发生异常: %s", exc, exc_info=True)
                 continue
 
@@ -154,12 +148,8 @@ def run(
             try:
                 executor.shutdown(wait=True)
             except Exception as shutdown_error:
-                logger.debug("关闭进程池时发生异常: %s", shutdown_error)
-        # 关闭 Manager 和进度条
-        try:
-            manager.shutdown()
-        except Exception as manager_error:
-            logger.debug("关闭 Manager 时发生异常: %s", manager_error)
+                logger.debug("关闭线程池时发生异常: %s", shutdown_error)
+        # 关闭进度条
         if pbar:
             pbar.close()
             logger.debug("进度条已关闭")

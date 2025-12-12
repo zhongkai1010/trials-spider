@@ -6,10 +6,17 @@
 - 类型：补全类型提示，公共配置使用 `dataclass`（例：`ParserConfig`、`FileProcessOptions`）。
 - 配置：从 `config.ini` 读取时使用已有的 `utils.config.build_config`，不要在各处重复解析；默认值集中管理。
 - 日志：复用 `utils.log` 的格式化函数；运行入口用 `setup_logger_from_config`，长任务前用 `remove_console_handlers`/`restore_handlers_from_config`。
+- 日志配置函数：`setup_logger_from_config`、`remove_console_handlers`、`restore_handlers_from_config` 这3个函数已统一放在 `common/log.py` 中，`apps/*/utils/log.py` 文件应尽量从 `common/log.py` 导入这些函数，避免重复实现。
+- 步骤记录：在 `main.py`、`run.py`、`task.py` 中记录执行步骤时，遵循以下规则：
+  - 步骤编号从 1 开始，按执行顺序递增。
+  - 只在步骤完成时记录一次日志，使用格式 `logger.info("步骤N: 步骤描述，处理结果信息")`。
+  - 不要使用"开始"、"结束"等字样，直接描述步骤内容和处理结果（如：线程数、总页数、处理数量等）。
+  - `remove_console_handlers` 和 `restore_handlers_from_config` 这两个日志处理器管理函数的调用不算独立步骤，不应单独记录。
 - 异常：避免裸 `except Exception`，按场景细分（如 `sqlite3.Error`、`OSError`、`ValueError` 等）；记录详细日志，必要时继续抛出。
 - 资源：数据库连接、文件句柄等需用上下文管理（`with`/`closing`），确保释放。
 - 并发：解析/处理任务使用进程池（`ProcessPoolExecutor`），进度通过 `Manager().Queue()` + `tqdm`；进度队列结束信号用 `None`。
 - 数据库：SQLite 连接在子进程内复用单实例，不跨进程共享；启用 WAL/busy_timeout 配置时走 `utils.database`。
+- 数据库操作：统一使用 `common.sqlite.SQLiteClient` 类和 `common.sqlite.DatabaseConfig` 配置对象，不要使用向后兼容的函数接口（如 `create_database_connection`、`table_exists`、`initialize_table` 等）。直接使用 `SQLiteClient` 的实例方法（如 `db.table_exists()`、`db.initialize_table()` 等）。
 - sys.path：如需修改，仅在入口防重复添加；优先相对导入。
 - 导入：所有导入语句必须在文件头部，禁止在函数或代码块内部使用 `import`（特殊情况如 `TYPE_CHECKING` 条件导入除外）。
 - TODO：新增 TODO 请编号并简述；处理后及时删除。
@@ -28,4 +35,8 @@
 - `apps/` 下每个子目录为独立程序，均包含 `main.py`、`run.py`、`task.py` 及 `utils/` 工具模块。
 - 跨子程序不要互相导入代码，公共逻辑放在对应 `common/` 或提炼到共享工具后再复用。
 - 每个子程序入口配置、日志、并发策略保持自洽，遵循本规则文件的通用约束。
+- `task.py` 文件规则：
+  - 每个子程序的 `task.py` 文件只能保留一个 `task` 函数，作为任务执行的入口函数。
+  - 其他辅助函数或工具函数应放到对应的 `utils/` 目录下的相应模块文件中。
+  - `task` 函数负责协调和调用 `utils/` 中的具体功能函数，保持代码结构清晰。
 

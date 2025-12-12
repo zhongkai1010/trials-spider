@@ -52,7 +52,7 @@ def progress_updater(pbar: Any, progress_queue: Any, total_files: int) -> None:
 
     Args:
         pbar: tqdm 进度条对象
-        progress_queue: 进度队列（Manager().Queue()）
+        progress_queue: 进度队列（queue.Queue()）
         total_files: 总文件数
     """
     processed_count = 0

@@ -10,11 +10,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import List
 
-# TODO #1: sys.path重复插入 - 统一在入口文件处理，或使用相对导入
 # 将项目根目录加入 sys.path，便于导入 common 包
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
+_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
 
-from common.sqlite import SQLiteClient  # type: ignore
+from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
 
 # CTR trials details 表字段列表（排除 registration_number, created_at, updated_at）
 # registration_number 是主键，created_at 和 updated_at 由系统自动管理
@@ -126,55 +127,6 @@ def _get_current_timestamp() -> str:
         str: 格式为 'YYYY-MM-DD HH:MM:SS' 的时间字符串（24小时制）
     """
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-
-# TODO #16: 数据库连接未使用上下文管理器 - 使用上下文管理器确保资源释放
-# TODO #5: 数据库连接复用不足 - 考虑连接池或优化批量操作大小
-def create_database_connection(
-    database_path: str,
-    use_wal_mode: bool = True,
-) -> SQLiteClient:
-    """创建并配置数据库连接
-
-    Args:
-        database_path: 数据库文件路径（字符串）
-        use_wal_mode: 是否启用 WAL 模式
-
-    Returns:
-        SQLiteClient: 配置好的数据库客户端对象
-    """
-    # 步骤1: 创建数据库连接
-    db = SQLiteClient(database_path)
-
-    # TODO #12: 数据库锁定处理 - 使用指数退避，增加最大重试次数配置
-    # 步骤2: 设置 busy_timeout 为 30000 毫秒（30秒）以处理并发锁定
-    db.conn.execute("PRAGMA busy_timeout = 30000")  # TODO #28: 魔法数字 - 提取为命名常量
-
-    # 步骤3: 如果配置了 WAL 模式，启用它（提高并发性能）
-    if use_wal_mode:
-        db.execute_and_commit("PRAGMA journal_mode=WAL")
-
-    return db
-
-
-def initialize_database(
-    database_path: str | Path,
-    use_wal_mode: bool = True,
-) -> SQLiteClient:
-    """创建并初始化数据库连接（统一函数）
-
-    Args:
-        database_path: 数据库文件路径（字符串或 Path 对象）
-        use_wal_mode: 是否启用 WAL 模式
-
-    Returns:
-        SQLiteClient: 配置好的数据库客户端对象
-    """
-    # 转换为字符串路径
-    database_path_str = str(database_path)
-
-    # 使用统一的数据库连接创建函数
-    return create_database_connection(database_path_str, use_wal_mode)
 
 
 def create_ctr_trials_details_table(db: SQLiteClient) -> None:
@@ -411,8 +363,11 @@ def initialize_database_and_table(
 
     # 创建数据库连接并初始化表结构（如果不存在）
     try:
-        # 使用统一的数据库初始化函数（创建连接、设置 busy_timeout、启用 WAL 模式）
-        db = create_database_connection(database_path_str, use_wal_mode)
+        config = DatabaseConfig(
+            use_wal_mode=use_wal_mode,
+            create_if_not_exists=create_if_not_exists,
+        )
+        db = SQLiteClient(database_path_str, config)
         logger.info("数据库连接初始化完成")
 
         # 创建表（如果不存在）

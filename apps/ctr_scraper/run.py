@@ -5,6 +5,8 @@
 """
 
 import logging
+import os
+import sys
 from concurrent.futures import (
     CancelledError,
     FIRST_COMPLETED,
@@ -12,6 +14,15 @@ from concurrent.futures import (
     wait,
 )
 from typing import List, Tuple
+
+# 将项目根目录加入 sys.path，便于导入 common 包
+_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
+
+# ruff: noqa: E402
+
+from common.log import remove_console_handlers  # type: ignore
 
 from task import process_pages_range
 
@@ -39,8 +50,6 @@ def run(
     Returns:
         list: 任务执行结果列表
     """
-    # 步骤1: 创建线程池并提交任务
-    logger.info("步骤1开始: 创建线程池并提交任务...")
     results = []
     try:
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -48,10 +57,12 @@ def run(
             for task_args in thread_args:
                 future = executor.submit(process_pages_range, *task_args)
                 futures.append(future)
-            logger.info("步骤1完成: 线程池创建完成，已提交 %d 个任务", len(futures))
+            logger.info("步骤1: 线程池创建并提交任务，已提交 %d 个任务", len(futures))
+
+            # 在任务分配完成后，移除控制台处理器，避免干扰进度条显示
+            remove_console_handlers(logger)
 
             # 步骤2: 等待所有线程完成，使用 wait 配合超时可以更快响应中断
-            logger.info("步骤2开始: 等待所有线程完成...")
             try:
                 remaining_futures = set(futures)
                 while remaining_futures:
@@ -71,21 +82,20 @@ def run(
                             # 其他未知异常
                             logger.error(f"线程执行发生未知异常: {e}", exc_info=True)
                         remaining_futures.remove(future)
-                logger.info("步骤2完成: 所有线程正常完成")
+                logger.info("步骤2: 所有任务执行，共 %d 个任务", len(futures))
             except KeyboardInterrupt:
                 # 步骤3: 处理中断信号（收到 Ctrl+C）
-                logger.warning("\n" + "=" * 60)
-                logger.warning("步骤3开始: 收到中断信号（Ctrl+C）")
-                logger.warning(f"当前剩余线程数: {len(remaining_futures)}")
+                logger.warning("步骤3: 收到用户中断信号（Ctrl+C），正在停止抓取任务")
+                logger.warning("当前剩余线程数: %d", len(remaining_futures))
 
-                # 步骤3.1: 取消所有未完成的任务
-                logger.warning("步骤3.1: 取消所有未完成的 future")
+                # 取消所有未完成的任务
                 for i, future in enumerate(remaining_futures, 1):
                     cancelled = future.cancel()
-                    logger.warning(f"future {i} 已取消: {'是' if cancelled else '否'}")
+                    logger.warning(
+                        "future %d 已取消: %s", i, "是" if cancelled else "否"
+                    )
 
-                # 步骤3.2: 检索已完成任务的结果
-                logger.warning("步骤3.2: 检索已完成任务的结果")
+                # 检索已完成任务的结果
                 for future in futures:
                     if future.done():
                         try:
@@ -93,14 +103,13 @@ def run(
                             if result not in results:
                                 results.append(result)
                         except CancelledError as e:
-                            logger.warning(f"获取已取消任务结果时异常: {e}")
+                            logger.warning("获取已取消任务结果时异常: %s", e)
                         except (ValueError, OSError, RuntimeError) as e:
-                            logger.warning(f"获取任务结果时异常: {e}")
+                            logger.warning("获取任务结果时异常: %s", e)
                         except Exception as e:
-                            logger.warning(f"获取任务结果时发生未知异常: {e}")
+                            logger.warning("获取任务结果时发生未知异常: %s", e)
 
-                logger.warning("步骤3完成: 所有线程已终止")
-                logger.warning("=" * 60)
+                logger.warning("步骤3: 所有线程已终止")
                 raise
     except KeyboardInterrupt:
         # 将中断信号继续向上抛出，让 main.py 统一处理并退出程序

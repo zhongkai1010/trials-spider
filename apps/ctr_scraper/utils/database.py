@@ -20,7 +20,7 @@ _project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.
 if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
-from common.sqlite import SQLiteClient  # type: ignore
+from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
 
 from utils.constants import (
     FIELD_REGISTRATION_NUMBER,
@@ -30,9 +30,6 @@ from utils.constants import (
 # =============================================================================
 # 数据库操作常量
 # =============================================================================
-
-# 数据库 busy_timeout 配置（毫秒）
-DATABASE_BUSY_TIMEOUT_MS = 30000  # 30秒
 
 # 批量操作重试配置
 BATCH_OPERATION_MAX_RETRIES = 3  # 最大重试次数
@@ -46,34 +43,6 @@ def _get_current_timestamp() -> str:
         str: 格式为 'YYYY-MM-DD HH:MM:SS' 的时间字符串（24小时制）
     """
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-
-def create_database_connection(
-    database_path: str,
-    use_wal_mode: bool = True,
-) -> SQLiteClient:
-    """创建并配置数据库连接
-
-    注意：调用方应使用上下文管理器（如 contextlib.closing）确保资源释放。
-
-    Args:
-        database_path: 数据库文件路径（字符串）
-        use_wal_mode: 是否启用 WAL 模式
-
-    Returns:
-        SQLiteClient: 配置好的数据库客户端对象
-    """
-    # 步骤1: 创建数据库连接
-    db = SQLiteClient(database_path)
-
-    # 步骤2: 设置 busy_timeout 以处理并发锁定
-    db.conn.execute(f"PRAGMA busy_timeout = {DATABASE_BUSY_TIMEOUT_MS}")
-
-    # 步骤3: 如果配置了 WAL 模式，启用它（提高并发性能）
-    if use_wal_mode:
-        db.execute_and_commit("PRAGMA journal_mode=WAL")
-
-    return db
 
 
 def create_ctr_trials_table(db: SQLiteClient) -> None:
@@ -418,8 +387,12 @@ def initialize_database_and_table(
 
     # 创建数据库连接并初始化表结构（如果不存在）
     try:
-        # 使用统一的数据库初始化函数（创建连接、设置 busy_timeout、启用 WAL 模式）
-        db = create_database_connection(database_path_str, use_wal_mode)
+        # 使用统一的数据库配置和客户端（创建连接、设置 busy_timeout、启用 WAL 模式）
+        config = DatabaseConfig(
+            use_wal_mode=use_wal_mode,
+            create_if_not_exists=create_if_not_exists,
+        )
+        db = SQLiteClient(database_path_str, config)
         logger.info("数据库连接初始化完成")
 
         # 创建表（如果不存在）

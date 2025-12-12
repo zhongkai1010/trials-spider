@@ -11,14 +11,14 @@
 - 优雅的中断处理（支持 Ctrl+C）
 
 主要函数：
-    execute_task: 执行具体的抓取任务，处理指定范围内的页面
+    task: 执行具体的抓取任务，处理指定范围内的页面
 
 使用示例：
     基本用法（在 run.py 中调用）：
 
     >>> import logging
     >>> import threading
-    >>> from task import execute_task
+    >>> from task import task
     >>>
     >>> # 准备配置
     >>> scraper_config = {
@@ -35,7 +35,7 @@
     >>> shutdown_event = threading.Event()
     >>>
     >>> # 执行任务（处理第 1 到第 10 页）
-    >>> execute_task(
+    >>> task(
     ...     worker_id=1,
     ...     start_index=1,
     ...     end_index=10,
@@ -95,7 +95,7 @@ from utils.constants import (
 )
 
 
-def execute_task(
+def task(
     worker_id: int,
     start_index: int,
     end_index: int,
@@ -114,16 +114,16 @@ def execute_task(
     执行流程：
         1. 初始化 Playwright 实例
         2. 创建浏览器和上下文（根据配置）
-        3. 使用上下文管理器管理资源生命周期
-        4. 初始化页面并导航到起始位置
-        5. 循环处理范围内的每一页：
+        3. 初始化页面、结果和统计变量
+        4. 使用上下文管理器管理资源生命周期
+        5. 页面初始化并导航到起始位置
+        6. 循环处理范围内的每一页：
            - 检查中断信号
            - 验证页面对象有效性
            - 处理单个页面（保存 HTML 文件）
            - 更新进度条
            - 导航到下一页
-        6. 记录最终状态和统计信息
-        7. 自动清理浏览器资源（通过上下文管理器）
+        7. 记录最终状态和统计信息
 
     Args:
         worker_id: 工作线程 ID，用于日志标识和资源管理
@@ -152,7 +152,7 @@ def execute_task(
         >>> import logging
         >>> import threading
         >>> from pathlib import Path
-        >>> from task import execute_task
+        >>> from task import task
         >>>
         >>> logger = logging.getLogger(__name__)
         >>> shutdown_event = threading.Event()
@@ -166,7 +166,7 @@ def execute_task(
         ... }
         >>>
         >>> # 执行任务：处理第 1 到第 5 页
-        >>> execute_task(
+        >>> task(
         ...     worker_id=1,
         ...     start_index=1,
         ...     end_index=5,
@@ -184,36 +184,29 @@ def execute_task(
     logger.info(format_task_range_start(worker_id, start_index, end_index))
 
     # 步骤1: 初始化 Playwright 实例
-    logger.debug("线程 %d - 步骤1开始: 初始化 Playwright 实例", worker_id)
     with sync_playwright() as playwright:
         # 步骤2: 使用配置创建浏览器和上下文
-        logger.debug("线程 %d - 步骤2开始: 使用配置创建浏览器和上下文", worker_id)
         # 类型转换：ScraperConfig TypedDict 在运行时就是 Dict，与函数签名兼容
         browser, context = create_browser_context_from_config(
             playwright, cast(Dict[str, Any], scraper_config)
         )
-        logger.debug("线程 %d - 步骤2完成: 浏览器和上下文创建成功", worker_id)
+        logger.info("线程 %d - 步骤2: 浏览器和上下文创建", worker_id)
 
         # 步骤3: 初始化页面、结果和统计变量
-        logger.debug("线程 %d - 步骤3开始: 初始化页面、结果和统计变量", worker_id)
         page = None
         processed_count = 0
         success_count = 0
         fail_count = 0
         total_pages = end_index - start_index + 1
-        logger.debug(
-            "线程 %d - 步骤3完成: 变量初始化完成，总页数 = %d", worker_id, total_pages
-        )
+        logger.info("线程 %d - 步骤3: 变量初始化，总页数 = %d", worker_id, total_pages)
 
         # 步骤4: 使用上下文管理器管理浏览器资源，确保资源最终被清理
-        logger.debug("线程 %d - 步骤4开始: 使用上下文管理器管理浏览器资源", worker_id)
         with browser_resource_manager(
             browser, context, page, worker_id, start_index, end_index, logger
         ):
             # 步骤5: 主逻辑 try...except 块，处理业务逻辑和异常
             try:
-                # 步骤5.1: 页面初始化与导航
-                logger.debug("线程 %d - 步骤5.1开始: 页面初始化与导航", worker_id)
+                # 步骤5: 页面初始化与导航
                 target_url = scraper_config.get("target_url", "")
                 save_dir = scraper_config.get("save_dir", Path("."))
                 page_timeout = scraper_config.get("page_timeout", 60000)
@@ -228,19 +221,13 @@ def execute_task(
                     max_refresh_retries=scraper_config.get("max_refresh_retries", 2),
                     shutdown_event=shutdown_event,
                 )
-                logger.debug(
-                    "线程 %d - 步骤5.1完成: 页面初始化完成，已导航到起始位置（第 %d 页）",
+                logger.info(
+                    "线程 %d - 步骤5: 页面初始化并导航到起始位置，起始页 = %d",
                     worker_id,
                     start_index,
                 )
 
                 # 步骤6: 循环处理指定范围内的每一页
-                logger.info(
-                    "线程 %d - 步骤6开始: 开始循环处理页面，范围: %d - %d",
-                    worker_id,
-                    start_index,
-                    end_index,
-                )
                 for i in range(start_index, end_index + 1):
                     # 步骤6.1: 检查外部中断信号
                     if shutdown_event.is_set():
@@ -334,10 +321,12 @@ def execute_task(
                             shutdown_event.set()
                             break
                 logger.info(
-                    "线程 %d - 步骤6完成: 页面循环处理完成，已处理 %d/%d 页",
+                    "线程 %d - 步骤6: 页面循环处理，已处理 %d/%d 页，成功 = %d，失败 = %d",
                     worker_id,
                     processed_count,
                     total_pages,
+                    success_count,
+                    fail_count,
                 )
 
             # 步骤7: 捕获顶层中断和异常
@@ -354,10 +343,9 @@ def execute_task(
                 fail_count += total_pages - processed_count
                 processed_count = total_pages
 
-            # 步骤8: 记录最终状态日志
+            # 步骤7: 记录最终状态日志
             finally:
-                # 步骤8.1: 确定最终状态
-                logger.debug("线程 %d - 步骤8.1开始: 确定最终状态", worker_id)
+                # 确定最终状态
                 is_interrupted = shutdown_event.is_set() or (
                     processed_count < total_pages
                 )
@@ -368,10 +356,8 @@ def execute_task(
                 )
                 if browser is None:
                     status = TASK_STATUS_BROWSER_CONNECTION_ERROR
-                logger.debug("线程 %d - 步骤8.1完成: 最终状态 = %s", worker_id, status)
 
-                # 步骤8.2: 记录最终状态日志
-                logger.debug("线程 %d - 步骤8.2开始: 记录最终状态日志", worker_id)
+                # 记录最终状态日志
                 if status == TASK_STATUS_USER_INTERRUPTED:
                     logger.warning(
                         format_task_range_interrupted(
@@ -393,9 +379,5 @@ def execute_task(
                             fail_count,
                         )
                     )
-                logger.debug("线程 %d - 步骤8.2完成: 最终状态日志记录完成", worker_id)
-        logger.debug(
-            "线程 %d - 步骤4完成: 浏览器资源已通过上下文管理器自动清理", worker_id
-        )
 
     logger.info(format_task_end(worker_id, start_index, end_index, processed_count))

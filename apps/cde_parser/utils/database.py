@@ -12,10 +12,14 @@ from typing import Dict, List, Tuple, Callable, TypeVar
 import time
 
 # 将项目根目录加入 sys.path，便于导入 common 包
-# 从 apps/cde_parser/utils/database.py 到项目根目录需要向上三级：../../..
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
+# 使用防重复插入机制，避免多次插入
+_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
 
-from common.sqlite import SQLiteClient  # type: ignore
+# ruff: noqa: E402
+
+from common.sqlite import SQLiteClient, DatabaseConfig  # type: ignore
 
 from utils.constants import DB_MAX_RETRIES, DB_RETRY_DELAY
 
@@ -62,85 +66,6 @@ def _retry_on_database_lock(
     raise RuntimeError(f"{operation_name}失败：未知错误")
 
 
-def create_database_connection(
-    database_path: str,
-    use_wal_mode: bool = True,
-) -> SQLiteClient:
-    """创建并配置数据库连接
-
-    Args:
-        database_path: 数据库文件路径（字符串）
-        use_wal_mode: 是否启用 WAL 模式
-
-    Returns:
-        SQLiteClient: 配置好的数据库客户端对象
-    """
-    # 步骤1: 创建数据库连接
-    db = SQLiteClient(database_path)
-
-    # 步骤2: 设置 busy_timeout 为 30000 毫秒（30秒）以处理并发锁定
-    db.conn.execute("PRAGMA busy_timeout = 30000")
-
-    # 步骤3: 如果配置了 WAL 模式，启用它（提高并发性能）
-    if use_wal_mode:
-        db.execute_and_commit("PRAGMA journal_mode=WAL")
-
-    return db
-
-
-def initialize_database(
-    database_path: str | Path,
-    use_wal_mode: bool = True,
-) -> SQLiteClient:
-    """创建并初始化数据库连接（统一函数）
-
-    Args:
-        database_path: 数据库文件路径（字符串或 Path 对象）
-        use_wal_mode: 是否启用 WAL 模式
-
-    Returns:
-        SQLiteClient: 配置好的数据库客户端对象
-    """
-    # 转换为字符串路径
-    database_path_str = str(database_path)
-
-    # 使用统一的数据库连接创建函数
-    return create_database_connection(database_path_str, use_wal_mode)
-
-
-def ensure_database_file_exists(
-    logger: logging.Logger,
-    database_path: Path,
-    create_if_not_exists: bool = True,
-) -> bool:
-    """确保数据库文件存在（如果不存在则创建目录）
-
-    Args:
-        logger: 日志对象
-        database_path: 数据库文件路径
-        create_if_not_exists: 如果数据库不存在是否创建目录
-
-    Returns:
-        bool: 是否成功（文件已存在或目录创建成功）
-    """
-    database_path_str = str(database_path)
-
-    # 检查数据库是否存在
-    db_exists = database_path.exists()
-    if not db_exists:
-        if create_if_not_exists:
-            logger.info(f"数据库文件不存在，正在创建目录: {database_path_str}")
-            # 确保数据库文件的父目录存在
-            database_path.parent.mkdir(parents=True, exist_ok=True)
-            return True
-        else:
-            logger.error(f"数据库文件不存在: {database_path_str}")
-            return False
-    else:
-        logger.info(f"数据库文件已存在: {database_path_str}")
-        return True
-
-
 def initialize_database_and_table(
     logger: logging.Logger,
     database_path: Path,
@@ -150,108 +75,102 @@ def initialize_database_and_table(
     """初始化数据库和表结构（统一封装函数）
 
     此函数封装了数据库初始化的完整流程：
-    1. 确保数据库文件/目录存在
-    2. 初始化数据库连接
-    3. 创建数据表结构
-    4. 关闭数据库连接
+    1. 创建数据库连接（如果不存在会自动创建）
+    2. 创建数据表结构
+    3. 关闭数据库连接
 
     Args:
         logger: 日志对象
         database_path: 数据库文件路径
-        create_if_not_exists: 如果数据库不存在是否创建目录，默认为 True
+        create_if_not_exists: 如果数据库不存在是否创建，默认为 True
         use_wal_mode: 是否启用 WAL 模式，默认为 True
 
     Returns:
         str: 数据库文件路径字符串
 
     Raises:
-        RuntimeError: 如果数据库文件不存在且 create_if_not_exists=False
+        FileNotFoundError: 如果数据库文件不存在且 create_if_not_exists=False
+        OSError: 如果无法创建数据库文件
+        sqlite3.Error: 如果数据库连接失败
     """
-    # 步骤1: 确保数据库文件/目录存在
-    if not ensure_database_file_exists(logger, database_path, create_if_not_exists):
-        raise RuntimeError(f"数据库文件不存在且不允许创建: {database_path}")
-
-    # 步骤2: 初始化数据库连接并创建表结构
+    # 使用 SQLiteClient 创建数据库连接
+    # SQLiteClient 会自动处理文件创建
     database_path_str = str(database_path)
-    db = initialize_database(database_path, use_wal_mode)
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode, create_if_not_exists=create_if_not_exists
+    )
+    db = SQLiteClient(database_path_str, config)
     try:
-        create_cde_trials_table(db)
+        # 使用 SQLiteClient 的 initialize_table 方法创建表
+        create_table_sql = """
+        CREATE TABLE IF NOT EXISTS cde_trials (
+            registration_number TEXT PRIMARY KEY,
+            first_public_info_date TEXT,
+            related_registration_number TEXT,
+            drug_name TEXT,
+            former_name TEXT,
+            drug_type TEXT,
+            acceptance_number TEXT,
+            indication TEXT,
+            professional_title TEXT,
+            popular_title TEXT,
+            trial_protocol_number TEXT,
+            latest_protocol_version TEXT,
+            version_date TEXT,
+            combined_medication TEXT,
+            applicant_name TEXT,
+            contact_name TEXT,
+            contact_landline TEXT,
+            contact_mobile TEXT,
+            contact_email TEXT,
+            contact_address TEXT,
+            contact_zip_code TEXT,
+            trial_purpose TEXT,
+            trial_classification TEXT,
+            trial_phase TEXT,
+            design_type TEXT,
+            randomization TEXT,
+            blinding TEXT,
+            trial_scope TEXT,
+            age TEXT,
+            gender TEXT,
+            healthy_volunteers TEXT,
+            inclusion_criteria TEXT,
+            exclusion_criteria TEXT,
+            test_drug TEXT,
+            control_drug TEXT,
+            primary_endpoints TEXT,
+            secondary_endpoints TEXT,
+            data_monitoring_committee TEXT,
+            insurance_for_subjects TEXT,
+            principal_investigator_info TEXT,
+            participating_institutions_info TEXT,
+            ethics_committee_info TEXT,
+            trial_status TEXT,
+            target_enrollment_domestic INTEGER,
+            target_enrollment_foreign INTEGER,
+            current_enrollment_domestic INTEGER,
+            current_enrollment_foreign INTEGER,
+            total_actual_enrollment_domestic INTEGER,
+            total_actual_enrollment_foreign INTEGER,
+            first_consent_date_domestic TEXT,
+            first_consent_date_foreign TEXT,
+            first_enrollment_date_domestic TEXT,
+            first_enrollment_date_foreign TEXT,
+            completion_date_domestic TEXT,
+            completion_date_foreign TEXT,
+            clinical_trial_results_summary TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            is_analyzed BOOLEAN NOT NULL DEFAULT 0
+        )
+        """
+        db.initialize_table(create_table_sql, "cde_trials", if_not_exists=True)
         logger.info("数据库表结构初始化完成")
     finally:
         db.close()
 
     return database_path_str
-
-
-def create_cde_trials_table(db: SQLiteClient) -> None:
-    """创建 cde_trials 数据表（如果不存在）
-
-    Args:
-        db: SQLite 客户端对象
-    """
-    create_table_sql = """
-    CREATE TABLE IF NOT EXISTS cde_trials (
-        registration_number TEXT PRIMARY KEY,
-        first_public_info_date TEXT,
-        related_registration_number TEXT,
-        drug_name TEXT,
-        former_name TEXT,
-        drug_type TEXT,
-        acceptance_number TEXT,
-        indication TEXT,
-        professional_title TEXT,
-        popular_title TEXT,
-        trial_protocol_number TEXT,
-        latest_protocol_version TEXT,
-        version_date TEXT,
-        combined_medication TEXT,
-        applicant_name TEXT,
-        contact_name TEXT,
-        contact_landline TEXT,
-        contact_mobile TEXT,
-        contact_email TEXT,
-        contact_address TEXT,
-        contact_zip_code TEXT,
-        trial_purpose TEXT,
-        trial_classification TEXT,
-        trial_phase TEXT,
-        design_type TEXT,
-        randomization TEXT,
-        blinding TEXT,
-        trial_scope TEXT,
-        age TEXT,
-        gender TEXT,
-        healthy_volunteers TEXT,
-        inclusion_criteria TEXT,
-        exclusion_criteria TEXT,
-        test_drug TEXT,
-        control_drug TEXT,
-        primary_endpoints TEXT,
-        secondary_endpoints TEXT,
-        data_monitoring_committee TEXT,
-        insurance_for_subjects TEXT,
-        principal_investigator_info TEXT,
-        participating_institutions_info TEXT,
-        ethics_committee_info TEXT,
-        trial_status TEXT,
-        target_enrollment_domestic INTEGER,
-        target_enrollment_foreign INTEGER,
-        current_enrollment_domestic INTEGER,
-        current_enrollment_foreign INTEGER,
-        total_actual_enrollment_domestic INTEGER,
-        total_actual_enrollment_foreign INTEGER,
-        first_consent_date_domestic TEXT,
-        first_consent_date_foreign TEXT,
-        first_enrollment_date_domestic TEXT,
-        first_enrollment_date_foreign TEXT,
-        completion_date_domestic TEXT,
-        completion_date_foreign TEXT,
-        clinical_trial_results_summary TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
-    """
-    db.execute_and_commit(create_table_sql)
 
 
 def cde_trials_exists(db: SQLiteClient, registration_number: str) -> bool:
@@ -287,26 +206,27 @@ def insert_or_replace_cde_trials_data(db: SQLiteClient, data: Dict) -> None:
         exists = cde_trials_exists(db, registration_number)
 
         if exists:
-            # 更新数据：更新所有字段并设置 updated_at
+            # 更新数据：更新所有字段，设置 updated_at，并将 is_analyzed 重置为 0
             set_clause = ", ".join([f"{field} = ?" for field in _CDE_DATA_FIELDS])
             update_sql = f"""
             UPDATE cde_trials SET
                 {set_clause},
-                updated_at = CURRENT_TIMESTAMP
+                updated_at = CURRENT_TIMESTAMP,
+                is_analyzed = 0
             WHERE registration_number = ?
             """
             params = field_params + (registration_number,)
             db.execute_and_commit(update_sql, params)
         else:
-            # 插入新数据：包含 registration_number, 所有字段, created_at 和 updated_at 由数据库自动设置
+            # 插入新数据：包含 registration_number, 所有字段, is_analyzed 显式设置为 0, created_at 和 updated_at 由数据库自动设置
             columns_insert = ", ".join(
                 ["registration_number"]
                 + _CDE_DATA_FIELDS
-                + ["created_at", "updated_at"]
+                + ["is_analyzed", "created_at", "updated_at"]
             )
             placeholders_insert = (
                 ", ".join(["?"] * (len(_CDE_DATA_FIELDS) + 1))
-                + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
+                + ", 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
             )
             insert_sql = f"""
             INSERT INTO cde_trials ({columns_insert})
@@ -347,12 +267,13 @@ def update_cde_trials_data(db: SQLiteClient, data: Dict) -> None:
                 f"记录不存在，无法更新: registration_number = {registration_number}"
             )
 
-        # 更新数据：更新所有字段并设置 updated_at
+        # 更新数据：更新所有字段，设置 updated_at，并将 is_analyzed 重置为 0
         set_clause = ", ".join([f"{field} = ?" for field in _CDE_DATA_FIELDS])
         update_sql = f"""
         UPDATE cde_trials SET
             {set_clause},
-            updated_at = CURRENT_TIMESTAMP
+            updated_at = CURRENT_TIMESTAMP,
+            is_analyzed = 0
         WHERE registration_number = ?
         """
         params = field_params + (registration_number,)

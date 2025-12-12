@@ -23,13 +23,12 @@ from common.browser import (  # type: ignore
     create_browser_context_from_config,
     cleanup_browser_resources,
 )
-from common.sqlite import SQLiteClient  # type: ignore
+from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
 
 from utils.database import (
     get_ctr_trials_undownloaded_data,
     update_ctr_trials_is_download,
     batch_update_ctr_trials_is_download,
-    initialize_database,
 )
 from utils.page import download_and_save_page, open_pages
 from utils.log import (
@@ -245,7 +244,11 @@ def process_trials_range(
     # 步骤3: 在线程中创建独立的数据库连接（整个线程生命周期内复用）
     # 注意：每个线程必须使用独立的数据库连接，这是 SQLite 多线程操作的要求
     use_wal_mode = download_config.get("use_wal_mode", True)
-    thread_db = initialize_database(database_path, use_wal_mode)
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=False,
+    )
+    thread_db = SQLiteClient(database_path, config)
 
     try:
         # 步骤4: 从数据库获取该索引范围内的未下载数据

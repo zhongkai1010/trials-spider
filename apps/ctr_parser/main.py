@@ -1,15 +1,24 @@
 import os
+import sys
 from pathlib import Path
 from multiprocessing import cpu_count
 
 from tqdm import tqdm
 
-from utils.config import ParserConfig, build_config, load_config
-from utils.log import (
-    setup_logger_from_config,
+# 将项目根目录加入 sys.path，便于导入 common 包
+_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
+
+# ruff: noqa: E402
+
+from common.log import (  # type: ignore
     remove_console_handlers,
     restore_handlers_from_config,
+    setup_logger_from_config,
 )
+
+from utils.config import ParserConfig, build_config, load_config
 from utils.file import get_html_files, process_and_validate_file_list
 from utils.database import initialize_database_and_table
 from utils.process import split_tasks
