@@ -4,8 +4,6 @@
 封装 CTR 数据库操作函数，供 apps/ctr_scraper 使用。
 """
 
-# ruff: noqa: E402
-
 import os
 import sqlite3
 import sys
@@ -20,7 +18,9 @@ _project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.
 if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
-from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
+# ruff: noqa: E402
+
+from common.sqlite import DatabaseConfig, SQLiteClient
 
 from utils.constants import (
     FIELD_REGISTRATION_NUMBER,

@@ -7,13 +7,13 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from playwright.sync_api import sync_playwright  # type: ignore
+from playwright.sync_api import sync_playwright
 
-from common.browser import (  # type: ignore
+from common.browser import (
     cleanup_browser_resources,
     create_browser_context_from_config,
 )
-from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
+from common.sqlite import DatabaseConfig, SQLiteClient
 
 from utils.database import (
     batch_update_ctr_trials_is_download,

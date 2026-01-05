@@ -3,8 +3,6 @@
 提供进程级别的文件处理逻辑，包括文件解析、数据库存储等功能。
 """
 
-# ruff: noqa: E402
-
 import os
 import shutil
 import sqlite3
@@ -19,17 +17,19 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+# ruff: noqa: E402
+
 import logging
 
-from common.file import get_file_content, delete_file  # type: ignore  # ruff: noqa: E402
-from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore  # ruff: noqa: E402
+from common.file import get_file_content, delete_file
+from common.sqlite import DatabaseConfig, SQLiteClient
 
-from utils.html import parse_from_html  # ruff: noqa: E402
-from utils.database import (  # ruff: noqa: E402
+from utils.html import parse_from_html
+from utils.database import (
     insert_or_replace_ctr_trials_details,
     update_ctr_trials_details_is_parsed,
 )
-from utils.log import (  # ruff: noqa: E402
+from utils.log import (
     format_file_process_error,
     format_file_process_failed,
     format_file_process_skipped,

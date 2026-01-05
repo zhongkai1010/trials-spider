@@ -3,15 +3,23 @@
 提供单个页面的处理逻辑，包括页面加载、数据提取等。
 """
 
-# ruff: noqa: E402
-
 import os
 import sys
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TYPE_CHECKING
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    List,
+    Literal,
+    Optional,
+    Tuple,
+    TYPE_CHECKING,
+    cast,
+)
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError  # type: ignore
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 # 将项目根目录加入 sys.path，便于导入 common 包
 # 使用防重复插入机制，避免多次插入
@@ -22,14 +30,15 @@ if _project_root not in sys.path:
 if TYPE_CHECKING:
     from playwright.sync_api import Page
     from tqdm import tqdm as TqdmType
-    from common.sqlite import SQLiteClient  # type: ignore
+    from common.sqlite import SQLiteClient
 
+# ruff: noqa: E402
 from common.browser import (
     clean_text,
     validate_url,
     validate_page_number,
     build_safe_url,
-)  # type: ignore
+)
 
 from utils.constants import (
     URL_PARAM_PAGE,
@@ -310,9 +319,10 @@ def process_single_page(
         config.page_load_strategy = DEFAULT_PAGE_LOAD_STRATEGY
 
     # 类型转换：确保 page_load_strategy 是 Literal 类型
-    load_state: Literal["domcontentloaded", "load", "networkidle"] = (
-        config.page_load_strategy
-    )  # type: ignore[assignment]
+    # 由于已经验证了 config.page_load_strategy 在 valid_strategies 中，可以安全转换
+    load_state: Literal["domcontentloaded", "load", "networkidle"] = cast(
+        Literal["domcontentloaded", "load", "networkidle"], config.page_load_strategy
+    )
 
     # 导航到页面，设置超时时间（优化：显式设置超时，避免无限等待）
     page.goto(url, timeout=config.timeout_page_load, wait_until=load_state)

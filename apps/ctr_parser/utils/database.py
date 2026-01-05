@@ -16,8 +16,8 @@ _project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.
 if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
-# ruff: noqa: E402
-from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
+
+from common.sqlite import DatabaseConfig, SQLiteClient
 
 # CTR trials details 表字段列表（排除 registration_number, created_at, updated_at）
 # registration_number 是主键，created_at 和 updated_at 由系统自动管理

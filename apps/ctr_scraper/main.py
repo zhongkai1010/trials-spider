@@ -1,4 +1,3 @@
-import logging
 import os
 import sys
 from pathlib import Path
@@ -24,7 +23,7 @@ from utils.database import initialize_database_and_table
 from common.log import (
     restore_handlers_from_config,
     setup_logger_from_config,
-)  # type: ignore
+)
 from utils.thread import split_page_range
 
 APP_NAME = "CTR临床试验数据采集"

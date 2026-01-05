@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from playwright.sync_api import Page  # type: ignore
+from playwright.sync_api import Page
 
 from utils.file import get_filename, save_page
 from utils.log import (

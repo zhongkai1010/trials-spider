@@ -353,7 +353,7 @@ def create_browser_context(
     return context
 
 
-def create_browser_page(context):
+def create_browser_page(context: BrowserContext) -> Page:
     """
     初始化浏览器页面
 
@@ -525,14 +525,14 @@ def validate_url(url: str) -> Tuple[bool, str]:
 
 
 def validate_page_number(
-    page_num: int, min_page: int = 1, max_page: int = 100000
+    page_num: Any, min_page: int = 1, max_page: int = 100000
 ) -> Tuple[bool, str]:
     """验证页码
 
     优化点 #19 - 输入验证不足：提供页码验证，确保页码在合理范围内。
 
     Args:
-        page_num: 页码
+        page_num: 页码（接受任何类型，运行时验证）
         min_page: 最小页码（默认 1）
         max_page: 最大页码（默认 100000）
 
@@ -891,16 +891,16 @@ def recreate_browser_resources(
                 # 使用可中断的 sleep，确保能响应 SystemExit
                 _interruptible_sleep(wait_time)
 
-            browser, context = create_browser_context_from_config(
+            new_browser, new_context = create_browser_context_from_config(
                 playwright, recreate_config
             )
 
-            page = create_browser_page(context)
+            new_page: Page = create_browser_page(new_context)
 
             logger.info(
                 f"线程 {thread_id} 浏览器资源重新创建成功（第 {attempt + 1} 次尝试）"
             )
-            return browser, context, page
+            return new_browser, new_context, new_page
 
         except SystemExit:
             # 重新创建过程中检测到停止请求，立即退出
@@ -921,10 +921,17 @@ def recreate_browser_resources(
                     f"线程 {thread_id} Playwright 底层连接已断开，"
                     f"无法重新创建浏览器，立即退出。错误：{error_type} - {str(e)}"
                 )
-                # 清理可能已创建的部分资源
-                cleanup_browser_resources(browser, context, page, thread_id, logger)
+                # 清理可能已创建的部分资源（使用局部变量，如果存在）
+                if (
+                    "new_browser" in locals()
+                    and "new_context" in locals()
+                    and "new_page" in locals()
+                ):
+                    cleanup_browser_resources(
+                        new_browser, new_context, new_page, thread_id, logger
+                    )
                 # 立即抛出异常，不重试
-                raise RuntimeError(f"Playwright 连接断开，无法重新创建浏览器") from e
+                raise RuntimeError("Playwright 连接断开，无法重新创建浏览器") from e
 
             # 记录错误信息
             if attempt < max_retries:
@@ -932,16 +939,30 @@ def recreate_browser_resources(
                     f"线程 {thread_id} 重新创建浏览器资源失败（第 {attempt + 1} 次尝试，"
                     f"{error_type}）：{str(e)}"
                 )
-                # 清理可能已创建的部分资源
-                cleanup_browser_resources(browser, context, page, thread_id, logger)
+                # 清理可能已创建的部分资源（使用局部变量，如果存在）
+                if (
+                    "new_browser" in locals()
+                    and "new_context" in locals()
+                    and "new_page" in locals()
+                ):
+                    cleanup_browser_resources(
+                        new_browser, new_context, new_page, thread_id, logger
+                    )
             else:
                 # 最后一次尝试失败
                 logger.error(
                     f"线程 {thread_id} 重新创建浏览器资源失败（已尝试 {max_retries + 1} 次，"
                     f"最终失败：{error_type}）：{str(e)}"
                 )
-                # 清理可能已创建的部分资源
-                cleanup_browser_resources(browser, context, page, thread_id, logger)
+                # 清理可能已创建的部分资源（使用局部变量，如果存在）
+                if (
+                    "new_browser" in locals()
+                    and "new_context" in locals()
+                    and "new_page" in locals()
+                ):
+                    cleanup_browser_resources(
+                        new_browser, new_context, new_page, thread_id, logger
+                    )
                 # 重新抛出异常
                 raise
 

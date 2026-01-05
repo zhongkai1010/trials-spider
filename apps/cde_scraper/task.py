@@ -59,7 +59,7 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, Optional, TYPE_CHECKING, cast
 
-from playwright.sync_api import sync_playwright  # type: ignore
+from playwright.sync_api import sync_playwright
 
 if TYPE_CHECKING:
     from tqdm import tqdm as TqdmType

@@ -20,9 +20,8 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 # ruff: noqa: E402
-
-from common.file import delete_file, get_file_content  # type: ignore
-from common.sqlite import SQLiteClient, DatabaseConfig  # type: ignore
+from common.file import delete_file, get_file_content
+from common.sqlite import SQLiteClient, DatabaseConfig
 
 from utils.database import insert_or_replace_cde_trials_data
 from utils.html import parse_from_html

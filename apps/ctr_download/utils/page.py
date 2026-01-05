@@ -8,9 +8,9 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, List, Literal, Tuple
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError  # type: ignore
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from common.browser import build_safe_url, validate_url  # type: ignore
+from common.browser import build_safe_url, validate_url
 
 from utils.constants import (
     DEFAULT_PAGE_LOAD_STRATEGY,
@@ -25,7 +25,7 @@ from utils.log import format_download_error
 
 if TYPE_CHECKING:
     from playwright.sync_api import BrowserContext, Page
-    from common.sqlite import SQLiteClient  # type: ignore
+    from common.sqlite import SQLiteClient
 
 
 def filter_script_tags(content: str) -> str:
@@ -88,7 +88,7 @@ def download_and_save_page(
 
         # 类型转换：确保 page_load_strategy 是 Literal 类型
         load_state: Literal["domcontentloaded", "load", "networkidle"] = (
-            page_load_strategy  # type: ignore[assignment]
+            page_load_strategy[assignment]
         )
         try:
             page.wait_for_load_state(load_state, timeout=timeout_page_load)
@@ -107,7 +107,7 @@ def download_and_save_page(
         content = filter_script_tags(content)
 
         # 验证文件名和路径安全性
-        from common.file import (  # type: ignore
+        from common.file import (
             validate_filename,
             sanitize_filename,
             validate_path_safety,
@@ -211,7 +211,9 @@ def open_pages(
 
     # 等待所有页面加载完成（使用配置的超时时间和加载策略）
     # 类型转换：确保 page_load_strategy 是 Literal 类型
-    load_state: Literal["domcontentloaded", "load", "networkidle"] = page_load_strategy  # type: ignore[assignment]
+    load_state: Literal["domcontentloaded", "load", "networkidle"] = page_load_strategy[
+        assignment
+    ]
     for registration_number, trial_id, page in pages:
         try:
             page.wait_for_load_state(load_state, timeout=timeout_page_load)

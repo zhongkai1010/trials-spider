@@ -19,7 +19,7 @@ if _project_root not in sys.path:
 
 # ruff: noqa: E402
 
-from common.log import remove_console_handlers  # type: ignore
+from common.log import remove_console_handlers
 
 from task import task
 from utils.process import progress_updater

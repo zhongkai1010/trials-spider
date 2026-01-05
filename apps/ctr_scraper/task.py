@@ -9,7 +9,7 @@ import os
 import sys
 from typing import Any, Dict, Optional, cast
 
-from playwright.sync_api import sync_playwright  # type: ignore
+from playwright.sync_api import sync_playwright
 
 # 将项目根目录加入 sys.path，便于导入 common 包
 _project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
@@ -18,12 +18,12 @@ if _project_root not in sys.path:
 
 # ruff: noqa: E402
 
-from common.browser import (  # type: ignore
+from common.browser import (
     create_browser_context_from_config,
     create_browser_page,
     is_browser_connection_error,
 )
-from common.sqlite import DatabaseConfig, SQLiteClient  # type: ignore
+from common.sqlite import DatabaseConfig, SQLiteClient
 
 from utils.browser import browser_resource_manager
 from utils.config import ScraperConfig
@@ -152,6 +152,9 @@ def process_pages_range(
                 managed_page,
             ):
                 # 步骤8: 创建浏览器页面对象，用于后续的页面操作
+                # 类型断言：确保 managed_context 不是 None（从 create_browser_context_from_config 创建，应该不为 None）
+                if managed_context is None:
+                    raise RuntimeError("浏览器上下文创建失败，managed_context 为 None")
                 page = create_browser_page(managed_context)
 
                 # 步骤9: 循环处理指定范围内的每个页面（从 start_page 到 end_page，包含两端）

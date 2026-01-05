@@ -15,7 +15,7 @@ if _project_root not in sys.path:
 from common.log import (
     restore_handlers_from_config,
     setup_logger_from_config,
-)  # type: ignore
+)
 
 from run import run
 from utils.config import build_parser_config, load_config, validate_parser_config

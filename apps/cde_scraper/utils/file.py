@@ -6,7 +6,7 @@
 import re
 from pathlib import Path
 
-from playwright.sync_api import Page  # type: ignore
+from playwright.sync_api import Page
 
 # =============================================================================
 # 文件名处理常量

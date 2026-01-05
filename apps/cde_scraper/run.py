@@ -22,7 +22,7 @@ from utils.log import (
 from utils.thread import split_index_range
 
 # 从 common.log 导入日志配置函数
-from common.log import remove_console_handlers  # type: ignore
+from common.log import remove_console_handlers
 
 
 def run(
