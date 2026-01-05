@@ -1,19 +1,11 @@
 {
-  "include": [
-    "."
-  ],
-  "exclude": [
-    "**/__pycache__",
-    "**/node_modules",
-    "**/.venv",
-    "**/venv"
-  ],
+  "include": ["."],
+  "exclude": ["**/__pycache__", "**/node_modules", "**/.venv", "**/venv"],
   "reportMissingImports": true,
   "reportMissingTypeStubs": false,
   "pythonVersion": "3.14",
   "typeCheckingMode": "basic",
   "stubPath": "",
   "venvPath": ".",
-  "venv": ""
+  "venv": ".venv"
 }
-
