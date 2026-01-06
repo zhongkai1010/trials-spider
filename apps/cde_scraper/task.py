@@ -64,9 +64,6 @@ from playwright.sync_api import sync_playwright
 if TYPE_CHECKING:
     from tqdm import tqdm as TqdmType
 
-# 必须在导入 common 包之前添加项目根目录到 sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-
 from common.browser import (
     create_browser_context_from_config,
     create_browser_page,

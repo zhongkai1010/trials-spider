@@ -17,7 +17,7 @@
 - 并发：解析/处理任务使用进程池（`ProcessPoolExecutor`），进度通过 `Manager().Queue()` + `tqdm`；进度队列结束信号用 `None`。
 - 数据库：SQLite 连接在子进程内复用单实例，不跨进程共享；启用 WAL/busy_timeout 配置时走 `utils.database`。
 - 数据库操作：统一使用 `common.sqlite.SQLiteClient` 类和 `common.sqlite.DatabaseConfig` 配置对象，不要使用向后兼容的函数接口（如 `create_database_connection`、`table_exists`、`initialize_table` 等）。直接使用 `SQLiteClient` 的实例方法（如 `db.table_exists()`、`db.initialize_table()` 等）。
-- sys.path：如需修改，仅在入口防重复添加；优先相对导入。
+- 导入路径：项目已安装为可编辑包（`pip install -e .`），可直接导入 `common` 包，无需修改 `sys.path`。优先使用绝对导入（如 `from common.log import ...`）。
 - 导入：所有导入语句必须在文件头部，禁止在函数或代码块内部使用 `import`（特殊情况如 `TYPE_CHECKING` 条件导入除外）。
 - TODO：新增 TODO 请编号并简述；处理后及时删除。
 

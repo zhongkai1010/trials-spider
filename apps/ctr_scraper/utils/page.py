@@ -3,8 +3,6 @@
 提供单个页面的处理逻辑，包括页面加载、数据提取等。
 """
 
-import os
-import sys
 import time
 from dataclasses import dataclass
 from typing import (
@@ -20,12 +18,6 @@ from typing import (
 )
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
-
-# 将项目根目录加入 sys.path，便于导入 common 包
-# 使用防重复插入机制，避免多次插入
-_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
-if _project_root not in sys.path:
-    sys.path.insert(0, _project_root)
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page

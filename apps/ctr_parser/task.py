@@ -13,12 +13,6 @@ from pathlib import Path
 from queue import Full, Queue
 from typing import Dict, List, Optional, Tuple
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
-
-# ruff: noqa: E402
-
 import logging
 
 from common.file import get_file_content, delete_file

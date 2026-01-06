@@ -2,14 +2,6 @@ import os
 import sys
 from pathlib import Path
 
-# 将项目根目录加入 sys.path，便于导入 common 包
-# 统一在入口文件处理，避免在子模块中重复插入
-_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-if _project_root not in sys.path:
-    sys.path.insert(0, _project_root)
-
-# ruff: noqa: E402
-
 from tqdm import tqdm
 
 from run import run

@@ -7,9 +7,6 @@ import os
 import sys
 from pathlib import Path
 
-# 将项目根目录加入 sys.path，便于导入 common 包
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-
 from common.sqlite import SQLiteClient
 from utils.constants import FILE_EXTENSION_HTML
 

@@ -1,20 +1,13 @@
-import os
-import sys
 from pathlib import Path
-
-
-# 将项目根目录加入 sys.path，便于导入 common 包
-_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-if _project_root not in sys.path:
-    sys.path.insert(0, _project_root)
-
 
 from common.sqlite import SQLiteClient
 from utils.sponsors import batch_process_sponsors
 from utils.institutions import batch_process_institutions
 from utils.investigators import batch_process_investigators
 
-DEFAULT_DB_PATH = Path(_project_root) / "data" / "database.db"
+# 获取项目根目录（相对于当前文件）
+_project_root = Path(__file__).parent.parent.parent
+DEFAULT_DB_PATH = _project_root / "data" / "database.db"
 
 
 def format_section_title(title: str, char: str = "=", padding: int = 4) -> str:
