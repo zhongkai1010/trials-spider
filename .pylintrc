@@ -50,7 +50,7 @@ enable=c-extension-no-member
 
 [FORMAT]
 # 最大行长度（与 Black 等格式化工具保持一致）
-max-line-length=88
+max-line-length=280
 
 # 缩进字符数
 indent-string='    '

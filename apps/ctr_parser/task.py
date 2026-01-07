@@ -3,10 +3,8 @@
 提供进程级别的文件处理逻辑，包括文件解析、数据库存储等功能。
 """
 
-import os
 import shutil
 import sqlite3
-import sys
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path

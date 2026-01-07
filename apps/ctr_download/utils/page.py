@@ -6,7 +6,7 @@
 import logging
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, List, Literal, Tuple
+from typing import TYPE_CHECKING, List, Literal, Tuple, cast
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
@@ -87,8 +87,8 @@ def download_and_save_page(
             page_load_strategy = DEFAULT_PAGE_LOAD_STRATEGY
 
         # 类型转换：确保 page_load_strategy 是 Literal 类型
-        load_state: Literal["domcontentloaded", "load", "networkidle"] = (
-            page_load_strategy[assignment]
+        load_state: Literal["domcontentloaded", "load", "networkidle"] = cast(
+            Literal["domcontentloaded", "load", "networkidle"], page_load_strategy
         )
         try:
             page.wait_for_load_state(load_state, timeout=timeout_page_load)
@@ -211,9 +211,9 @@ def open_pages(
 
     # 等待所有页面加载完成（使用配置的超时时间和加载策略）
     # 类型转换：确保 page_load_strategy 是 Literal 类型
-    load_state: Literal["domcontentloaded", "load", "networkidle"] = page_load_strategy[
-        assignment
-    ]
+    load_state: Literal["domcontentloaded", "load", "networkidle"] = cast(
+        Literal["domcontentloaded", "load", "networkidle"], page_load_strategy
+    )
     for registration_number, trial_id, page in pages:
         try:
             page.wait_for_load_state(load_state, timeout=timeout_page_load)

@@ -5,8 +5,6 @@
 数据库连接创建请直接使用 common.sqlite.SQLiteClient 和 DatabaseConfig。
 """
 
-import os
-import sys
 import sqlite3
 from datetime import datetime
 from pathlib import Path

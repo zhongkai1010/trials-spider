@@ -5,8 +5,6 @@
 """
 
 import logging
-import os
-import sys
 from concurrent.futures import (
     CancelledError,
     FIRST_COMPLETED,

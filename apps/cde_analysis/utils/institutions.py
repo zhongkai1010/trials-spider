@@ -1,8 +1,5 @@
 """cde_trials_institutions 表数据处理工具模块"""
 
-import os
-import sys
-
 import orjson
 
 from common.sqlite import SQLiteClient

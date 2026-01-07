@@ -4,8 +4,6 @@
 封装 common.sqlite 中的数据库操作函数，供 apps/cde_parser 使用。
 """
 
-import os
-import sys
 from pathlib import Path
 import logging
 from typing import Dict, List, Tuple, Callable, TypeVar

@@ -4,8 +4,6 @@
 封装 CTR 解析相关的数据库操作函数，供 apps/ctr_parser 使用。
 """
 
-import os
-import sys
 import sqlite3
 from datetime import datetime
 from pathlib import Path

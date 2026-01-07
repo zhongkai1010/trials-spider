@@ -4,9 +4,7 @@
 封装 CTR 数据库操作函数，供 apps/ctr_scraper 使用。
 """
 
-import os
 import sqlite3
-import sys
 import time
 from datetime import datetime
 from pathlib import Path
