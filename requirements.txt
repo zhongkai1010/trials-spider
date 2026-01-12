@@ -4,3 +4,5 @@ selectolax
 PyPDF2
 tqdm
 requests
+zhconv
+aiohttp

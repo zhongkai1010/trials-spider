@@ -415,41 +415,47 @@ def parse_from_html(html_content: str) -> Dict:
 
     # 试验主办单位（JSON 格式，需要解析表格）
     try:
-        secondary_sponsor_elements = tree.css(
-            "html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(6) > table:nth-of-type(1) > tbody > tr:nth-of-type(5) > td:nth-of-type(2) > table > tbody"
+        # 先找到嵌套的 table 元素，而不是 tbody
+        secondary_sponsor_tables = tree.css(
+            "html > body > div > div > div.retrieve-box > div:nth-child(6) > table:nth-child(1) > tbody > tr:nth-child(5) > td:nth-child(2) > table"
         )
-        if secondary_sponsor_elements:
+
+        if secondary_sponsor_tables:
             secondary_sponsor_data = {}
-            table = secondary_sponsor_elements[0]
+            table_element = secondary_sponsor_tables[0]
+            # 使用完整的 table HTML 来解析
+            table_html = f"<table>{table_element.html}</table>"
+            table_tree = HTMLParser(table_html)
+
             country = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(1) > td:nth-of-type(2) > p"
+                table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2) > p"
             )
             country_en = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(2) > td:nth-of-type(2) > p"
+                table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p"
             )
             province = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(1) > td:nth-of-type(4)"
+                table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4) > p"
             )
             province_en = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(2) > td:nth-of-type(4) > p"
+                table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4) > p"
             )
             city = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(1) > td:nth-of-type(6)"
+                table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(6) > p"
             )
             city_en = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(1) > td:nth-of-type(6)"
+                table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(6) > p"
             )
             institution_hospital = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(3) > td:nth-of-type(2) > p"
+                table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2) > p"
             )
             institution_hospital_en = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(4) > td:nth-of-type(2) > p"
+                table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p"
             )
             address = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(3) > td:nth-of-type(4) > p"
+                table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4) > p"
             )
             address_en = _get_text_from_selector(
-                HTMLParser(str(table.html)), "tr:nth-of-type(4) > td:nth-of-type(4) > p"
+                table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(4) > p"
             )
 
             secondary_sponsor_data = {

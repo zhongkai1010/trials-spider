@@ -82,7 +82,7 @@ def download_and_save_page(
         ]
         if page_load_strategy not in valid_strategies:
             logger.warning(
-                f"线程 {thread_id} 无效的页面加载策略: {page_load_strategy}，使用默认值: {DEFAULT_PAGE_LOAD_STRATEGY}"
+                f"线程 {thread_id} 注册号 {registration_number} 无效的页面加载策略: {page_load_strategy}，使用默认值: {DEFAULT_PAGE_LOAD_STRATEGY}"
             )
             page_load_strategy = DEFAULT_PAGE_LOAD_STRATEGY
 
@@ -94,8 +94,9 @@ def download_and_save_page(
             page.wait_for_load_state(load_state, timeout=timeout_page_load)
         except PlaywrightTimeoutError as load_state_error:
             logger.error(
-                "线程 %d 等待页面加载完成超时：%s - %s",
+                "线程 %d 注册号 %s 等待页面加载完成超时：%s - %s",
                 thread_id,
+                registration_number,
                 type(load_state_error).__name__,
                 str(load_state_error),
             )
@@ -151,8 +152,9 @@ def download_and_save_page(
             page.close()
         except Exception as close_error:
             logger.warning(
-                "线程 %d 关闭页面时发生异常：%s - %s",
+                "线程 %d 注册号 %s 关闭页面时发生异常：%s - %s",
                 thread_id,
+                registration_number,
                 type(close_error).__name__,
                 str(close_error),
             )

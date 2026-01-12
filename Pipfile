@@ -10,6 +10,7 @@ selectolax = "*"
 pypdf2 = "*"
 tqdm = "*"
 requests = "*"
+zhconv = "*"
 
 [dev-packages]
 
