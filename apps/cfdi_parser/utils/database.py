@@ -4,81 +4,141 @@
 封装 CFDI 数据库操作函数，供 apps/cfdi_parser 使用。
 """
 
-from typing import List, Tuple
+from typing import Optional
 
-from common.sqlite import DatabaseConfig, SQLiteClient
-
-
-def get_cfdi_institutions_unanalyzed_data(
-    db: SQLiteClient, limit: int | None = None, offset: int = 0
-) -> List[Tuple[str]]:
-    """获取 cfdi_institutions 表中未分析的数据（is_download=1 且 is_analyzed=0），支持分页
-
-    Args:
-        db: SQLite 客户端对象
-        limit: 每页数量限制，如果为 None 则返回所有数据
-        offset: 偏移量，从第几条开始
-
-    Returns:
-        List[Tuple[str]]: 列表，每个元素为 (registration_number,) 元组
-    """
-    if limit is not None:
-        query_sql = """
-        SELECT registration_number 
-        FROM cfdi_institutions 
-        WHERE is_download = 1 AND is_analyzed = 0
-        ORDER BY registration_number
-        LIMIT ? OFFSET ?
-        """
-        result = db.execute(query_sql, (limit, offset))
-    else:
-        query_sql = """
-        SELECT registration_number 
-        FROM cfdi_institutions 
-        WHERE is_download = 1 AND is_analyzed = 0
-        ORDER BY registration_number
-        """
-        result = db.execute(query_sql)
-
-    rows = result.fetchall()
-    return [(row[0],) for row in rows]
+from common.sqlite import SQLiteClient
 
 
-def get_cfdi_institutions_unanalyzed_count(db: SQLiteClient) -> int:
-    """获取 cfdi_institutions 表中未分析的数据总数（is_download=1 且 is_analyzed=0）
-
-    Args:
-        db: SQLite 客户端对象
-
-    Returns:
-        int: 未分析的数据总数
-    """
-    query_sql = """
-    SELECT COUNT(*) 
-    FROM cfdi_institutions 
-    WHERE is_download = 1 AND is_analyzed = 0
-    """
-    result = db.execute(query_sql)
-    row = result.fetchone()
-    return row[0] if row else 0
-
-
-def update_cfdi_institution_is_analyzed(
-    db: SQLiteClient, registration_number: str, is_analyzed: int = 1
-) -> None:
-    """更新 cfdi_institutions 表的 is_analyzed 字段
+def get_institution_address_info(
+    db: SQLiteClient, registration_number: str
+) -> Optional[dict]:
+    """查询机构的地址和省市区信息
 
     Args:
         db: SQLite 客户端对象
         registration_number: 备案号
-        is_analyzed: 是否已分析（0=未分析，1=已分析），默认为 1
+
+    Returns:
+        dict | None: 包含 address, province, city, district, is_manual 的字典，如果不存在返回 None
+    """
+    query_sql = """
+    SELECT address, province, city, district, is_manual
+    FROM cfdi_institutions
+    WHERE registration_number = ?
+    LIMIT 1
+    """
+    rows = db.query(query_sql, (registration_number,))
+    return rows[0] if rows else None
+
+
+def get_all_institutions_with_address(db: SQLiteClient) -> list[dict]:
+    """查询所有有地址的记录（排除 is_manual = 1 的记录）
+
+    Args:
+        db: SQLite 客户端对象
+
+    Returns:
+        list[dict]: 包含 registration_number 和 address 的记录列表
+    """
+    query_sql = """
+    SELECT registration_number, address
+    FROM cfdi_institutions
+    WHERE address IS NOT NULL AND address != ''
+      AND (is_manual IS NULL OR is_manual != 1)
+    """
+    return db.query(query_sql)
+
+
+def get_institutions_without_province(db: SQLiteClient) -> list[dict]:
+    """查询 province 为空字符串的记录
+
+    Args:
+        db: SQLite 客户端对象
+
+    Returns:
+        list[dict]: 包含 registration_number, institution_name, address, other_address 的记录列表
+    """
+    query_sql = """
+    SELECT registration_number, institution_name, address, other_address
+    FROM cfdi_institutions
+    WHERE (province IS NULL OR province = '')
+      AND (institution_name IS NOT NULL AND institution_name != '')
+      AND (address IS NOT NULL AND address != '')
+    """
+    return db.query(query_sql)
+
+
+def get_institutions_without_city_or_district(db: SQLiteClient) -> list[dict]:
+    """查询 province、city 或 district 为空字符串的记录
+
+    Args:
+        db: SQLite 客户端对象
+
+    Returns:
+        list[dict]: 包含 registration_number 和 address 的记录列表
+    """
+    query_sql = """
+    SELECT registration_number, address
+    FROM cfdi_institutions
+    WHERE (province IS NULL OR province = '' OR city IS NULL OR city = '' OR district IS NULL OR district = '')
+      AND (address IS NOT NULL AND address != '')
+    """
+    return db.query(query_sql)
+
+
+def get_area_info_by_district(db: SQLiteClient, district: str) -> Optional[dict]:
+    """从 map_areas 表查询省市区信息
+
+    Args:
+        db: SQLite 客户端对象
+        district: 区县名称
+
+    Returns:
+        dict | None: 包含 province, city, district 的字典，如果不存在返回 None
+    """
+    query_sql = """
+    SELECT province, city, district
+    FROM map_areas
+    WHERE district = ?
+    LIMIT 1
+    """
+    rows = db.query(query_sql, (district,))
+    return rows[0] if rows else None
+
+
+def update_institution_province_city_district(
+    db: SQLiteClient,
+    registration_number: str,
+    province: str,
+    city: str,
+    district: str,
+) -> None:
+    """更新机构的省市区信息
+
+    Args:
+        db: SQLite 客户端对象
+        registration_number: 备案号
+        province: 省份
+        city: 城市
+        district: 区县
     """
     update_sql = """
-    UPDATE cfdi_institutions 
-    SET is_analyzed = ?, updated_at = CURRENT_TIMESTAMP
+    UPDATE cfdi_institutions
+    SET province = ?,
+        city = ?,
+        district = ?,
+        updated_at = CURRENT_TIMESTAMP
     WHERE registration_number = ?
     """
-    db.execute_and_commit(update_sql, (is_analyzed, registration_number))
+    db.execute_and_commit(
+        update_sql,
+        (
+            province or "",
+            city or "",
+            district or "",
+            registration_number,
+        ),
+    )
 
 
 def update_cfdi_institution_data(
@@ -100,6 +160,9 @@ def update_cfdi_institution_data(
         "institution_name",
         "institution_level",
         "address",
+        "province",
+        "city",
+        "district",
         "other_address",
         "contact_person",
         "contact_info",
@@ -108,6 +171,7 @@ def update_cfdi_institution_data(
         "registration_status",
         "registered_specialty_and_principal_investigator",
         "supervision_inspection_info",
+        "is_manual",
     ]
 
     for field in updatable_fields:

@@ -5,11 +5,46 @@
 """
 
 import json
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
+
+import cpca  # type: ignore[import-untyped]
 
 from common.sqlite import SQLiteClient
 
 from utils.utils import classify_name, normalize_name
+
+
+def parse_address(address: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """解析地址，提取省市区信息
+
+    Args:
+        address: 地址字符串
+
+    Returns:
+        Tuple[Optional[str], Optional[str], Optional[str]]: (省, 市, 区)
+    """
+    if not address or not address.strip():
+        return None, None, None
+
+    try:
+        # 使用 cpca 解析地址
+        result = cpca.transform([address])
+        if result is not None and len(result) > 0:
+            province = result.iloc[0]["省"]
+            city = result.iloc[0]["市"]
+            district = result.iloc[0]["区"]
+
+            # 处理空值（cpca 可能返回空字符串或 NaN）
+            province = province if province and str(province).strip() != "" else None
+            city = city if city and str(city).strip() != "" else None
+            district = district if district and str(district).strip() != "" else None
+
+            return province, city, district
+    except Exception:
+        # 如果解析失败，返回 None
+        pass
+
+    return None, None, None
 
 
 def extract_names_from_cfdi(db: SQLiteClient) -> List[Dict[str, str]]:
@@ -19,10 +54,10 @@ def extract_names_from_cfdi(db: SQLiteClient) -> List[Dict[str, str]]:
         db: SQLite 客户端对象
 
     Returns:
-        List[Dict[str, str]]: 机构名称列表，每个元素包含 name, source, third_party_id
+        List[Dict[str, str]]: 机构名称列表，每个元素包含 name, source, third_party_id, country, province, city, district
     """
     query_sql = """
-        SELECT registration_number, institution_name
+        SELECT registration_number, institution_name, province, city, district
         FROM cfdi_institutions
         WHERE institution_name IS NOT NULL
           AND institution_name != ''
@@ -38,6 +73,10 @@ def extract_names_from_cfdi(db: SQLiteClient) -> List[Dict[str, str]]:
                     "name": name,
                     "source": "cfdi_institutions",
                     "third_party_id": registration_number,
+                    "country": "中国",
+                    "province": row.get("province") or None,
+                    "city": row.get("city") or None,
+                    "district": row.get("district") or None,
                 }
             )
     return result
@@ -54,7 +93,7 @@ def extract_names_from_ctr(db: SQLiteClient) -> List[Dict[str, str]]:
         db: SQLite 客户端对象
 
     Returns:
-        List[Dict[str, str]]: 机构名称列表，每个元素包含 name, source, third_party_id
+        List[Dict[str, str]]: 机构名称列表，每个元素包含 name, source, third_party_id, country, province, city, district
     """
     query_sql = """
         SELECT registration_number, recruitment_locations, secondary_sponsor
@@ -67,8 +106,8 @@ def extract_names_from_ctr(db: SQLiteClient) -> List[Dict[str, str]]:
 
     for row in rows:
         registration_number = row["registration_number"] or ""
-        # 使用 set 来去重，确保同一个 registration_number 下的 name 不重复
-        names_set = set()
+        # 使用字典来存储名称和对应的地理位置信息
+        names_dict = {}
 
         # 解析 recruitment_locations（JSON 数组）
         if row["recruitment_locations"]:
@@ -83,7 +122,13 @@ def extract_names_from_ctr(db: SQLiteClient) -> List[Dict[str, str]]:
                             name = location["institution_hospital"]
                             if name and name.strip():
                                 name = name.strip()
-                                names_set.add(name)
+                                # 存储地理位置信息
+                                names_dict[name] = {
+                                    "country": location.get("country") or None,
+                                    "province": location.get("province") or None,
+                                    "city": location.get("city") or None,
+                                    "district": None,  # recruitment_locations 中没有 district
+                                }
             except (json.JSONDecodeError, TypeError, KeyError):
                 # 如果解析失败，跳过这条记录
                 pass
@@ -99,18 +144,33 @@ def extract_names_from_ctr(db: SQLiteClient) -> List[Dict[str, str]]:
                     name = secondary_sponsor["institution_hospital"]
                     if name and name.strip():
                         name = name.strip()
-                        names_set.add(name)
+                        # 根据 address 解析省市区
+                        address = secondary_sponsor.get("address") or ""
+                        province, city, district = parse_address(address)
+                        # 存储地理位置信息
+                        names_dict[name] = {
+                            "country": secondary_sponsor.get("country") or None,
+                            "province": province
+                            or secondary_sponsor.get("province")
+                            or None,
+                            "city": city or secondary_sponsor.get("city") or None,
+                            "district": district,
+                        }
             except (json.JSONDecodeError, TypeError, KeyError):
                 # 如果解析失败，跳过这条记录
                 pass
 
         # 将去重后的名称添加到结果中
-        for name in names_set:
+        for name, location_info in names_dict.items():
             result.append(
                 {
                     "name": name,
                     "source": "ctr_trials_details",
                     "third_party_id": registration_number,
+                    "country": location_info["country"],
+                    "province": location_info["province"],
+                    "city": location_info["city"],
+                    "district": location_info["district"],
                 }
             )
 
@@ -126,7 +186,7 @@ def extract_names_from_cde(db: SQLiteClient) -> List[Dict[str, str]]:
         db: SQLite 客户端对象
 
     Returns:
-        List[Dict[str, str]]: 机构名称列表，每个元素包含 name, source, third_party_id
+        List[Dict[str, str]]: 机构名称列表，每个元素包含 name, source, third_party_id, country, province, city, district
     """
     query_sql = """
         SELECT registration_number, principal_investigator_info, participating_institutions_info
@@ -140,8 +200,8 @@ def extract_names_from_cde(db: SQLiteClient) -> List[Dict[str, str]]:
 
     for row in rows:
         registration_number = row["registration_number"] or ""
-        # 使用 set 来去重，确保同一个 registration_number 下的 name 不重复
-        names_set = set()
+        # 使用字典来存储名称和对应的地理位置信息
+        names_dict = {}
 
         # 解析 principal_investigator_info
         if row["principal_investigator_info"]:
@@ -153,7 +213,16 @@ def extract_names_from_cde(db: SQLiteClient) -> List[Dict[str, str]]:
                             org_name = item["organization_name"]
                             if org_name and org_name.strip():
                                 org_name = org_name.strip()
-                                names_set.add(org_name)
+                                # 根据 postal_address 解析省市区
+                                postal_address = item.get("postal_address") or ""
+                                province, city, district = parse_address(postal_address)
+                                # 存储地理位置信息
+                                names_dict[org_name] = {
+                                    "country": "中国",
+                                    "province": province,
+                                    "city": city,
+                                    "district": district,
+                                }
             except (json.JSONDecodeError, TypeError, KeyError):
                 # 如果解析失败，跳过这条记录
                 pass
@@ -168,18 +237,28 @@ def extract_names_from_cde(db: SQLiteClient) -> List[Dict[str, str]]:
                             org_name = item["organization_name"]
                             if org_name and org_name.strip():
                                 org_name = org_name.strip()
-                                names_set.add(org_name)
+                                # 直接取 region（国家）、province（省）、city（市），区为空
+                                names_dict[org_name] = {
+                                    "country": item.get("region") or None,
+                                    "province": item.get("province") or None,
+                                    "city": item.get("city") or None,
+                                    "district": None,
+                                }
             except (json.JSONDecodeError, TypeError, KeyError):
                 # 如果解析失败，跳过这条记录
                 pass
 
         # 将去重后的名称添加到结果中
-        for name in names_set:
+        for name, location_info in names_dict.items():
             result.append(
                 {
                     "name": name,
                     "source": "cde_trials",
                     "third_party_id": registration_number,
+                    "country": location_info["country"],
+                    "province": location_info["province"],
+                    "city": location_info["city"],
+                    "district": location_info["district"],
                 }
             )
 
@@ -219,9 +298,12 @@ def _insert_name_to_table(
     table_name: str,
     original_name: str,
     clean_name: str,
-    name_alias_json: str,
     source: str,
     third_party_id: str,
+    country: Optional[str] = None,
+    province: Optional[str] = None,
+    city: Optional[str] = None,
+    district: Optional[str] = None,
 ) -> bool:
     """插入名称到指定表（如果 source 和 third_party_id 组合已存在则跳过）
 
@@ -230,9 +312,12 @@ def _insert_name_to_table(
         table_name: 表名
         original_name: 原始名称（写入name字段）
         clean_name: 规范化后的名称（写入clean_name字段）
-        name_alias_json: name_alias的JSON字符串
         source: 数据来源
         third_party_id: 第三方ID
+        country: 国家
+        province: 省
+        city: 市
+        district: 区
 
     Returns:
         bool: 是否成功插入（如果已存在则返回 False）
@@ -243,13 +328,22 @@ def _insert_name_to_table(
 
     # 插入新记录
     insert_sql = f"""
-        INSERT INTO {table_name} (name, clean_name, name_alias, source, third_party_id)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO {table_name} (name, clean_name, source, third_party_id, country, province, city, district)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """
     try:
         db.execute_and_commit(
             insert_sql,
-            (original_name, clean_name, name_alias_json, source, third_party_id),
+            (
+                original_name,
+                clean_name,
+                source,
+                third_party_id,
+                country,
+                province,
+                city,
+                district,
+            ),
         )
         return True
     except Exception:
@@ -273,27 +367,33 @@ def batch_insert_name_maps_by_category(
             {
                 'eng_pure': 数量,
                 'cn_pure': 数量,
+                'traditional': 数量,
                 'cn_eng_mixed': 数量,
                 'none_lang': 数量
             }
     """
     if not name_records:
-        return {"eng_pure": 0, "cn_pure": 0, "cn_eng_mixed": 0, "none_lang": 0}
+        return {"eng_pure": 0, "cn_pure": 0, "traditional": 0, "cn_eng_mixed": 0, "none_lang": 0}
 
     # 表名映射
     table_map = {
         "eng_pure": "map_site_name_eng_pure",
         "cn_pure": "map_site_name_cn_pure",
+        "traditional": "map_site_name_traditional",
         "cn_eng_mixed": "map_site_name_cn_eng_mixed",
         "none_lang": "map_site_name_none_lang",
     }
 
-    stats = {"eng_pure": 0, "cn_pure": 0, "cn_eng_mixed": 0, "none_lang": 0}
+    stats = {"eng_pure": 0, "cn_pure": 0, "traditional": 0, "cn_eng_mixed": 0, "none_lang": 0}
 
     for record in name_records:
         name = record["name"]
         source = record["source"]
         third_party_id = record["third_party_id"]
+        country = record.get("country")
+        province = record.get("province")
+        city = record.get("city")
+        district = record.get("district")
 
         # 分类
         category = classify_name(name)
@@ -302,12 +402,18 @@ def batch_insert_name_maps_by_category(
         # 规范化名称（用于clean_name字段）
         clean_name = normalize_name(name)
 
-        # name_alias 保留原始内容，存储为 JSON 数组格式
-        name_alias_json = json.dumps([name], ensure_ascii=False)
-
         # 插入记录
         if _insert_name_to_table(
-            db, table_name, name, clean_name, name_alias_json, source, third_party_id
+            db,
+            table_name,
+            name,
+            clean_name,
+            source,
+            third_party_id,
+            country,
+            province,
+            city,
+            district,
         ):
             stats[category] += 1
 

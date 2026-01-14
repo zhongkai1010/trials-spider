@@ -6,7 +6,7 @@ SOP 站点名称映射主程序
 2. 初始化数据库连接
 3. 从三个表中提取机构名称
 4. 合并所有机构名称记录
-5. 根据名称分类并批量插入到不同的表（eng_pure、cn_pure、cn_eng_mixed、none_lang）
+5. 根据名称分类并批量插入到不同的表（eng_pure、cn_pure、traditional、cn_eng_mixed、none_lang）
 6. 处理 map_site_name_cn_pure 表的 clean_name 字段（按分隔符分割）
 """
 
@@ -146,6 +146,7 @@ def main():
         stats = {
             "eng_pure": 0,
             "cn_pure": 0,
+            "traditional": 0,
             "cn_eng_mixed": 0,
             "none_lang": 0,
             "skipped": 0,
@@ -158,6 +159,9 @@ def main():
         logger.info("  - map_site_name_eng_pure (纯英文): %d 条", stats["eng_pure"])
         logger.info("  - map_site_name_cn_pure (纯中文): %d 条", stats["cn_pure"])
         logger.info(
+            "  - map_site_name_traditional (繁体中文): %d 条", stats["traditional"]
+        )
+        logger.info(
             "  - map_site_name_cn_eng_mixed (中英混合): %d 条", stats["cn_eng_mixed"]
         )
         logger.info("  - map_site_name_none_lang (无语言): %d 条", stats["none_lang"])
@@ -165,6 +169,7 @@ def main():
         total_inserted = (
             stats["eng_pure"]
             + stats["cn_pure"]
+            + stats["traditional"]
             + stats["cn_eng_mixed"]
             + stats["none_lang"]
         )

@@ -4,7 +4,6 @@
 提供进程级别的数据处理逻辑，包括数据分类、数据库插入等功能。
 """
 
-import json
 import logging
 from dataclasses import dataclass
 from queue import Queue
@@ -74,6 +73,7 @@ def process_records_range(
             {
                 'eng_pure': 数量,
                 'cn_pure': 数量,
+                'traditional': 数量,
                 'cn_eng_mixed': 数量,
                 'none_lang': 数量,
                 'skipped': 跳过的数量
@@ -92,6 +92,7 @@ def process_records_range(
     table_map = {
         "eng_pure": "map_site_name_eng_pure",
         "cn_pure": "map_site_name_cn_pure",
+        "traditional": "map_site_name_traditional",
         "cn_eng_mixed": "map_site_name_cn_eng_mixed",
         "none_lang": "map_site_name_none_lang",
     }
@@ -99,6 +100,7 @@ def process_records_range(
     stats = {
         "eng_pure": 0,
         "cn_pure": 0,
+        "traditional": 0,
         "cn_eng_mixed": 0,
         "none_lang": 0,
         "skipped": 0,
@@ -114,6 +116,10 @@ def process_records_range(
             name = record["name"]
             source = record["source"]
             third_party_id = record["third_party_id"]
+            country = record.get("country")
+            province = record.get("province")
+            city = record.get("city")
+            district = record.get("district")
 
             # 分类
             category = classify_name(name)
@@ -133,9 +139,6 @@ def process_records_range(
                     pass
                 continue
 
-            # name_alias 保留原始内容，存储为 JSON 数组格式
-            name_alias_json = json.dumps([name], ensure_ascii=False)
-
             # 插入记录（如果已存在会跳过）
             try:
                 if _insert_name_to_table(
@@ -143,9 +146,12 @@ def process_records_range(
                     table_name,
                     name,
                     clean_name,
-                    name_alias_json,
                     source,
                     third_party_id,
+                    country,
+                    province,
+                    city,
+                    district,
                 ):
                     stats[category] += 1
                     # 发送进度更新信号

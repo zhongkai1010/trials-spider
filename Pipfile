@@ -11,6 +11,9 @@ pypdf2 = "*"
 tqdm = "*"
 requests = "*"
 zhconv = "*"
+cpca = "*"
+aiohttp = "*"
+setuptools = "*"
 
 [dev-packages]
 

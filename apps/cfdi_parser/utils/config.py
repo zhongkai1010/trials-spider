@@ -19,6 +19,7 @@ class ParserConfig:
     html_dir: Path
     database_path: Path
     save_dir: Optional[Path]
+    delete_file: bool
     max_workers: Optional[int]
     use_wal_mode: bool
 
@@ -85,6 +86,9 @@ def build_config(
         else:
             save_dir = None
 
+        # 处理 delete_file
+        delete_file = config.getboolean("parser", "delete_file", fallback=True)
+
         # 处理 max_workers
         max_workers_str = config.get("parser", "max_workers", fallback="").strip()
         if max_workers_str.lower() in ("none", "null", ""):
@@ -101,6 +105,7 @@ def build_config(
             if DEFAULT_PARSER_CONFIG.get("save_dir")
             else None
         )
+        delete_file = DEFAULT_PARSER_CONFIG.get("delete_file", True)
         max_workers = DEFAULT_PARSER_CONFIG.get("max_workers")
 
     # 从 [database] 部分读取数据库配置
@@ -125,6 +130,7 @@ def build_config(
         html_dir=html_dir,
         database_path=database_path,
         save_dir=save_dir,
+        delete_file=delete_file,
         max_workers=max_workers,
         use_wal_mode=use_wal_mode,
     )

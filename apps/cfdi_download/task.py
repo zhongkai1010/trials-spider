@@ -5,6 +5,7 @@ CFDI 下载任务管理模块
 """
 
 import logging
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +30,26 @@ from utils.constants import (
     RESULT_KEY_TOTAL_PROCESSED,
     RESULT_STATUS_COMPLETED,
 )
+
+
+def _has_html_tags(content: str) -> bool:
+    """检查内容是否包含 HTML 标签
+
+    Args:
+        content: 响应内容字符串
+
+    Returns:
+        bool: 如果包含 HTML 标签返回 True，否则返回 False
+    """
+    if not content or not content.strip():
+        return False
+
+    # 使用正则表达式检查是否包含 HTML 标签
+    # 匹配常见的 HTML 标签，如 <html>, <body>, <div>, <p>, <span>, <table> 等
+    html_tag_pattern = re.compile(
+        r"<[a-zA-Z][a-zA-Z0-9]*[^>]*>", re.IGNORECASE | re.MULTILINE
+    )
+    return bool(html_tag_pattern.search(content))
 
 
 def download_and_save_page(
@@ -122,6 +143,10 @@ def download_and_save_page(
 
                 # 获取响应内容
                 content = response.text
+
+                # 检查内容是否包含 HTML 标签
+                if not _has_html_tags(content):
+                    raise ValueError("响应内容不包含 HTML 标签，可能是错误页面或空响应")
 
                 # 验证文件名和路径安全性
                 from common.file import (

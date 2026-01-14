@@ -199,24 +199,37 @@ def classify_name(name: str) -> str:
 
     Returns:
         str: 分类类型，可选值：
-            - 'eng_pure': 仅包含英文字母、英文标点、数字，无任何中文字符
-            - 'cn_pure': 仅包含中文字符、中文标点、数字，无任何英文字母
-            - 'cn_eng_mixed': 同时包含中文字符和英文字母
-            - 'none_lang': 既无中文字符，也无英文字母，仅包含数字、特殊符号、空格等
+            - 'eng_pure': 仅包含英文字母、数字、英文标点，无任何中文字符
+            - 'cn_pure': 仅包含简体中文字符、中文标点，无任何英文字母和数字
+            - 'traditional': 包含繁体中文字符，无任何英文字母和数字
+            - 'cn_eng_mixed': 同时包含中文字符和英文字母/数字
+            - 'none_lang': 既无中文字符，也无英文字母和数字，仅包含特殊符号、空格等
     """
     if not name:
         return "none_lang"
 
     # 判断是否包含中文字符（Unicode范围：\u4e00-\u9fff）
     has_chinese = bool(re.search(r"[\u4e00-\u9fff]", name))
-    # 判断是否包含英文字母
-    has_english = bool(re.search(r"[a-zA-Z]", name))
+    # 判断是否包含英文字母或数字
+    has_english = bool(re.search(r"[a-zA-Z0-9]", name))
 
-    if has_chinese and has_english:
-        return "cn_eng_mixed"
-    elif has_chinese and not has_english:
-        return "cn_pure"
-    elif not has_chinese and has_english:
+    # 如果包含中文字符，检查是否包含繁体
+    if has_chinese:
+        # 使用 zhconv 检测繁体：如果转换为简体后发生变化，说明包含繁体
+        try:
+            simplified = zhconv.convert(name, "zh-cn")
+            has_traditional = simplified != name
+        except Exception:
+            # 如果转换失败，默认不包含繁体
+            has_traditional = False
+
+        if has_english:
+            return "cn_eng_mixed"
+        elif has_traditional:
+            return "traditional"
+        else:
+            return "cn_pure"
+    elif has_english:
         return "eng_pure"
     else:
         return "none_lang"

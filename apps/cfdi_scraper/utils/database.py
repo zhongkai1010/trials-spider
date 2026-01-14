@@ -6,9 +6,44 @@
 
 import sqlite3
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
+
+import cpca
 
 from common.sqlite import DatabaseConfig, SQLiteClient
+
+
+def parse_address(address: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """解析地址，提取省市区信息
+
+    Args:
+        address: 地址字符串
+
+    Returns:
+        Tuple[Optional[str], Optional[str], Optional[str]]: (省, 市, 区)
+    """
+    if not address or not address.strip():
+        return None, None, None
+
+    try:
+        # 使用 cpca 解析地址
+        result = cpca.transform([address])
+        if result is not None and len(result) > 0:
+            province = result.iloc[0]["省"]
+            city = result.iloc[0]["市"]
+            district = result.iloc[0]["区"]
+
+            # 处理空值（cpca 可能返回空字符串或 NaN）
+            province = province if province and str(province).strip() != "" else None
+            city = city if city and str(city).strip() != "" else None
+            district = district if district and str(district).strip() != "" else None
+
+            return province, city, district
+    except Exception:
+        # 如果解析失败，返回 None
+        pass
+
+    return None, None, None
 
 
 def create_cfdi_institutions_table(db: SQLiteClient) -> None:
@@ -24,6 +59,9 @@ def create_cfdi_institutions_table(db: SQLiteClient) -> None:
         institution_name TEXT,
         institution_level TEXT,
         address TEXT,
+        province TEXT,
+        city TEXT,
+        district TEXT,
         other_address TEXT,
         contact_person TEXT,
         contact_info TEXT,
@@ -34,12 +72,36 @@ def create_cfdi_institutions_table(db: SQLiteClient) -> None:
         supervision_inspection_info TEXT,
         companyId TEXT,
         is_download INTEGER DEFAULT 0,
-        is_analyzed INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     """
     db.initialize_table(create_table_sql, "cfdi_institutions", if_not_exists=True)
+
+    # 检查并添加新字段（如果表已存在但缺少这些字段）
+    try:
+        # 检查表是否存在
+        if db.table_exists("cfdi_institutions"):
+            # 获取现有列
+            columns_info = db.query("PRAGMA table_info(cfdi_institutions)")
+            existing_columns = {col["name"] for col in columns_info}
+
+            # 添加缺失的字段
+            if "province" not in existing_columns:
+                db.execute_and_commit(
+                    "ALTER TABLE cfdi_institutions ADD COLUMN province TEXT"
+                )
+            if "city" not in existing_columns:
+                db.execute_and_commit(
+                    "ALTER TABLE cfdi_institutions ADD COLUMN city TEXT"
+                )
+            if "district" not in existing_columns:
+                db.execute_and_commit(
+                    "ALTER TABLE cfdi_institutions ADD COLUMN district TEXT"
+                )
+    except sqlite3.Error:
+        # 如果添加字段失败（可能字段已存在），忽略错误
+        pass
 
 
 def cfdi_institution_exists(db: SQLiteClient, registration_number: str) -> bool:
@@ -83,6 +145,9 @@ def insert_or_update_cfdi_institution(db: SQLiteClient, data: Dict) -> bool:
     registration_status = str(data.get("recordStatus", "")).strip()
     company_id = str(data.get("companyId", "")).strip()
 
+    # 解析地址，提取省市区
+    province, city, district = parse_address(address)
+
     # 检查数据是否已存在
     exists = cfdi_institution_exists(db, registration_number)
 
@@ -92,12 +157,14 @@ def insert_or_update_cfdi_institution(db: SQLiteClient, data: Dict) -> bool:
         UPDATE cfdi_institutions
         SET institution_name = ?,
             address = ?,
+            province = ?,
+            city = ?,
+            district = ?,
             contact_person = ?,
             contact_info = ?,
             registration_status = ?,
             companyId = ?,
             is_download = 0,
-            is_analyzed = 0,
             updated_at = CURRENT_TIMESTAMP
         WHERE registration_number = ?
         """
@@ -106,6 +173,9 @@ def insert_or_update_cfdi_institution(db: SQLiteClient, data: Dict) -> bool:
             (
                 institution_name,
                 address,
+                province,
+                city,
+                district,
                 contact_person,
                 contact_info,
                 registration_status,
@@ -121,13 +191,16 @@ def insert_or_update_cfdi_institution(db: SQLiteClient, data: Dict) -> bool:
             registration_number,
             institution_name,
             address,
+            province,
+            city,
+            district,
             contact_person,
             contact_info,
             registration_status,
             companyId,
             is_download,
-            is_analyzed
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)
+            is_manual
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
         """
         db.execute_and_commit(
             insert_sql,
@@ -135,6 +208,9 @@ def insert_or_update_cfdi_institution(db: SQLiteClient, data: Dict) -> bool:
                 registration_number,
                 institution_name,
                 address,
+                province,
+                city,
+                district,
                 contact_person,
                 contact_info,
                 registration_status,
@@ -183,6 +259,9 @@ def batch_insert_or_update_cfdi_institutions(
             registration_status = str(data.get("recordStatus", "")).strip()
             company_id = str(data.get("companyId", "")).strip()
 
+            # 解析地址，提取省市区
+            province, city, district = parse_address(address)
+
             # 检查数据是否已存在
             exists = cfdi_institution_exists(db, registration_number)
 
@@ -192,12 +271,14 @@ def batch_insert_or_update_cfdi_institutions(
                 UPDATE cfdi_institutions
                 SET institution_name = ?,
                     address = ?,
+                    province = ?,
+                    city = ?,
+                    district = ?,
                     contact_person = ?,
                     contact_info = ?,
                     registration_status = ?,
                     companyId = ?,
                     is_download = 0,
-                    is_analyzed = 0,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE registration_number = ?
                 """
@@ -206,6 +287,9 @@ def batch_insert_or_update_cfdi_institutions(
                     (
                         institution_name,
                         address,
+                        province,
+                        city,
+                        district,
                         contact_person,
                         contact_info,
                         registration_status,
@@ -221,13 +305,16 @@ def batch_insert_or_update_cfdi_institutions(
                     registration_number,
                     institution_name,
                     address,
+                    province,
+                    city,
+                    district,
                     contact_person,
                     contact_info,
                     registration_status,
                     companyId,
                     is_download,
-                    is_analyzed
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)
+                    is_manual
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
                 """
                 db.cursor.execute(
                     insert_sql,
@@ -235,6 +322,9 @@ def batch_insert_or_update_cfdi_institutions(
                         registration_number,
                         institution_name,
                         address,
+                        province,
+                        city,
+                        district,
                         contact_person,
                         contact_info,
                         registration_status,

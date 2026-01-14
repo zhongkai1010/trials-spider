@@ -1,12 +1,12 @@
 """
-数据库操作模块（CFDI 下载版）
+数据库操作模块(CFDI 下载版)
 
 封装 CFDI 数据库操作函数，供 apps/cfdi_download 使用。
 """
 
 from typing import List, Optional, Tuple
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.sqlite import SQLiteClient
 
 
 def get_cfdi_institutions_undownloaded_count(db: SQLiteClient) -> int:
