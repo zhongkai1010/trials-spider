@@ -12,24 +12,16 @@ CFDI 临床试验机构备案数据下载主程序
 
 import os
 from pathlib import Path
-from tqdm import tqdm
 
 from common.log import (
     remove_console_handlers,
     restore_handlers_from_config,
     setup_logger_from_config,
 )
-from common.sqlite import DatabaseConfig, SQLiteClient
 
 from utils.config import load_config, build_config
-from utils.database import get_cfdi_institutions_undownloaded_count
-from utils.thread import split_tasks
-from utils.constants import (
-    RESULT_KEY_SUCCESS_COUNT,
-    RESULT_KEY_ERROR_COUNT,
-    RESULT_KEY_TOTAL_PROCESSED,
-)
-from run import run
+from workers.drug import worker_drug
+from workers.medical_device import worker_medical_device
 
 APP_NAME = "CFDI临床试验机构备案数据下载"
 
@@ -105,104 +97,65 @@ def main():
         logger.error("步骤5失败: 下载目录创建失败: %s", e)
         return
 
-    # 步骤6: 获取未下载的数据总数
-    db_config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-    )
-    db = SQLiteClient(database_path_str, db_config)
-    try:
-        total_count = get_cfdi_institutions_undownloaded_count(db)
-        logger.info("步骤6: 未下载数据统计，总数 = %d", total_count)
-    finally:
-        db.close()
-
-    # 如果没有需要下载的数据，提前结束
-    if total_count == 0:
-        logger.info("没有需要下载的数据，任务结束")
-        return
-
-    # 步骤7: 根据 max_workers 分配任务范围
-    tasks = split_tasks(total_count, max_workers, start_index=0)
-    logger.info("步骤7: 任务分配，总数 = %d，任务数 = %d", total_count, len(tasks))
-    for i, (start, end) in enumerate(tasks, 1):
-        logger.info(
-            "步骤7: 任务 %d，索引范围 = [%d, %d]，处理数量 = %d",
-            i,
-            start,
-            end,
-            end - start + 1,
-        )
-
-    # 构建线程参数（end_index 不包含，所以用 end + 1）
-    thread_args = [
-        (
-            start,
-            end + 1,
-            i + 1,
-            database_path_str,
-            base_url,
-            download_path,
-            download_config,
-            logger,
-            None,
-        )
-        for i, (start, end) in enumerate(tasks)
-    ]
-
     # 仅保留文件日志，将控制台日志移除，保证终端只显示 tqdm 进度条
     remove_console_handlers(logger)
 
-    # 步骤8: 运行多线程任务，使用 tqdm 展示实时进度
-    logger.info(
-        "步骤8: 执行多线程下载任务，总数 = %d，线程数 = %d", total_count, max_workers
-    )
+    # 步骤6: 处理药物数据下载
+    logger.info("步骤6: 开始药物数据下载任务")
     logger.info("-" * 60)
-    institutions_pbar = tqdm(total=total_count, desc=APP_NAME, unit="页")
     try:
-        # 更新 thread_args，添加进度条
-        thread_args_with_pbar = [
-            (
-                start,
-                end + 1,
-                thread_id,
-                database_path_str,
-                base_url,
-                download_path,
-                download_config,
-                logger,
-                institutions_pbar,
-            )
-            for start, end, thread_id, _, _, _, _, _, _ in thread_args
-        ]
-        results = run(
+        drug_success, drug_error = worker_drug(
             download_config=download_config,
-            logger=logger,
-            thread_args=thread_args_with_pbar,
+            database_path=database_path_str,
+            base_url=base_url,
+            download_path=download_path,
             max_workers=max_workers,
-            institutions_pbar=institutions_pbar,
+            logger=logger,
+        )
+        logger.info(
+            "步骤6: 药物数据下载完成，成功 = %d，失败 = %d",
+            drug_success,
+            drug_error,
         )
     except KeyboardInterrupt:
-        logger.warning("下载任务被用户中断")
+        logger.warning("药物数据下载任务被用户中断")
         raise SystemExit("用户中断下载任务")
     except SystemExit:
-        logger.warning("下载任务被中断")
+        logger.warning("药物数据下载任务被中断")
         raise
-    finally:
-        institutions_pbar.close()
+    logger.info("-" * 60)
 
-    # 步骤9: 汇总统计结果
-    total_success = sum(
-        r.get(RESULT_KEY_SUCCESS_COUNT, 0) for r in results if isinstance(r, dict)
-    )
-    total_error = sum(
-        r.get(RESULT_KEY_ERROR_COUNT, 0) for r in results if isinstance(r, dict)
-    )
-    total_processed = sum(
-        r.get(RESULT_KEY_TOTAL_PROCESSED, 0) for r in results if isinstance(r, dict)
-    )
+    # 步骤7: 处理医疗器械数据下载
+    logger.info("步骤7: 开始医疗器械数据下载任务")
+    logger.info("-" * 60)
+    try:
+        medical_success, medical_error = worker_medical_device(
+            download_config=download_config,
+            database_path=database_path_str,
+            base_url=base_url,
+            download_path=download_path,
+            max_workers=max_workers,
+            logger=logger,
+        )
+        logger.info(
+            "步骤7: 医疗器械数据下载完成，成功 = %d，失败 = %d",
+            medical_success,
+            medical_error,
+        )
+    except KeyboardInterrupt:
+        logger.warning("医疗器械数据下载任务被用户中断")
+        raise SystemExit("用户中断下载任务")
+    except SystemExit:
+        logger.warning("医疗器械数据下载任务被中断")
+        raise
+    logger.info("-" * 60)
+
+    # 步骤8: 汇总统计结果
+    total_success = drug_success + medical_success
+    total_error = drug_error + medical_error
+    total_processed = total_success + total_error
     logger.info(
-        "步骤9: 统计结果汇总，总处理 = %d，成功 = %d，失败 = %d",
+        "步骤8: 统计结果汇总，总处理 = %d，成功 = %d，失败 = %d",
         total_processed,
         total_success,
         total_error,

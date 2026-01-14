@@ -10,16 +10,13 @@ CFDI 临床试验机构备案数据采集主程序
 """
 
 from pathlib import Path
-from datetime import datetime
 
 from common.log import setup_logger_from_config
-from common.sqlite import DatabaseConfig, SQLiteClient
+
 from utils.config import load_config
-from utils.net import post_request
-from utils.database import (
-    batch_insert_or_update_cfdi_institutions,
-    initialize_database_and_table,
-)
+from utils.database import initialize_database_and_table
+from workers.drug import worker_drug
+from workers.medical_device import worker_medical_device
 
 APP_NAME = "药物和医疗器械临床试验机构备案系统数据采集"
 
@@ -127,61 +124,22 @@ def main():
             drug_page_size,
         )
 
-        # 创建数据库连接
-        config_db = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=True)
-        db = SQLiteClient(database_path, config_db)
+        insert_count, update_count = worker_drug(
+            config=config,
+            database_path=database_path,
+            use_wal_mode=use_wal_mode,
+            start_page=drug_start_page,
+            page_size=drug_page_size,
+            logger=logger,
+        )
 
-        try:
-            # 先请求第一页获取总记录数
-            first_result = post_request(
-                config,
-                logger,
-                data={
-                    "recordNo": "",
-                    "compName": "",
-                    "attributionArea": "",
-                    "profId": "",
-                    "prof": "",
-                    "profperson": "",
-                    "pageSize": drug_page_size,
-                    "curPage": drug_start_page,
-                    "sortName": "",
-                    "sortOrder": "",
-                },
-                params={
-                    "method": "handle06",
-                    "_dt": datetime.now().strftime("%Y%m%d%H%M%S"),
-                },
-            )
-
-            if not isinstance(first_result, dict) or not first_result.get("success"):
-                logger.error("步骤4失败: 药物数据请求返回格式错误")
-                return
-
-            # 处理返回的数据
-            data_list = first_result.get("data", [])
-            insert_count = 0
-            update_count = 0
-            if data_list:
-                insert_count, update_count = batch_insert_or_update_cfdi_institutions(
-                    db, data_list
-                )
-                logger.info(
-                    "步骤4: 药物数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
-                    drug_start_page,
-                    drug_page_size,
-                    insert_count,
-                    update_count,
-                )
-            else:
-                logger.info(
-                    "步骤4: 药物数据采集完成，起始页 = %d，每页数量 = %d，无数据",
-                    drug_start_page,
-                    drug_page_size,
-                )
-
-        finally:
-            db.close()
+        logger.info(
+            "步骤4: 药物数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
+            drug_start_page,
+            drug_page_size,
+            insert_count,
+            update_count,
+        )
 
     except Exception as e:
         logger.error("步骤4失败: 药物数据采集失败: %s", e, exc_info=True)
@@ -195,61 +153,22 @@ def main():
             medical_page_size,
         )
 
-        # 创建数据库连接
-        config_db = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=True)
-        db = SQLiteClient(database_path, config_db)
+        insert_count, update_count = worker_medical_device(
+            config=config,
+            database_path=database_path,
+            use_wal_mode=use_wal_mode,
+            start_page=medical_start_page,
+            page_size=medical_page_size,
+            logger=logger,
+        )
 
-        try:
-            # 先请求第一页获取总记录数
-            first_result = post_request(
-                config,
-                logger,
-                data={
-                    "recordNo": "",
-                    "compName": "",
-                    "attributionArea": "",
-                    "profId": "",
-                    "prof": "",
-                    "profperson": "",
-                    "pageSize": medical_page_size,
-                    "curPage": medical_start_page,
-                    "sortName": "",
-                    "sortOrder": "",
-                },
-                params={
-                    "method": "handle05",
-                    "_dt": datetime.now().strftime("%Y%m%d%H%M%S"),
-                },
-            )
-
-            if not isinstance(first_result, dict) or not first_result.get("success"):
-                logger.error("步骤5失败: 医疗器械数据请求返回格式错误")
-                return
-
-            # 处理返回的数据
-            data_list = first_result.get("data", [])
-            insert_count = 0
-            update_count = 0
-            if data_list:
-                insert_count, update_count = batch_insert_or_update_cfdi_institutions(
-                    db, data_list
-                )
-                logger.info(
-                    "步骤5: 医疗器械数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
-                    medical_start_page,
-                    medical_page_size,
-                    insert_count,
-                    update_count,
-                )
-            else:
-                logger.info(
-                    "步骤5: 医疗器械数据采集完成，起始页 = %d，每页数量 = %d，无数据",
-                    medical_start_page,
-                    medical_page_size,
-                )
-
-        finally:
-            db.close()
+        logger.info(
+            "步骤5: 医疗器械数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
+            medical_start_page,
+            medical_page_size,
+            insert_count,
+            update_count,
+        )
 
     except Exception as e:
         logger.error("步骤5失败: 医疗器械数据采集失败: %s", e, exc_info=True)

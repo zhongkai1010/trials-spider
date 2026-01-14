@@ -28,6 +28,50 @@ def get_cfdi_institutions_undownloaded_count(db: SQLiteClient) -> int:
     return row[0] if row else 0
 
 
+def get_cfdi_institutions_undownloaded_count_drug(db: SQLiteClient) -> int:
+    """获取药物临床试验机构备案未下载的数据总数（is_download = 0，registration_number 包含"药临床机构备"）
+
+    Args:
+        db: SQLite 客户端对象
+
+    Returns:
+        int: 未下载的药物数据总数
+    """
+    query_sql = """
+    SELECT COUNT(*) 
+    FROM cfdi_institutions 
+    WHERE is_download = 0 
+      AND companyId IS NOT NULL 
+      AND companyId != ''
+      AND registration_number LIKE '%药临床机构备%'
+    """
+    result = db.execute(query_sql)
+    row = result.fetchone()
+    return row[0] if row else 0
+
+
+def get_cfdi_institutions_undownloaded_count_medical_device(db: SQLiteClient) -> int:
+    """获取医疗器械临床试验机构备案未下载的数据总数（is_download = 0，registration_number 包含"械临机构备"）
+
+    Args:
+        db: SQLite 客户端对象
+
+    Returns:
+        int: 未下载的医疗器械数据总数
+    """
+    query_sql = """
+    SELECT COUNT(*) 
+    FROM cfdi_institutions 
+    WHERE is_download = 0 
+      AND companyId IS NOT NULL 
+      AND companyId != ''
+      AND registration_number LIKE '%械临机构备%'
+    """
+    result = db.execute(query_sql)
+    row = result.fetchone()
+    return row[0] if row else 0
+
+
 def get_cfdi_institutions_undownloaded_data(
     db: SQLiteClient, limit: Optional[int] = None, offset: int = 0
 ) -> List[Tuple[str, str]]:
@@ -55,6 +99,88 @@ def get_cfdi_institutions_undownloaded_data(
         SELECT registration_number, companyId 
         FROM cfdi_institutions 
         WHERE is_download = 0 AND companyId IS NOT NULL AND companyId != ''
+        ORDER BY registration_number
+        """
+        result = db.execute(query_sql)
+
+    rows = result.fetchall()
+    return [(row[0], row[1]) for row in rows]
+
+
+def get_cfdi_institutions_undownloaded_data_drug(
+    db: SQLiteClient, limit: Optional[int] = None, offset: int = 0
+) -> List[Tuple[str, str]]:
+    """获取药物临床试验机构备案未下载的数据（is_download = 0，registration_number 包含"药临床机构备"），支持分页
+
+    Args:
+        db: SQLite 客户端对象
+        limit: 每页数量限制，如果为 None 则返回所有数据
+        offset: 偏移量，从第几条开始
+
+    Returns:
+        List[Tuple[str, str]]: 列表，每个元素为 (registration_number, companyId) 元组
+    """
+    if limit is not None:
+        query_sql = """
+        SELECT registration_number, companyId 
+        FROM cfdi_institutions 
+        WHERE is_download = 0 
+          AND companyId IS NOT NULL 
+          AND companyId != ''
+          AND registration_number LIKE '%药临床机构备%'
+        ORDER BY registration_number
+        LIMIT ? OFFSET ?
+        """
+        result = db.execute(query_sql, (limit, offset))
+    else:
+        query_sql = """
+        SELECT registration_number, companyId 
+        FROM cfdi_institutions 
+        WHERE is_download = 0 
+          AND companyId IS NOT NULL 
+          AND companyId != ''
+          AND registration_number LIKE '%药临床机构备%'
+        ORDER BY registration_number
+        """
+        result = db.execute(query_sql)
+
+    rows = result.fetchall()
+    return [(row[0], row[1]) for row in rows]
+
+
+def get_cfdi_institutions_undownloaded_data_medical_device(
+    db: SQLiteClient, limit: Optional[int] = None, offset: int = 0
+) -> List[Tuple[str, str]]:
+    """获取医疗器械临床试验机构备案未下载的数据（is_download = 0，registration_number 包含"械临机构备"），支持分页
+
+    Args:
+        db: SQLite 客户端对象
+        limit: 每页数量限制，如果为 None 则返回所有数据
+        offset: 偏移量，从第几条开始
+
+    Returns:
+        List[Tuple[str, str]]: 列表，每个元素为 (registration_number, companyId) 元组
+    """
+    if limit is not None:
+        query_sql = """
+        SELECT registration_number, companyId 
+        FROM cfdi_institutions 
+        WHERE is_download = 0 
+          AND companyId IS NOT NULL 
+          AND companyId != ''
+          AND registration_number LIKE '%械临机构备%'
+        ORDER BY registration_number
+        LIMIT ? OFFSET ?
+        """
+        result = db.execute(query_sql, (limit, offset))
+    else:
+        query_sql = """
+        SELECT registration_number, companyId 
+        FROM cfdi_institutions 
+        WHERE is_download = 0 
+          AND companyId IS NOT NULL 
+          AND companyId != ''
+          AND registration_number LIKE '%械临机构备%'
         ORDER BY registration_number
         """
         result = db.execute(query_sql)
@@ -114,4 +240,3 @@ def batch_update_cfdi_institutions_is_download(
     except Exception:
         db.conn.rollback()
         raise
-
