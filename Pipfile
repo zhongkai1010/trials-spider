@@ -10,10 +10,10 @@ selectolax = "*"
 pypdf2 = "*"
 tqdm = "*"
 requests = "*"
-zhconv = "*"
 cpca = "*"
 aiohttp = "*"
 setuptools = "*"
+zhconv = "*"
 
 [dev-packages]
 

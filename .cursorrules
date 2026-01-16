@@ -7,6 +7,11 @@
 - 配置：从 `config.ini` 读取时使用已有的 `utils.config.build_config`，不要在各处重复解析；默认值集中管理。
 - 日志：复用 `utils.log` 的格式化函数；运行入口用 `setup_logger_from_config`，长任务前用 `remove_console_handlers`/`restore_handlers_from_config`。
 - 日志配置函数：`setup_logger_from_config`、`remove_console_handlers`、`restore_handlers_from_config` 这3个函数已统一放在 `common/log.py` 中，`apps/*/utils/log.py` 文件应尽量从 `common/log.py` 导入这些函数，避免重复实现。
+- tqdm 与 logging 配合使用：在使用 `tqdm` 显示进度条且同时使用 `logging` 的场景下，必须遵循以下规则：
+  - 在多线程或多进程任务执行前，调用 `remove_console_handlers(logger)` 移除控制台日志处理器，避免日志输出干扰进度条显示。
+  - 在多线程或多进程任务执行完成后，使用 `restore_handlers_from_config(logger, config, clear_all=False)` 恢复控制台日志打印功能。
+  - 文件日志处理器不受影响，会继续正常工作。
+  - 使用 `try...finally` 确保即使任务异常中断也能恢复日志处理器。
 - 步骤记录：在 `main.py`、`run.py`、`task.py`、`workers/*.py` 中记录执行步骤时，遵循以下规则：
   - 步骤编号从 1 开始，按执行顺序递增。
   - 只在步骤完成时记录一次日志，使用格式 `logger.info("步骤N: 步骤描述，处理结果信息")`。
@@ -14,11 +19,11 @@
   - `remove_console_handlers` 和 `restore_handlers_from_config` 这两个日志处理器管理函数的调用不算独立步骤，不应单独记录。
 - 异常：避免裸 `except Exception`，按场景细分（如 `sqlite3.Error`、`OSError`、`ValueError` 等）；记录详细日志，必要时继续抛出。
 - 资源：数据库连接、文件句柄等需用上下文管理（`with`/`closing`），确保释放。
-- 并发：解析/处理任务使用进程池（`ProcessPoolExecutor`），进度通过 `Manager().Queue()` + `tqdm`；进度队列结束信号用 `None`。
 - 数据库：SQLite 连接在子进程内复用单实例，不跨进程共享；启用 WAL/busy_timeout 配置时走 `utils.database`。
 - 数据库操作：统一使用 `common.sqlite.SQLiteClient` 类和 `common.sqlite.DatabaseConfig` 配置对象，不要使用向后兼容的函数接口（如 `create_database_connection`、`table_exists`、`initialize_table` 等）。直接使用 `SQLiteClient` 的实例方法（如 `db.table_exists()`、`db.initialize_table()` 等）。
 - 导入路径：项目已安装为可编辑包（`pip install -e .`），可直接导入 `common` 包，无需修改 `sys.path`。优先使用绝对导入（如 `from common.log import ...`）。
 - 导入：所有导入语句必须在文件头部，禁止在函数或代码块内部使用 `import`（特殊情况如 `TYPE_CHECKING` 条件导入除外）。
+- 对外函数命名：`apps/*/utils/*.py` 中被外部模块（如 `workers/*.py`、`main.py`、`task.py`）调用的函数名不要以下划线 `_` 开头；以下划线仅用于模块内部私有函数。
 - TODO：新增 TODO 请编号并简述；处理后及时删除。
 
 ## 2. 项目结构和组织规则
@@ -36,25 +41,6 @@
   - 工作函数负责执行具体的业务逻辑，接受配置参数和日志对象，返回处理结果（如成功/失败数量）。
   - `main.py` 直接调用 `workers/` 中的工作函数，无需通过 `run.py` 或 `task.py` 中转。
   - 工作函数内部可以使用 `utils/` 中的工具函数，但不应直接调用其他 `workers/` 中的函数。
-
-## 3. 特定子项目规则
-### CTR 解析子项目 (apps/ctr_parser)
-- 项目结构：包含 `main.py`、`run.py`、`task.py` 及 `utils/` 目录。
-- 任务参数：使用 `FileProcessOptions` 封装数据库路径、删除源文件、保存目录、WAL 配置；`run`/`task` 之间传递该对象。
-- 任务拆分：使用 `utils.process.split_tasks`；进度更新使用 `progress_updater`。
-- 结果聚合：键名沿用 `utils.constants`（如 `RESULT_KEY_SUCCESS_COUNT`/`RESULT_KEY_ERROR_COUNT`），汇总前转换为 `int`。
-- 文件处理：`process_single_file` 接受可选复用的 DB 连接，内部读取-解析-写库-复制-删除，异常日志要包含注册号/文件名。
-- 解析逻辑：HTML 解析放在 `utils.html`，不要在任务层重复解析规则。
-
-### CFDI 解析子项目 (apps/cfdi_parser)
-- 项目结构：包含 `main.py`、`workers/` 目录及 `utils/` 目录，不包含 `run.py` 和 `task.py`。
-- 工作函数：`workers/` 目录包含多个工作函数模块（如 `parser.py`、`address.py`、`province.py`、`geocoder.py`）。
-- 工作函数命名：使用 `worker_` 前缀（如 `worker_parser`、`worker_address`、`worker_province`、`worker_geocoder`）。
-- 工作函数职责：每个工作函数负责一个独立的处理阶段，接受数据库路径、WAL 配置、日志对象等参数，返回成功/失败数量。
-- 执行流程：`main.py` 按顺序调用多个工作函数，每个工作函数独立完成一个处理阶段（如解析 HTML、地址解析、省份补全、地理编码等）。
-- 数据库操作：工作函数内部创建数据库连接，使用 `SQLiteClient` 进行数据库操作，确保使用上下文管理器释放资源。
-- 进度显示：工作函数内部使用 `tqdm` 创建进度条，显示当前阶段的处理进度。
-- 工具函数：`utils/` 目录存放工具函数（如 `utils.html` 用于 HTML 解析、`utils.address` 用于地址解析、`utils.database` 用于数据库操作）。
 
 ## 4. 文档和维护规则
 - 若引入新规则或公共工具，请同步更新 `.cursorrules` 和相关 README/说明文档。

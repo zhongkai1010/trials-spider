@@ -4,9 +4,11 @@
 提供机构名称的规范化、分类等非数据库操作功能。
 """
 
+import queue
 import re
-import zhconv  # type: ignore
-from typing import Dict, List
+import zhconv
+from typing import Any, List, Optional, Tuple
+from utils.address import parse_address
 
 
 def _fullwidth_to_halfwidth(text: str) -> str:
@@ -108,6 +110,26 @@ def _fullwidth_to_halfwidth(text: str) -> str:
     return "".join(result)
 
 
+def convert_special_digit_like_chars(text: str) -> str:
+    """将容易混淆的字符转换为阿拉伯数字
+
+    规则：
+    - 〇 -> 0（始终替换）
+
+    Args:
+        text: 原始文本
+
+    Returns:
+        str: 转换后的文本
+    """
+    if not text:
+        return ""
+
+    result = text.replace("〇", "0")
+
+    return result
+
+
 def normalize_name(name: str) -> str:
     """规范化名称：繁体转简体、全角转半角、去除空格、统一大小写、替换符号为空格
 
@@ -128,6 +150,9 @@ def normalize_name(name: str) -> str:
 
     # 全角转半角
     normalized = _fullwidth_to_halfwidth(normalized)
+
+    # 将容易混淆的字符转换为阿拉伯数字
+    normalized = convert_special_digit_like_chars(normalized)
 
     # 统一大小写：英文全部转小写
     normalized = normalized.lower()
@@ -200,8 +225,7 @@ def classify_name(name: str) -> str:
     Returns:
         str: 分类类型，可选值：
             - 'eng_pure': 仅包含英文字母、数字、英文标点，无任何中文字符
-            - 'cn_pure': 仅包含简体中文字符、中文标点，无任何英文字母和数字
-            - 'traditional': 包含繁体中文字符，无任何英文字母和数字
+            - 'cn_pure': 仅包含中文字符（简/繁均视为中文）、中文标点，无任何英文字母和数字
             - 'cn_eng_mixed': 同时包含中文字符和英文字母/数字
             - 'none_lang': 既无中文字符，也无英文字母和数字，仅包含特殊符号、空格等
     """
@@ -213,20 +237,10 @@ def classify_name(name: str) -> str:
     # 判断是否包含英文字母或数字
     has_english = bool(re.search(r"[a-zA-Z0-9]", name))
 
-    # 如果包含中文字符，检查是否包含繁体
+    # 如果包含中文字符
     if has_chinese:
-        # 使用 zhconv 检测繁体：如果转换为简体后发生变化，说明包含繁体
-        try:
-            simplified = zhconv.convert(name, "zh-cn")
-            has_traditional = simplified != name
-        except Exception:
-            # 如果转换失败，默认不包含繁体
-            has_traditional = False
-
         if has_english:
             return "cn_eng_mixed"
-        elif has_traditional:
-            return "traditional"
         else:
             return "cn_pure"
     elif has_english:
@@ -235,23 +249,90 @@ def classify_name(name: str) -> str:
         return "none_lang"
 
 
-def merge_name_records(
-    cfdi_records: List[Dict[str, str]],
-    ctr_records: List[Dict[str, str]],
-    cde_records: List[Dict[str, str]],
-) -> List[Dict[str, str]]:
-    """合并三个来源的机构名称记录
+def parse_address_for_site(
+    address: str,
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """解析地址文本（站点名称映射专用）
+
+    说明：
+    - 预处理：去除地址中的 `-` 符号，减少噪声（如"xx-xx路xx号"）
+    - 解析：复用 `utils.address.parse_address` 提取省市区
 
     Args:
-        cfdi_records: CFDI来源的记录列表
-        ctr_records: CTR来源的记录列表
-        cde_records: CDE来源的记录列表
+        address: 原始地址文本
 
     Returns:
-        List[Dict[str, str]]: 合并后的记录列表
+        Tuple[Optional[str], Optional[str], Optional[str]]: (省, 市, 区)
     """
-    merged = []
-    merged.extend(cfdi_records)
-    merged.extend(ctr_records)
-    merged.extend(cde_records)
-    return merged
+    if not address or not address.strip():
+        return None, None, None
+
+    cleaned = address.replace("-", "")
+    return parse_address(cleaned)
+
+
+def split_tasks(
+    total_count: int, num_workers: int, start_index: int = 0
+) -> List[Tuple[int, int]]:
+    """
+    按总数量和并发数智能分配任务区间。
+
+    Args:
+        total_count: 要处理的数据总量
+        num_workers: 并发数（进程数）
+        start_index: 起始编号（默认为0）
+
+    Returns:
+        List[(start, end)]: 每个工作单元的任务区间（含起止，闭区间）
+    """
+    if total_count <= 0:
+        return []
+
+    if num_workers <= 0:
+        num_workers = 1
+
+    if num_workers >= total_count:
+        # 如果并发数大于等于总数，每个工作单元处理一个项目
+        return [(start_index + i, start_index + i) for i in range(total_count)]
+
+    base_num = total_count // num_workers
+    left = total_count % num_workers
+    result = []
+    start = start_index
+    for i in range(num_workers):
+        end = start + base_num - 1
+        if i < left:
+            end += 1
+        result.append((start, end))
+        start = end + 1
+    return result
+
+
+def progress_updater(pbar: Any, progress_queue: Any, total_count: int) -> None:
+    """
+    进度更新线程函数，从队列中读取进度更新信号并更新进度条
+
+    Args:
+        pbar: tqdm 进度条对象
+        progress_queue: 进度队列（Manager().Queue()）
+        total_count: 总记录数
+    """
+    processed_count = 0
+    while processed_count < total_count:
+        try:
+            # 从队列中获取进度更新信号（阻塞等待）
+            signal = progress_queue.get(timeout=1)
+            if signal is None:  # 结束信号
+                break
+            processed_count += signal
+            pbar.update(signal)
+        except queue.Empty:
+            # 超时或暂时没有进度更新，继续等待
+            continue
+        except (AttributeError, OSError, ConnectionError, KeyError):
+            # 队列引用失效或 Manager 已关闭，退出线程
+            # 这些异常通常发生在 Manager 关闭后尝试访问队列时
+            break
+        except Exception:
+            # 其他异常，继续等待（避免线程崩溃）
+            continue

@@ -1365,6 +1365,13 @@
             ],
             "markers": "python_version >= '3.9'",
             "version": "==1.22.0"
+        },
+        "zhconv": {
+            "hashes": [
+                "sha256:ad42d9057ca0605f8e41d62b67ca797f879f58193ee6840562c51459b2698c45"
+            ],
+            "index": "pypi",
+            "version": "==1.4.3"
         }
     },
     "develop": {}
