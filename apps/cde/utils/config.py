@@ -1,6 +1,24 @@
 from configparser import ConfigParser
 from typing import Any, Dict
 
+from .types import RetryPolicy, ScraperConfig
+
+
+def _config_getint(config: ConfigParser, section: str, key: str, default: int) -> int:
+    try:
+        return config.getint(section, key, fallback=default)
+    except Exception:
+        return default
+
+
+def _config_getfloat(
+    config: ConfigParser, section: str, key: str, default: float
+) -> float:
+    try:
+        return config.getfloat(section, key, fallback=default)
+    except Exception:
+        return default
+
 
 def extract_browser_config(config: ConfigParser) -> Dict[str, Any]:
     """从 ConfigParser 中提取浏览器配置并转换为字典"""
@@ -43,3 +61,38 @@ def extract_browser_config(config: ConfigParser) -> Dict[str, Any]:
         browser_config["page_timeout"] = 60000
 
     return browser_config
+
+
+def load_scraper_config(config: ConfigParser) -> ScraperConfig:
+    """从 ConfigParser 加载并合并抓取配置（浏览器、页面、线程、文件、重试、断路器、退避）。"""
+    browser_config = extract_browser_config(config)
+    url = config.get(
+        "browser",
+        "target_url",
+        fallback="http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml",
+    )
+    thread_count = config.getint("thread", "thread_count", fallback=10)
+    save_dir = config.get(
+        "file", "save_dir", fallback="D:/projects/spider-trials/data/cde"
+    )
+    browser_pool_size = _config_getint(config, "browser", "browser_pool_size", 4)
+    retry = RetryPolicy(
+        network_max_retries=_config_getint(config, "retry", "network_max_retries", 4),
+        page_load_max_retries=_config_getint(
+            config, "retry", "page_load_max_retries", 2
+        ),
+        element_max_retries=_config_getint(config, "retry", "element_max_retries", 1),
+        circuit_breaker_threshold=_config_getint(
+            config, "circuit_breaker", "consecutive_failure_threshold", 5
+        ),
+        base_delay_sec=_config_getfloat(config, "backoff", "base_delay_sec", 1.0),
+        max_delay_sec=_config_getfloat(config, "backoff", "max_delay_sec", 60.0),
+    )
+    return ScraperConfig(
+        browser_config=browser_config,
+        url=url,
+        thread_count=thread_count,
+        save_dir=save_dir,
+        browser_pool_size=min(browser_pool_size, thread_count),
+        retry_policy=retry,
+    )

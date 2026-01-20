@@ -12,7 +12,11 @@ from playwright.sync_api import sync_playwright
 if TYPE_CHECKING:
     from playwright.sync_api import Page
 
-from common.browser import create_browser_context_from_config, create_browser_page
+from common.browser import (
+    create_browser_context,
+    create_browser_context_from_config,
+    create_browser_page,
+)
 
 
 def jump_to_page(page: "Page", page_num: int, logger: logging.Logger) -> bool:
@@ -125,3 +129,23 @@ def open_browser_and_goto(
     page_timeout = browser_config.get("page_timeout", 60000)
     page.goto(url, wait_until="networkidle", timeout=page_timeout)
     return (browser, context, page)
+
+
+def create_context_and_goto(
+    browser: Any,
+    browser_config: Dict[str, Any],
+    url: str,
+) -> Tuple[Any, Any]:
+    """从已有浏览器创建独立 Context 与 Page，打开 URL。供浏览器池使用。返回 (context, page)。"""
+    context = create_browser_context(
+        browser,
+        viewport_width=browser_config.get("viewport_width", 1920),
+        viewport_height=browser_config.get("viewport_height", 1080),
+        locale=browser_config.get("locale", "zh-CN"),
+        timezone_id=browser_config.get("timezone", "Asia/Shanghai"),
+        permissions=browser_config.get("permissions", ["geolocation"]),
+    )
+    page = create_browser_page(context)
+    page_timeout = browser_config.get("page_timeout", 60000)
+    page.goto(url, wait_until="networkidle", timeout=page_timeout)
+    return (context, page)
