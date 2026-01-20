@@ -22,7 +22,7 @@
 - 数据库：SQLite 连接在子进程内复用单实例，不跨进程共享；启用 WAL/busy_timeout 配置时走 `utils.database`。
 - 数据库操作：统一使用 `common.sqlite.SQLiteClient` 类和 `common.sqlite.DatabaseConfig` 配置对象，不要使用向后兼容的函数接口（如 `create_database_connection`、`table_exists`、`initialize_table` 等）。直接使用 `SQLiteClient` 的实例方法（如 `db.table_exists()`、`db.initialize_table()` 等）。
 - 导入路径：项目已安装为可编辑包（`pip install -e .`），可直接导入 `common` 包，无需修改 `sys.path`。优先使用绝对导入（如 `from common.log import ...`）。
-- 导入：所有导入语句必须在文件头部，禁止在函数或代码块内部使用 `import`（特殊情况如 `TYPE_CHECKING` 条件导入除外）。
+- 导入：所有导入语句（包括 `import` 和 `from ... import`）必须在文件头部，禁止在函数或代码块内部使用 `import` 或 `from` 导入（特殊情况如 `TYPE_CHECKING` 条件导入除外）。所有导入语句应统一放在文件顶部，在模块文档字符串之后、函数定义之前。
 - 对外函数命名：`apps/*/utils/*.py` 中被外部模块（如 `workers/*.py`、`main.py`、`task.py`）调用的函数名不要以下划线 `_` 开头；以下划线仅用于模块内部私有函数。
 - TODO：新增 TODO 请编号并简述；处理后及时删除。
 

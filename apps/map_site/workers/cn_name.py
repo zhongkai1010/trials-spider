@@ -9,7 +9,6 @@ CN_PURE clean_name 后处理 worker（多进程 + 分段进度条）
 """
 
 import logging
-import re
 import sqlite3
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path

@@ -9,7 +9,6 @@
 - 路径和文件名安全性验证（防止路径遍历攻击）
 """
 
-import os
 import re
 import shutil
 from pathlib import Path

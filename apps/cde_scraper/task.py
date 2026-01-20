@@ -53,8 +53,6 @@
 """
 
 import logging
-import os
-import sys
 import threading
 from pathlib import Path
 from typing import Any, Dict, Optional, TYPE_CHECKING, cast
