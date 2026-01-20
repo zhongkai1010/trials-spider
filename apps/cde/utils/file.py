@@ -1,105 +1,50 @@
 """文件操作工具模块
 
-提供页面内容保存、文件名处理等功能。
+提供页面内容保存、文件名处理等功能（异步 API）。
 """
 
+import asyncio
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Any
 
 from common.file import sanitize_filename
 
-if TYPE_CHECKING:
-    from playwright.sync_api import Page
 
-
-def save_page(
-    page: "Page",
-    filename: str,
-    save_dir: Path,
-) -> str:
-    """
-    保存页面内容到文件。
-
-    将 Playwright 页面对象的 HTML 内容保存到指定目录下的 HTML 文件中。
-    如果保存目录不存在，会自动创建（包括所有父目录）。
-
-    Args:
-        page: Playwright 页面对象，包含要保存的页面内容
-        filename: 文件名（不含扩展名），会自动添加 .html 扩展名
-        save_dir: 保存目录路径（Path 对象），可以是相对路径或绝对路径
-
-    Returns:
-        str: 保存的文件路径（绝对路径的字符串形式）
-
-    Raises:
-        PermissionError: 当没有权限创建目录或写入文件时抛出
-        OSError: 当文件系统操作失败时抛出（如磁盘空间不足、路径无效等）
-        RuntimeError: 当 Playwright 页面对象无效或无法获取内容时抛出
-
-    Example:
-        >>> from pathlib import Path
-        >>> from playwright.sync_api import Page
-        >>>
-        >>> # 保存页面到指定目录
-        >>> save_dir = Path("./data/html")
-        >>> filepath = save_page(page, "trial_001", save_dir)
-        >>> print(f"文件已保存到: {filepath}")
-        # 输出: 文件已保存到: D:/projects/spider-trials/data/html/trial_001.html
-
-    Note:
-        - 文件名会自动添加 .html 扩展名
-        - 文件以 UTF-8 编码保存
-        - 如果目录已存在，不会报错
-        - 返回的是文件的绝对路径字符串
-    """
-    # 确保保存目录存在
-    save_dir.mkdir(parents=True, exist_ok=True)
-
-    # 获取页面源码并保存
-    page_content = page.content()
-    filepath = save_dir / f"{filename}.html"
-
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write(page_content)
-
-    return str(filepath)
-
-
-def get_filename(page: "Page") -> str:
-    """
-    从页面中获取并格式化文件名。
-
-    从页面的特定位置提取文件名，并自动清理不安全字符。
-
-    Args:
-        page: Playwright 页面对象
-
-    Returns:
-        str: 格式化后的文件名，已去除特殊字符。如果未找到文件名，返回空字符串。
-
-    Example:
-        >>> from playwright.sync_api import Page
-        >>> filename = get_filename(page)
-        >>> print(filename)
-        '临床试验名称'
-    """
-    all_elements = page.locator(
+async def _get_filename_once_async(page: Any) -> str:
+    """从页面中获取并格式化文件名（单次，异步）。"""
+    locator = page.locator(
         "#collapseTwo > div > table:nth-child(2) > tbody > tr:nth-child(1) > td"
-    ).all()
-
-    for elem in all_elements:
-        text = elem.text_content()
+    )
+    n = await locator.count()
+    for i in range(n):
+        text = await locator.nth(i).text_content()
         if text is None:
             continue
-
         filename = text.strip()
         if not filename:
             continue
-
-        # 使用 sanitize_filename 函数清理文件名
         filename = sanitize_filename(filename)
-
         if filename:
             return filename
-
     return ""
+
+
+async def get_filename_async(page: Any, retry_limit: int = 3) -> str:
+    """从页面中获取并格式化文件名（异步）。按 filename_retry_limit 重试，共 1+retry_limit 次。"""
+    for attempt in range(1 + retry_limit):
+        filename = await _get_filename_once_async(page)
+        if filename:
+            return filename
+        if attempt < retry_limit:
+            await asyncio.sleep(0.2)
+    return ""
+
+
+async def save_page_async(page: Any, filename: str, save_dir: Path) -> str:
+    """保存页面内容到文件（异步）。"""
+    save_dir.mkdir(parents=True, exist_ok=True)
+    content = await page.content()
+    filepath = save_dir / f"{filename}.html"
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(content)
+    return str(filepath)

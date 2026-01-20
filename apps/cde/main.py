@@ -33,7 +33,8 @@ def main():
     logger.info("=" * 60)
 
     # 步骤2: 调用 worker_scraper 执行数据抓取任务
-    worker_scraper(logger, config)
+    result = worker_scraper(logger, config)
+    logger.info("抓取结果: %s", result)
 
     logger.info("=" * 60)
     logger.info(f"{APP_NAME} 任务结束执行")

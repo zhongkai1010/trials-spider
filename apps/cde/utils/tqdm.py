@@ -1,18 +1,19 @@
-"""CDE 进度条工具模块"""
+"""CDE 进度条工具模块（asyncio 兼容）。"""
 
-import threading
+import asyncio
 from typing import Any, Optional
 
 
-def update_progress(
-    thread_pbar: Optional[Any],
+async def update_progress_async(
     pbar: Optional[Any],
-    pbar_lock: Optional[threading.Lock],
+    lock: Optional[asyncio.Lock],
     n: int = 1,
 ) -> None:
-    """统一更新进度：优先用线程进度条，否则用共享 pbar+lock。"""
-    if thread_pbar is not None:
-        thread_pbar.update(n)
-    elif pbar is not None and pbar_lock is not None:
-        with pbar_lock:
+    """异步环境下更新共享进度条。"""
+    if pbar is None:
+        return
+    if lock is not None:
+        async with lock:
             pbar.update(n)
+    else:
+        pbar.update(n)
