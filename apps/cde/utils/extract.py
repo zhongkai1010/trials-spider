@@ -1,0 +1,231 @@
+"""从 fetch_cde_trials_is_analyzed_range 单条记录解析出 cde_trials_institutions、cde_trials_investigators、cde_trials_sponsors 的待 upsert 数据。"""
+
+from typing import Any, Dict, List
+
+import orjson
+
+from .common import prefer, val
+
+
+def extract_institutions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """从 cde_trials 单条记录解析出 cde_trials_institutions 待 upsert 列表。
+
+    从 principal_investigator_info（组长单位，is_lead_unit=1）、participating_institutions_info
+    （参与机构，is_lead_unit=0）提取并去重，同一机构只保留一条，组长优先；参与机构可补充
+    country_or_region、province、city。每条含 registration_number、institution_name、is_lead_unit、
+    country_or_region、province、city、postal_address，可直接传给 upsert_cde_trials_institution(db, **d)。
+    """
+    reg = val(row.get("registration_number"))
+    if not reg:
+        return []
+
+    collected: Dict[str, Dict[str, Any]] = {}
+
+    # 先处理组长单位：is_lead_unit=1，postal_address 来自 principal
+    raw_principal = row.get("principal_investigator_info")
+    try:
+        principal_list = orjson.loads(raw_principal) if raw_principal else []
+    except (orjson.JSONDecodeError, TypeError):
+        principal_list = []
+    if not isinstance(principal_list, list):
+        principal_list = []
+
+    for item in principal_list:
+        if not isinstance(item, dict):
+            continue
+        org = val(item.get("organization_name"))
+        if not org:
+            continue
+        if org in collected:
+            r = collected[org]
+            r["postal_address"] = prefer(val(item.get("postal_address")), r.get("postal_address"))
+            continue
+        collected[org] = {
+            "institution_name": org,
+            "is_lead_unit": 1,
+            "country_or_region": None,
+            "province": None,
+            "city": None,
+            "postal_address": val(item.get("postal_address")),
+        }
+
+    # 再处理参与机构：is_lead_unit=0，可补充已存在机构的 country_or_region/province/city
+    raw_participating = row.get("participating_institutions_info")
+    try:
+        participating_list = orjson.loads(raw_participating) if raw_participating else []
+    except (orjson.JSONDecodeError, TypeError):
+        participating_list = []
+    if not isinstance(participating_list, list):
+        participating_list = []
+
+    for item in participating_list:
+        if not isinstance(item, dict):
+            continue
+        org = val(item.get("organization_name"))
+        if not org:
+            continue
+        if org in collected:
+            r = collected[org]
+            r["country_or_region"] = prefer(val(item.get("region")), r.get("country_or_region"))
+            r["province"] = prefer(val(item.get("province")), r.get("province"))
+            r["city"] = prefer(val(item.get("city")), r.get("city"))
+            continue
+        collected[org] = {
+            "institution_name": org,
+            "is_lead_unit": 0,
+            "country_or_region": val(item.get("region")),
+            "province": val(item.get("province")),
+            "city": val(item.get("city")),
+            "postal_address": None,
+        }
+
+    # 为每条附加 registration_number，便于 upsert(db, **d)
+    out: List[Dict[str, Any]] = []
+    for v in collected.values():
+        d = dict(v)
+        d["registration_number"] = reg
+        out.append(d)
+    return out
+
+
+def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """从 cde_trials 单条记录解析出 cde_trials_investigators 待 upsert 列表。
+
+    合并 principal_investigator_info（主要研究者，is_principal_investigator=1）与
+    participating_institutions_info（参与机构研究者，is_principal_investigator=0；principal 按「、」拆分）。
+    每条含 registration_number、institution_name、name、degree、professional_title、phone、email、
+    postal_address、postal_code、country_or_region、province、city、is_principal_investigator，
+    可直接传给 upsert_cde_trials_investigator(db, **d)。
+    """
+    reg = val(row.get("registration_number"))
+    if not reg:
+        return []
+
+    out: List[Dict[str, Any]] = []
+
+    # 主要研究者：principal_investigator_info
+    raw = row.get("principal_investigator_info")
+    try:
+        principal_list = orjson.loads(raw) if raw else []
+    except (orjson.JSONDecodeError, TypeError):
+        principal_list = []
+    if isinstance(principal_list, list):
+        for inv in principal_list:
+            if not isinstance(inv, dict):
+                continue
+            org = val(inv.get("organization_name"))
+            nm = val(inv.get("name"))
+            if not org or not nm:
+                continue
+            out.append({
+                "registration_number": reg,
+                "institution_name": org,
+                "name": nm,
+                "degree": val(inv.get("degree")) or None,
+                "professional_title": val(inv.get("title")) or None,
+                "phone": val(inv.get("phone")) or None,
+                "email": val(inv.get("email")) or None,
+                "postal_address": val(inv.get("postal_address")) or None,
+                "postal_code": val(inv.get("postal_code")) or None,
+                "country_or_region": None,
+                "province": None,
+                "city": None,
+                "is_principal_investigator": 1,
+            })
+
+    # 参与机构研究者：participating_institutions_info，principal 含「、」时拆成多条
+    raw = row.get("participating_institutions_info")
+    try:
+        participating_list = orjson.loads(raw) if raw else []
+    except (orjson.JSONDecodeError, TypeError):
+        participating_list = []
+    if isinstance(participating_list, list):
+        for inst in participating_list:
+            if not isinstance(inst, dict):
+                continue
+            org = val(inst.get("organization_name"))
+            principal = (inst.get("principal") or "").strip()
+            region = inst.get("region") or ""
+            province = inst.get("province") or ""
+            city = inst.get("city") or ""
+            if not org:
+                continue
+            if principal and "、" in principal:
+                for p in [x.strip() for x in principal.split("、") if x.strip()]:
+                    out.append({
+                        "registration_number": reg,
+                        "institution_name": org,
+                        "name": p,
+                        "degree": None,
+                        "professional_title": None,
+                        "phone": None,
+                        "email": None,
+                        "postal_address": None,
+                        "postal_code": None,
+                        "country_or_region": val(region) or None,
+                        "province": val(province) or None,
+                        "city": val(city) or None,
+                        "is_principal_investigator": 0,
+                    })
+            else:
+                if not principal:
+                    continue
+                out.append({
+                    "registration_number": reg,
+                    "institution_name": org,
+                    "name": principal,
+                    "degree": None,
+                    "professional_title": None,
+                    "phone": None,
+                    "email": None,
+                    "postal_address": None,
+                    "postal_code": None,
+                    "country_or_region": val(region) or None,
+                    "province": val(province) or None,
+                    "city": val(city) or None,
+                    "is_principal_investigator": 0,
+                })
+
+    return out
+
+
+def extract_sponsors(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """从 cde_trials 单条记录解析出 cde_trials_sponsors 待 upsert 列表。
+
+    从 applicant_name（JSON 字符串数组）与 contact_* 得到申办方及联系信息。每条含
+    registration_number、institution_name、contact_name、contact_landline、contact_mobile、
+    contact_email、contact_postal_address、contact_postal_code，
+    可直接传给 upsert_cde_trials_sponsor(db, **d)。
+    """
+    reg = val(row.get("registration_number"))
+    if not reg:
+        return []
+
+    contact_name = row.get("contact_name") or ""
+    contact_landline = row.get("contact_landline") or ""
+    contact_mobile = row.get("contact_mobile") or ""
+    contact_email = row.get("contact_email") or ""
+    contact_address = row.get("contact_address") or ""
+    contact_zip_code = row.get("contact_zip_code") or ""
+
+    out: List[Dict[str, Any]] = []
+    try:
+        raw = orjson.loads(row.get("applicant_name") or "[]")
+        if not isinstance(raw, list):
+            return []
+        for name in raw:
+            if not isinstance(name, str) or not name.strip():
+                continue
+            out.append({
+                "registration_number": reg,
+                "institution_name": name.strip(),
+                "contact_name": val(contact_name) or None,
+                "contact_landline": val(contact_landline) or None,
+                "contact_mobile": val(contact_mobile) or None,
+                "contact_email": val(contact_email) or None,
+                "contact_postal_address": val(contact_address) or None,
+                "contact_postal_code": val(contact_zip_code) or None,
+            })
+    except (orjson.JSONDecodeError, TypeError):
+        pass
+    return out

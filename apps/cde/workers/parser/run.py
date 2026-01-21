@@ -4,6 +4,8 @@
 """
 
 import logging
+from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from configparser import ConfigParser
@@ -12,8 +14,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 
+from database.db import initialize_database_and_table
 from utils.config import load_parser_config
-from utils.database import initialize_database_and_table
 from utils.file import (
     get_html_files,
     process_and_validate_file_list,
@@ -33,24 +35,33 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     use_wal_mode = parser_config.get("use_wal_mode", True)
     sort_by = parser_config.get("sort_by", "name")
     sort_order = parser_config.get("sort_order", "asc")
-    max_workers = parser_config.get("max_workers", 1)
-    max_workers = int(max_workers) if max_workers else 1
-    if max_workers < 1:
-        max_workers = 1
+    thread_count = parser_config.get("thread_count", 1)
+    thread_count = int(thread_count) if thread_count else 1
+    if thread_count < 1:
+        thread_count = 1
+
+    if parser_dir is None or database_path is None:
+        logger.error("步骤1失败: 解析目录或数据库路径不能为空")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    if delete_source_file and not (save_dir is not None and str(save_dir).strip()):
+        logger.error("步骤1失败: 删除前备份目录(save_dir)必填")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    if delete_source_file and save_dir:
+        save_dir_str = str(Path(save_dir) / datetime.now().strftime("%Y%m%d"))
+    else:
+        save_dir_str = str(save_dir) if save_dir else None
 
     logger.info("步骤1: 加载配置")
     logger.info("  解析目录: %s", parser_dir)
     logger.info("  数据库路径: %s", database_path)
     logger.info("  解析后删除源文件: %s", delete_source_file)
-    logger.info("  备份目录(save_dir): %s", save_dir if save_dir else "(未设置)")
+    logger.info("  备份目录(save_dir): %s", save_dir_str or "(未设置)")
     logger.info("  数据库不存在时创建: %s", create_if_not_exists)
     logger.info("  启用 WAL 模式: %s", use_wal_mode)
     logger.info("  文件排序: sort_by=%s, sort_order=%s", sort_by, sort_order)
-    logger.info("  并发线程数: %d", max_workers)
-
-    if parser_dir is None or database_path is None:
-        logger.error("步骤2失败: 解析目录或数据库路径不能为空")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    logger.info("  并发线程数: %d", thread_count)
 
     try:
         database_path_str = initialize_database_and_table(
@@ -77,9 +88,8 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     total_files_all = len(file_list)
     logger.info("步骤3: 获取文件清单，文件总数=%d", total_files_all)
 
-    save_dir_str = str(save_dir) if save_dir else None
     file_list_str = [str(f) for f in file_list]
-    tasks_ranges = split_tasks(total_files_all, max_workers, start_index=0)
+    tasks_ranges = split_tasks(total_files_all, thread_count, start_index=0)
     task_args: List[Tuple] = [
         (
             file_list_str,
@@ -97,7 +107,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     ]
     logger.info(
         "步骤4: 分配线程任务，线程数=%d，任务数=%d",
-        max_workers,
+        thread_count,
         len(tasks_ranges),
     )
 
@@ -108,7 +118,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     total_error = 0
 
     try:
-        executor = ThreadPoolExecutor(max_workers=max_workers)
+        executor = ThreadPoolExecutor(max_workers=thread_count)
         future_to_args = {
             executor.submit(task, *args): args for args in task_args
         }

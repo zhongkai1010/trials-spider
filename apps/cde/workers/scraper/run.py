@@ -1,6 +1,6 @@
 """CDE 数据抓取 run 模块
 
-提供 run 入口及 asyncio.gather 并发逻辑：加载配置 -> 初始化数据库(可选) -> 获取总页数 -> 分配任务 -> 抓取完成 -> 缺失文件比对(可选) -> 返回统计。
+提供 run 入口及 asyncio.gather 并发逻辑：加载配置 -> 初始化数据库(可选) -> 获取总页数 -> 分配任务 -> 抓取完成 -> 返回统计。
 """
 
 import asyncio
@@ -13,18 +13,15 @@ from playwright.async_api import async_playwright
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 
+from database.db import initialize_database_and_table
 from utils.browser import get_total_pages_async
 from utils.config import load_scraper_config
-from utils.database import (
-    initialize_database_and_table,
-    log_missing_files_to_cde_trials_deletion_log,
-)
 
 from .task import task
 
 
 async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
-    """CDE 数据抓取异步主流程：加载配置 -> 初始化数据库(可选) -> 获取总页数 -> 分配任务 -> 抓取完成 -> 缺失文件比对(可选) -> 返回统计。"""
+    """CDE 数据抓取异步主流程：加载配置 -> 初始化数据库(可选) -> 获取总页数 -> 分配任务 -> 抓取完成 -> 返回统计。"""
     cfg = load_scraper_config(config)
 
     logger.info("步骤1: 加载配置")
@@ -127,27 +124,6 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
         total_success,
         total_error,
     )
-
-    if cfg.max_pages == -1:
-        try:
-            database_path = config.get("database", "database_path", fallback="")
-        except Exception:
-            database_path = ""
-        if database_path:
-            try:
-                n = log_missing_files_to_cde_trials_deletion_log(
-                    database_path, save_dir_path, logger=logger
-                )
-                if n > 0:
-                    logger.info(
-                        "步骤6: 缺失文件比对，cde_trials 中 %d 条在 save_dir 无对应文件，已写入 cde_trials_deletion_log",
-                        n,
-                    )
-            except Exception as e:
-                logger.warning(
-                    "步骤6失败: 缺失文件比对或写入 cde_trials_deletion_log 失败: %s",
-                    e,
-                )
 
     return {
         "ok": True,

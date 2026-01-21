@@ -13,7 +13,7 @@ from common.file import get_file_content
 from common.sqlite import SQLiteClient, DatabaseConfig
 
 from constants import APP_NAME, FILE_ENCODING
-from utils.database import upsert_cde_trials_with_changelog
+from database.trials import upsert_cde_trials
 from utils.file import handle_file_after_parsing
 from utils.page import parse_from_html
 
@@ -67,7 +67,7 @@ def task(
                     continue
                 parsed_data["registration_number"] = registration_number
 
-                upsert_cde_trials_with_changelog(db, parsed_data)
+                upsert_cde_trials(db, parsed_data)
                 handle_file_after_parsing(file, delete_source_file, save_dir)
                 success_count += 1
                 logger.info("线程 %d: 文件 %s 处理成功", process_id, file)

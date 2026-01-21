@@ -49,12 +49,12 @@ def extract_browser_config(config: ConfigParser) -> Dict[str, Any]:
 
 
 def load_scraper_config(config: ConfigParser) -> ScraperConfig:
-    """从 ConfigParser 加载并合并抓取配置（浏览器、页面、scraper）。"""
+    """从 ConfigParser 加载并合并抓取配置（浏览器、scraper）。"""
     browser_config = extract_browser_config(config)
     browser_config["max_refresh_retries"] = config.getint(
-        "page", "max_refresh_retries", fallback=2
+        "scraper", "max_refresh_retries", fallback=5
     )
-    max_pages = config.getint("page", "max_pages", fallback=-1)
+    max_pages = config.getint("scraper", "max_pages", fallback=-1)
     url = config.get(
         "browser",
         "target_url",
@@ -82,7 +82,7 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
     )
     sort_by = config.get("parser", "sort_by", fallback="name")
     sort_order = config.get("parser", "sort_order", fallback="asc")
-    max_workers = max(1, config.getint("parser", "max_workers", fallback=1))
+    thread_count = max(1, config.getint("parser", "thread_count", fallback=1))
 
     database_path_str = config.get("database", "database_path", fallback="")
     create_if_not_exists = config.getboolean(
@@ -103,5 +103,22 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
         "use_wal_mode": use_wal_mode,
         "sort_by": sort_by,
         "sort_order": sort_order,
-        "max_workers": max_workers,
+        "thread_count": thread_count,
+    }
+
+
+def load_analysis_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载机构分析 worker 配置（analysis、database）。"""
+    thread_count = max(1, config.getint("analysis", "thread_count", fallback=1))
+    database_path_str = config.get("database", "database_path", fallback="")
+    create_if_not_exists = config.getboolean(
+        "database", "create_if_not_exists", fallback=True
+    )
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    database_path = Path(database_path_str) if database_path_str else None
+    return {
+        "thread_count": thread_count,
+        "database_path": database_path,
+        "create_if_not_exists": create_if_not_exists,
+        "use_wal_mode": use_wal_mode,
     }

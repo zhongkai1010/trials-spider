@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 # 应用名称
-APP_NAME: str = "CDE临床试验数据采集"
+APP_NAME: str = "CDE临床试验数据"
 
 # 文件编码（解析 HTML 等）
 FILE_ENCODING: str = "utf-8"

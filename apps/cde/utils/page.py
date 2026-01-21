@@ -1130,24 +1130,48 @@ def get_ethics_committee_information(tree: HTMLParser) -> List[Dict[str, str]]:
     return []
 
 
-def get_trial_status(tree: HTMLParser) -> str:
+def get_trial_status(tree: HTMLParser) -> Dict[str, str]:
     """
     试验状态
+
+    从正则匹配的文本中：按空格拆分，取第一段为 trial_status；
+    提取中文括号（）内的文本为 trial_status_desc，例如「进行中（招募完成）」→
+    trial_status=\"进行中\"，trial_status_desc=\"招募完成\"。
 
     Args:
         tree: HTMLParser 对象
 
     Returns:
-        str: 试验状态
+        Dict[str, str]: {"trial_status": "...", "trial_status_desc": "..."}
     """
+    result = {"trial_status": "", "trial_status_desc": ""}
     html = tree.html or ""
     pattern = re.compile(
         r'<div class="sDPTit2">\s*1、试验状态\s*</div>(.*?)<div', re.DOTALL
     )
     match = pattern.search(html) if html else None
-    if match:
-        return match.group(1).strip()
-    return ""
+    if not match:
+        return result
+
+    raw = match.group(1).strip()
+    # 优先从表格单元取文本，否则去掉 HTML 标签
+    section_tree = HTMLParser(raw)
+    td = section_tree.css_first("td")
+    text = td.text(strip=True) if td else re.sub(r"<[^>]+>", "", raw).strip()
+
+    if not text:
+        return result
+
+    # trial_status：按空格拆分，取第一个
+    parts = text.split()
+    result["trial_status"] = (parts[0] if parts else "").strip()
+
+    # trial_status_desc：提取中文括号 （） 内的文本
+    desc_m = re.search(r"（([^）]*)）", text)
+    if desc_m:
+        result["trial_status_desc"] = desc_m.group(1).strip()
+
+    return result
 
 
 def get_number_of_participants(tree: HTMLParser) -> Dict[str, str]:
@@ -1170,6 +1194,9 @@ def get_number_of_participants(tree: HTMLParser) -> Dict[str, str]:
         section_tree = HTMLParser(section_html)
 
         participants_number = {
+            "target_enrollment":"",
+            "current_enrollment":"",
+            "total_actual_enrollment":"",
             "target_enrollment_domestic": "",
             "target_enrollment_foreign": "",
             "current_enrollment_domestic": "",
@@ -1182,6 +1209,7 @@ def get_number_of_participants(tree: HTMLParser) -> Dict[str, str]:
         target_elem = section_tree.css_first("tr:nth-of-type(1) > td")
         if target_elem:
             target_value = target_elem.text(strip=True)
+            participants_number["target_enrollment"] = target_value
             domestic, foreign = _get_domestic_and_foreign(target_value)
             participants_number["target_enrollment_domestic"] = domestic
             participants_number["target_enrollment_foreign"] = foreign
@@ -1190,6 +1218,7 @@ def get_number_of_participants(tree: HTMLParser) -> Dict[str, str]:
         current_elem = section_tree.css_first("tr:nth-of-type(2) > td")
         if current_elem:
             current_value = current_elem.text(strip=True)
+            participants_number["current_enrollment"] = current_value
             domestic, foreign = _get_domestic_and_foreign(current_value)
             participants_number["current_enrollment_domestic"] = domestic
             participants_number["current_enrollment_foreign"] = foreign
@@ -1198,12 +1227,16 @@ def get_number_of_participants(tree: HTMLParser) -> Dict[str, str]:
         total_elem = section_tree.css_first("tr:nth-of-type(3) > td")
         if total_elem:
             total_value = total_elem.text(strip=True)
+            participants_number["total_actual_enrollment"] = total_value
             domestic, foreign = _get_domestic_and_foreign(total_value)
             participants_number["total_actual_enrollment_domestic"] = domestic
             participants_number["total_actual_enrollment_foreign"] = foreign
 
         return participants_number
     return {
+        "target_enrollment":"",
+        "current_enrollment":"",
+        "total_actual_enrollment":"",
         "target_enrollment_domestic": "",
         "target_enrollment_foreign": "",
         "current_enrollment_domestic": "",
@@ -1493,11 +1526,18 @@ def create_project(tree: HTMLParser) -> Dict:
     ).decode("utf-8")
 
     # （六）试验状态信息
-    # 1. 试验状态
-    project["trial_status"] = get_trial_status(tree)
+    # 1. 试验状态、试验状态描述
+    trial_status_data = get_trial_status(tree)
+    project["trial_status"] = trial_status_data["trial_status"]
+    project["trial_status_desc"] = trial_status_data["trial_status_desc"]
 
     # 2. 试验人数
     participants_number = get_number_of_participants(tree)
+
+    project["target_enrollment"] = participants_number["target_enrollment"]
+    project["current_enrollment"] = participants_number["current_enrollment"]
+    project["total_actual_enrollment"] = participants_number["total_actual_enrollment"]
+
     project["target_enrollment_domestic"] = _get_try_integer(
         participants_number["target_enrollment_domestic"]
     )
