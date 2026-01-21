@@ -26,7 +26,7 @@ elements = tree.css(selector)
 print(f"选择器: {selector}")
 print(f"找到元素数量: {len(elements)}")
 if elements:
-    print(f"第一个元素的 HTML (前500字符):\n{elements[0].html[:500]}")
+    print(f"第一个元素的 HTML (前500字符):\n{(elements[0].html or '')[:500]}")
 else:
     print("未找到元素！")
 
@@ -77,12 +77,12 @@ for selector, description in steps:
     print(f"  找到元素数量: {len(elements)}")
     if elements:
         if len(elements) == 1:
-            text = elements[0].text(strip=True)
+            text = elements[0].text(strip=True) or ""
             if len(text) > 100:
                 text = text[:100] + "..."
             print(f"  文本内容: {text}")
         else:
-            print(f"  第一个元素文本: {elements[0].text(strip=True)[:100]}")
+            print(f"  第一个元素文本: {(elements[0].text(strip=True) or '')[:100]}")
     else:
         print("  ❌ 未找到元素！")
 
@@ -107,7 +107,7 @@ for desc, selector in alt_selectors:
         print(f"  选择器: {selector}")
         print(f"  找到元素数量: {len(elements)}")
         if elements:
-            print(f"  第一个元素 HTML (前200字符): {elements[0].html[:200]}")
+            print(f"  第一个元素 HTML (前200字符): {(elements[0].html or '')[:200]}")
     except Exception as e:
         print(f"\n{desc}:")
         print(f"  选择器: {selector}")
@@ -120,7 +120,7 @@ print("=" * 80)
 # 查找包含特定文本的元素
 all_tables = tree.css("table")
 for idx, table in enumerate(all_tables, 1):
-    text = table.text()
+    text = table.text() or ""
     if "试验主办单位" in text or "Secondary sponsor" in text:
         print(f"\n表格 {idx}:")
         print(f"  包含'试验主办单位'或'Secondary sponsor'")
@@ -132,4 +132,4 @@ for idx, table in enumerate(all_tables, 1):
                 path.insert(0, parent.tag)
             parent = getattr(parent, "parent", None)
         print(f"  路径: {' > '.join(path[:10])}")  # 只显示前10层
-        print(f"  HTML (前300字符): {table.html[:300]}")
+        print(f"  HTML (前300字符): {(table.html or '')[:300]}")

@@ -3,17 +3,19 @@ CDE 临床试验数据采集
 
 执行流程：
 1. 读取配置文件并初始化日志系统
-2. 调用 worker_scraper 执行数据抓取任务
+2. 调用 run 执行数据抓取任务
+3. 调用 run 执行数据解析任务
 """
 
 import os
 import sys
 from pathlib import Path
 
+from common.config import load_config
 from common.log import setup_logger_from_config
 from constants import APP_NAME
-from workers.scraper import worker_scraper
-from common.config import load_config
+from workers.parser import run as run_parser
+from workers.scraper import run as run_scraper
 
 
 def main():
@@ -32,9 +34,29 @@ def main():
     logger.info(f"{APP_NAME} 任务开始执行")
     logger.info("=" * 60)
 
-    # 步骤2: 调用 worker_scraper 执行数据抓取任务
-    result = worker_scraper(logger, config)
-    logger.info("抓取结果: %s", result)
+    # 步骤2: 调用 run 执行数据抓取任务
+    logger.info("=" * 60)
+    result = run_scraper(logger, config)
+    logger.info(
+        "抓取结果: 状态=%s, 总数=%d, 成功=%d, 跳过=%d, 失败=%d",
+        "成功" if result.get("ok") else "异常",
+        result.get("total", 0),
+        result.get("inserted", 0),
+        result.get("skipped", 0),
+        result.get("error", 0),
+    )
+
+    # 步骤3: 调用 run_parser 执行数据解析任务
+    logger.info("=" * 60)
+    result_parser = run_parser(logger, config)
+    logger.info(
+        "解析结果: 状态=%s, 总数=%d, 成功=%d, 跳过=%d, 失败=%d",
+        "成功" if result_parser.get("ok") else "异常",
+        result_parser.get("total", 0),
+        result_parser.get("inserted", 0),
+        result_parser.get("skipped", 0),
+        result_parser.get("error", 0),
+    )
 
     logger.info("=" * 60)
     logger.info(f"{APP_NAME} 任务结束执行")

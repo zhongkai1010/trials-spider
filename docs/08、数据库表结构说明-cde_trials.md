@@ -98,54 +98,63 @@
 
 ### 试验状态字段
 
-| 序号 | 字段名         | 数据类型 | 约束 | 默认值 | 说明     |
-| ---- | -------------- | -------- | ---- | ------ | -------- |
-| 43   | `trial_status` | TEXT     |      | NULL   | 试验状态 |
+| 序号 | 字段名               | 数据类型 | 约束 | 默认值 | 说明     |
+| ---- | -------------------- | -------- | ---- | ------ | -------- |
+| 43   | `trial_status`       | TEXT     |      | NULL   | 试验状态 |
+| 44   | `trial_status_desc`  | TEXT     |      | NULL   | 状态描述 |
+
+### 入组人数文本字段
+
+| 序号 | 字段名                     | 数据类型 | 约束 | 默认值 | 说明               |
+| ---- | -------------------------- | -------- | ---- | ------ | ------------------ |
+| 45   | `target_enrollment`        | TEXT     |      | NULL   | 目标入组人数文本   |
+| 46   | `current_enrollment`       | TEXT     |      | NULL   | 已入组人数文本     |
+| 47   | `total_actual_enrollment`  | TEXT     |      | NULL   | 实际入组总人数文本 |
 
 ### 入组人数字段（国内）
 
 | 序号 | 字段名                             | 数据类型 | 约束 | 默认值 | 说明                   |
 | ---- | ---------------------------------- | -------- | ---- | ------ | ---------------------- |
-| 44   | `target_enrollment_domestic`       | INTEGER  |      | NULL   | 目标入组人数（国内）   |
-| 45   | `current_enrollment_domestic`      | INTEGER  |      | NULL   | 当前入组人数（国内）   |
-| 46   | `total_actual_enrollment_domestic` | INTEGER  |      | NULL   | 总实际入组人数（国内） |
+| 48   | `target_enrollment_domestic`       | INTEGER  |      | NULL   | 目标入组人数（国内）   |
+| 49   | `current_enrollment_domestic`      | INTEGER  |      | NULL   | 当前入组人数（国内）   |
+| 50   | `total_actual_enrollment_domestic` | INTEGER  |      | NULL   | 总实际入组人数（国内） |
 
 ### 入组人数字段（国外）
 
 | 序号 | 字段名                            | 数据类型 | 约束 | 默认值 | 说明                   |
 | ---- | --------------------------------- | -------- | ---- | ------ | ---------------------- |
-| 47   | `target_enrollment_foreign`       | INTEGER  |      | NULL   | 目标入组人数（国外）   |
-| 48   | `current_enrollment_foreign`      | INTEGER  |      | NULL   | 当前入组人数（国外）   |
-| 49   | `total_actual_enrollment_foreign` | INTEGER  |      | NULL   | 总实际入组人数（国外） |
+| 51   | `target_enrollment_foreign`       | INTEGER  |      | NULL   | 目标入组人数（国外）   |
+| 52   | `current_enrollment_foreign`      | INTEGER  |      | NULL   | 当前入组人数（国外）   |
+| 53   | `total_actual_enrollment_foreign` | INTEGER  |      | NULL   | 总实际入组人数（国外） |
 
 ### 时间相关字段（国内）
 
 | 序号 | 字段名                           | 数据类型 | 约束 | 默认值 | 说明                     |
 | ---- | -------------------------------- | -------- | ---- | ------ | ------------------------ |
-| 50   | `first_consent_date_domestic`    | TEXT     |      | NULL   | 首次知情同意日期（国内） |
-| 51   | `first_enrollment_date_domestic` | TEXT     |      | NULL   | 首次入组日期（国内）     |
-| 52   | `completion_date_domestic`       | TEXT     |      | NULL   | 完成日期（国内）         |
+| 54   | `first_consent_date_domestic`    | TEXT     |      | NULL   | 首次知情同意日期（国内） |
+| 55   | `first_enrollment_date_domestic` | TEXT     |      | NULL   | 首次入组日期（国内）     |
+| 56   | `completion_date_domestic`       | TEXT     |      | NULL   | 完成日期（国内）         |
 
 ### 时间相关字段（国外）
 
 | 序号 | 字段名                          | 数据类型 | 约束 | 默认值 | 说明                     |
 | ---- | ------------------------------- | -------- | ---- | ------ | ------------------------ |
-| 53   | `first_consent_date_foreign`    | TEXT     |      | NULL   | 首次知情同意日期（国外） |
-| 54   | `first_enrollment_date_foreign` | TEXT     |      | NULL   | 首次入组日期（国外）     |
-| 55   | `completion_date_foreign`       | TEXT     |      | NULL   | 完成日期（国外）         |
+| 57   | `first_consent_date_foreign`    | TEXT     |      | NULL   | 首次知情同意日期（国外） |
+| 58   | `first_enrollment_date_foreign` | TEXT     |      | NULL   | 首次入组日期（国外）     |
+| 59   | `completion_date_foreign`       | TEXT     |      | NULL   | 完成日期（国外）         |
 
 ### 结果相关字段
 
 | 序号 | 字段名                           | 数据类型 | 约束 | 默认值 | 说明             |
 | ---- | -------------------------------- | -------- | ---- | ------ | ---------------- |
-| 56   | `clinical_trial_results_summary` | TEXT     |      | NULL   | 临床试验结果摘要 |
+| 60   | `clinical_trial_results_summary` | TEXT     |      | NULL   | 临床试验结果摘要 |
 
 ### 时间戳字段
 
 | 序号 | 字段名       | 数据类型  | 约束 | 默认值            | 说明         |
 | ---- | ------------ | --------- | ---- | ----------------- | ------------ |
-| 57   | `created_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录创建时间 |
-| 58   | `updated_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录更新时间 |
+| 61   | `created_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录创建时间 |
+| 62   | `updated_at` | TIMESTAMP |      | CURRENT_TIMESTAMP | 记录更新时间 |
 
 ---
 
@@ -483,65 +492,87 @@
   - **IEC/IRB终止**: 指该临床试验进程被IEC/IRB终止（不再启动）
   - **责令终止**: 由于某种原因，临床试验被药品监管部门终止（不再启动）
 
-### 44-49. 入组人数字段
+### 44. trial_status_desc (状态描述)
 
-#### 44. target_enrollment_domestic (目标入组人数（国内）)
+- **类型**: TEXT
+- **说明**: 试验状态的文字描述，保留页面原始展示的状态说明
+
+### 45-47. 入组人数文本字段
+
+#### 45. target_enrollment (目标入组人数文本)
+
+- **类型**: TEXT
+- **说明**: 目标入组人数的原始文本，如页面上为「100 例」等非数字形式时保留原文
+
+#### 46. current_enrollment (已入组人数文本)
+
+- **类型**: TEXT
+- **说明**: 已入组人数的原始文本，如页面上为「50 例」等非数字形式时保留原文
+
+#### 47. total_actual_enrollment (实际入组总人数文本)
+
+- **类型**: TEXT
+- **说明**: 实际入组总人数的原始文本，如页面上为非数字形式时保留原文
+
+### 48-53. 入组人数字段
+
+#### 48. target_enrollment_domestic (目标入组人数（国内）)
 
 - **类型**: INTEGER
 - **性质**: 首次必填项、不可更新项、公示项
 - **说明**: 填写试验方案中估算的样本量。如为国际多中心临床试验，此栏仅填写国内估算的样本量
 
-#### 45. current_enrollment_domestic (已入组人数（国内）)
+#### 49. current_enrollment_domestic (已入组人数（国内）)
 
 - **类型**: INTEGER
 - **性质**: 可更新项、公示项
 - **说明**: 试验过程中根据试验进展或阶段如实填写已入组例数，即已分配治疗组或给药的例数。如实际入组总人数（国内）已确定，该信息应与其保持一致。如为国际多中心临床试验，此栏仅填写国内已入组的样本量
 
-#### 46. total_actual_enrollment_domestic (实际入组总人数（国内）)
+#### 50. total_actual_enrollment_domestic (实际入组总人数（国内）)
 
 - **类型**: INTEGER
 - **性质**: 不可更新项、公示项
 - **说明**: 试验状态为已完成时填写实际入组的总体样本量。如为国际多中心临床试验，此栏仅填写国内已入组的总体样本量
 
-#### 47. target_enrollment_foreign (目标入组人数（国际）)
+#### 51. target_enrollment_foreign (目标入组人数（国际）)
 
 - **类型**: INTEGER
 - **性质**: 不可更新项、公示项
 - **说明**: 如为国际多中心临床试验，此栏填写试验的总体估算样本量（含国内样本量）
 
-#### 48. current_enrollment_foreign (已入组人数（国际）)
+#### 52. current_enrollment_foreign (已入组人数（国际）)
 
 - **类型**: INTEGER
 - **性质**: 可更新项、公示项
 - **说明**: 如为国际多中心临床试验，此栏填写已分配治疗组或给药的例数（含国内样本量）。如实际入组总人数（国际）已确定，该信息应与其保持一致
 
-#### 49. total_actual_enrollment_foreign (实际入组总人数（国际）)
+#### 53. total_actual_enrollment_foreign (实际入组总人数（国际）)
 
 - **类型**: INTEGER
 - **性质**: 不可更新项、公示项
 - **说明**: 如为国际多中心临床试验，此栏填写试验实际入组总体样本量（含国内样本量）
 
-### 50-55. 时间相关字段
+### 54-59. 时间相关字段
 
-#### 50. first_consent_date_domestic (第一例受试者签署知情同意书日期（国内）)
+#### 54. first_consent_date_domestic (第一例受试者签署知情同意书日期（国内）)
 
 - **类型**: TEXT
 - **性质**: 不可更新项、公示项
 - **说明**: 根据试验的实际进展状态如实填写第一例受试者签署知情同意书日期（国内）。第一例受试者签署知情同意书日期（国内）应晚于首次伦理委员会的批准日期
 
-#### 51. first_enrollment_date_domestic (第一例受试者入组日期（国内）)
+#### 55. first_enrollment_date_domestic (第一例受试者入组日期（国内）)
 
 - **类型**: TEXT
 - **性质**: 不可更新项、公示项
 - **说明**: 根据试验的实际进展状态如实填写第一例受试者入组日期（国内）
 
-#### 52. completion_date_domestic (试验完成日期（国内）)
+#### 56. completion_date_domestic (试验完成日期（国内）)
 
 - **类型**: TEXT
 - **性质**: 不可更新项、公示项
 - **说明**: 根据试验的实际进展状态如实填写试验完成日期（国内）。如试验状态选择暂停或终止类别，试验完成日期则相应替换为试验暂停日期（国内）或试验终止日期（国内）
 
-#### 53-55. 时间相关字段（国外）
+#### 57-59. 时间相关字段（国外）
 
 - **first_consent_date_foreign** (第一例受试者签署知情同意书日期（国外）)
 - **first_enrollment_date_foreign** (第一例受试者入组日期（国外）)
@@ -549,13 +580,13 @@
 - **性质**: 不可更新项、公示项
 - **说明**: 如为国际多中心试验，需填写国际部分的时间信息。国际部分信息之间也应符合相应的逻辑关系或时间关系，例如第一例受试者入组日期（国际）应晚于第一例受试者签署知情同意书日期（国际）等
 
-### 56. clinical_trial_results_summary (临床试验结果摘要)
+### 60. clinical_trial_results_summary (临床试验结果摘要)
 
 - **类型**: TEXT (JSON 数组字符串)
 - **性质**: 首次选填项、不可更新项（仅可以新增）、公示项
 - **说明**: 通常情况下，一项临床试验仅需上传一次临床试验结果，登记人根据实际情况在此填写终版文件（含签字或盖章）的版本号和版本日期（如选择"无"，版本日期自动替换为NA），并上传附件，每次仅可上传一个PDF文件，多个PDF需要合并后上传，附件需小于20M。一经审核完毕，登记人将不可自行删除已上传结果附件。如需再次上传临床试验结果文件，点击"+"增加行，填写新增加信息。申请人上传试验结果超过2次时（含2次），需在"备注说明"栏填写理由后方可提交。附件结果摘要和备注说明仅用于监管目的，为非公示项
 
-### 57-58. 时间戳字段
+### 61-62. 时间戳字段
 
 - **created_at** (创建时间): 记录首次插入的时间戳
 - **updated_at** (更新时间): 记录最后更新的时间戳
@@ -994,12 +1025,16 @@ CREATE TABLE IF NOT EXISTS cde_trials (
     participating_institutions_info TEXT,
     ethics_committee_info TEXT,
     trial_status TEXT,
+    trial_status_desc TEXT,
     target_enrollment_domestic INTEGER,
     target_enrollment_foreign INTEGER,
     current_enrollment_domestic INTEGER,
     current_enrollment_foreign INTEGER,
     total_actual_enrollment_domestic INTEGER,
     total_actual_enrollment_foreign INTEGER,
+    target_enrollment TEXT,
+    current_enrollment TEXT,
+    total_actual_enrollment TEXT,
     first_consent_date_domestic TEXT,
     first_consent_date_foreign TEXT,
     first_enrollment_date_domestic TEXT,
@@ -1067,7 +1102,7 @@ CREATE TABLE IF NOT EXISTS cde_trials (
 
 ## 📈 数据特点
 
-- **字段数量**: 58 个字段
+- **字段数量**: 62 个字段
 - **数据类型**: 主要为 TEXT 类型，入组人数字段为 INTEGER
 - **数据来源**: CDE（药品审评中心）官网
 - **更新策略**: 根据 `registration_number` 判断，存在则更新，不存在则插入

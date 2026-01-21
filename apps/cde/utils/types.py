@@ -12,3 +12,4 @@ class ScraperConfig:
     url: str
     thread_count: int
     save_dir: str
+    max_pages: int = -1  # -1: 动态获取总页数；>0: 直接使用该值
