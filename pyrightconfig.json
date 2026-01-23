@@ -3,9 +3,11 @@
   "exclude": ["**/__pycache__", "**/node_modules", "**/.venv", "**/venv"],
   "reportMissingImports": true,
   "reportMissingTypeStubs": false,
+  "reportImportCycles": false,
   "pythonVersion": "3.14",
   "typeCheckingMode": "basic",
   "stubPath": "",
   "venvPath": ".",
-  "venv": ".venv"
+  "venv": ".venv",
+  "pythonPlatform": "All"
 }

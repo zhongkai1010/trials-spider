@@ -11,9 +11,9 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict
 
-from constants import APP_NAME
-
 from common.log import remove_console_handlers, restore_handlers_from_config
+
+from constants import APP_NAME
 
 from .task import task_merge
 
@@ -118,7 +118,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     }
 
 
-def run(logger: Any, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
+def run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
     """CFDI 文件合并 run 入口函数
 
     协调整个文件合并流程，包括：

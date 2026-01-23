@@ -3,7 +3,10 @@ orjson
 selectolax
 PyPDF2
 tqdm
+types-tqdm
 requests
+types-requests
 zhconv
 aiohttp
 cpca
+setuptools

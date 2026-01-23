@@ -4,6 +4,7 @@
 """
 
 import configparser
+import logging
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -252,3 +253,83 @@ def load_download_config(config: configparser.ConfigParser, config_path: Optiona
         download_config["use_wal_mode"] = True
 
     return download_config
+
+
+def load_database_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """
+    从配置文件中提取数据库配置（通用函数）。
+
+    Args:
+        config: ConfigParser 对象
+        config_path: 配置文件路径（可选），用于解析相对路径
+
+    Returns:
+        dict: 数据库配置字典，包含 database_path, create_if_not_exists, use_wal_mode
+    """
+    database_config: Dict[str, Any] = {}
+
+    if config.has_section("database"):
+        # 处理 database_path（相对路径转换为绝对路径）
+        database_path_str = config.get("database", "database_path", fallback="").strip()
+        if database_path_str:
+            if config_path:
+                config_dir = config_path.parent
+            else:
+                config_dir = Path.cwd()
+            database_path = (config_dir / database_path_str).resolve()
+        else:
+            database_path = Path("")
+        database_config["database_path"] = database_path
+        database_config["create_if_not_exists"] = config.getboolean("database", "create_if_not_exists", fallback=True)
+        database_config["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
+    else:
+        database_config["database_path"] = Path("")
+        database_config["create_if_not_exists"] = True
+        database_config["use_wal_mode"] = True
+
+    return database_config
+
+
+def initialize_database_if_needed(
+    logger: logging.Logger,
+    config: configparser.ConfigParser,
+    init_database: bool,
+    config_path: Optional[Path] = None,
+) -> Optional[str]:
+    """
+    统一的数据库初始化逻辑。
+
+    Args:
+        logger: 日志对象
+        config: ConfigParser 对象
+        init_database: 是否初始化数据库
+        config_path: 配置文件路径（可选），用于解析相对路径
+
+    Returns:
+        数据库路径字符串，如果初始化失败或路径为空则返回 None
+    """
+    from database.db import initialize_database_and_table
+
+    database_config = load_database_config(config, config_path)
+    database_path = database_config.get("database_path")
+
+    if not database_path or not str(database_path).strip():
+        logger.error("  数据库路径不能为空")
+        return None
+
+    if not init_database:
+        logger.info("  跳过数据库初始化")
+        return str(database_path)
+
+    try:
+        database_path_str = initialize_database_and_table(
+            logger=logger,
+            database_path=database_path,
+            create_if_not_exists=database_config.get("create_if_not_exists", True),
+            use_wal_mode=database_config.get("use_wal_mode", True),
+        )
+        logger.info("  数据库初始化成功，路径=%s", database_path_str)
+        return database_path_str
+    except RuntimeError as exc:
+        logger.error("  数据库初始化失败: %s", str(exc))
+        return None

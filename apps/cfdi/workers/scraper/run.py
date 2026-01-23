@@ -148,7 +148,7 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
     }
 
 
-def run(logger: Any, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
+def run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
     """CFDI 数据抓取 run 入口函数
 
     协调整个数据抓取流程，包括：

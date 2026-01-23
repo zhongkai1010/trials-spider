@@ -13,11 +13,19 @@ dependencies = [
     "selectolax",
     "PyPDF2",
     "tqdm",
+    "types-tqdm",
     "requests",
+    "types-requests",
+    "zhconv",
+    "aiohttp",
+    "cpca",
+    "setuptools",
 ]
 
-[tool.setuptools]
-packages = ["common"]
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["common*", "apps*"]
+exclude = ["tests*", "docs*", "scripts*"]
 
 [tool.black]
 line-length = 280

@@ -323,7 +323,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     }
 
 
-def run(logger: Any, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
+def run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
     """CFDI 数据下载 run 入口函数
 
     协调整个数据下载流程，包括：

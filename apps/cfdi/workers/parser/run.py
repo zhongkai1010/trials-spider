@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from common.log import remove_console_handlers, restore_handlers_from_config
+
 from constants import APP_NAME
 from database.db import initialize_database_and_table
 from utils.config import load_parser_config
@@ -139,7 +140,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     }
 
 
-def run(logger: Any, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
+def run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
     """CFDI 数据解析 run 入口函数
 
     协调整个数据解析流程，包括：
