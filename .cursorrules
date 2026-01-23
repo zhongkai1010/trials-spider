@@ -1,47 +1,195 @@
 # 项目代码生成/修改约束（spider-trials）
 
-## 1. 通用代码风格和规范
-- 语言：代码注释与日志文本默认使用中文简体。
-- 路径：优先使用 `pathlib.Path` 处理路径，避免硬编码分隔符。
-- 类型：补全类型提示，公共配置使用 `dataclass`（例：`ParserConfig`、`FileProcessOptions`）。
-- 配置：从 `config.ini` 读取时使用已有的 `utils.config.build_config`，不要在各处重复解析；默认值集中管理。
-- 日志：复用 `utils.log` 的格式化函数；运行入口用 `setup_logger_from_config`，长任务前用 `remove_console_handlers`/`restore_handlers_from_config`。
-- 日志配置函数：`setup_logger_from_config`、`remove_console_handlers`、`restore_handlers_from_config` 这3个函数已统一放在 `common/log.py` 中，`apps/*/utils/log.py` 文件应尽量从 `common/log.py` 导入这些函数，避免重复实现。
-- tqdm 与 logging 配合使用：在使用 `tqdm` 显示进度条且同时使用 `logging` 的场景下，必须遵循以下规则：
-  - 在多线程或多进程任务执行前，调用 `remove_console_handlers(logger)` 移除控制台日志处理器，避免日志输出干扰进度条显示。
-  - 在多线程或多进程任务执行完成后，使用 `restore_handlers_from_config(logger, config, clear_all=False)` 恢复控制台日志打印功能。
-  - 文件日志处理器不受影响，会继续正常工作。
-  - 使用 `try...finally` 确保即使任务异常中断也能恢复日志处理器。
-- 步骤记录：在 `main.py`、`run.py`、`task.py`、`workers/*.py` 中记录执行步骤时，遵循以下规则：
-  - 步骤编号从 1 开始，按执行顺序递增。
-  - 只在步骤完成时记录一次日志，使用格式 `logger.info("步骤N: 步骤描述，处理结果信息")`。
-  - 不要使用"开始"、"结束"等字样，直接描述步骤内容和处理结果（如：线程数、总页数、处理数量等）。
-  - `remove_console_handlers` 和 `restore_handlers_from_config` 这两个日志处理器管理函数的调用不算独立步骤，不应单独记录。
-- 异常：避免裸 `except Exception`，按场景细分（如 `sqlite3.Error`、`OSError`、`ValueError` 等）；记录详细日志，必要时继续抛出。
-- 资源：数据库连接、文件句柄等需用上下文管理（`with`/`closing`），确保释放。
-- 数据库：SQLite 连接在子进程内复用单实例，不跨进程共享；启用 WAL/busy_timeout 配置时走各子项目的 database 包（如 `database.db`）或 `utils.database`。
-- 数据库操作：统一使用 `common.sqlite.SQLiteClient` 类和 `common.sqlite.DatabaseConfig` 配置对象，不要使用向后兼容的函数接口（如 `create_database_connection`、`table_exists`、`initialize_table` 等）。直接使用 `SQLiteClient` 的实例方法（如 `db.table_exists()`、`db.initialize_table()` 等）。
-- 导入路径：项目已安装为可编辑包（`pip install -e .`），可直接导入 `common` 包，无需修改 `sys.path`。优先使用绝对导入（如 `from common.log import ...`）。
-- 导入：所有导入语句（包括 `import` 和 `from ... import`）必须在文件头部，禁止在函数或代码块内部使用 `import` 或 `from` 导入（特殊情况如 `TYPE_CHECKING` 条件导入除外）。所有导入语句应统一放在文件顶部，在模块文档字符串之后、函数定义之前。
-- 对外函数命名：`apps/*/utils/*.py` 中被外部模块（如 `workers/*.py`、`main.py`、`task.py`）调用的函数名不要以下划线 `_` 开头；以下划线仅用于模块内部私有函数。
-- TODO：新增 TODO 请编号并简述；处理后及时删除。
+## 1. 基础代码风格
 
-## 2. 项目结构和组织规则
-- `apps/` 下每个子目录为独立程序，均包含 `main.py` 及 `utils/` 工具模块。
-- 部分子程序可能包含 `run.py`、`task.py` 或 `workers/` 目录，具体结构取决于子项目的设计模式。
-- 跨子程序不要互相导入代码，公共逻辑放在对应 `common/` 或提炼到共享工具后再复用。
-- 每个子程序入口配置、日志、并发策略保持自洽，遵循本规则文件的通用约束。
-- `task.py` 文件规则（仅适用于包含 `task.py` 的子项目）：
-  - 每个子程序的 `task.py` 文件只能保留一个 `task` 函数，作为任务执行的入口函数。
-  - 其他辅助函数或工具函数应放到对应的 `utils/` 目录下的相应模块文件中。
+### 1.1 语言和文本
+- 代码注释与日志文本默认使用中文简体。
+
+### 1.2 代码复用原则
+- **公共逻辑复用规则**：
+  - 如果逻辑在多个工程（`apps/*`）之间重复，应提取到 `common/` 目录下的公共模块。
+  - 如果逻辑只在单个工程内重复，应提取到该工程的 `utils/` 目录下。
+  - 如果逻辑是某个 worker 或模块独有的，应直接写在对应的文件内，不要过度抽象。
+- **判断标准**：当发现相同或相似的代码逻辑出现在 2 个或更多位置时，必须提取为公共函数。
+
+## 2. 日志规范
+
+### 2.1 tqdm 与 logging 配合使用
+在使用 `tqdm` 显示进度条且同时使用 `logging` 的场景下，必须遵循以下规则：
+- 在多线程或多进程任务执行前，调用 `remove_console_handlers(logger)` 移除控制台日志处理器，避免日志输出干扰进度条显示。
+- 在多线程或多进程任务执行完成后，使用 `restore_handlers_from_config(logger, config, clear_all=False)` 恢复控制台日志打印功能。
+- 文件日志处理器不受影响，会继续正常工作。
+- 使用 `try...finally` 确保即使任务异常中断也能恢复日志处理器。
+
+### 2.2 步骤记录规则
+在 `main.py`、`run.py`、`task.py`、`workers/*.py` 中记录执行步骤时，遵循以下规则：
+- 步骤编号从 1 开始，按执行顺序递增。
+- 只在步骤完成时记录一次日志，使用格式 `logger.info("步骤N: 步骤描述，处理结果信息")`。
+- 不要使用"开始"、"结束"等字样，直接描述步骤内容和处理结果（如：线程数、总页数、处理数量等）。
+- `remove_console_handlers` 和 `restore_handlers_from_config` 这两个日志处理器管理函数的调用不算独立步骤，不应单独记录。
+- **步骤日志前不要添加分隔线**：在 `logger.info("步骤N: ...")` 这种步骤日志前面，不要有 `logger.info("-" * 60)` 或 `logger.info("=" * 60)` 分隔线。步骤日志后面可以保留分隔线用于视觉分隔。
+
+### 2.3 日志分隔线规则
+使用 `logger.info()` 打印分隔线时，遵循以下规则：
+- 所有 `main.py` 文件（包括顶层 `main.py` 和 worker 中的 `main.py`）使用 `"=" * 60`（等号分隔线）。
+- 其他所有文件（如 `run.py`、`task.py` 等）使用 `"-" * 60`（减号分隔线）。
+- 分隔线长度统一为 60 个字符。
+
+### 2.4 run.py 文件日志打印规则
+在 `run.py` 文件中打印日志时，必须遵循以下规则：
+- **分隔线类型**：`run.py` 文件统一使用 `"-" * 60` 作为分隔线（不是 `"=" * 60`）。
+- **`run` 函数（入口函数）日志格式**：
+  - 开始执行：`logger.info(f"[{app_name}] 开始执行")` → `logger.info("-" * 60)`（**开头不打印分隔线**）
+  - 结束执行：`logger.info("-" * 60)` → `logger.info(f"[{app_name}] 结束执行")`（**结尾不打印分隔线**）
+- **`_run` 函数（主流程）日志格式**：
+  - 步骤开始：直接打印 `logger.info("步骤N: 步骤描述")`，**步骤开始前不打印分隔线**。
+  - 步骤内容：步骤内的详细信息使用两个空格缩进，格式为 `logger.info("  详细信息")`。
+  - 步骤结束：在每个步骤的最后打印 `logger.info("-" * 60)` 作为步骤结束标记，**但最后一个步骤不需要打印分隔线**。
+- **示例模式**：
+  ```python
+  # run 函数
+  logger.info(f"[{app_name}] 开始执行")
+  logger.info("-" * 60)
+  result = _run(...)
+  logger.info("-" * 60)
+  logger.info(f"[{app_name}] 结束执行")
+  
+  # _run 函数中的步骤
+  logger.info("步骤1: 加载配置")
+  logger.info("  任务名称: xxx")
+  logger.info("  基础URL: xxx")
+  logger.info("-" * 60)  # 步骤结束标记
+  
+  logger.info("步骤2: 数据库初始化")
+  logger.info("  数据库初始化成功")
+  logger.info("-" * 60)  # 步骤结束标记
+  
+  logger.info("步骤3: 结果汇总和统计")
+  logger.info("  总插入数: 100")
+  logger.info("  总更新数: 50")
+  # 最后一个步骤不需要打印分隔线
+  ```
+
+## 3. 数据库规范
+
+### 3.1 SQLite 连接规则
+- SQLite 连接在子进程内复用单实例，不跨进程共享。
+- 启用 WAL/busy_timeout 配置时走各子项目的 database 包（如 `database.db`）或 `utils.database`。
+
+### 3.2 数据库操作统一接口
+- 统一使用 `common.sqlite.SQLiteClient` 类和 `common.sqlite.DatabaseConfig` 配置对象。
+- 不要使用向后兼容的函数接口（如 `create_database_connection`、`table_exists`、`initialize_table` 等）。
+- 直接使用 `SQLiteClient` 的实例方法（如 `db.table_exists()`、`db.initialize_table()` 等）。
+
+### 3.3 database 目录组织规则
+- **文件划分原则**：
+  - 每个工程下的 `database` 目录，应按数据表来组织文件，一个表对应一个文件（如 `institution.py` 对应 `cfdi_institutions` 表）。
+  - 数据库初始化、表结构创建等操作统一放在 `db.py` 文件中。
+  - 每个表的 CRUD 操作函数应放在对应的表文件中（如 `database/institution.py` 包含所有 `cfdi_institutions` 表的操作函数）。
+
+## 4. 配置管理
+
+### 4.1 配置文件读取
+- **默认值管理规则**：
+  - 所有配置项的默认值应集中在 `utils/config.py` 中的配置加载函数内定义。
+  - 不要在代码各处使用硬编码的默认值，统一通过 `config.get(section, key, fallback=default_value)` 方式获取。
+  - 如果某个配置项在多个地方使用，应在 `utils/config.py` 中创建专门的加载函数（如 `load_scraper_config`）。
+
+### 4.2 config.ini 配置规则
+- **Worker 节点配置要求**：
+  - 每个工程的 `config.ini` 文件中，每个 worker 节点配置（如 `[scraper]`、`[parser]`、`[download]` 等）必须包含以下两项：
+    - `name`：任务名称，用于日志显示（如 `name = 数据抓取`）。
+    - `enabled`：是否启用该 worker，布尔值（如 `enabled = True`）。
+  - 其他 worker 特定配置项可根据需要添加。
+
+## 5. 导入规范
+
+### 5.1 导入路径
+- 项目已安装为可编辑包（`pip install -e .`），可直接导入 `common` 包，无需修改 `sys.path`。
+- 优先使用绝对导入（如 `from common.log import ...`）。
+
+### 5.2 导入语句位置
+- 所有导入语句（包括 `import` 和 `from ... import`）必须在文件头部。
+- 禁止在函数或代码块内部使用 `import` 或 `from` 导入（特殊情况如 `TYPE_CHECKING` 条件导入除外）。
+- 所有导入语句应统一放在文件顶部，在模块文档字符串之后、函数定义之前。
+
+### 5.3 导入排序规则
+- **导入语句排序要求**：
+  - 必须遵循 Ruff 的 `unsorted-imports (I001)` 规则，导入语句按以下顺序排列：
+    1. 标准库导入（如 `import os`、`from pathlib import Path`）
+    2. 第三方库导入（如 `from tqdm import tqdm`）
+    3. 第一方导入（项目内模块，如 `from common.log import ...`、`from utils.config import ...`）
+    4. 相对导入（如 `from .task import ...`）
+  - 每组导入之间用空行分隔，组内按字母顺序排列。
+
+## 6. 命名规范
+
+### 6.1 函数命名
+- `apps/*/utils/*.py` 中被外部模块（如 `workers/*.py`、`main.py`、`task.py`）调用的函数名不要以下划线 `_` 开头。
+- 以下划线仅用于模块内部私有函数。
+
+### 6.2 worker 文件函数命名
+- **run.py 文件规则**：
+  - 必须提供一个公开的 `run(logger, config)` 函数作为外部调用入口。
+  - 其他辅助函数必须使用 `_` 开头（如 `_run`、`_load_config`），表示内部私有函数。
+  - 禁止导出以下划线开头的函数。
+- **task.py 文件规则**：
+  - 必须提供一个公开的 `task(...)` 函数作为任务执行入口（函数名可以是 `task_drug`、`task_address` 等具体名称）。
+  - 其他辅助函数必须使用 `_` 开头，表示内部私有函数。
+  - 禁止导出以下划线开头的函数。
+
+## 7. 项目结构
+
+### 7.1 工程目录结构
+- **工程基本结构**：
+  - `apps/` 下每个文件夹是一个独立的工程（如 `apps/cfdi`、`apps/cde`）。
+  - 每个工程必须包含以下文件：
+    - `config.ini`：工程配置文件
+    - `main.py`：工程主入口文件
+  - 可选目录：
+    - `utils/`：存放该工程专用的公共辅助函数（如 `utils/config.py`、`utils/net.py`）
+    - `database/`：存放该工程专用的数据库操作函数（如 `database/db.py`、`database/institution.py`）
+    - `workers/`：存放该工程的 worker 模块
+- **工程间隔离规则**：
+  - 禁止 `apps/cfdi` 导入 `apps/cde` 的代码，反之亦然。
+  - 如果多个工程需要共享逻辑，应提取到 `common/` 目录。
+  - 每个工程应独立运行，配置、日志、并发策略等保持自包含。
+
+### 7.2 task.py 文件规则
+（仅适用于工程根目录包含 `task.py` 的子项目，不适用于 `workers/` 目录下的 `task.py`）
+- **函数限制**：
+  - 每个工程的根目录 `task.py` 文件只能保留一个 `task` 函数，作为任务执行的入口函数。
+  - 禁止在 `task.py` 中定义其他辅助函数，辅助函数应放到 `utils/` 目录下的相应模块文件中。
+- **职责说明**：
   - `task` 函数负责协调和调用 `utils/` 中的具体功能函数，保持代码结构清晰。
-- `workers/` 目录规则（适用于使用 `workers/` 目录的子项目）：
-  - `workers/` 目录用于存放工作函数模块，每个模块包含一个或多个工作函数。
-  - 工作函数命名规范：使用 `worker_` 前缀（如 `worker_parser`、`worker_address`）。
-  - 工作函数负责执行具体的业务逻辑，接受配置参数和日志对象，返回处理结果（如成功/失败数量）。
-  - `main.py` 直接调用 `workers/` 中的工作函数，无需通过 `run.py` 或 `task.py` 中转。
-  - 工作函数内部可以使用 `utils/` 中的工具函数，但不应直接调用其他 `workers/` 中的函数。
+  - 如果工程使用 `workers/` 目录结构，则不需要根目录的 `task.py` 文件。
 
-## 4. 文档和维护规则
+### 7.3 workers/ 目录规则
+（适用于使用 `workers/` 目录的子项目）
+- **workers/ 目录用途**：
+  - `workers/` 目录用于存放独立的 worker 模块（如 `workers/scraper/`、`workers/parser/`）。
+  - 每个 worker 模块是一个独立的功能单元，包含完整的执行逻辑。
+- **worker 模块调用规则**：
+  - 工程的 `main.py` 应通过 `workers.<worker_name>.run` 调用 worker 的 `run` 函数（如 `from workers.scraper import run as run_scraper`）。
+  - 不要直接调用 worker 内部的 `task.py` 或私有函数。
+  - worker 内部可以使用 `utils/` 中的工具函数，但禁止直接调用其他 `workers/` 中的函数（如需复用逻辑，应提取到 `utils/`）。
+- **worker 函数职责**：
+  - worker 的 `run` 函数负责：加载配置、初始化数据库、调用 `task` 函数、汇总结果。
+  - worker 的 `task` 函数负责：执行具体的业务逻辑，接受必要参数和日志对象，返回处理结果（如 `(成功数量, 失败数量)` 或 `{"ok": bool, "total": int, ...}`）。
+
+### 7.4 worker 文件结构规则
+- **必需文件**：
+  - `main.py`：worker 单独运行的入口文件，必须提供 `main()` 函数，支持 `python -m workers.<worker_name>` 方式执行。
+  - `run.py`：worker 的执行逻辑文件，必须提供 `run(logger, config)` 函数供外部调用。
+- **可选文件**：
+  - `task.py`：仅在需要线程池/进程池并发执行任务时创建，提供具体的任务函数（如 `task_drug`、`task_address`）。
+  - 如果 worker 是单线程顺序执行（如地址解析、省份补全），不需要 `task.py`，直接在 `run.py` 中实现业务逻辑。
+- **文件职责划分**：
+  - `main.py`：加载配置、初始化日志、调用 `run`、处理异常和结果展示。
+  - `run.py`：执行主流程（配置加载、数据库初始化、调用 task、结果汇总）。
+  - `task.py`：单任务执行逻辑（仅在需要并发时使用）。
+
+## 8. 文档和维护
+
+### 8.1 规则更新
 - 若引入新规则或公共工具，请同步更新 `.cursorrules` 和相关 README/说明文档。
-

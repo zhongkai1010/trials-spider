@@ -9,33 +9,20 @@ from constants import CDE_TRIALS_DATA_FIELDS, CDE_TRIALS_INT_FIELDS
 from .db import retry_on_database_lock
 
 
-def set_cde_trials_is_analyzed(
-    db: SQLiteClient, registration_number: str, value: int = 1
-) -> None:
-    """将 cde_trials 中指定 registration_number 的 is_analyzed 置为 value（默认 1），并更新 updated_at。"""
-    rn = (registration_number or "").strip()
-    if not rn:
-        return
-    db.execute_and_commit(
-        "UPDATE cde_trials SET is_analyzed = ?, updated_at = CURRENT_TIMESTAMP WHERE registration_number = ?",
-        (value, rn),
-    )
-
-
-def count_cde_trials_is_analyzed(db: SQLiteClient) -> int:
-    """统计 cde_trials 中 is_analyzed=0 的记录数。"""
-    db.execute("SELECT COUNT(*) AS n FROM cde_trials WHERE is_analyzed = 0")
+def count_cde_trials_all(db: SQLiteClient) -> int:
+    """统计 cde_trials 中所有记录数。"""
+    db.execute("SELECT COUNT(*) AS n FROM cde_trials")
     row = db.fetchone()
     return int(row["n"] or 0) if row else 0
 
 
-def fetch_cde_trials_is_analyzed_range(
+def fetch_cde_trials_all_range(
     db: SQLiteClient,
     offset: int,
     limit: int,
 ) -> list:
     """
-    分页查询 cde_trials 中 is_analyzed=0 的记录，返回 registration_number、applicant_name、
+    分页查询 cde_trials 中所有记录，返回 registration_number、applicant_name、
     contact_name、contact_landline、contact_mobile、contact_email、contact_address、contact_zip_code、
     principal_investigator_info、participating_institutions_info。
     """
@@ -43,7 +30,7 @@ def fetch_cde_trials_is_analyzed_range(
         """SELECT registration_number, applicant_name, contact_name, contact_landline,
                   contact_mobile, contact_email, contact_address, contact_zip_code,
                   principal_investigator_info, participating_institutions_info
-           FROM cde_trials WHERE is_analyzed = 0 ORDER BY registration_number
+           FROM cde_trials ORDER BY registration_number
            LIMIT ? OFFSET ?""",
         (limit, offset),
     )
@@ -79,13 +66,13 @@ def upsert_cde_trials(db: SQLiteClient, data: Dict) -> None:
 
     def _op() -> None:
         if not _cde_trials_exists(db, rn):
-            cols = ", ".join(["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_analyzed", "created_at", "updated_at"])
-            ph = ", ".join(["?"] * (len(CDE_TRIALS_DATA_FIELDS) + 1)) + ", 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
+            cols = ", ".join(["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["created_at", "updated_at"])
+            ph = ", ".join(["?"] * len(CDE_TRIALS_DATA_FIELDS)) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
             db.execute_and_commit(f"INSERT INTO cde_trials ({cols}) VALUES ({ph})", (rn,) + fp)
         else:
             set_clause = ", ".join([f"{f} = ?" for f in CDE_TRIALS_DATA_FIELDS])
             db.execute_and_commit(
-                f"UPDATE cde_trials SET {set_clause}, updated_at = CURRENT_TIMESTAMP, is_analyzed = 0 WHERE registration_number = ?",
+                f"UPDATE cde_trials SET {set_clause}, updated_at = CURRENT_TIMESTAMP WHERE registration_number = ?",
                 fp + (rn,),
             )
 

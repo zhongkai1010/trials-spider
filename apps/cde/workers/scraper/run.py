@@ -1,19 +1,27 @@
 """CDE 数据抓取 run 模块
 
-提供 run 入口及 asyncio.gather 并发逻辑：加载配置 -> 初始化数据库(可选) -> 获取总页数 -> 分配任务 -> 抓取完成 -> 返回统计。
+提供 run 入口及 asyncio.gather 并发逻辑：
+1. 加载配置和初始化
+2. 数据库初始化（可选）
+3. 获取总页数
+4. 任务分配
+5. 并发执行抓取任务
+6. 结果汇总和统计
+
+该模块负责协调整个数据抓取流程，包括配置加载、任务分配和结果统计。
 """
 
 import asyncio
-from pathlib import Path
-from typing import Any, Dict
-
 from configparser import ConfigParser
-from playwright.async_api import async_playwright
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
+
+from constants import APP_NAME
+from database.db import initialize_database_and_table
+from playwright.async_api import Playwright, async_playwright
 
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
-
-from database.db import initialize_database_and_table
 from utils.browser import get_total_pages_async
 from utils.config import load_scraper_config
 
@@ -21,10 +29,30 @@ from .task import task
 
 
 async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
-    """CDE 数据抓取异步主流程：加载配置 -> 初始化数据库(可选) -> 获取总页数 -> 分配任务 -> 抓取完成 -> 返回统计。"""
+    """CDE 数据抓取异步主流程
+
+    执行流程：
+    1. 加载配置和初始化
+    2. 数据库初始化（可选）
+    3. 获取总页数
+    4. 任务分配
+    5. 并发执行抓取任务
+    6. 结果汇总和统计
+
+    Args:
+        logger: 日志对象
+        config: 配置对象
+
+    Returns:
+        包含执行结果统计的字典
+    """
+    # 步骤1: 加载配置和初始化
+    logger.info("步骤1: 加载配置和初始化")
+
     cfg = load_scraper_config(config)
 
-    logger.info("步骤1: 加载配置")
+    # 记录配置信息
+    logger.info("  任务名称: %s", cfg.name)
     logger.info(
         "  浏览器配置: headless=%s, viewport=%dx%d, timeout=%dms",
         cfg.browser_config.get("headless"),
@@ -36,6 +64,10 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  并发数: %d", cfg.thread_count)
     logger.info("  保存目录: %s", cfg.save_dir)
     logger.info("  处理最大页数: %d（-1 表示动态获取）", cfg.max_pages)
+    logger.info("-" * 60)
+
+    # 步骤2: 数据库初始化（可选）
+    logger.info("步骤2: 数据库初始化")
 
     try:
         database_path_str = config.get("database", "database_path", fallback="").strip()
@@ -43,10 +75,12 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
             "database", "create_if_not_exists", fallback=True
         )
         use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
-    except Exception:
+    except Exception as e:
+        logger.warning("数据库配置解析失败，使用默认值: %s", e)
         database_path_str = ""
         create_if_not_exists = True
         use_wal_mode = True
+
     if database_path_str:
         try:
             path_resolved = initialize_database_and_table(
@@ -55,27 +89,46 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                 create_if_not_exists=create_if_not_exists,
                 use_wal_mode=use_wal_mode,
             )
-            logger.info("步骤2: 初始化数据库，数据库路径=%s", path_resolved)
+            logger.info("  数据库初始化成功，路径=%s", path_resolved)
+            logger.info("  WAL模式: %s", use_wal_mode)
         except RuntimeError as e:
-            logger.error("步骤2失败: %s", e)
+            logger.error("  数据库初始化失败: %s", e)
             return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    else:
+        logger.info("  跳过数据库初始化")
+    logger.info("-" * 60)
+
+    # 步骤3: 获取总页数
+    logger.info("步骤3: 获取总页数")
 
     if cfg.max_pages == -1:
+        logger.info("  动态获取总页数...")
         total_pages = await get_total_pages_async(cfg.url, cfg.browser_config, logger)
     else:
+        logger.info("  使用配置的最大页数: %d", cfg.max_pages)
         total_pages = cfg.max_pages
-    if total_pages <= 0:
-        logger.error("步骤3失败: 无法获取总页数，任务终止")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("步骤3: 获取总页数，总页数=%d", total_pages)
 
-    task_ranges = split_tasks(total_pages, cfg.thread_count, start_index=1)
-    logger.info(
-        "步骤4: 分配任务，并发数=%d，总页数=%d，任务数=%d",
-        cfg.thread_count,
-        total_pages,
-        len(task_ranges),
+    if total_pages <= 0:
+        logger.error("  获取总页数失败，任务终止")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    logger.info("  总页数获取成功: %d", total_pages)
+    logger.info("-" * 60)
+
+    # 步骤4: 任务分配
+    logger.info("步骤4: 任务分配")
+
+    task_ranges: List[Tuple[int, int]] = split_tasks(
+        total_pages, cfg.thread_count, start_index=1
     )
+    logger.info("  并发数: %d", cfg.thread_count)
+    logger.info("  总页数: %d", total_pages)
+    logger.info("  任务数: %d", len(task_ranges))
+    logger.info("  任务分配: %s", task_ranges)
+    logger.info("-" * 60)
+
+    # 步骤5: 并发执行抓取任务
+    logger.info("步骤5: 并发执行抓取任务")
 
     save_dir_path = Path(cfg.save_dir)
     remove_console_handlers(logger)
@@ -84,7 +137,9 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     total_error = 0
 
     try:
+        logger.info("  开始执行抓取任务...")
         async with async_playwright() as playwright:
+            # 创建任务协程
             coros = [
                 task(
                     start_page,
@@ -98,18 +153,36 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                 )
                 for i, (start_page, end_page) in enumerate(task_ranges)
             ]
+
+            # 并发执行任务
+            logger.info("  启动 %d 个并发任务", len(coros))
             results = await asyncio.gather(*coros, return_exceptions=True)
 
+            # 处理任务结果
+            logger.info("  任务执行完成，开始处理结果...")
             for i, res in enumerate(results):
+                start_page, end_page = task_ranges[i]
                 if isinstance(res, dict):
-                    total_processed += res["processed"]
-                    total_success += res["success"]
-                    total_error += res["error"]
+                    processed = res.get("processed", 0)
+                    success = res.get("success", 0)
+                    error = res.get("error", 0)
+                    total_processed += processed
+                    total_success += success
+                    total_error += error
+                    logger.info(
+                        "  任务 [%d-%d] 执行完成: 处理=%d, 成功=%d, 失败=%d",
+                        start_page,
+                        end_page,
+                        processed,
+                        success,
+                        error,
+                    )
                 else:
-                    start_page, end_page = task_ranges[i]
-                    total_error += end_page - start_page + 1
+                    # 任务执行异常
+                    task_error_count = end_page - start_page + 1
+                    total_error += task_error_count
                     logger.error(
-                        "步骤5: 任务 [%d-%d] 执行失败，错误: %s",
+                        "  任务 [%d-%d] 执行失败: %s",
                         start_page,
                         end_page,
                         res,
@@ -117,12 +190,17 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                     )
     finally:
         restore_handlers_from_config(logger, config, clear_all=False)
+    logger.info("-" * 60)
 
+    # 步骤6: 结果汇总和统计
+    logger.info("步骤6: 结果汇总和统计")
+
+    logger.info("  总处理页数: %d", total_processed)
+    logger.info("  成功页数: %d", total_success)
+    logger.info("  失败页数: %d", total_error)
     logger.info(
-        "步骤5: 抓取完成，总处理=%d，成功=%d，失败=%d",
-        total_processed,
-        total_success,
-        total_error,
+        "  成功率: %.2f%%",
+        (total_success / total_processed * 100) if total_processed > 0 else 0,
     )
 
     return {
@@ -138,5 +216,34 @@ def run(
     logger: Any,
     config: ConfigParser,
 ) -> Dict[str, Any]:
-    """CDE 数据抓取 run：加载配置 -> 初始化数据库(可选) -> 获取总页数 -> 分配任务 -> 抓取完成 -> 返回统计。"""
-    return asyncio.run(_run_async(logger, config))
+    """CDE 数据抓取 run 入口函数
+
+    协调整个数据抓取流程，包括：
+    1. 记录任务开始日志
+    2. 调用异步主流程执行抓取任务
+    3. 记录任务结束日志
+    4. 返回执行结果
+
+    Args:
+        logger: 日志对象
+        config: 配置对象
+
+    Returns:
+        包含执行结果统计的字典
+    """
+    # 获取任务名称
+    task_name = config.get("scraper", "name", fallback="数据抓取")
+    app_name = f"{APP_NAME}-{task_name}"
+
+    # 记录任务开始日志
+    logger.info(f"[{app_name}] 开始执行")
+    logger.info("-" * 60)
+
+    # 执行异步抓取任务
+    result = asyncio.run(_run_async(logger, config))
+
+    # 记录任务结束日志
+    logger.info("-" * 60)
+    logger.info(f"[{app_name}] 结束执行")
+
+    return result

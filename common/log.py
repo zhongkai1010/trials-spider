@@ -7,11 +7,10 @@
 import configparser
 import logging
 from pathlib import Path
+from typing import Any, Callable, Dict, Optional
 
 
-def _add_handlers_from_config(
-    logger: logging.Logger, config: configparser.ConfigParser, append_mode: bool = False
-) -> None:
+def _add_handlers_from_config(logger: logging.Logger, config: configparser.ConfigParser, append_mode: bool = False) -> None:
     """
     根据配置文件为 logger 添加处理器（控制台和文件）。
 
@@ -75,9 +74,7 @@ def _add_handlers_from_config(
 
                 # 创建文件处理器（根据 append_mode 决定是覆盖还是追加）
                 file_mode = "a" if append_mode else "w"
-                file_handler = logging.FileHandler(
-                    log_file, mode=file_mode, encoding=encoding
-                )
+                file_handler = logging.FileHandler(log_file, mode=file_mode, encoding=encoding)
                 file_handler.setLevel(level)
                 file_handler.setFormatter(formatter)
                 logger.addHandler(file_handler)
@@ -86,9 +83,7 @@ def _add_handlers_from_config(
                 print(f"警告: 无法创建日志文件: {e}")
 
 
-def setup_logger_from_config(
-    config: configparser.ConfigParser, logger_name: str
-) -> logging.Logger:
+def setup_logger_from_config(config: configparser.ConfigParser, logger_name: str) -> logging.Logger:
     """
     根据配置文件初始化日志对象。
 
@@ -125,15 +120,11 @@ def remove_console_handlers(logger: logging.Logger) -> None:
         logger: 要处理的 logger 实例
     """
     for handler in list(logger.handlers):
-        if isinstance(handler, logging.StreamHandler) and not isinstance(
-            handler, logging.FileHandler
-        ):
+        if isinstance(handler, logging.StreamHandler) and not isinstance(handler, logging.FileHandler):
             logger.removeHandler(handler)
 
 
-def restore_handlers_from_config(
-    logger: logging.Logger, config: configparser.ConfigParser, clear_all: bool = True
-) -> None:
+def restore_handlers_from_config(logger: logging.Logger, config: configparser.ConfigParser, clear_all: bool = True) -> None:
     """
     根据配置文件恢复 logger 的 handler 设置。
 
@@ -163,3 +154,141 @@ def restore_handlers_from_config(
 
     # 根据配置添加处理器（恢复时使用追加模式，避免覆盖已有日志）
     _add_handlers_from_config(logger, config, append_mode=True)
+
+
+def run_worker_task(
+    logger: logging.Logger,
+    config: configparser.ConfigParser,
+    app_name_value: str,
+    section: str,
+    run_func: Callable[[logging.Logger, configparser.ConfigParser], Dict[str, Any]],
+    add_blank_lines: bool = True,
+) -> Optional[Dict[str, Any]]:
+    """
+    执行 worker 任务的通用函数。
+
+    此函数封装了执行 worker 任务的通用流程：
+    1. 记录分隔线
+    2. 从配置获取任务名称和启用状态
+    3. 构建完整的应用名称
+    4. 如果启用，执行任务并记录结果
+    5. 如果禁用，记录跳过信息
+    6. 可选：在任务结束后打印3行空白（用于分隔多个任务）
+
+    Args:
+        logger: 日志对象
+        config: 配置对象
+        app_name_value: 应用名称
+        section: 配置节点名称（如 "scraper", "download"）
+        run_func: 要执行的函数，接收 (logger, config) 参数，返回结果字典
+        add_blank_lines: 是否在任务结束后打印3行空白，默认为 True
+
+    Returns:
+        如果任务已启用并执行，返回结果字典；如果任务已禁用，返回 None
+
+    Raises:
+        ValueError: 如果配置中缺少 name 字段或 name 为空
+    """
+    logger.info("=" * 60)
+
+    # 从配置获取任务名称
+    try:
+        name = config.get(section, "name")
+        if not name or not name.strip():
+            raise ValueError(f"配置节点 [{section}] 的 name 字段为空")
+    except (configparser.NoSectionError, configparser.NoOptionError) as e:
+        logger.error(f"配置节点 [{section}] 缺少 name 字段: {e}")
+        raise ValueError(f"配置节点 [{section}] 缺少 name 字段") from e
+
+    app_name = f"{app_name_value}-{name}"
+    enabled = config.getboolean(section, "enabled", fallback=True)
+
+    if enabled:
+        logger.info(f"[{app_name}] 任务已启用")
+        logger.info("-" * 60)
+        result = run_func(logger, config)
+        # logger.info(
+        #     f"{name}: 状态=%s, 总数=%d, 成功=%d, 跳过=%d, 失败=%d",
+        #     "成功" if result.get("ok") else "异常",
+        #     result.get("total", 0),
+        #     result.get("inserted", 0),
+        #     result.get("skipped", 0),
+        #     result.get("error", 0),
+        # )
+    else:
+        logger.info(f"[{app_name}] 任务已禁用")
+        result = None
+    logger.info("=" * 60)
+    # 如果启用，在任务结束后打印3行空白（用于分隔多个任务）
+    if add_blank_lines:
+        logger.info("")
+        logger.info("")
+        logger.info("")
+
+    return result
+
+
+def log_worker_start(
+    logger: logging.Logger,
+    app_name: str,
+    config_path: Path,
+    task_name: str,
+) -> None:
+    """
+    记录 worker 启动日志。
+
+    此函数用于 worker 的 main.py 文件中，记录任务开始执行的日志信息。
+    使用 "=" * 60 作为分隔线（因为这是 main.py 文件）。
+
+    Args:
+        logger: 日志对象
+        app_name: 完整的应用名称（如 "CFDI临床试验机构备案数据-数据抓取"）
+        config_path: 配置文件路径
+        task_name: 任务名称（如 "数据抓取"）
+    """
+    logger.info("=" * 60)
+    logger.info(f"[{app_name}] worker 启动")
+    logger.info("=" * 60)
+    logger.info(f"配置文件路径: {config_path}")
+
+
+def log_worker_result(
+    logger: logging.Logger,
+    app_name: str,
+    result: Dict[str, Any],
+) -> None:
+    """
+    记录 worker 执行结果日志。
+
+    此函数用于 worker 的 main.py 文件中，记录任务执行完成后的详细结果信息。
+    使用 "=" * 60 作为分隔线（因为这是 main.py 文件）。
+
+    Args:
+        logger: 日志对象
+        app_name: 完整的应用名称（如 "CFDI临床试验机构备案数据-数据抓取"）
+        result: 执行结果字典，包含 ok, total, inserted, skipped, error 等字段
+        task_type: 任务类型描述（如 "抓取任务"、"解析任务"、"下载任务" 等）
+    """
+    # 解析执行结果
+    status = "成功" if result.get("ok", False) else "异常"
+    total = result.get("total", 0)
+    inserted = result.get("inserted", 0)
+    skipped = result.get("skipped", 0)
+    error = result.get("error", 0)
+
+    # 计算成功率
+    success_rate = ((inserted / total) * 100) if total > 0 else 0.0
+
+    # 记录详细执行结果
+    logger.info("=" * 60)
+    logger.info(f"[{app_name}] 执行完成")
+    logger.info("=" * 60)
+    logger.info(f"执行状态: {status}")
+    logger.info(f"总任务数: {total}")
+    logger.info(f"成功处理: {inserted}")
+    logger.info(f"跳过处理: {skipped}")
+    logger.info(f"处理失败: {error}")
+    logger.info(f"成功率: {success_rate:.2f}%")
+    logger.info("=" * 60)
+    logger.info(f"[{app_name}] worker 结束")
+    logger.info("=" * 60)

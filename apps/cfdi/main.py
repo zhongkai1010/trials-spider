@@ -1,0 +1,136 @@
+"""CFDI 临床试验机构备案数据采集
+
+执行流程：
+1. 读取配置文件并初始化日志系统
+2. 调用 run 执行数据抓取任务（根据 scraper.enabled 决定是否执行）
+3. 调用 run 执行数据下载任务（根据 download.enabled 决定是否执行）
+4. 调用 run 执行数据解析任务（根据 parser.enabled 决定是否执行）
+5. 调用 run 执行地址解析任务（根据 address.enabled 决定是否执行）
+6. 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
+7. 调用 run 执行地理编码任务（根据 geocoder.enabled 决定是否执行）
+"""
+
+import os
+import sys
+from pathlib import Path
+
+from constants import APP_NAME
+from database.db import initialize_database_and_table
+from workers.address import run as run_address
+from workers.download import run as run_download
+from workers.geocoder import run as run_geocoder
+from workers.parser import run as run_parser
+from workers.province import run as run_province
+from workers.scraper import run as run_scraper
+
+from common.config import load_config
+from common.log import run_worker_task, setup_logger_from_config
+
+
+def main():
+    """主函数：程序入口，负责初始化和调用运行逻辑"""
+    # 步骤1: 读取配置文件并初始化日志系统
+    config_path = Path(__file__).parent / "config.ini"
+
+    try:
+        config = load_config(config_path)
+    except FileNotFoundError as exc:
+        print(f"警告: {exc}")
+        return
+
+    logger = setup_logger_from_config(config, APP_NAME)
+    logger.info("=" * 60)
+    logger.info(f"{APP_NAME} 任务开始执行")
+    logger.info("=" * 60)
+
+    # 步骤1.5: 初始化数据库
+    database_path_str = config.get("database", "database_path", fallback="").strip()
+    if database_path_str:
+        create_if_not_exists = config.getboolean(
+            "database", "create_if_not_exists", fallback=True
+        )
+        use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+
+        try:
+            logger.info("初始化数据库...")
+            initialize_database_and_table(
+                logger=logger,
+                database_path=Path(database_path_str),
+                create_if_not_exists=create_if_not_exists,
+                use_wal_mode=use_wal_mode,
+            )
+            logger.info("数据库初始化完成")
+        except RuntimeError as exc:
+            logger.error("数据库初始化失败: %s", str(exc))
+            return
+    else:
+        logger.warning("数据库路径未配置，跳过数据库初始化")
+
+    # 步骤2: 调用 run 执行数据抓取任务（根据 scraper.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="scraper",
+        run_func=lambda lg, cfg: run_scraper(lg, cfg, init_database=False),
+    )
+
+    # 步骤3: 调用 run 执行数据下载任务（根据 download.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="download",
+        run_func=lambda lg, cfg: run_download(lg, cfg, init_database=False),
+    )
+
+    # 步骤4: 调用 run 执行数据解析任务（根据 parser.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="parser",
+        run_func=lambda lg, cfg: run_parser(lg, cfg, init_database=False),
+    )
+
+    # 步骤5: 调用 run 执行地址解析任务（根据 address.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="address",
+        run_func=lambda lg, cfg: run_address(lg, cfg, init_database=False),
+    )
+
+    # 步骤6: 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="province",
+        run_func=lambda lg, cfg: run_province(lg, cfg, init_database=False),
+    )
+
+    # 步骤7: 调用 run 执行地理编码任务（根据 geocoder.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="geocoder",
+        run_func=lambda lg, cfg: run_geocoder(lg, cfg, init_database=False),
+        add_blank_lines=False,
+    )
+
+    logger.info("=" * 60)
+    logger.info(f"{APP_NAME} 任务结束执行")
+    logger.info("=" * 60)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        # 使用 sys.stderr 输出，避免与 tqdm 进度条冲突
+        sys.stderr.write("\n程序被用户中断\n")
+        # 强制立即退出进程，避免被阻塞的非守护线程拖住
+        os._exit(1)

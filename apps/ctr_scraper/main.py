@@ -45,9 +45,9 @@ def main():
         return
 
     logger = setup_logger_from_config(config, APP_NAME)
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info(f"{APP_NAME} 任务开始执行")
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info("步骤1: 配置文件读取，日志系统初始化，配置文件路径 = %s", config_path)
 
     # 步骤2: 解析配置参数
@@ -156,9 +156,9 @@ def main():
     )
 
     # 显示程序结束信息
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info(f"{APP_NAME} 任务结束执行")
-    logger.info("=" * 60)
+    logger.info("-" * 60)
 
 
 if __name__ == "__main__":

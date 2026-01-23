@@ -8,6 +8,7 @@ from typing import Any, Dict
 class ScraperConfig:
     """抓取任务公共配置"""
 
+    name: str
     browser_config: Dict[str, Any]
     url: str
     thread_count: int

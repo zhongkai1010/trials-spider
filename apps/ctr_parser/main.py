@@ -53,9 +53,9 @@ def main():
 
     # 步骤3: 初始化日志对象
     logger = setup_logger_from_config(config, APP_NAME)
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info(f"{APP_NAME} 任务开始执行")
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info("步骤1完成: 配置文件路径 = %s", config_path)
     logger.info("步骤2完成: 配置文件读取成功")
     logger.info("步骤3完成: 日志系统初始化成功，logger名称 = %s", APP_NAME)
@@ -205,9 +205,9 @@ def main():
     logger.info("步骤10完成: 多进程解析任务执行完成")
 
     # 显示程序结束信息
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info(f"{APP_NAME} 任务结束执行")
-    logger.info("=" * 60)
+    logger.info("-" * 60)
 
 
 if __name__ == "__main__":

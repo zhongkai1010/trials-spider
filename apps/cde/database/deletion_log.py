@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional, Union
 
-from common.sqlite import SQLiteClient, DatabaseConfig
+from common.sqlite import DatabaseConfig, SQLiteClient
 
 
 def log_missing_files_to_cde_trials_deletion_log(

@@ -1,0 +1,258 @@
+"""配置读取模块（CFDI 统一版）
+
+提供配置文件读取和解析功能，供 apps/cfdi 使用。
+"""
+
+import configparser
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+
+def load_config(config_path: Path, encoding: str = "utf-8") -> configparser.ConfigParser:
+    """
+    读取 INI 配置文件并返回 ConfigParser 对象。
+
+    Args:
+        config_path: 配置文件路径（Path 对象）
+        encoding: 文件编码，默认 utf-8
+
+    Returns:
+        configparser.ConfigParser: 已加载配置的对象
+
+    Raises:
+        FileNotFoundError: 当配置文件不存在时抛出
+    """
+    config = configparser.ConfigParser(interpolation=None)
+
+    if not config_path.exists():
+        raise FileNotFoundError(f"配置文件不存在: {config_path}")
+
+    config.read(config_path, encoding=encoding)
+    return config
+
+
+def load_scraper_config(config: configparser.ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载抓取配置（scraper、api、database、drug、medical_device）。"""
+    cfg: Dict[str, Any] = {}
+
+    # 从 [scraper] 部分读取
+    if config.has_section("scraper"):
+        cfg["name"] = config.get("scraper", "name", fallback="数据抓取")
+        cfg["enabled"] = config.getboolean("scraper", "enabled", fallback=True)
+    else:
+        cfg["name"] = "数据抓取"
+        cfg["enabled"] = True
+
+    # 从 [api] 部分读取
+    if config.has_section("api"):
+        cfg["base_url"] = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
+        cfg["retry_count"] = config.getint("api", "retry_count", fallback=3)
+        cfg["request_delay"] = config.getfloat("api", "request_delay", fallback=1.0)
+        cfg["timeout"] = config.getfloat("api", "timeout", fallback=30.0)
+        cfg["user_agent"] = config.get("api", "user_agent", fallback="")
+        cfg["referer"] = config.get("api", "referer", fallback="")
+    else:
+        cfg["base_url"] = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do"
+        cfg["retry_count"] = 3
+        cfg["request_delay"] = 1.0
+        cfg["timeout"] = 30.0
+        cfg["user_agent"] = ""
+        cfg["referer"] = ""
+
+    # 从 [database] 部分读取
+    if config.has_section("database"):
+        database_path_str = config.get("database", "database_path", fallback="").strip()
+        if database_path_str:
+            database_path = Path(database_path_str)
+            if not database_path.is_absolute():
+                # 相对路径需要转换为绝对路径（相对于配置文件所在目录）
+                config_dir = Path(config.get("DEFAULT", "_config_dir", fallback="."))
+                database_path = (config_dir / database_path).resolve()
+            cfg["database_path"] = database_path
+        else:
+            cfg["database_path"] = Path("")
+        cfg["create_if_not_exists"] = config.getboolean("database", "create_if_not_exists", fallback=True)
+        cfg["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
+    else:
+        cfg["database_path"] = Path("")
+        cfg["create_if_not_exists"] = True
+        cfg["use_wal_mode"] = True
+
+    # 从 [drug] 部分读取
+    if config.has_section("drug"):
+        cfg["drug_start_page"] = config.getint("drug", "start_page", fallback=1)
+        cfg["drug_page_size"] = config.getint("drug", "page_size", fallback=100)
+    else:
+        cfg["drug_start_page"] = 1
+        cfg["drug_page_size"] = 100
+
+    # 从 [medical_device] 部分读取
+    if config.has_section("medical_device"):
+        cfg["medical_start_page"] = config.getint("medical_device", "start_page", fallback=1)
+        cfg["medical_page_size"] = config.getint("medical_device", "page_size", fallback=100)
+    else:
+        cfg["medical_start_page"] = 1
+        cfg["medical_page_size"] = 100
+
+    return cfg
+
+
+def load_parser_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """
+    从配置文件中提取解析任务相关配置。
+
+    Args:
+        config: ConfigParser 对象
+        config_path: 配置文件路径（可选），用于解析相对路径
+
+    Returns:
+        dict: 解析配置字典
+    """
+    # 从 [parser] 部分读取解析配置
+    if config.has_section("parser"):
+        cfg_name = config.get("parser", "name", fallback="数据解析")
+        cfg_enabled = config.getboolean("parser", "enabled", fallback=True)
+
+        # 处理 html_dir（相对路径转换为绝对路径）
+        html_dir_str = config.get("parser", "html_dir", fallback="").strip()
+        if html_dir_str:
+            if config_path:
+                config_dir = config_path.parent
+            else:
+                config_dir = Path.cwd()
+            html_dir = (config_dir / html_dir_str).resolve()
+        else:
+            html_dir = Path("")
+
+        # 处理 save_dir（相对路径转换为绝对路径）
+        save_dir_str = config.get("parser", "save_dir", fallback="").strip()
+        if save_dir_str:
+            if config_path:
+                config_dir = config_path.parent
+            else:
+                config_dir = Path.cwd()
+            save_dir = (config_dir / save_dir_str).resolve()
+        else:
+            save_dir = None
+
+        # 处理 delete_file
+        delete_file = config.getboolean("parser", "delete_file", fallback=True)
+
+        # 处理 max_workers
+        max_workers_str = config.get("parser", "max_workers", fallback="").strip()
+        if max_workers_str.lower() in ("none", "null", ""):
+            max_workers = None
+        else:
+            try:
+                max_workers = config.getint("parser", "max_workers")
+            except (ValueError, configparser.NoOptionError):
+                max_workers = None
+    else:
+        cfg_name = "数据解析"
+        cfg_enabled = True
+        html_dir = Path("")
+        save_dir = None
+        delete_file = True
+        max_workers = None
+
+    # 从 [database] 部分读取数据库配置
+    if config.has_section("database"):
+        # 处理 database_path（相对路径转换为绝对路径）
+        database_path_str = config.get("database", "database_path", fallback="").strip()
+        if database_path_str:
+            if config_path:
+                config_dir = config_path.parent
+            else:
+                config_dir = Path.cwd()
+            database_path = (config_dir / database_path_str).resolve()
+        else:
+            database_path = Path("")
+
+        use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    else:
+        database_path = Path("")
+        use_wal_mode = True
+
+    return {
+        "html_dir": html_dir,
+        "database_path": database_path,
+        "save_dir": save_dir,
+        "delete_file": delete_file,
+        "max_workers": max_workers,
+        "use_wal_mode": use_wal_mode,
+    }
+
+
+def load_download_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """
+    从配置文件中提取下载任务相关配置。
+
+    Args:
+        config: ConfigParser 对象
+        config_path: 配置文件路径（可选），用于解析相对路径
+
+    Returns:
+        dict: 下载任务配置字典
+    """
+    download_config: Dict[str, Any] = {}
+
+    # 从 [download] 部分读取
+    if config.has_section("download"):
+        download_config["name"] = config.get("download", "name", fallback="数据下载")
+        download_config["enabled"] = config.getboolean("download", "enabled", fallback=True)
+        download_config["max_workers"] = config.getint("download", "max_workers", fallback=10)
+
+        # 处理 download_path（相对路径转换为绝对路径）
+        download_path_str = config.get("download", "download_path", fallback="").strip()
+        if download_path_str:
+            if config_path:
+                config_dir = config_path.parent
+            else:
+                config_dir = Path.cwd()
+            download_path = (config_dir / download_path_str).resolve()
+        else:
+            download_path = Path("")
+        download_config["download_path"] = download_path
+
+        download_config["db_batch_enabled"] = config.getboolean("download", "db_batch_enabled", fallback=True)
+        download_config["page_size"] = config.getint("download", "page_size", fallback=10)
+        download_config["timeout"] = config.getfloat("download", "timeout", fallback=30.0)
+    else:
+        download_config["name"] = "数据下载"
+        download_config["enabled"] = True
+        download_config["max_workers"] = 10
+        download_config["download_path"] = Path("")
+        download_config["db_batch_enabled"] = True
+        download_config["page_size"] = 10
+        download_config["timeout"] = 30.0
+
+    # 从 [api] 部分读取 API 配置
+    if config.has_section("api"):
+        download_config["base_url"] = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
+        download_config["retry_count"] = config.getint("api", "retry_count", fallback=3)
+        download_config["request_delay"] = config.getfloat("api", "request_delay", fallback=1.0)
+    else:
+        download_config["base_url"] = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do"
+        download_config["retry_count"] = 3
+        download_config["request_delay"] = 1.0
+
+    # 从 [database] 部分读取数据库配置
+    if config.has_section("database"):
+        # 处理 database_path（相对路径转换为绝对路径）
+        database_path_str = config.get("database", "database_path", fallback="").strip()
+        if database_path_str:
+            if config_path:
+                config_dir = config_path.parent
+            else:
+                config_dir = Path.cwd()
+            database_path = (config_dir / database_path_str).resolve()
+        else:
+            database_path = Path("")
+        download_config["database_path"] = database_path
+
+        download_config["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
+    else:
+        download_config["database_path"] = Path("")
+        download_config["use_wal_mode"] = True
+
+    return download_config

@@ -3,7 +3,6 @@
 from typing import Optional
 
 from common.sqlite import SQLiteClient
-
 from utils.common import prefer_value
 
 

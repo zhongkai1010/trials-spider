@@ -52,9 +52,9 @@ def main():
 
     # 步骤2: 初始化日志对象
     logger = setup_logger_from_config(app_config, APP_NAME)
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info(f"{APP_NAME} 任务开始执行")
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info("步骤1: 配置文件读取完成，路径 = %s", config_path)
 
     # 步骤3: 解析下载配置
@@ -206,9 +206,9 @@ def main():
     restore_handlers_from_config(logger, app_config, clear_all=False)
 
     # 显示程序结束信息
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info(f"{APP_NAME} 任务结束执行")
-    logger.info("=" * 60)
+    logger.info("-" * 60)
 
 
 if __name__ == "__main__":

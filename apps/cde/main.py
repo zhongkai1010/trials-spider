@@ -5,19 +5,26 @@ CDE 临床试验数据采集
 1. 读取配置文件并初始化日志系统
 2. 调用 run 执行数据抓取任务
 3. 调用 run 执行数据解析任务
-4. 调用 run 执行机构分析任务（从 cde_trials 提取机构写入 cde_trials_institutions）
+4. 调用 run 执行机构提取任务
+5. 调用 run 执行研究者提取任务
+6. 调用 run 执行申办方提取任务
+7. 调用 run 执行数据比较任务
 """
 
 import os
 import sys
 from pathlib import Path
 
-from common.config import load_config
-from common.log import setup_logger_from_config
 from constants import APP_NAME
-from workers.analysis import run as run_analysis
+from workers.compare import run as run_compare
+from workers.institution import run as run_institution
+from workers.investigator import run as run_investigator
 from workers.parser import run as run_parser
 from workers.scraper import run as run_scraper
+from workers.sponsor import run as run_sponsor
+
+from common.config import load_config
+from common.log import run_worker_task, setup_logger_from_config
 
 
 def main():
@@ -37,49 +44,59 @@ def main():
     logger.info("=" * 60)
 
     # 步骤2: 调用 run 执行数据抓取任务（根据 scraper.enabled 决定是否执行）
-    logger.info("=" * 60)
-    if config.getboolean("scraper", "enabled", fallback=True):
-        result = run_scraper(logger, config)
-        logger.info(
-            "抓取结果: 状态=%s, 总数=%d, 成功=%d, 跳过=%d, 失败=%d",
-            "成功" if result.get("ok") else "异常",
-            result.get("total", 0),
-            result.get("inserted", 0),
-            result.get("skipped", 0),
-            result.get("error", 0),
-        )
-    else:
-        logger.info("抓取任务已禁用，跳过")
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="scraper",
+        run_func=run_scraper,
+    )
 
     # 步骤3: 调用 run_parser 执行数据解析任务（根据 parser.enabled 决定是否执行）
-    logger.info("=" * 60)
-    if config.getboolean("parser", "enabled", fallback=True):
-        result_parser = run_parser(logger, config)
-        logger.info(
-            "解析结果: 状态=%s, 总数=%d, 成功=%d, 跳过=%d, 失败=%d",
-            "成功" if result_parser.get("ok") else "异常",
-            result_parser.get("total", 0),
-            result_parser.get("inserted", 0),
-            result_parser.get("skipped", 0),
-            result_parser.get("error", 0),
-        )
-    else:
-        logger.info("解析任务已禁用，跳过")
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="parser",
+        run_func=run_parser,
+    )
 
-    # 步骤4: 调用 run_analysis 执行机构分析任务（根据 analysis.enabled 决定是否执行）
-    logger.info("=" * 60)
-    if config.getboolean("analysis", "enabled", fallback=True):
-        result_analysis = run_analysis(logger, config)
-        logger.info(
-            "机构分析结果: 状态=%s, 总数=%d, 成功=%d, 跳过=%d, 失败=%d",
-            "成功" if result_analysis.get("ok") else "异常",
-            result_analysis.get("total", 0),
-            result_analysis.get("inserted", 0),
-            result_analysis.get("skipped", 0),
-            result_analysis.get("error", 0),
-        )
-    else:
-        logger.info("机构分析任务已禁用，跳过")
+    # 步骤4: 调用 run_institution 执行机构提取任务（根据 institution.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="institution",
+        run_func=run_institution,
+    )
+
+    # 步骤5: 调用 run_investigator 执行研究者提取任务（根据 investigator.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="investigator",
+        run_func=run_investigator,
+    )
+
+    # 步骤6: 调用 run_sponsor 执行申办方提取任务（根据 sponsor.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="sponsor",
+        run_func=run_sponsor,
+    )
+
+    # 步骤7: 调用 run_compare 执行数据比较任务（根据 compare.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="compare",
+        run_func=run_compare,
+        add_blank_lines=False,
+    )
 
     logger.info("=" * 60)
     logger.info(f"{APP_NAME} 任务结束执行")

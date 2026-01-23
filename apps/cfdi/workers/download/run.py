@@ -1,0 +1,223 @@
+"""CFDI 数据下载 run 模块
+
+提供 run 入口及 ThreadPoolExecutor 并发逻辑：
+1. 加载配置和初始化
+2. 数据库初始化
+3. 获取未下载数据总数
+4. 任务分配
+5. 并发执行下载任务
+6. 结果汇总和统计
+"""
+
+import logging
+from configparser import ConfigParser
+from pathlib import Path
+from typing import Any, Dict
+
+from constants import APP_NAME
+from database.db import initialize_database_and_table
+
+from common.log import remove_console_handlers, restore_handlers_from_config
+from utils.config import load_download_config
+
+from .task import task_drug, task_medical_device
+
+
+def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
+    """CFDI 数据下载主流程
+
+    执行流程：
+    1. 加载配置和初始化
+    2. 数据库初始化（如果 init_database=True）
+    3. 执行药物数据下载
+    4. 执行医疗器械数据下载
+    5. 结果汇总和统计
+
+    Args:
+        logger: 日志对象
+        config: 配置对象
+        init_database: 是否初始化数据库，默认为 True
+
+    Returns:
+        包含执行结果统计的字典
+    """
+    # 步骤1: 加载配置和初始化
+    logger.info("步骤1: 加载配置和初始化")
+
+    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
+    download_config = load_download_config(config, config_path)
+
+    # 记录配置信息
+    logger.info("  任务名称: %s", download_config.get("name", "数据下载"))
+    logger.info("  基础URL: %s", download_config.get("base_url", ""))
+    logger.info("  最大线程数: %d", download_config.get("max_workers", 10))
+    logger.info("  下载路径: %s", download_config.get("download_path", ""))
+    logger.info("  分页大小: %d", download_config.get("page_size", 10))
+    logger.info("  超时时间: %.1f 秒", download_config.get("timeout", 30.0))
+    logger.info(
+        "  批量更新: %s",
+        "启用" if download_config.get("db_batch_enabled", True) else "禁用",
+    )
+    logger.info("  数据库路径: %s", download_config.get("database_path", ""))
+    logger.info("  WAL模式: %s", download_config.get("use_wal_mode", True))
+
+    database_path = download_config.get("database_path")
+    create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
+    use_wal_mode = download_config.get("use_wal_mode", True)
+
+    if not database_path or not str(database_path).strip():
+        logger.error("  数据库路径不能为空")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    logger.info("-" * 60)
+
+    # 步骤2: 数据库初始化（如果需要）
+    logger.info("步骤2: 数据库初始化")
+    if init_database:
+        try:
+            database_path_str = initialize_database_and_table(
+                logger=logger,
+                database_path=Path(database_path),
+                create_if_not_exists=create_if_not_exists,
+                use_wal_mode=use_wal_mode,
+            )
+            logger.info("  数据库初始化成功，路径=%s", database_path_str)
+        except RuntimeError as exc:
+            logger.error("  数据库初始化失败: %s", str(exc))
+            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    else:
+        database_path_str = str(database_path)
+        logger.info("  数据库初始化，已跳过")
+    logger.info("-" * 60)
+
+    # 步骤3: 确保下载目录存在
+    logger.info("步骤3: 准备下载目录")
+
+    download_path = download_config.get("download_path")
+    if not download_path or not str(download_path).strip():
+        logger.error("  下载路径未配置")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    try:
+        download_path.mkdir(parents=True, exist_ok=True)
+        logger.info("  下载目录准备完成，路径=%s", download_path)
+    except (ValueError, OSError, RuntimeError) as e:
+        logger.error("  下载目录创建失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    logger.info("-" * 60)
+
+    # 步骤4: 执行药物数据下载
+    logger.info("步骤4: 执行药物数据下载")
+    remove_console_handlers(logger)
+    drug_success = 0
+    drug_error = 0
+    try:
+        drug_success, drug_error = task_drug(
+            download_config=download_config,
+            database_path=database_path_str,
+            base_url=download_config.get("base_url", ""),
+            download_path=download_path,
+            max_workers=download_config.get("max_workers", 10),
+            logger=logger,
+        )
+        restore_handlers_from_config(logger, config, clear_all=False)
+        logger.info("  药物数据下载完成，成功=%d，失败=%d", drug_success, drug_error)
+    except KeyboardInterrupt:
+        logger.warning("  药物数据下载任务被用户中断")
+        raise SystemExit("用户中断下载任务")
+    except SystemExit:
+        logger.warning("  药物数据下载任务被中断")
+        raise
+    except Exception as e:
+        logger.error("  药物数据下载任务失败: %s", e, exc_info=True)
+    finally:
+        restore_handlers_from_config(logger, config, clear_all=False)
+
+    logger.info("-" * 60)
+
+    # 步骤5: 执行医疗器械数据下载
+    logger.info("步骤5: 执行医疗器械数据下载")
+    remove_console_handlers(logger)
+    medical_success = 0
+    medical_error = 0
+    try:
+        medical_success, medical_error = task_medical_device(
+            download_config=download_config,
+            database_path=database_path_str,
+            base_url=download_config.get("base_url", ""),
+            download_path=download_path,
+            max_workers=download_config.get("max_workers", 10),
+            logger=logger,
+        )
+        restore_handlers_from_config(logger, config, clear_all=False)
+        logger.info("  医疗器械数据下载完成，成功=%d，失败=%d", medical_success, medical_error)
+    except KeyboardInterrupt:
+        logger.warning("  医疗器械数据下载任务被用户中断")
+        raise SystemExit("用户中断下载任务")
+    except SystemExit:
+        logger.warning("  医疗器械数据下载任务被中断")
+        raise
+    except Exception as e:
+        logger.error("  医疗器械数据下载任务失败: %s", e, exc_info=True)
+    finally:
+        restore_handlers_from_config(logger, config, clear_all=False)
+
+    logger.info("-" * 60)
+
+    # 步骤6: 结果汇总和统计
+    logger.info("步骤6: 结果汇总和统计")
+
+    total_success = drug_success + medical_success
+    total_error = drug_error + medical_error
+    total_processed = total_success + total_error
+
+    logger.info("  药物数据下载: 成功=%d，失败=%d", drug_success, drug_error)
+    logger.info("  医疗器械数据下载: 成功=%d，失败=%d", medical_success, medical_error)
+    logger.info("  总成功数: %d", total_success)
+    logger.info("  总失败数: %d", total_error)
+    logger.info("  总处理数: %d", total_processed)
+    logger.info(
+        "  总成功率: %.2f%%",
+        (total_success / total_processed * 100) if total_processed > 0 else 0,
+    )
+
+    return {
+        "ok": True,
+        "total": total_processed,
+        "inserted": total_success,
+        "skipped": 0,
+        "error": total_error,
+    }
+
+
+def run(logger: Any, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
+    """CFDI 数据下载 run 入口函数
+
+    协调整个数据下载流程，包括：
+    1. 记录任务开始日志
+    2. 调用主流程执行下载任务
+    3. 记录任务结束日志
+    4. 返回执行结果
+
+    Args:
+        logger: 日志对象
+        config: 配置对象
+        init_database: 是否初始化数据库，默认为 True
+
+    Returns:
+        包含执行结果统计的字典
+    """
+    # 获取任务名称
+    task_name = config.get("download", "name", fallback="数据下载")
+    app_name = f"{APP_NAME}-{task_name}"
+
+    # 记录任务开始日志
+    logger.info(f"[{app_name}] 开始执行")
+    logger.info("-" * 60)
+
+    result = _run(logger, config, init_database)
+
+    # 记录任务结束日志
+    logger.info("-" * 60)
+    logger.info(f"[{app_name}] 结束执行")
+
+    return result

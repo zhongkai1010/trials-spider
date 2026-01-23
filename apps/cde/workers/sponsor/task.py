@@ -1,0 +1,103 @@
+"""CDE 申办方提取单任务逻辑
+
+每个线程负责一个 cde_trials 记录范围：拉取所有记录，经 utils.extract 解析出
+申办方列表，循环 upsert 到 cde_trials_sponsors。
+"""
+
+import logging
+from typing import Dict
+
+from constants import APP_NAME
+from database.sponsor import upsert_cde_trials_sponsor
+from database.trials import fetch_cde_trials_all_range
+from tqdm import tqdm
+
+from common.sqlite import DatabaseConfig, SQLiteClient
+from utils.common import val
+from utils.extract import extract_sponsors
+
+
+def task(
+    start_index: int,
+    end_index: int,
+    process_id: int,
+    database_path: str,
+    logger: logging.Logger,
+    use_wal_mode: bool = True,
+    position: int = 0,
+) -> Dict[str, int]:
+    """处理 [start_index, end_index] 范围内所有 cde_trials，提取并写入申办方。
+
+    步骤1: 拉取记录，初始化进度条与数据库连接
+    步骤2: 遍历每条记录，提取申办方并 upsert 到 cde_trials_sponsors
+
+    Args:
+        start_index: 起始索引（含）
+        end_index: 结束索引（含）
+        process_id: 线程/进程标识，用于日志
+        database_path: 数据库文件路径
+        logger: 日志对象
+        use_wal_mode: 是否启用 WAL
+        position: tqdm 进度条纵向位置
+
+    Returns:
+        {"processed": 总条数, "success": 成功数, "error": 失败数}
+    """
+    total = end_index - start_index + 1
+    # 步骤1: 初始化进度条与数据库连接，并拉取 [start_index, end_index] 内所有 cde_trials
+    pbar = tqdm(
+        total=total,
+        desc=f"{APP_NAME}-申办方[{start_index}-{end_index}]",
+        unit="条",
+        position=position,
+        leave=False,
+    )
+    success_count = 0
+    error_count = 0
+    config = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=False)
+    db = SQLiteClient(database_path, config)
+
+    try:
+        offset = start_index
+        limit = total
+        rows = fetch_cde_trials_all_range(db, offset, limit)
+        for r in rows:
+            reg = val(r.get("registration_number"))
+            if not reg:
+                error_count += 1
+                pbar.update(1)
+                continue
+            try:
+                # 步骤2: 提取申办方并 upsert 到 cde_trials_sponsors
+                for app in extract_sponsors(r):
+                    upsert_cde_trials_sponsor(db, **app)
+
+                success_count += 1
+            except Exception as e:
+                error_count += 1
+                logger.error(
+                    "线程 %d: registration_number=%s 处理失败: %s",
+                    process_id,
+                    reg,
+                    e,
+                    exc_info=True,
+                )
+            pbar.set_postfix(注册号=reg[:20] if reg else "")
+            pbar.update(1)
+        logger.info(
+            "线程 %d: 范围 [%d-%d] 完成，成功=%d，失败=%d",
+            process_id,
+            start_index,
+            end_index,
+            success_count,
+            error_count,
+        )
+    finally:
+        db.close()
+        pbar.close()
+
+    return {
+        "processed": success_count + error_count,
+        "success": success_count,
+        "error": error_count,
+    }

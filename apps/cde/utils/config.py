@@ -64,7 +64,9 @@ def load_scraper_config(config: ConfigParser) -> ScraperConfig:
     save_dir = config.get(
         "scraper", "save_dir", fallback="D:/projects/spider-trials/data/cde"
     )
+    name = config.get("scraper", "name")
     return ScraperConfig(
+        name=name,
         browser_config=browser_config,
         url=url,
         thread_count=thread_count,
@@ -75,6 +77,7 @@ def load_scraper_config(config: ConfigParser) -> ScraperConfig:
 
 def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
     """从 ConfigParser 加载解析配置（parser、database）。"""
+    name = config.get("parser", "name")
     parser_dir_str = config.get("parser", "parser_dir", fallback="")
     save_dir_str = config.get("parser", "save_dir", fallback="")
     delete_source_file = config.getboolean(
@@ -95,6 +98,7 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
     save_dir = Path(save_dir_str) if save_dir_str else None
 
     return {
+        "name": name,
         "parser_dir": parser_dir,
         "database_path": database_path,
         "save_dir": save_dir,
@@ -107,9 +111,10 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
     }
 
 
-def load_analysis_config(config: ConfigParser) -> Dict[str, Any]:
-    """从 ConfigParser 加载机构分析 worker 配置（analysis、database）。"""
-    thread_count = max(1, config.getint("analysis", "thread_count", fallback=1))
+def load_institution_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载机构提取 worker 配置（institution、database）。"""
+    name = config.get("institution", "name", fallback="机构提取")
+    thread_count = max(1, config.getint("institution", "thread_count", fallback=1))
     database_path_str = config.get("database", "database_path", fallback="")
     create_if_not_exists = config.getboolean(
         "database", "create_if_not_exists", fallback=True
@@ -117,6 +122,64 @@ def load_analysis_config(config: ConfigParser) -> Dict[str, Any]:
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
     database_path = Path(database_path_str) if database_path_str else None
     return {
+        "name": name,
+        "thread_count": thread_count,
+        "database_path": database_path,
+        "create_if_not_exists": create_if_not_exists,
+        "use_wal_mode": use_wal_mode,
+    }
+
+
+def load_investigator_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载研究者提取 worker 配置（investigator、database）。"""
+    name = config.get("investigator", "name", fallback="研究者提取")
+    thread_count = max(1, config.getint("investigator", "thread_count", fallback=1))
+    database_path_str = config.get("database", "database_path", fallback="")
+    create_if_not_exists = config.getboolean(
+        "database", "create_if_not_exists", fallback=True
+    )
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    database_path = Path(database_path_str) if database_path_str else None
+    return {
+        "name": name,
+        "thread_count": thread_count,
+        "database_path": database_path,
+        "create_if_not_exists": create_if_not_exists,
+        "use_wal_mode": use_wal_mode,
+    }
+
+
+def load_sponsor_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载申办方提取 worker 配置（sponsor、database）。"""
+    name = config.get("sponsor", "name", fallback="申办方提取")
+    thread_count = max(1, config.getint("sponsor", "thread_count", fallback=1))
+    database_path_str = config.get("database", "database_path", fallback="")
+    create_if_not_exists = config.getboolean(
+        "database", "create_if_not_exists", fallback=True
+    )
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    database_path = Path(database_path_str) if database_path_str else None
+    return {
+        "name": name,
+        "thread_count": thread_count,
+        "database_path": database_path,
+        "create_if_not_exists": create_if_not_exists,
+        "use_wal_mode": use_wal_mode,
+    }
+
+
+def load_compare_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载数据比较 worker 配置（compare、database）。"""
+    name = config.get("compare", "name")
+    thread_count = max(1, config.getint("compare", "thread_count", fallback=1))
+    database_path_str = config.get("database", "database_path", fallback="")
+    create_if_not_exists = config.getboolean(
+        "database", "create_if_not_exists", fallback=True
+    )
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    database_path = Path(database_path_str) if database_path_str else None
+    return {
+        "name": name,
         "thread_count": thread_count,
         "database_path": database_path,
         "create_if_not_exists": create_if_not_exists,

@@ -5,9 +5,9 @@ import time
 from pathlib import Path
 from typing import Callable, TypeVar
 
-from common.sqlite import SQLiteClient, DatabaseConfig
-
 from constants import CDE_DB_MAX_RETRIES, CDE_DB_RETRY_DELAY
+
+from common.sqlite import DatabaseConfig, SQLiteClient
 
 T = TypeVar("T")
 
@@ -106,8 +106,7 @@ def initialize_database_and_table(
             completion_date_foreign TEXT,
             clinical_trial_results_summary TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            is_analyzed BOOLEAN NOT NULL DEFAULT 0
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         """
         db.execute_and_commit(create_table_sql)
@@ -226,6 +225,53 @@ def initialize_database_and_table(
         )
         """
         db.execute_and_commit(cde_trials_sponsors_sql)
+        
+        # 创建索引
+        # cde_trials_institutions 表的索引
+        index_institutions_registration_number_sql = """
+        CREATE INDEX IF NOT EXISTS idx_cde_trials_institutions_registration_number 
+        ON cde_trials_institutions(registration_number)
+        """
+        db.execute_and_commit(index_institutions_registration_number_sql)
+        
+        index_institutions_institution_name_sql = """
+        CREATE INDEX IF NOT EXISTS idx_cde_trials_institutions_institution_name 
+        ON cde_trials_institutions(institution_name)
+        """
+        db.execute_and_commit(index_institutions_institution_name_sql)
+        
+        # cde_trials_investigators 表的索引
+        index_investigators_registration_number_sql = """
+        CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_registration_number 
+        ON cde_trials_investigators(registration_number)
+        """
+        db.execute_and_commit(index_investigators_registration_number_sql)
+        
+        index_investigators_institution_name_sql = """
+        CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_institution_name 
+        ON cde_trials_investigators(institution_name)
+        """
+        db.execute_and_commit(index_investigators_institution_name_sql)
+        
+        index_investigators_name_sql = """
+        CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_name 
+        ON cde_trials_investigators(name)
+        """
+        db.execute_and_commit(index_investigators_name_sql)
+        
+        # cde_trials_sponsors 表的索引
+        index_sponsors_registration_number_sql = """
+        CREATE INDEX IF NOT EXISTS idx_cde_trials_sponsors_registration_number 
+        ON cde_trials_sponsors(registration_number)
+        """
+        db.execute_and_commit(index_sponsors_registration_number_sql)
+        
+        index_sponsors_institution_name_sql = """
+        CREATE INDEX IF NOT EXISTS idx_cde_trials_sponsors_institution_name 
+        ON cde_trials_sponsors(institution_name)
+        """
+        db.execute_and_commit(index_sponsors_institution_name_sql)
+        
         logger.info("数据库表结构初始化完成")
     finally:
         db.close()
