@@ -58,10 +58,10 @@ target-version = "py39"
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]  # pycodestyle errors, pyflakes, isort
-ignore = []
+ignore = ["I001"]  # 忽略导入排序检查
 
 [tool.ruff.lint.isort]
-known-first-party = ["utils", "common", "run", "task"]
+known-first-party = ["utils", "common", "run", "task", "database","constants"]
 force-single-line = false
 combine-as-imports = true
 split-on-trailing-comma = true

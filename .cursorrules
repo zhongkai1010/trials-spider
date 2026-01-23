@@ -70,6 +70,26 @@
   # 最后一个步骤不需要打印分隔线
   ```
 
+### 2.5 task.py 文件日志打印规则
+在 `task.py` 文件中打印日志时，必须遵循以下规则：
+- **日志消息格式**：所有日志消息（包括 `logger.info()`、`logger.error()`、`logger.warning()`、`logger.debug()` 等）的文本内容前必须使用**两个空格**作为缩进。
+- **目的**：统一日志格式，使日志输出更加整齐，便于阅读和调试。
+- **示例**：
+  ```python
+  # 正确格式
+  logger.info("  药物数据采集完成，起始页 = %d，每页数量 = %d", start_page, page_size)
+  logger.error("  数据库操作失败: %s", e, exc_info=True)
+  logger.warning("  注册号包含不安全字符，已清理: %s -> %s", old_name, new_name)
+  
+  # 错误格式（缺少两个空格）
+  logger.info("药物数据采集完成，起始页 = %d", start_page)  # ❌
+  logger.error("数据库操作失败: %s", e)  # ❌
+  ```
+- **注意事项**：
+  - 两个空格缩进仅适用于日志消息的文本内容，不影响日志级别或其他参数。
+  - 如果日志消息包含多行，每行都应该有两个空格缩进。
+  - 分隔线（如 `"-" * 60`）不需要两个空格缩进。
+
 ## 3. 数据库规范
 
 ### 3.1 SQLite 连接规则
@@ -115,12 +135,43 @@
 
 ### 5.3 导入排序规则
 - **导入语句排序要求**：
-  - 必须遵循 Ruff 的 `unsorted-imports (I001)` 规则，导入语句按以下顺序排列：
-    1. 标准库导入（如 `import os`、`from pathlib import Path`）
+  - 必须严格遵循 Ruff 的 `isort` 规则（`I001`），所有导入语句必须符合 Ruff isort 的预期。
+  - 导入语句按以下顺序排列：
+    1. 标准库导入（如 `import os`、`from pathlib import Path`）- 按字母顺序排列
     2. 第三方库导入（如 `from tqdm import tqdm`）
-    3. 第一方导入（项目内模块，如 `from common.log import ...`、`from utils.config import ...`）
+    3. 第一方导入（项目内模块）
     4. 相对导入（如 `from .task import ...`）
-  - 每组导入之间用空行分隔，组内按字母顺序排列。
+  - 每组导入之间用空行分隔。
+  - **第一方导入分组规则**（重要）：
+    - **对于 `run.py` 文件（没有第三方库导入）**：
+      - 所有第一方导入按字母顺序排列，**不分组**，顺序为：`common.*`, `constants`, `database.*`, `utils.*`
+      - 示例：
+        ```python
+        from common.log import remove_console_handlers, restore_handlers_from_config
+        from common.sqlite import DatabaseConfig, SQLiteClient
+        from common.thread import split_tasks
+        from constants import APP_NAME
+        from database.db import initialize_database_and_table
+        from database.trials import count_cde_trials_all
+        from utils.config import load_institution_config
+        ```
+    - **对于 `task.py` 文件（有第三方库导入）**：
+      - `constants` **单独一组**（后面有空行）
+      - 其他第一方导入按字母顺序在另一组：`common.*`, `database.*`, `utils.*`
+      - 示例：
+        ```python
+        from tqdm import tqdm
+        
+        from constants import APP_NAME
+        
+        from common.sqlite import DatabaseConfig, SQLiteClient
+        from database.institution import upsert_cde_trials_institution
+        from database.trials import fetch_cde_trials_all_range
+        from utils.common import val
+        from utils.extract import extract_institutions
+        ```
+  - 第一方模块必须在 `pyproject.toml` 的 `[tool.ruff.lint.isort]` 配置中的 `known-first-party` 列表中声明。
+  - 如果出现 `Import block is un-sorted or un-formatted (RuffI001)` 警告，应运行 `ruff check --fix` 或使用 IDE 的自动修复功能来修复导入顺序。
 
 ## 6. 命名规范
 

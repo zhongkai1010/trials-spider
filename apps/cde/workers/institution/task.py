@@ -9,9 +9,9 @@ from typing import Dict
 
 from tqdm import tqdm
 
-from common.sqlite import SQLiteClient, DatabaseConfig
-
 from constants import APP_NAME
+
+from common.sqlite import DatabaseConfig, SQLiteClient
 from database.institution import upsert_cde_trials_institution
 from database.trials import fetch_cde_trials_all_range
 from utils.common import val

@@ -18,11 +18,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from constants import APP_NAME
-from database.db import initialize_database_and_table
-
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
+from constants import APP_NAME
+from database.db import initialize_database_and_table
 from utils.config import load_parser_config
 from utils.file import (
     get_html_files,

@@ -66,7 +66,7 @@ def main() -> None:
     try:
         logger.info("开始执行地理编码任务...")
         result: Dict[str, Any] = run(logger, config, init_database=True)
-        log_worker_result(logger, app_name, result, "地理编码任务")
+        log_worker_result(logger, app_name, result)
 
     except KeyboardInterrupt:
         # 处理用户中断

@@ -12,7 +12,13 @@ from typing import Any, Dict, Optional
 
 import requests
 
+from common.file import (
+    sanitize_filename,
+    validate_filename,
+    validate_path_safety,
+)
 from common.sqlite import SQLiteClient
+from utils.page import has_html_tags
 
 
 def _get_api_headers(config: configparser.ConfigParser) -> Dict[str, str]:
@@ -185,10 +191,11 @@ def post_request(
     request_data = data.copy() if data else {}
 
     # 请求前的日志
-    logger.info(
-        f"准备发送 POST 请求: url={url}, params={request_params}, "
-        f"data={request_data}, retry_count={retry_count}"
-    )
+    logger.info("  准备发送 POST 请求")
+    logger.info(f"  URL: {url}")
+    logger.info(f"  参数: {request_params}")
+    logger.info(f"  数据: {request_data}")
+    logger.info(f"  重试次数: {retry_count}")
 
     last_exception: Optional[Exception] = None
 
@@ -226,7 +233,7 @@ def post_request(
             # 请求成功的日志
             content_type = response.headers.get("Content-Type", "unknown")
             logger.info(
-                f"POST 请求成功: url={url}, status_code={response.status_code}, "
+                f"  POST 请求成功: url={url}, status_code={response.status_code}, "
                 f"content_type={content_type}, result_type=JSON, "
                 f"attempt={attempt + 1}/{retry_count + 1}"
             )
@@ -366,17 +373,10 @@ def download_and_save_page(
                 content = response.text
 
                 # 检查内容是否包含 HTML 标签
-                from utils.page import has_html_tags
-
                 if not has_html_tags(content):
                     raise ValueError("响应内容不包含 HTML 标签，可能是错误页面或空响应")
 
                 # 验证文件名和路径安全性
-                from common.file import (
-                    validate_filename,
-                    sanitize_filename,
-                    validate_path_safety,
-                )
 
                 # 验证注册号作为文件名
                 valid, error = validate_filename(registration_number)

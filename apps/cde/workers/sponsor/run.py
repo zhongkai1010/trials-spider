@@ -17,13 +17,12 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from constants import APP_NAME
-from database.db import initialize_database_and_table
-from database.trials import count_cde_trials_all
-
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.sqlite import DatabaseConfig, SQLiteClient
 from common.thread import split_tasks
+from constants import APP_NAME
+from database.db import initialize_database_and_table
+from database.trials import count_cde_trials_all
 from utils.config import load_sponsor_config
 
 from .task import task

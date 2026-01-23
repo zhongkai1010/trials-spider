@@ -13,10 +13,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict
 
+from common.log import remove_console_handlers, restore_handlers_from_config
 from constants import APP_NAME
 from database.db import initialize_database_and_table
-
-from common.log import remove_console_handlers, restore_handlers_from_config
 from utils.config import load_parser_config
 
 from .task import task_parser

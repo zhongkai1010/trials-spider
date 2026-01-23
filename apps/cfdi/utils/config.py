@@ -214,16 +214,12 @@ def load_download_config(config: configparser.ConfigParser, config_path: Optiona
             download_path = Path("")
         download_config["download_path"] = download_path
 
-        download_config["db_batch_enabled"] = config.getboolean("download", "db_batch_enabled", fallback=True)
-        download_config["page_size"] = config.getint("download", "page_size", fallback=10)
         download_config["timeout"] = config.getfloat("download", "timeout", fallback=30.0)
     else:
         download_config["name"] = "数据下载"
         download_config["enabled"] = True
         download_config["max_workers"] = 10
         download_config["download_path"] = Path("")
-        download_config["db_batch_enabled"] = True
-        download_config["page_size"] = 10
         download_config["timeout"] = 30.0
 
     # 从 [api] 部分读取 API 配置

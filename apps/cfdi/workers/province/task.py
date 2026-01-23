@@ -7,14 +7,14 @@ import logging
 import sqlite3
 from contextlib import closing
 
+from tqdm import tqdm
+
+from common.sqlite import DatabaseConfig, SQLiteClient
 from database.institution import (
     get_area_info_by_district,
     get_institutions_without_province,
     update_institution_province_city_district,
 )
-from tqdm import tqdm
-
-from common.sqlite import DatabaseConfig, SQLiteClient
 from utils.address import parse_address
 
 

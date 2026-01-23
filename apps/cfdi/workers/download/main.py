@@ -23,10 +23,9 @@ import sys
 from pathlib import Path
 from typing import Any, Dict
 
-from constants import APP_NAME
-
 from common.config import load_config
 from common.log import log_worker_result, log_worker_start, setup_logger_from_config
+from constants import APP_NAME
 
 from .run import run
 
@@ -66,7 +65,7 @@ def main() -> None:
     try:
         logger.info("开始执行数据下载任务...")
         result: Dict[str, Any] = run(logger, config, init_database=True)
-        log_worker_result(logger, app_name, result, "下载任务")
+        log_worker_result(logger, app_name, result)
 
     except KeyboardInterrupt:
         # 处理用户中断

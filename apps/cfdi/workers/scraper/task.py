@@ -10,9 +10,8 @@ from contextlib import closing
 from datetime import datetime
 from typing import Tuple
 
-from database.institution import batch_insert_or_update_cfdi_institutions
-
 from common.sqlite import DatabaseConfig, SQLiteClient
+from database.institution import batch_insert_or_update_cfdi_institutions
 from utils.net import post_request
 
 
@@ -65,14 +64,14 @@ def task_drug(
             )
 
             if not isinstance(result, dict) or not result.get("success"):
-                logger.error("药物数据请求返回格式错误")
+                logger.error("  药物数据请求返回格式错误")
                 return 0, 0
 
             # 处理返回的数据
             data_list = result.get("data", [])
             if not data_list:
                 logger.info(
-                    "药物数据采集完成，起始页 = %d，每页数量 = %d，无数据",
+                    "  药物数据采集完成，起始页 = %d，每页数量 = %d，无数据",
                     start_page,
                     page_size,
                 )
@@ -82,7 +81,7 @@ def task_drug(
             insert_count, update_count = batch_insert_or_update_cfdi_institutions(db, data_list)
 
             logger.info(
-                "药物数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
+                "  药物数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
                 start_page,
                 page_size,
                 insert_count,
@@ -92,10 +91,10 @@ def task_drug(
             return insert_count, update_count
 
     except sqlite3.Error as e:
-        logger.error("数据库操作失败: %s", e, exc_info=True)
+        logger.error("  数据库操作失败: %s", e, exc_info=True)
         raise
     except Exception as e:
-        logger.error("药物数据采集失败: %s", e, exc_info=True)
+        logger.error("  药物数据采集失败: %s", e, exc_info=True)
         raise
 
 
@@ -148,14 +147,14 @@ def task_medical_device(
             )
 
             if not isinstance(result, dict) or not result.get("success"):
-                logger.error("医疗器械数据请求返回格式错误")
+                logger.error("  医疗器械数据请求返回格式错误")
                 return 0, 0
 
             # 处理返回的数据
             data_list = result.get("data", [])
             if not data_list:
                 logger.info(
-                    "医疗器械数据采集完成，起始页 = %d，每页数量 = %d，无数据",
+                    "  医疗器械数据采集完成，起始页 = %d，每页数量 = %d，无数据",
                     start_page,
                     page_size,
                 )
@@ -165,7 +164,7 @@ def task_medical_device(
             insert_count, update_count = batch_insert_or_update_cfdi_institutions(db, data_list)
 
             logger.info(
-                "医疗器械数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
+                "  医疗器械数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
                 start_page,
                 page_size,
                 insert_count,
@@ -175,8 +174,8 @@ def task_medical_device(
             return insert_count, update_count
 
     except sqlite3.Error as e:
-        logger.error("数据库操作失败: %s", e, exc_info=True)
+        logger.error("  数据库操作失败: %s", e, exc_info=True)
         raise
     except Exception as e:
-        logger.error("医疗器械数据采集失败: %s", e, exc_info=True)
+        logger.error("  医疗器械数据采集失败: %s", e, exc_info=True)
         raise

@@ -280,15 +280,15 @@ def log_worker_result(
     success_rate = ((inserted / total) * 100) if total > 0 else 0.0
 
     # 记录详细执行结果
-    logger.info("=" * 60)
+    logger.info("-" * 60)
     logger.info(f"[{app_name}] 执行完成")
-    logger.info("=" * 60)
-    logger.info(f"执行状态: {status}")
-    logger.info(f"总任务数: {total}")
-    logger.info(f"成功处理: {inserted}")
-    logger.info(f"跳过处理: {skipped}")
-    logger.info(f"处理失败: {error}")
-    logger.info(f"成功率: {success_rate:.2f}%")
+    logger.info("-" * 60)
+    logger.info(f"  执行状态: {status}")
+    logger.info(f"  总任务数: {total}")
+    logger.info(f"  成功处理: {inserted}")
+    logger.info(f"  跳过处理: {skipped}")
+    logger.info(f"  处理失败: {error}")
+    logger.info(f"  成功率: {success_rate:.2f}%")
     logger.info("=" * 60)
     logger.info(f"[{app_name}] worker 结束")
     logger.info("=" * 60)

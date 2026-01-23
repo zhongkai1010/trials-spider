@@ -15,7 +15,6 @@ import os
 import sys
 from pathlib import Path
 
-from constants import APP_NAME
 from workers.compare import run as run_compare
 from workers.institution import run as run_institution
 from workers.investigator import run as run_investigator
@@ -25,6 +24,7 @@ from workers.sponsor import run as run_sponsor
 
 from common.config import load_config
 from common.log import run_worker_task, setup_logger_from_config
+from constants import APP_NAME
 
 
 def main():

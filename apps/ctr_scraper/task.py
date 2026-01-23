@@ -15,7 +15,6 @@ from common.browser import (
     is_browser_connection_error,
 )
 from common.sqlite import DatabaseConfig, SQLiteClient
-
 from utils.browser import browser_resource_manager
 from utils.config import ScraperConfig
 from utils.page import process_single_page

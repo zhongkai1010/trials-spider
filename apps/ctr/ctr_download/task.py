@@ -14,7 +14,6 @@ from common.browser import (
     create_browser_context_from_config,
 )
 from common.sqlite import DatabaseConfig, SQLiteClient
-
 from utils.database import (
     batch_update_ctr_trials_is_download,
     get_ctr_trials_undownloaded_data,

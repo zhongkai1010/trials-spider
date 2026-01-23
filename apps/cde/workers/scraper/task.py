@@ -9,9 +9,9 @@ from typing import Any, Dict
 
 from tqdm import tqdm
 
-from common.async_browser import create_browser_async
-
 from constants import APP_NAME
+
+from common.async_browser import create_browser_async
 from utils.browser import create_context_and_goto_async, jump_to_page_async
 from utils.file import get_filename_async, save_page_async
 

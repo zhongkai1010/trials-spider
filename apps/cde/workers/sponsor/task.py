@@ -7,12 +7,13 @@
 import logging
 from typing import Dict
 
-from constants import APP_NAME
-from database.sponsor import upsert_cde_trials_sponsor
-from database.trials import fetch_cde_trials_all_range
 from tqdm import tqdm
 
+from constants import APP_NAME
+
 from common.sqlite import DatabaseConfig, SQLiteClient
+from database.sponsor import upsert_cde_trials_sponsor
+from database.trials import fetch_cde_trials_all_range
 from utils.common import val
 from utils.extract import extract_sponsors
 

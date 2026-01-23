@@ -4,6 +4,8 @@ import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
 from common.sqlite import SQLiteClient
+from database.inspection import sync_inspections_from_json
+from database.investigator import sync_investigators_from_json
 from utils.address import parse_address
 
 
@@ -456,6 +458,38 @@ def update_cfdi_institution_data(
     WHERE registration_number = ?
     """
     db.execute_and_commit(update_sql, tuple(update_values))
+
+    # 获取机构名称（从 data 中获取，如果没有则从数据库查询）
+    institution_name = data.get("institution_name", "")
+    if not institution_name:
+        # 从数据库查询机构名称
+        query_sql = "SELECT institution_name FROM cfdi_institutions WHERE registration_number = ? LIMIT 1"
+        result = db.execute(query_sql, (registration_number,))
+        row = result.fetchone()
+        if row:
+            institution_name = row[0] or ""
+
+    # 如果更新了 registered_specialty_and_principal_investigator 字段，同步更新明细表
+    if "registered_specialty_and_principal_investigator" in data:
+        json_data = data.get("registered_specialty_and_principal_investigator")
+        try:
+            sync_investigators_from_json(db, registration_number, institution_name, json_data)
+        except Exception as e:
+            # 记录错误但不中断主流程
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"同步研究者明细数据失败: registration_number={registration_number}, error={e}")
+
+    # 如果更新了 supervision_inspection_info 字段，同步更新明细表
+    if "supervision_inspection_info" in data:
+        json_data = data.get("supervision_inspection_info")
+        try:
+            sync_inspections_from_json(db, registration_number, institution_name, json_data)
+        except Exception as e:
+            # 记录错误但不中断主流程
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"同步监督检查明细数据失败: registration_number={registration_number}, error={e}")
 
 
 # ==================== 下载相关查询函数 ====================

@@ -14,8 +14,6 @@ from typing import Any, Dict
 
 from constants import APP_NAME
 from database.db import initialize_database_and_table
-
-from common.log import remove_console_handlers, restore_handlers_from_config
 from utils.config import load_scraper_config
 
 from .task import task_drug, task_medical_device
@@ -90,7 +88,6 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
 
     # 步骤3: 执行药物数据抓取
     logger.info("步骤3: 执行药物数据抓取")
-    remove_console_handlers(logger)
     drug_insert_count = 0
     drug_update_count = 0
     try:
@@ -102,7 +99,6 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
             page_size=cfg.get("drug_page_size", 100),
             logger=logger,
         )
-        restore_handlers_from_config(logger, config, clear_all=False)
         logger.info("  药物数据抓取完成，插入=%d，更新=%d", drug_insert_count, drug_update_count)
     except Exception as e:
         logger.error("  药物数据抓取失败: %s", e, exc_info=True)
@@ -111,7 +107,6 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
 
     # 步骤4: 执行医疗器械数据抓取
     logger.info("步骤4: 执行医疗器械数据抓取")
-    remove_console_handlers(logger)
     medical_insert_count = 0
     medical_update_count = 0
 
@@ -124,7 +119,6 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
             page_size=cfg.get("medical_page_size", 100),
             logger=logger,
         )
-        restore_handlers_from_config(logger, config, clear_all=False)
         logger.info(
             "  医疗器械数据抓取完成，插入=%d，更新=%d",
             medical_insert_count,
@@ -133,8 +127,6 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
     except Exception as e:
         logger.error("  医疗器械数据抓取失败: %s", e, exc_info=True)
 
-    finally:
-        restore_handlers_from_config(logger, config, clear_all=False)
     # 步骤结束标记
     logger.info("-" * 60)
 

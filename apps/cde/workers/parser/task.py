@@ -10,8 +10,7 @@ from typing import Dict, List, Optional
 from tqdm import tqdm
 
 from common.file import get_file_content
-from common.sqlite import SQLiteClient, DatabaseConfig
-
+from common.sqlite import DatabaseConfig, SQLiteClient
 from constants import APP_NAME, FILE_ENCODING
 from database.trials import upsert_cde_trials
 from utils.file import handle_file_after_parsing
@@ -54,14 +53,10 @@ def task(
             try:
                 html_content = get_file_content(str(file), encoding=FILE_ENCODING)
                 parsed_data = parse_from_html(html_content)
-                registration_number = (parsed_data.get("registration_number") or "").strip() or (
-                    file.stem if (file.suffix or "").lower() == ".html" else ""
-                )
+                registration_number = (parsed_data.get("registration_number") or "").strip() or (file.stem if (file.suffix or "").lower() == ".html" else "")
                 if not registration_number:
                     error_count += 1
-                    logger.warning(
-                        "线程 %d: 文件 %s 跳过，原因: 缺少注册号", process_id, file
-                    )
+                    logger.warning("线程 %d: 文件 %s 跳过，原因: 缺少注册号", process_id, file)
                     pbar.set_postfix(文件=file.name)
                     pbar.update(1)
                     continue
@@ -74,15 +69,11 @@ def task(
                 pbar.set_postfix(文件=file.name)
             except (ValueError, OSError, FileNotFoundError, PermissionError) as e:
                 error_count += 1
-                logger.error(
-                    "线程 %d: 文件 %s 失败，原因: %s", process_id, file, str(e)
-                )
+                logger.error("线程 %d: 文件 %s 失败，原因: %s", process_id, file, str(e))
                 pbar.set_postfix(文件="异常")
             except Exception as e:
                 error_count += 1
-                logger.error(
-                    "线程 %d: 文件 %s 异常: %s", process_id, file, e, exc_info=True
-                )
+                logger.error("线程 %d: 文件 %s 异常: %s", process_id, file, e, exc_info=True)
                 pbar.set_postfix(文件="异常")
             pbar.update(1)
         logger.info(

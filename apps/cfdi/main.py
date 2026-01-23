@@ -14,17 +14,21 @@ import os
 import sys
 from pathlib import Path
 
-from constants import APP_NAME
-from database.db import initialize_database_and_table
 from workers.address import run as run_address
 from workers.download import run as run_download
 from workers.geocoder import run as run_geocoder
+from workers.inspection import run as run_inspection
+from workers.investigator import run as run_investigator
+from workers.merge import run as run_merge
 from workers.parser import run as run_parser
 from workers.province import run as run_province
 from workers.scraper import run as run_scraper
+from workers.unregister import run as run_unregister
 
 from common.config import load_config
 from common.log import run_worker_task, setup_logger_from_config
+from constants import APP_NAME
+from database.db import initialize_database_and_table
 
 
 def main():
@@ -102,6 +106,24 @@ def main():
         run_func=lambda lg, cfg: run_address(lg, cfg, init_database=False),
     )
 
+    # 步骤5.5: 调用 run 执行研究者数据同步任务（根据 investigator.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="investigator",
+        run_func=lambda lg, cfg: run_investigator(lg, cfg, init_database=False),
+    )
+
+    # 步骤5.6: 调用 run 执行监督检查数据同步任务（根据 inspection.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="inspection",
+        run_func=lambda lg, cfg: run_inspection(lg, cfg, init_database=False),
+    )
+
     # 步骤6: 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
@@ -118,6 +140,25 @@ def main():
         app_name_value=APP_NAME,
         section="geocoder",
         run_func=lambda lg, cfg: run_geocoder(lg, cfg, init_database=False),
+    )
+
+    # 步骤8: 调用 run 执行文件合并任务（根据 merge.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="merge",
+        run_func=lambda lg, cfg: run_merge(lg, cfg, init_database=False),
+        add_blank_lines=False,
+    )
+
+    # 步骤9: 调用 run 执行注销记录检测任务（根据 unregister.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="unregister",
+        run_func=lambda lg, cfg: run_unregister(lg, cfg, init_database=False),
         add_blank_lines=False,
     )
 

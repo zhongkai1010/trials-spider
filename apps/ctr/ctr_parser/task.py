@@ -13,9 +13,8 @@ from typing import Dict, List, Optional, Tuple
 
 import logging
 
-from common.file import get_file_content, delete_file
+from common.file import delete_file, get_file_content
 from common.sqlite import DatabaseConfig, SQLiteClient
-
 from utils.html import parse_from_html
 from utils.database import (
     insert_or_replace_ctr_trials_details,

@@ -10,14 +10,14 @@ from contextlib import closing
 from pathlib import Path
 from typing import Optional, Tuple
 
-from database.institution import (
-    get_institution_address_info,
-    update_cfdi_institution_data,
-)
 from tqdm import tqdm
 
 from common.file import delete_file, get_file_content
 from common.sqlite import DatabaseConfig, SQLiteClient
+from database.institution import (
+    get_institution_address_info,
+    update_cfdi_institution_data,
+)
 from utils.address import parse_address
 from utils.page import parse_from_html
 

@@ -10,13 +10,13 @@ from contextlib import closing
 from typing import Optional
 
 import requests
+from tqdm import tqdm
+
+from common.sqlite import DatabaseConfig, SQLiteClient
 from database.institution import (
     get_institutions_without_city_or_district,
     update_institution_province_city_district,
 )
-from tqdm import tqdm
-
-from common.sqlite import DatabaseConfig, SQLiteClient
 
 # 腾讯地图 API 配置
 TENCENT_MAP_API_KEY = "2E3BZ-7KDWX-NZ34R-7GXUH-AFPT7-XEBBZ"
