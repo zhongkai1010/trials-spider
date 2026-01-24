@@ -3,11 +3,8 @@
 提供命令行入口，用于单独运行注销记录检测任务。
 """
 
-import logging
 import sys
 from pathlib import Path
-
-from configparser import ConfigParser
 
 from common.config import load_config
 from common.log import setup_logger_from_config

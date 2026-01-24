@@ -67,7 +67,8 @@ def upsert_cde_trials(db: SQLiteClient, data: Dict) -> None:
     def _op() -> None:
         if not _cde_trials_exists(db, rn):
             cols = ", ".join(["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["created_at", "updated_at"])
-            ph = ", ".join(["?"] * len(CDE_TRIALS_DATA_FIELDS)) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
+            # 占位符：registration_number(1) + CDE_TRIALS_DATA_FIELDS(N) + created_at/updated_at 用 CURRENT_TIMESTAMP
+            ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS))) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
             db.execute_and_commit(f"INSERT INTO cde_trials ({cols}) VALUES ({ph})", (rn,) + fp)
         else:
             set_clause = ", ".join([f"{f} = ?" for f in CDE_TRIALS_DATA_FIELDS])

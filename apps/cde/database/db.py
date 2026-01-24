@@ -1,6 +1,7 @@
 """CDE 数据库基础：重试、初始化及建表。"""
 
 import logging
+import threading
 import time
 from pathlib import Path
 from typing import Callable, TypeVar
@@ -11,19 +12,24 @@ from common.sqlite import DatabaseConfig, SQLiteClient
 
 T = TypeVar("T")
 
+# 多线程写 SQLite 时串行化写操作，避免 database is locked
+_db_write_lock = threading.Lock()
+
 
 def retry_on_database_lock(
     operation: Callable[[], T], operation_name: str = "数据库操作"
 ) -> T:
-    """数据库锁定错误时重试。"""
+    """数据库锁定错误时重试；写操作在进程内串行化以降低 SQLite 锁冲突。"""
     last_exception: Exception | None = None
     for attempt in range(CDE_DB_MAX_RETRIES):
         try:
-            return operation()
+            with _db_write_lock:
+                return operation()
         except Exception as e:
             last_exception = e
             msg = str(e).lower()
-            if ("locked" in msg or "database is locked" in msg) and attempt < CDE_DB_MAX_RETRIES - 1:
+            is_lock_error = "locked" in msg or "database is locked" in msg or "busy" in msg
+            if is_lock_error and attempt < CDE_DB_MAX_RETRIES - 1:
                 time.sleep(CDE_DB_RETRY_DELAY * (2**attempt))
                 continue
             raise

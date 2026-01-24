@@ -8,10 +8,10 @@ APP_NAME: str = "CDE临床试验数据"
 FILE_ENCODING: str = "utf-8"
 
 # 数据库锁定时的最大重试次数
-CDE_DB_MAX_RETRIES: int = 3
+CDE_DB_MAX_RETRIES: int = 5
 
 # 数据库重试基础间隔（秒），实际延迟按 2^attempt 倍增
-CDE_DB_RETRY_DELAY: float = 0.1
+CDE_DB_RETRY_DELAY: float = 0.5
 
 # cde_trials 表：插入/更新使用的字段名列表（不含 registration_number）
 CDE_TRIALS_DATA_FIELDS: list[str] = [
