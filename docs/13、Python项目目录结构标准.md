@@ -334,9 +334,8 @@ spider-trials/
 ├── requirements.txt       # 项目依赖
 ├── Pipfile               # Pipenv 依赖管理
 ├── Pipfile.lock          # Pipenv 锁定文件
-├── pyproject.toml         # 项目配置
+├── pyproject.toml         # 项目配置（依赖、Ruff/Black/isort）
 ├── pyrightconfig.json     # 类型检查配置
-├── .pylintrc              # 代码检查配置
 ├── apps/                  # 应用程序目录
 │   ├── cde_scraper/      # CDE 数据采集
 │   ├── cde_parser/       # CDE 数据解析

@@ -50,9 +50,7 @@ def main():
     # 步骤1.5: 初始化数据库
     database_path_str = config.get("database", "database_path", fallback="").strip()
     if database_path_str:
-        create_if_not_exists = config.getboolean(
-            "database", "create_if_not_exists", fallback=True
-        )
+        create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
         use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
 
         try:
