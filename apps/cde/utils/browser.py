@@ -70,15 +70,68 @@ async def get_total_pages_async(
 async def jump_to_page_async(page: Any, page_num: int, logger: logging.Logger) -> bool:
     """执行页面脚本跳转到指定页码（异步）。CDE 专用，依赖 gotopage。"""
     try:
-        has_gotopage = await page.evaluate("typeof gotopage !== 'undefined'")
+        # 在执行 evaluate 之前，确保页面已经完全加载且稳定
+        # 这可以避免 "Execution context was destroyed" 错误
+        try:
+            await page.wait_for_load_state("domcontentloaded", timeout=5000)
+        except Exception:
+            # 如果等待超时，继续执行（页面可能已经加载完成）
+            pass
+
+        # 检查 gotopage 函数是否存在
+        # 使用 try-except 捕获导航异常
+        try:
+            has_gotopage = await page.evaluate("typeof gotopage !== 'undefined'")
+        except Exception as nav_error:
+            # 捕获导航相关的异常（如 Execution context was destroyed）
+            error_msg = str(nav_error)
+            if "Execution context was destroyed" in error_msg or "navigation" in error_msg.lower():
+                logger.warning(
+                    "执行 gotopage(%d) 时页面正在导航，等待页面稳定后重试", page_num
+                )
+                # 等待页面稳定后重试一次
+                try:
+                    await page.wait_for_load_state("networkidle", timeout=10000)
+                    has_gotopage = await page.evaluate("typeof gotopage !== 'undefined'")
+                except Exception as retry_error:
+                    logger.error(
+                        "重试检查 gotopage 函数失败，错误 = %s", retry_error, exc_info=True
+                    )
+                    return False
+            else:
+                # 其他异常直接抛出
+                raise
+
         if has_gotopage:
             logger.info("执行页面脚本 gotopage(%d)", page_num)
-            await page.evaluate(f"gotopage({page_num})")
-            await page.wait_for_load_state("networkidle")
-            logger.info("页面跳转完成，已跳转到第 %d 页", page_num)
-            return True
-        logger.warning("gotopage 函数不存在，跳过页面跳转")
-        return False
+            try:
+                await page.evaluate(f"gotopage({page_num})")
+                await page.wait_for_load_state("networkidle")
+                logger.info("页面跳转完成，已跳转到第 %d 页", page_num)
+                return True
+            except Exception as eval_error:
+                error_msg = str(eval_error)
+                if "Execution context was destroyed" in error_msg or "navigation" in error_msg.lower():
+                    logger.warning(
+                        "执行 gotopage(%d) 时页面正在导航，等待后重试", page_num
+                    )
+                    # 等待页面稳定后重试
+                    try:
+                        await page.wait_for_load_state("networkidle", timeout=10000)
+                        await page.evaluate(f"gotopage({page_num})")
+                        await page.wait_for_load_state("networkidle")
+                        logger.info("页面跳转完成（重试后），已跳转到第 %d 页", page_num)
+                        return True
+                    except Exception as retry_error:
+                        logger.error(
+                            "重试执行 gotopage(%d) 失败，错误 = %s", page_num, retry_error, exc_info=True
+                        )
+                        return False
+                else:
+                    raise
+        else:
+            logger.warning("gotopage 函数不存在，跳过页面跳转")
+            return False
     except Exception as e:
         logger.error("执行 gotopage(%d) 失败，错误 = %s", page_num, e, exc_info=True)
         return False
