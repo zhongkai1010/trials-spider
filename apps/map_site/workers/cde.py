@@ -188,7 +188,7 @@ def _process_cde_range(
             unit="条",
             ncols=100,
             position=thread_id - 1,
-            leave=False,
+            leave=True,
         ) as pbar:
             for row in rows:
                 row_stats = _process_cde_row(logger, row, db_client, pbar)

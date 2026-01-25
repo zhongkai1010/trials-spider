@@ -37,6 +37,7 @@ def main():
             "database", "create_if_not_exists", fallback=True
         )
         use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+        busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
 
         try:
             logger.info("初始化数据库...")
@@ -45,6 +46,7 @@ def main():
                 database_path=Path(database_path_str),
                 create_if_not_exists=create_if_not_exists,
                 use_wal_mode=use_wal_mode,
+                busy_timeout_ms=busy_timeout_ms,
             )
             logger.info("数据库初始化完成")
         except RuntimeError as exc:

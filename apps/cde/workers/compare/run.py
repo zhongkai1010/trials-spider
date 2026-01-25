@@ -78,6 +78,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
             database_path=Path(database_path),
             create_if_not_exists=create_if_not_exists,
             use_wal_mode=use_wal_mode,
+            busy_timeout_ms=cfg.get("busy_timeout_ms", 30000),
         )
         logger.info("  数据库初始化成功，路径=%s", database_path_str)
     except RuntimeError as exc:
@@ -91,7 +92,11 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     # 统计需要比较的记录数
     # 这里需要根据具体的比较逻辑来实现，暂时使用一个占位的统计方法
     total_count = 0
-    db_config = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=False)
+    db_config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=False,
+        busy_timeout_ms=cfg.get("busy_timeout_ms", 30000),
+    )
     db = SQLiteClient(database_path_str, db_config)
     try:
         # 这里应该调用一个统计需要比较记录的函数
@@ -120,6 +125,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
             database_path_str,
             logger,
             use_wal_mode,
+            cfg.get("busy_timeout_ms", 30000),
             i,
         )
         for i, (start, end) in enumerate(task_ranges)
@@ -127,7 +133,9 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
     logger.info("  线程数: %d", thread_count)
     logger.info("  任务数: %d", len(task_ranges))
-    logger.info("  任务分配: %s", task_ranges)
+    logger.info("  任务分配:")
+    for i, (start, end) in enumerate(task_ranges, 1):
+        logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
     logger.info("-" * 60)
 
     # 步骤5: 并发执行比较任务

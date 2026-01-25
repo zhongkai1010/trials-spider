@@ -43,10 +43,15 @@ def initialize_database_and_table(
     database_path: Path,
     create_if_not_exists: bool = True,
     use_wal_mode: bool = True,
+    busy_timeout_ms: int = 30000,
 ) -> str:
     """初始化数据库与 cde_trials、cde_trials_change_logs、cde_trials_deletion_logs、cde_trials_institutions、cde_trials_investigators、cde_trials_sponsors 表，返回数据库路径字符串。"""
     path_str = str(database_path)
-    config = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=create_if_not_exists)
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=create_if_not_exists,
+        busy_timeout_ms=busy_timeout_ms,
+    )
     db = SQLiteClient(path_str, config)
     try:
         create_table_sql = """

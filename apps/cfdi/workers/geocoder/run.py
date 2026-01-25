@@ -83,6 +83,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
             use_wal_mode=use_wal_mode,
             logger=logger,
             request_delay=request_delay,
+            busy_timeout_ms=database_config.get("busy_timeout_ms", 30000),
         )
         logger.info("  地理编码任务完成，成功=%d，失败=%d", geocoder_success, geocoder_error)
     except Exception as e:

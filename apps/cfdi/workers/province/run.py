@@ -80,6 +80,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
             database_path=str(database_path_resolved),
             use_wal_mode=use_wal_mode,
             logger=logger,
+            busy_timeout_ms=database_config.get("busy_timeout_ms", 30000),
         )
         logger.info(
             "  省份补全任务完成，成功=%d，失败=%d", province_success, province_error

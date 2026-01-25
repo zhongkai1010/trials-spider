@@ -74,10 +74,12 @@ def load_scraper_config(config: configparser.ConfigParser) -> Dict[str, Any]:
             cfg["database_path"] = Path("")
         cfg["create_if_not_exists"] = config.getboolean("database", "create_if_not_exists", fallback=True)
         cfg["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
+        cfg["busy_timeout_ms"] = config.getint("database", "busy_timeout_ms", fallback=30000)
     else:
         cfg["database_path"] = Path("")
         cfg["create_if_not_exists"] = True
         cfg["use_wal_mode"] = True
+        cfg["busy_timeout_ms"] = 30000
 
     # 从 [drug] 部分读取
     if config.has_section("drug"):
@@ -170,9 +172,11 @@ def load_parser_config(config: configparser.ConfigParser, config_path: Optional[
             database_path = Path("")
 
         use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+        busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     else:
         database_path = Path("")
         use_wal_mode = True
+        busy_timeout_ms = 30000
 
     return {
         "html_dir": html_dir,
@@ -181,6 +185,7 @@ def load_parser_config(config: configparser.ConfigParser, config_path: Optional[
         "delete_file": delete_file,
         "max_workers": max_workers,
         "use_wal_mode": use_wal_mode,
+        "busy_timeout_ms": busy_timeout_ms,
     }
 
 
@@ -248,9 +253,11 @@ def load_download_config(config: configparser.ConfigParser, config_path: Optiona
         download_config["database_path"] = database_path
 
         download_config["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
+        download_config["busy_timeout_ms"] = config.getint("database", "busy_timeout_ms", fallback=30000)
     else:
         download_config["database_path"] = Path("")
         download_config["use_wal_mode"] = True
+        download_config["busy_timeout_ms"] = 30000
 
     return download_config
 
@@ -282,10 +289,12 @@ def load_database_config(config: configparser.ConfigParser, config_path: Optiona
         database_config["database_path"] = database_path
         database_config["create_if_not_exists"] = config.getboolean("database", "create_if_not_exists", fallback=True)
         database_config["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
+        database_config["busy_timeout_ms"] = config.getint("database", "busy_timeout_ms", fallback=30000)
     else:
         database_config["database_path"] = Path("")
         database_config["create_if_not_exists"] = True
         database_config["use_wal_mode"] = True
+        database_config["busy_timeout_ms"] = 30000
 
     return database_config
 
@@ -327,6 +336,7 @@ def initialize_database_if_needed(
             database_path=database_path,
             create_if_not_exists=database_config.get("create_if_not_exists", True),
             use_wal_mode=database_config.get("use_wal_mode", True),
+            busy_timeout_ms=database_config.get("busy_timeout_ms", 30000),
         )
         logger.info("  数据库初始化成功，路径=%s", database_path_str)
         return database_path_str

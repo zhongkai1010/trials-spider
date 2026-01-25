@@ -74,10 +74,7 @@ def _extract_names_from_secondary_sponsor(
 
     try:
         secondary_sponsor = json.loads(row["secondary_sponsor"])
-        if (
-            isinstance(secondary_sponsor, dict)
-            and "institution_hospital" in secondary_sponsor
-        ):
+        if isinstance(secondary_sponsor, dict) and "institution_hospital" in secondary_sponsor:
             name = secondary_sponsor.get("institution_hospital")
             if name and str(name).strip():
                 name = str(name).strip()
@@ -129,9 +126,7 @@ def _process_ctr_row(
     for name, location_info in names_dict.items():
         # 先检查是否存在，避免不必要的计算
         try:
-            if check_name_exists(
-                db_client, name, registration_number, "ctr_trials_details"
-            ):
+            if check_name_exists(db_client, name, registration_number, "ctr_trials_details"):
                 # 已存在，跳过处理
                 stats["skipped"] += 1
                 continue
@@ -197,7 +192,7 @@ def _process_ctr_range(
             unit="条",
             ncols=100,
             position=thread_id - 1,
-            leave=False,
+            leave=True,
         ) as pbar:
             for row in rows:
                 row_stats = _process_ctr_row(logger, row, db_client, pbar)

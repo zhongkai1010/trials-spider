@@ -114,6 +114,7 @@ def task(
     use_wal_mode: bool,
     logger: logging.Logger,
     request_delay: float = 0.1,
+    busy_timeout_ms: int = 30000,
 ) -> tuple[int, int]:
     """通过腾讯地图 API 补全 province、city 或 district 为空字符串的记录的省市区信息
 
@@ -133,6 +134,7 @@ def task(
     config = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
     )
 
     success_count = 0

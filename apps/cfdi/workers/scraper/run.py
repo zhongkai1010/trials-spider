@@ -86,6 +86,7 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
                 database_path=Path(database_path),
                 create_if_not_exists=create_if_not_exists,
                 use_wal_mode=use_wal_mode,
+                busy_timeout_ms=cfg.get("busy_timeout_ms", 30000),
             )
             logger.info("  数据库初始化成功，路径=%s", database_path_str)
         except RuntimeError as exc:
@@ -113,6 +114,7 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
             timeout=cfg.get("timeout", 30.0),
             retry_count=cfg.get("retry_count", 3),
             request_delay=cfg.get("request_delay", 1.0),
+            busy_timeout_ms=cfg.get("busy_timeout_ms", 30000),
         )
         logger.info("  药物数据抓取完成，插入=%d，更新=%d", drug_insert_count, drug_update_count)
     except Exception as e:
@@ -137,6 +139,7 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
             timeout=cfg.get("timeout", 30.0),
             retry_count=cfg.get("retry_count", 3),
             request_delay=cfg.get("request_delay", 1.0),
+            busy_timeout_ms=cfg.get("busy_timeout_ms", 30000),
         )
         logger.info(
             "  医疗器械数据抓取完成，插入=%d，更新=%d",

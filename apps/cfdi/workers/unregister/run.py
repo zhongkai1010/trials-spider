@@ -199,6 +199,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
             use_wal_mode=use_wal_mode,
             api_registration_numbers=api_registration_numbers,
             logger=logger,
+            busy_timeout_ms=db_cfg.get("busy_timeout_ms", 30000),
         )
         logger.info("  注销记录检测任务完成，标记删除=%d，失败=%d", unregister_marked, unregister_error)
     except Exception as e:

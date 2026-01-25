@@ -147,6 +147,7 @@ def task(
     database_path: str,
     use_wal_mode: bool,
     logger: logging.Logger,
+    busy_timeout_ms: int = 30000,
 ) -> tuple[int, int]:
     """补全 province 为空字符串的记录的省市区信息
 
@@ -157,6 +158,7 @@ def task(
         database_path: 数据库路径
         use_wal_mode: 是否使用 WAL 模式
         logger: 日志对象
+        busy_timeout_ms: 数据库锁定等待超时（毫秒）
 
     Returns:
         tuple[int, int]: (成功数量, 失败数量)
@@ -165,6 +167,7 @@ def task(
     config = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
     )
 
     success_count = 0

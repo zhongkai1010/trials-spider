@@ -205,9 +205,7 @@ def _process_cn_pure_range(
             str(database_path),
             DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=False),
         )
-        rows = fetch_map_site_names_cn_pure_rows_by_range(
-            db_client, start_index, end_index
-        )
+        rows = fetch_map_site_names_cn_pure_rows_by_range(db_client, start_index, end_index)
 
         with tqdm(
             total=total_count,
@@ -215,7 +213,7 @@ def _process_cn_pure_range(
             unit="条",
             ncols=100,
             position=process_id - 1,
-            leave=False,
+            leave=True,
         ) as pbar:
             for row in rows:
                 row_stats = _process_cn_pure_row(logger, db_client, row, separators)

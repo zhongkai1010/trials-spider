@@ -68,7 +68,7 @@ select = ["E", "F", "I"]  # pycodestyle errors, pyflakes, isort
 ignore = ["I001"]  # 忽略导入排序检查
 
 [tool.ruff.lint.isort]
-known-first-party = ["utils", "common", "run", "task", "database","constants"]
+known-first-party = ["apps", "common", "constants", "database", "run", "task", "utils", "workers"]
 force-single-line = false
 combine-as-imports = true
 split-on-trailing-comma = true

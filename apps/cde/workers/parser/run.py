@@ -101,6 +101,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
             database_path=database_path,
             create_if_not_exists=create_if_not_exists,
             use_wal_mode=use_wal_mode,
+            busy_timeout_ms=parser_config.get("busy_timeout_ms", 30000),
         )
         logger.info("  数据库初始化成功，路径=%s", database_path_str)
     except RuntimeError as exc:
@@ -142,6 +143,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
             logger,
             save_dir_str,
             use_wal_mode,
+            parser_config.get("busy_timeout_ms", 30000),
             i,
         )
         for i, (start, end) in enumerate(tasks_ranges)
@@ -149,7 +151,9 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
     logger.info("  线程数: %d", thread_count)
     logger.info("  任务数: %d", len(tasks_ranges))
-    logger.info("  任务分配: %s", tasks_ranges)
+    logger.info("  任务分配:")
+    for i, (start, end) in enumerate(tasks_ranges, 1):
+        logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
     logger.info("-" * 60)
 
     # 步骤5: 并发执行解析任务

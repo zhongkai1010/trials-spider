@@ -246,6 +246,7 @@ def initialize_database_and_table(
     database_path: Path,
     create_if_not_exists: bool = True,
     use_wal_mode: bool = True,
+    busy_timeout_ms: int = 30000,
 ) -> str:
     """初始化数据库和表结构
 
@@ -254,6 +255,7 @@ def initialize_database_and_table(
         database_path: 数据库文件路径
         create_if_not_exists: 如果数据库不存在是否创建
         use_wal_mode: 是否启用 WAL 模式
+        busy_timeout_ms: 数据库锁定等待超时（毫秒）
 
     Returns:
         str: 数据库路径字符串
@@ -278,6 +280,7 @@ def initialize_database_and_table(
         config = DatabaseConfig(
             use_wal_mode=use_wal_mode,
             create_if_not_exists=create_if_not_exists,
+            busy_timeout_ms=busy_timeout_ms,
         )
         db = SQLiteClient(database_path_str, config)
         logger.info("  数据库连接初始化成功")

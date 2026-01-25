@@ -25,6 +25,7 @@ def task(
     database_path: str,
     logger: logging.Logger,
     use_wal_mode: bool = True,
+    busy_timeout_ms: int = 30000,
     position: int = 0,
 ) -> Dict[str, int]:
     """处理 [start_index, end_index] 范围内所有 cde_trials，提取并写入申办方。
@@ -51,11 +52,15 @@ def task(
         desc=f"{APP_NAME}-申办方[{start_index}-{end_index}]",
         unit="条",
         position=position,
-        leave=False,
+        leave=True,
     )
     success_count = 0
     error_count = 0
-    config = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=False)
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
+    )
     db = SQLiteClient(database_path, config)
 
     try:

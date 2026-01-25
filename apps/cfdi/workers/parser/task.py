@@ -121,6 +121,7 @@ def task(
     delete_file_flag: bool,
     use_wal_mode: bool,
     logger: logging.Logger,
+    busy_timeout_ms: int = 30000,
 ) -> Tuple[int, int]:
     """解析所有 HTML 文件
 
@@ -165,6 +166,7 @@ def task(
         config = DatabaseConfig(
             use_wal_mode=use_wal_mode,
             create_if_not_exists=False,
+            busy_timeout_ms=busy_timeout_ms,
         )
         with closing(SQLiteClient(database_path, config)) as db:
             # 顺序处理每个备案号

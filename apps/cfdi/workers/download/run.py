@@ -81,6 +81,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
                 database_path=Path(database_path),
                 create_if_not_exists=create_if_not_exists,
                 use_wal_mode=use_wal_mode,
+                busy_timeout_ms=download_config.get("busy_timeout_ms", 30000),
             )
             logger.info("  数据库初始化成功，路径=%s", database_path_str)
         except RuntimeError as exc:
@@ -115,6 +116,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     config_db = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
+        busy_timeout_ms=download_config.get("busy_timeout_ms", 30000),
     )
 
     with closing(SQLiteClient(database_path_str, config_db)) as db:

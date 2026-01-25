@@ -91,6 +91,7 @@ def task(
     database_path: str,
     use_wal_mode: bool,
     logger: logging.Logger,
+    busy_timeout_ms: int = 30000,
 ) -> Tuple[int, int]:
     """按日期子目录两两比较 HTML，有差异则 upsert 到 cfdi_institution_changes
 
@@ -121,7 +122,11 @@ def task(
 
     written = 0
     errors = 0
-    config = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=False)
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
+    )
 
     try:
         with closing(SQLiteClient(database_path, config)) as db:

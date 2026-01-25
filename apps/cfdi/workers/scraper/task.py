@@ -25,6 +25,7 @@ def task_drug(
     timeout: float = 30.0,
     retry_count: int = 3,
     request_delay: float = 1.0,
+    busy_timeout_ms: int = 30000,
 ) -> Tuple[int, int]:
     """采集药物临床试验机构备案数据
 
@@ -44,7 +45,11 @@ def task_drug(
         Tuple[int, int]: (插入数量, 更新数量)
     """
     # 创建数据库连接
-    config_db = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=True)
+    config_db = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=True,
+        busy_timeout_ms=busy_timeout_ms,
+    )
 
     try:
         with closing(SQLiteClient(database_path, config_db)) as db:
@@ -112,6 +117,7 @@ def task_medical_device(
     timeout: float = 30.0,
     retry_count: int = 3,
     request_delay: float = 1.0,
+    busy_timeout_ms: int = 30000,
 ) -> Tuple[int, int]:
     """采集医疗器械临床试验机构备案数据
 
@@ -131,7 +137,11 @@ def task_medical_device(
         Tuple[int, int]: (插入数量, 更新数量)
     """
     # 创建数据库连接
-    config_db = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=True)
+    config_db = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=True,
+        busy_timeout_ms=busy_timeout_ms,
+    )
 
     try:
         with closing(SQLiteClient(database_path, config_db)) as db:

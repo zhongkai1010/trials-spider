@@ -50,9 +50,11 @@ def task_drug(
     download_path_abs = Path(download_path).resolve()
 
     use_wal_mode = download_config.get("use_wal_mode", True)
+    busy_timeout_ms = download_config.get("busy_timeout_ms", 30000)
     config = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
     )
     thread_db = SQLiteClient(database_path, config)
 
@@ -76,7 +78,7 @@ def task_drug(
             desc=f"线程{thread_id}",
             unit="条",
             ncols=120,
-            leave=False,
+            leave=True,
         )
 
         timeout = download_config.get("timeout", 30.0)
@@ -101,20 +103,14 @@ def task_drug(
                 request_delay=request_delay,
             )
 
-            logger.info(
-                f"  线程 {thread_id} 处理完成: registration_number={registration_number}, "
-                f"success={success}"
-            )
+            logger.info(f"  线程 {thread_id} 处理完成: registration_number={registration_number}, success={success}")
 
             if success:
                 total_success += 1
                 try:
                     update_cfdi_institution_is_download(thread_db, registration_number, 1)
                 except (ValueError, OSError, RuntimeError) as e:
-                    logger.warning(
-                        f"  线程 {thread_id} 更新 is_download 失败: "
-                        f"registration_number={registration_number}, error={e}"
-                    )
+                    logger.warning(f"  线程 {thread_id} 更新 is_download 失败: registration_number={registration_number}, error={e}")
             else:
                 total_error += 1
 
@@ -175,9 +171,11 @@ def task_medical_device(
     download_path_abs = Path(download_path).resolve()
 
     use_wal_mode = download_config.get("use_wal_mode", True)
+    busy_timeout_ms = download_config.get("busy_timeout_ms", 30000)
     config = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
     )
     thread_db = SQLiteClient(database_path, config)
 
@@ -201,7 +199,7 @@ def task_medical_device(
             desc=f"线程{thread_id}",
             unit="条",
             ncols=120,
-            leave=False,
+            leave=True,
         )
 
         timeout = download_config.get("timeout", 30.0)
@@ -226,20 +224,14 @@ def task_medical_device(
                 request_delay=request_delay,
             )
 
-            logger.info(
-                f"  线程 {thread_id} 处理完成: registration_number={registration_number}, "
-                f"success={success}"
-            )
+            logger.info(f"  线程 {thread_id} 处理完成: registration_number={registration_number}, success={success}")
 
             if success:
                 total_success += 1
                 try:
                     update_cfdi_institution_is_download(thread_db, registration_number, 1)
                 except (ValueError, OSError, RuntimeError) as e:
-                    logger.warning(
-                        f"  线程 {thread_id} 更新 is_download 失败: "
-                        f"registration_number={registration_number}, error={e}"
-                    )
+                    logger.warning(f"  线程 {thread_id} 更新 is_download 失败: registration_number={registration_number}, error={e}")
             else:
                 total_error += 1
 

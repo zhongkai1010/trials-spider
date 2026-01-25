@@ -92,6 +92,7 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
         "database", "create_if_not_exists", fallback=True
     )
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
 
     parser_dir = Path(parser_dir_str) if parser_dir_str else None
     database_path = Path(database_path_str) if database_path_str else None
@@ -105,6 +106,7 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
         "delete_source_file": delete_source_file,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
+        "busy_timeout_ms": busy_timeout_ms,
         "sort_by": sort_by,
         "sort_order": sort_order,
         "thread_count": thread_count,
@@ -120,6 +122,7 @@ def load_institution_config(config: ConfigParser) -> Dict[str, Any]:
         "database", "create_if_not_exists", fallback=True
     )
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
     return {
         "name": name,
@@ -127,6 +130,7 @@ def load_institution_config(config: ConfigParser) -> Dict[str, Any]:
         "database_path": database_path,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
+        "busy_timeout_ms": busy_timeout_ms,
     }
 
 
@@ -139,6 +143,7 @@ def load_investigator_config(config: ConfigParser) -> Dict[str, Any]:
         "database", "create_if_not_exists", fallback=True
     )
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
     return {
         "name": name,
@@ -146,6 +151,7 @@ def load_investigator_config(config: ConfigParser) -> Dict[str, Any]:
         "database_path": database_path,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
+        "busy_timeout_ms": busy_timeout_ms,
     }
 
 
@@ -158,6 +164,7 @@ def load_sponsor_config(config: ConfigParser) -> Dict[str, Any]:
         "database", "create_if_not_exists", fallback=True
     )
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
     return {
         "name": name,
@@ -165,6 +172,7 @@ def load_sponsor_config(config: ConfigParser) -> Dict[str, Any]:
         "database_path": database_path,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
+        "busy_timeout_ms": busy_timeout_ms,
     }
 
 
@@ -177,6 +185,7 @@ def load_compare_config(config: ConfigParser) -> Dict[str, Any]:
         "database", "create_if_not_exists", fallback=True
     )
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
     return {
         "name": name,
@@ -184,4 +193,5 @@ def load_compare_config(config: ConfigParser) -> Dict[str, Any]:
         "database_path": database_path,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
+        "busy_timeout_ms": busy_timeout_ms,
     }

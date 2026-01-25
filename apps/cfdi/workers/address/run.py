@@ -79,6 +79,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
             database_path=str(database_path_resolved),
             use_wal_mode=use_wal_mode,
             logger=logger,
+            busy_timeout_ms=database_config.get("busy_timeout_ms", 30000),
         )
         logger.info("  地址解析任务完成，成功=%d，失败=%d", address_success, address_error)
     except Exception as e:

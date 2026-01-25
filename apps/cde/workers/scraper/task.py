@@ -37,7 +37,7 @@ async def task(
         desc=f"{APP_NAME}[{start_page}-{end_page}]",
         unit="页",
         position=position,
-        leave=False,
+        leave=True,
     )
     try:
         browser = await create_browser_async(
@@ -46,9 +46,7 @@ async def task(
             slow_mo=browser_config.get("slow_mo", 500),
         )
         try:
-            context, page = await create_context_and_goto_async(
-                browser, browser_config, url
-            )
+            context, page = await create_context_and_goto_async(browser, browser_config, url)
         except Exception as e:
             logger.error(
                 "任务 %s: 创建上下文并打开页面失败，错误 = %s",
@@ -80,9 +78,7 @@ async def task(
                                 refresh_attempt,
                                 max_refresh_retries,
                             )
-                            await page.reload(
-                                wait_until="networkidle", timeout=page_timeout
-                            )
+                            await page.reload(wait_until="networkidle", timeout=page_timeout)
                             await page.wait_for_load_state("networkidle")
 
                         jump_ok = await jump_to_page_async(page, page_num, logger)
@@ -99,9 +95,7 @@ async def task(
                             ok, msg = False, "未获取到文件名"
                             break
 
-                        filepath = await save_page_async(
-                            page, filename, save_dir
-                        )
+                        filepath = await save_page_async(page, filename, save_dir)
                         ok, msg = True, filepath
                         break
 
@@ -126,9 +120,7 @@ async def task(
                             page_num,
                             msg,
                         )
-                    pbar.set_postfix(
-                        页=page_num, 文件=filename if ok else msg or "失败"
-                    )
+                    pbar.set_postfix(页=page_num, 文件=filename if ok else msg or "失败")
                 except Exception as e:
                     result["processed"] += 1
                     result["error"] += 1

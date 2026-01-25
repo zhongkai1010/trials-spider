@@ -70,6 +70,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         database_path=str(database_path_resolved),
         use_wal_mode=use_wal_mode,
         logger=logger,
+        busy_timeout_ms=db_cfg.get("busy_timeout_ms", 30000),
     )
     logger.info("  变更比较完成，写入=%d，失败=%d", written, err)
     logger.info("-" * 60)

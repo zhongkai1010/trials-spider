@@ -18,6 +18,7 @@ def task(
     use_wal_mode: bool,
     api_registration_numbers: Set[str],
     logger: logging.Logger,
+    busy_timeout_ms: int = 30000,
 ) -> tuple[int, int]:
     """检测并标记已注销的机构
 
@@ -33,7 +34,11 @@ def task(
     Returns:
         tuple[int, int]: (标记删除数量, 失败数量)
     """
-    config = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=False)
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
+    )
     marked_count = 0
 
     try:

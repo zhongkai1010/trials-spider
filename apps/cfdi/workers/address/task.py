@@ -21,6 +21,7 @@ def task(
     database_path: str,
     use_wal_mode: bool,
     logger: logging.Logger,
+    busy_timeout_ms: int = 30000,
 ) -> tuple[int, int]:
     """解析所有记录的地址字段并更新省市区信息
 
@@ -36,6 +37,7 @@ def task(
     config = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
     )
 
     success_count = 0

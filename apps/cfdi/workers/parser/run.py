@@ -82,6 +82,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
                 database_path=database_path,
                 create_if_not_exists=True,
                 use_wal_mode=bool(use_wal_mode) if use_wal_mode is not None else True,
+                busy_timeout_ms=parser_config.get("busy_timeout_ms", 30000),
             )
             logger.info("  数据库初始化成功，路径=%s", database_path_str)
         except RuntimeError as exc:
@@ -110,6 +111,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
             else True,
             use_wal_mode=bool(use_wal_mode) if use_wal_mode is not None else True,
             logger=logger,
+            busy_timeout_ms=parser_config.get("busy_timeout_ms", 30000),
         )
         logger.info("  解析任务完成，成功=%d，失败=%d", parser_success, parser_error)
     except Exception as e:

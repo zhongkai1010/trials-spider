@@ -20,6 +20,7 @@ def task(
     database_path: str,
     logger: logging.Logger,
     use_wal_mode: bool = True,
+    busy_timeout_ms: int = 30000,
     position: int = 0,
 ) -> Dict[str, int]:
     """处理 [start_index, end_index] 范围内需要比较的记录，执行比较任务。
@@ -47,11 +48,15 @@ def task(
         desc=f"{APP_NAME}-比较[{start_index}-{end_index}]",
         unit="条",
         position=position,
-        leave=False,
+        leave=True,
     )
     success_count = 0
     error_count = 0
-    config = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=False)
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
+    )
     db = SQLiteClient(database_path, config)
 
     try:
@@ -72,10 +77,10 @@ def task(
                 # 步骤2: 执行比较任务
                 # 这里应该实现具体的比较逻辑
                 # 例如：compare_result = compare_cde_trial(r)
-                
+
                 # 步骤3: 处理比较结果，更新相关记录
                 # 例如：update_cde_trial_compare_result(db, reg, compare_result)
-                
+
                 success_count += 1
             except Exception as e:
                 error_count += 1

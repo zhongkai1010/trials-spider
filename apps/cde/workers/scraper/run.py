@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Tuple
 
 from constants import APP_NAME
 from database.db import initialize_database_and_table
-from playwright.async_api import Playwright, async_playwright
+from playwright.async_api import async_playwright
 
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
@@ -75,11 +75,13 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
             "database", "create_if_not_exists", fallback=True
         )
         use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+        busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     except Exception as e:
         logger.warning("数据库配置解析失败，使用默认值: %s", e)
         database_path_str = ""
         create_if_not_exists = True
         use_wal_mode = True
+        busy_timeout_ms = 30000
 
     if database_path_str:
         try:
@@ -88,6 +90,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                 Path(database_path_str),
                 create_if_not_exists=create_if_not_exists,
                 use_wal_mode=use_wal_mode,
+                busy_timeout_ms=busy_timeout_ms,
             )
             logger.info("  数据库初始化成功，路径=%s", path_resolved)
             logger.info("  WAL模式: %s", use_wal_mode)
@@ -124,7 +127,9 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  并发数: %d", cfg.thread_count)
     logger.info("  总页数: %d", total_pages)
     logger.info("  任务数: %d", len(task_ranges))
-    logger.info("  任务分配: %s", task_ranges)
+    logger.info("  任务分配:")
+    for i, (start_page, end_page) in enumerate(task_ranges, 1):
+        logger.info("    任务 %d: start_page=%d, end_page=%d", i, start_page, end_page)
     logger.info("-" * 60)
 
     # 步骤5: 并发执行抓取任务

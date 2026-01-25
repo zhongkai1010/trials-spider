@@ -27,6 +27,7 @@ def task(
     logger: logging.Logger,
     save_dir: Optional[str] = None,
     use_wal_mode: bool = True,
+    busy_timeout_ms: int = 30000,
     position: int = 0,
 ) -> Dict[str, int]:
     """处理指定范围内的文件列表：读取、解析、入库、删档；本任务独立进度条。"""
@@ -38,11 +39,15 @@ def task(
         desc=f"{APP_NAME}[{start_index}-{end_index}]",
         unit="文件",
         position=position,
-        leave=False,
+        leave=True,
     )
     success_count = 0
     error_count = 0
-    config = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=True)
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=True,
+        busy_timeout_ms=busy_timeout_ms,
+    )
     db = SQLiteClient(database_path, config)
 
     try:
