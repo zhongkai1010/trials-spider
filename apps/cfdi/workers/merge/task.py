@@ -12,7 +12,7 @@ from pathlib import Path
 from tqdm import tqdm
 
 
-def task_merge(
+def task(
     merge_dir: Path,
     target_dir: Path,
     logger: logging.Logger,

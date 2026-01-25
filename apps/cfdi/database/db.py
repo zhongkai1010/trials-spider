@@ -44,6 +44,7 @@ def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> 
         companyId TEXT,
         is_download INTEGER DEFAULT 0,
         is_manual INTEGER DEFAULT 0,
+        is_deleted INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
@@ -62,6 +63,19 @@ def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> 
         logger.info("  表 %s 验证成功，已存在", table_name)
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
+
+    # 若表已存在但缺少 is_deleted，则补列（兼容旧库）
+    if table_exists_after:
+        try:
+            db.conn.execute(
+                "ALTER TABLE cfdi_institutions ADD COLUMN is_deleted INTEGER DEFAULT 0"
+            )
+            db.conn.commit()
+            logger.info("  表 %s 已补充 is_deleted 列", table_name)
+        except sqlite3.OperationalError as e:
+            if "duplicate column name" not in str(e).lower():
+                raise
+            # 列已存在，忽略
 
 
 def create_cfdi_investigators_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -162,18 +176,18 @@ def create_cfdi_inspections_table(db: SQLiteClient, logger: logging.Logger) -> N
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
 
-def create_cfdi_institution_cancellations_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建 cfdi_institution_cancellations 数据表（如果不存在）
+def create_cfdi_institution_changes_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 cfdi_institution_changes 数据表（如果不存在）
 
-    用于存储机构注销记录。
+    cfdi_institutions 变更记录表。固定字段：registration_number、原路径文件、比较路径文件、
+    来源时间、比较时间；另含 institution_name、institution_level、address 等字段的新值、旧值列。
 
     Args:
         db: SQLite 客户端对象
         logger: 日志对象
     """
-    table_name = "cfdi_institution_cancellations"
+    table_name = "cfdi_institution_changes"
 
-    # 检查表是否已存在
     table_exists_before = db.table_exists(table_name)
     if table_exists_before:
         logger.info("  表 %s 已存在", table_name)
@@ -181,24 +195,45 @@ def create_cfdi_institution_cancellations_table(db: SQLiteClient, logger: loggin
         logger.info("  表 %s 不存在，将创建", table_name)
 
     create_table_sql = """
-    CREATE TABLE IF NOT EXISTS cfdi_institution_cancellations (
+    CREATE TABLE IF NOT EXISTS cfdi_institution_changes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         registration_number TEXT NOT NULL,
-        institution_name TEXT,
-        executed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (registration_number) REFERENCES cfdi_institutions(registration_number)
+        original_path_file TEXT,
+        compare_path_file TEXT,
+        source_time TEXT,
+        compare_time TEXT,
+        institution_name_old TEXT,
+        institution_name_new TEXT,
+        institution_level_old TEXT,
+        institution_level_new TEXT,
+        address_old TEXT,
+        address_new TEXT,
+        other_address_old TEXT,
+        other_address_new TEXT,
+        contact_person_old TEXT,
+        contact_person_new TEXT,
+        contact_info_old TEXT,
+        contact_info_new TEXT,
+        first_registration_time_old TEXT,
+        first_registration_time_new TEXT,
+        registration_time_old TEXT,
+        registration_time_new TEXT,
+        registration_status_old TEXT,
+        registration_status_new TEXT,
+        registered_specialty_and_principal_investigator_old TEXT,
+        registered_specialty_and_principal_investigator_new TEXT,
+        supervision_inspection_info_old TEXT,
+        supervision_inspection_info_new TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     """
     table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
 
-    # 记录表创建结果
     if table_created:
         logger.info("  表 %s 创建成功", table_name)
     else:
         logger.info("  表 %s 已存在，跳过创建", table_name)
 
-    # 验证表是否存在
     table_exists_after = db.table_exists(table_name)
     if table_exists_after:
         logger.info("  表 %s 验证成功，已存在", table_name)
@@ -258,7 +293,7 @@ def initialize_database_and_table(
         create_cfdi_institutions_table(db, logger)
         create_cfdi_investigators_table(db, logger)
         create_cfdi_inspections_table(db, logger)
-        create_cfdi_institution_cancellations_table(db, logger)
+        create_cfdi_institution_changes_table(db, logger)
         logger.info("  数据库表结构初始化完成")
 
         db.close()

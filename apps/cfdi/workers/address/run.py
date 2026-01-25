@@ -16,7 +16,7 @@ from common.log import remove_console_handlers, restore_handlers_from_config
 from constants import APP_NAME
 from utils.config import initialize_database_if_needed, load_database_config
 
-from .task import task_address
+from .task import task
 
 
 def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
@@ -75,7 +75,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     address_error = 0
 
     try:
-        address_success, address_error = task_address(
+        address_success, address_error = task(
             database_path=str(database_path_resolved),
             use_wal_mode=use_wal_mode,
             logger=logger,

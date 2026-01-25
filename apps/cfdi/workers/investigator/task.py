@@ -14,7 +14,7 @@ from common.sqlite import DatabaseConfig, SQLiteClient
 from database.investigator import get_all_institutions_with_investigators, sync_investigators_from_json
 
 
-def task_investigator(
+def task(
     database_path: str,
     use_wal_mode: bool,
     logger: logging.Logger,

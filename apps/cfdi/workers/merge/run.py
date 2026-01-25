@@ -15,7 +15,7 @@ from common.log import remove_console_handlers, restore_handlers_from_config
 
 from constants import APP_NAME
 
-from .task import task_merge
+from .task import task
 
 
 def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
@@ -84,7 +84,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     merge_error = 0
 
     try:
-        merge_success, merge_error = task_merge(
+        merge_success, merge_error = task(
             merge_dir=merge_dir,
             target_dir=target_dir,
             logger=logger,

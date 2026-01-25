@@ -109,7 +109,7 @@ def _extract_address_components(
     return province, city, district
 
 
-def task_geocoder(
+def task(
     database_path: str,
     use_wal_mode: bool,
     logger: logging.Logger,

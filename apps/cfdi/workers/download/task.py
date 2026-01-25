@@ -15,7 +15,7 @@ from database.institution import (
     get_cfdi_institutions_undownloaded_data_medical_device,
     update_cfdi_institution_is_download,
 )
-from utils.net import download_and_save_page
+from utils.request import download_and_save_page
 
 
 def task_drug(

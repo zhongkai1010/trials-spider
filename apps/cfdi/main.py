@@ -8,6 +8,7 @@
 5. 调用 run 执行地址解析任务（根据 address.enabled 决定是否执行）
 6. 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
 7. 调用 run 执行地理编码任务（根据 geocoder.enabled 决定是否执行）
+8. 调用 run 执行文件合并、机构变更比较、注销记录检测等任务（根据对应 enabled 决定）
 """
 
 import os
@@ -15,7 +16,9 @@ import sys
 from pathlib import Path
 
 from workers.address import run as run_address
+from workers.change import run as run_change
 from workers.download import run as run_download
+from workers.erratum import run as run_erratum
 from workers.geocoder import run as run_geocoder
 from workers.inspection import run as run_inspection
 from workers.investigator import run as run_investigator
@@ -147,6 +150,26 @@ def main():
         app_name_value=APP_NAME,
         section="merge",
         run_func=lambda lg, cfg: run_merge(lg, cfg, init_database=False),
+        add_blank_lines=False,
+    )
+
+    # 步骤8.5: 调用 run 执行勘误任务（根据 erratum.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="erratum",
+        run_func=lambda lg, cfg: run_erratum(lg, cfg, init_database=False),
+        add_blank_lines=False,
+    )
+
+    # 步骤8.6: 调用 run 执行机构变更比较任务（根据 change.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="change",
+        run_func=lambda lg, cfg: run_change(lg, cfg, init_database=False),
         add_blank_lines=False,
     )
 

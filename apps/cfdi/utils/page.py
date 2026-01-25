@@ -242,6 +242,35 @@ def parse_medical_device_from_html(html_content: str) -> Dict[str, str]:
     return parsed_data
 
 
+def get_registration_number_from_html(html_content: str) -> str:
+    """从 HTML 中解析备案号
+
+    先试药物结构（#tabContent1），再试医疗器械（.item .item-content）。
+    未找到或为空则返回空串。
+
+    Args:
+        html_content: HTML 内容
+
+    Returns:
+        str: 备案号，未找到则 ""
+    """
+    tree = HTMLParser(html_content)
+    # 药物：tabContent1
+    tab1 = tree.css_first("#tabContent1")
+    if tab1:
+        v = _get_field_value_by_label(tab1, "备案号：") or _get_field_value_by_label(tab1, "备案号")
+        if v and v.strip():
+            return v.strip()
+    # 医疗器械：.item .item-content
+    for item in tree.css(".item"):
+        ic = item.css_first(".item-content")
+        if ic:
+            v = _get_field_value_by_label(ic, "备案号：") or _get_field_value_by_label(ic, "备案号")
+            if v and v.strip():
+                return v.strip()
+    return ""
+
+
 def parse_from_html(html_content: str, registration_number: str) -> Dict[str, str]:
     """从 HTML 内容中解析结构化数据（根据备案号前缀自动选择解析函数）
 

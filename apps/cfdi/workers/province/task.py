@@ -143,7 +143,7 @@ def _try_query_from_map_areas(
     return province, city, district
 
 
-def task_province(
+def task(
     database_path: str,
     use_wal_mode: bool,
     logger: logging.Logger,

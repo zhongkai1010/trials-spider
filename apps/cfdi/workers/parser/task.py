@@ -18,7 +18,6 @@ from database.institution import (
     get_institution_address_info,
     update_cfdi_institution_data,
 )
-from utils.address import parse_address
 from utils.page import parse_from_html
 
 
@@ -76,31 +75,12 @@ def process_single_institution(
             if parsed_address_normalized and (
                 parsed_address_normalized != existing_address_normalized
             ):
-                # 地址不一样，解析新的地址并更新省市区
-                province, city, district = parse_address(parsed_address_normalized)
-                # 将 None 转换为空字符串，以符合字典值类型要求
-                parsed_data["province"] = province or ""
-                parsed_data["city"] = city or ""
-                parsed_data["district"] = district or ""
                 # 地址有变化，重置 is_manual 为 0
                 parsed_data["is_manual"] = 0  # type: ignore[assignment]
                 logger.debug(
-                    f"地址已更新，重新解析省市区: registration_number={registration_number}, "
-                    f"新地址={parsed_address_normalized}, province={parsed_data.get('province')}, "
-                    f"city={parsed_data.get('city')}, district={parsed_data.get('district')}, "
-                    f"is_manual=0"
+                    f"地址已更新，重置 is_manual=0: registration_number={registration_number}, "
+                    f"新地址={parsed_address_normalized}"
                 )
-            else:
-                # 地址一样或解析出的地址为空，直接使用原有的省市区信息
-                if existing_data:
-                    parsed_data["province"] = existing_data.get("province") or ""
-                    parsed_data["city"] = existing_data.get("city") or ""
-                    parsed_data["district"] = existing_data.get("district") or ""
-                    logger.debug(
-                        f"地址未变化，使用原有省市区: registration_number={registration_number}, "
-                        f"province={parsed_data.get('province')}, "
-                        f"city={parsed_data.get('city')}, district={parsed_data.get('district')}"
-                    )
 
         # 步骤6: 更新数据库（更新解析出的字段）
         if parsed_data:
@@ -134,7 +114,7 @@ def process_single_institution(
         return False, False  # 失败
 
 
-def task_parser(
+def task(
     html_dir: Path,
     database_path: str,
     save_dir: Optional[Path],

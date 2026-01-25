@@ -19,7 +19,7 @@ from constants import APP_NAME
 from database.db import initialize_database_and_table
 from utils.config import load_parser_config
 
-from .task import task_parser
+from .task import task
 
 
 def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
@@ -101,7 +101,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     parser_error = 0
 
     try:
-        parser_success, parser_error = task_parser(
+        parser_success, parser_error = task(
             html_dir=html_dir,
             database_path=str(database_path),
             save_dir=Path(save_dir_str) if save_dir_str else None,

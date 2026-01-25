@@ -14,7 +14,7 @@ from common.sqlite import DatabaseConfig, SQLiteClient
 from database.inspection import get_all_institutions_with_inspections, sync_inspections_from_json
 
 
-def task_inspection(
+def task(
     database_path: str,
     use_wal_mode: bool,
     logger: logging.Logger,

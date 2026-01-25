@@ -40,6 +40,17 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
     # 步骤1: 加载配置和初始化
     logger.info("步骤1: 加载配置")
     cfg = load_scraper_config(config)
+    # 构建 API 请求头（由调用方传入 common.http，不写死在公共库）
+    api_headers = {
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        "X-Requested-With": "XMLHttpRequest",
+    }
+    if cfg.get("user_agent"):
+        api_headers["User-Agent"] = cfg["user_agent"]
+    if cfg.get("referer"):
+        api_headers["Referer"] = cfg["referer"]
     # 记录配置信息
     logger.info("  任务名称: %s", cfg.get("name", "数据抓取"))
     logger.info("  基础URL: %s", cfg.get("base_url", ""))
@@ -92,12 +103,16 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
     drug_update_count = 0
     try:
         drug_insert_count, drug_update_count = task_drug(
-            config=config,
             database_path=str(database_path),
             use_wal_mode=use_wal_mode,
             start_page=cfg.get("drug_start_page", 1),
             page_size=cfg.get("drug_page_size", 100),
             logger=logger,
+            url=cfg.get("base_url", ""),
+            headers=api_headers,
+            timeout=cfg.get("timeout", 30.0),
+            retry_count=cfg.get("retry_count", 3),
+            request_delay=cfg.get("request_delay", 1.0),
         )
         logger.info("  药物数据抓取完成，插入=%d，更新=%d", drug_insert_count, drug_update_count)
     except Exception as e:
@@ -112,12 +127,16 @@ def _run(logger: Logger, config: ConfigParser, init_database: bool = True) -> Di
 
     try:
         medical_insert_count, medical_update_count = task_medical_device(
-            config=config,
             database_path=str(database_path),
             use_wal_mode=use_wal_mode,
             start_page=cfg.get("medical_start_page", 1),
             page_size=cfg.get("medical_page_size", 100),
             logger=logger,
+            url=cfg.get("base_url", ""),
+            headers=api_headers,
+            timeout=cfg.get("timeout", 30.0),
+            retry_count=cfg.get("retry_count", 3),
+            request_delay=cfg.get("request_delay", 1.0),
         )
         logger.info(
             "  医疗器械数据抓取完成，插入=%d，更新=%d",

@@ -17,7 +17,7 @@ from database.institution import (
 from utils.address import parse_address
 
 
-def task_address(
+def task(
     database_path: str,
     use_wal_mode: bool,
     logger: logging.Logger,
