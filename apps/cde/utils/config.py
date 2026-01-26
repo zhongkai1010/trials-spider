@@ -195,3 +195,36 @@ def load_compare_config(config: ConfigParser) -> Dict[str, Any]:
         "use_wal_mode": use_wal_mode,
         "busy_timeout_ms": busy_timeout_ms,
     }
+
+
+def load_update_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载滚动更新 worker 配置（update、database）。"""
+    name = config.get("update", "name", fallback="滚动更新")
+    max_pages = config.getint("update", "max_pages", fallback=-1)
+    thread_count = max(1, config.getint("update", "thread_count", fallback=1))
+    save_dir = config.get(
+        "update", "save_dir", fallback="D:/projects/spider-trials/data/cde"
+    )
+    target_url = config.get(
+        "update",
+        "target_url",
+        fallback="http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml",
+    )
+    database_path_str = config.get("database", "database_path", fallback="")
+    create_if_not_exists = config.getboolean(
+        "database", "create_if_not_exists", fallback=True
+    )
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
+    database_path = Path(database_path_str) if database_path_str else None
+    return {
+        "name": name,
+        "max_pages": max_pages,
+        "thread_count": thread_count,
+        "save_dir": Path(save_dir),
+        "target_url": target_url,
+        "database_path": database_path,
+        "create_if_not_exists": create_if_not_exists,
+        "use_wal_mode": use_wal_mode,
+        "busy_timeout_ms": busy_timeout_ms,
+    }

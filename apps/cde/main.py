@@ -4,11 +4,12 @@ CDE 临床试验数据采集
 执行流程：
 1. 读取配置文件并初始化日志系统
 2. 调用 run 执行数据抓取任务
-3. 调用 run 执行数据解析任务
-4. 调用 run 执行机构提取任务
-5. 调用 run 执行研究者提取任务
-6. 调用 run 执行申办方提取任务
-7. 调用 run 执行数据比较任务
+3. 调用 run 执行滚动更新任务
+4. 调用 run 执行数据解析任务
+5. 调用 run 执行机构提取任务
+6. 调用 run 执行研究者提取任务
+7. 调用 run 执行申办方提取任务
+8. 调用 run 执行数据比较任务
 """
 
 import os
@@ -21,6 +22,7 @@ from workers.investigator import run as run_investigator
 from workers.parser import run as run_parser
 from workers.scraper import run as run_scraper
 from workers.sponsor import run as run_sponsor
+from workers.update import run as run_update
 
 from common.config import load_config
 from common.log import run_worker_task, setup_logger_from_config
@@ -52,7 +54,16 @@ def main():
         run_func=run_scraper,
     )
 
-    # 步骤3: 调用 run_parser 执行数据解析任务（根据 parser.enabled 决定是否执行）
+    # 步骤3: 调用 run_update 执行滚动更新任务（根据 update.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="update",
+        run_func=run_update,
+    )
+
+    # 步骤4: 调用 run_parser 执行数据解析任务（根据 parser.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -61,7 +72,7 @@ def main():
         run_func=run_parser,
     )
 
-    # 步骤4: 调用 run_institution 执行机构提取任务（根据 institution.enabled 决定是否执行）
+    # 步骤5: 调用 run_institution 执行机构提取任务（根据 institution.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -70,7 +81,7 @@ def main():
         run_func=run_institution,
     )
 
-    # 步骤5: 调用 run_investigator 执行研究者提取任务（根据 investigator.enabled 决定是否执行）
+    # 步骤6: 调用 run_investigator 执行研究者提取任务（根据 investigator.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -79,7 +90,7 @@ def main():
         run_func=run_investigator,
     )
 
-    # 步骤6: 调用 run_sponsor 执行申办方提取任务（根据 sponsor.enabled 决定是否执行）
+    # 步骤7: 调用 run_sponsor 执行申办方提取任务（根据 sponsor.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -88,7 +99,7 @@ def main():
         run_func=run_sponsor,
     )
 
-    # 步骤7: 调用 run_compare 执行数据比较任务（根据 compare.enabled 决定是否执行）
+    # 步骤8: 调用 run_compare 执行数据比较任务（根据 compare.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
