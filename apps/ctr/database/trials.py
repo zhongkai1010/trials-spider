@@ -3,7 +3,7 @@
 import sqlite3
 import time
 from datetime import datetime
-from typing import List
+from typing import List, Optional, Tuple
 
 from common.sqlite import SQLiteClient
 
@@ -51,6 +51,70 @@ def insert_ctr_trials_if_not_exists(db: SQLiteClient, data: dict) -> bool:
 def update_ctr_trials_is_download(db: SQLiteClient, registration_number: str, is_download: int = 1) -> None:
     """更新 ctr_trials 的 is_download 字段。"""
     db.execute_and_commit("UPDATE ctr_trials SET is_download = ? WHERE registration_number = ?", (is_download, registration_number))
+
+
+def get_ctr_trials_undownloaded_count(db: SQLiteClient) -> int:
+    """获取 ctr_trials 表中未下载的试验数据总数（is_download = 0 且 id 非空）。"""
+    row = db.execute(
+        "SELECT COUNT(*) FROM ctr_trials WHERE is_download = 0 AND id IS NOT NULL AND id != ''"
+    ).fetchone()
+    return row[0] if row else 0
+
+
+def get_ctr_trials_undownloaded_data(
+    db: SQLiteClient, limit: Optional[int] = None, offset: int = 0
+) -> List[Tuple[str, str]]:
+    """获取 ctr_trials 表中未下载的试验数据（is_download = 0），支持分页。
+
+    Returns:
+        List[Tuple[registration_number, id]]:
+    """
+    if limit is not None:
+        rows = db.execute(
+            """
+            SELECT registration_number, id
+            FROM ctr_trials
+            WHERE is_download = 0 AND id IS NOT NULL AND id != ''
+            ORDER BY registration_number
+            LIMIT ? OFFSET ?
+            """,
+            (limit, offset),
+        ).fetchall()
+    else:
+        rows = db.execute(
+            """
+            SELECT registration_number, id
+            FROM ctr_trials
+            WHERE is_download = 0 AND id IS NOT NULL AND id != ''
+            ORDER BY registration_number
+            """
+        ).fetchall()
+    return [(r[0], r[1]) for r in rows]
+
+
+def batch_update_ctr_trials_is_download(
+    db: SQLiteClient,
+    registration_numbers: List[str],
+    is_download: int = 1,
+) -> int:
+    """批量更新 ctr_trials 的 is_download 字段。返回更新行数。"""
+    if not registration_numbers:
+        return 0
+    ts = _get_current_timestamp()
+    try:
+        db.conn.execute("BEGIN TRANSACTION")
+        n = 0
+        for rn in registration_numbers:
+            c = db.conn.execute(
+                "UPDATE ctr_trials SET is_download = ?, updated_at = ? WHERE registration_number = ?",
+                (is_download, ts, rn),
+            )
+            n += c.rowcount
+        db.conn.execute("COMMIT")
+        return n
+    except (sqlite3.OperationalError, sqlite3.DatabaseError):
+        db.conn.execute("ROLLBACK")
+        raise
 
 
 def batch_insert_or_update_ctr_trials(db: SQLiteClient, data_list: List[dict]) -> tuple[int, int]:

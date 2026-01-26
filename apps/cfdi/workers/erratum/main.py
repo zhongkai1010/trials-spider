@@ -28,9 +28,17 @@ def main() -> None:
 
     task_name = config.get("erratum", "name", fallback="勘误")
     app_name = f"{APP_NAME}-{task_name}"
-    logger = setup_logger_from_config(config, app_name)
 
-    log_worker_start(logger, app_name, config_path, task_name)
+    # 从 worker 配置节点读取 log_filename（如果存在）
+    worker_log_filename = config.get("erratum", "log_filename", fallback=None)
+    if worker_log_filename:
+        worker_log_filename = worker_log_filename.strip()
+        if not worker_log_filename:
+            worker_log_filename = None
+
+    logger = setup_logger_from_config(config, app_name, log_filename_override=worker_log_filename)
+
+    log_worker_start(logger, app_name, config_path)
 
     try:
         result: Dict[str, Any] = run(logger, config, init_database=True)

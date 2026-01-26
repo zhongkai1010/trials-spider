@@ -13,6 +13,7 @@ from pathlib import Path
 
 from common.config import load_config
 from common.log import run_worker_task, setup_logger_from_config
+from workers.download import run as run_download
 from workers.parser import run as run_parser
 from workers.scraper import run as run_scraper
 
@@ -48,6 +49,14 @@ def main():
         app_name_value=APP_NAME,
         section="parser",
         run_func=run_parser,
+    )
+
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="download",
+        run_func=run_download,
     )
 
     logger.info("=" * 60)

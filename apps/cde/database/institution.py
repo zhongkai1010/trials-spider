@@ -3,7 +3,6 @@
 from typing import Optional
 
 from common.sqlite import SQLiteClient
-from utils.common import prefer_value
 
 
 def upsert_cde_trials_institution(
@@ -17,36 +16,42 @@ def upsert_cde_trials_institution(
     postal_address: Optional[str] = None,
 ) -> None:
     """
-    按 (registration_number, institution_name) 查询，有则更新（有值优先），无则新增。
+    按 (registration_number, institution_name) upsert：有则更新（is_lead_unit 任一为 1 则 1；有值优先），无则新增。
     """
     rn = (registration_number or "").strip()
     name = (institution_name or "").strip()
     if not rn or not name:
         return
-    db.execute(
-        "SELECT id, is_lead_unit, country_or_region, province, city, postal_address "
-        "FROM cde_trials_institutions WHERE registration_number = ? AND institution_name = ?",
-        (rn, name),
+    db.execute_and_commit(
+        """
+        INSERT INTO cde_trials_institutions (
+            registration_number,
+            institution_name,
+            is_lead_unit,
+            country_or_region,
+            province,
+            city,
+            postal_address
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(registration_number, institution_name) DO UPDATE SET
+            is_lead_unit = CASE WHEN is_lead_unit = 1 OR excluded.is_lead_unit = 1 THEN 1 ELSE 0 END,
+            country_or_region = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.country_or_region, '')), ''),
+                country_or_region
+            ),
+            province = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.province, '')), ''),
+                province
+            ),
+            city = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.city, '')), ''),
+                city
+            ),
+            postal_address = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.postal_address, '')), ''),
+                postal_address
+            ),
+            updated_at = CURRENT_TIMESTAMP
+        """,
+        (rn, name, 1 if is_lead_unit == 1 else 0, country_or_region, province, city, postal_address),
     )
-    row = db.fetchone()
-    if row:
-        old = dict(row)
-        is_lead_unit_final = 1 if (is_lead_unit == 1 or (old.get("is_lead_unit") or 0) == 1) else 0
-        country_f = prefer_value(country_or_region, old.get("country_or_region"))
-        province_f = prefer_value(province, old.get("province"))
-        city_f = prefer_value(city, old.get("city"))
-        addr_f = prefer_value(postal_address, old.get("postal_address"))
-        db.execute_and_commit(
-            """UPDATE cde_trials_institutions SET
-               is_lead_unit = ?, country_or_region = ?, province = ?, city = ?, postal_address = ?,
-               updated_at = CURRENT_TIMESTAMP
-               WHERE id = ?""",
-            (is_lead_unit_final, country_f, province_f, city_f, addr_f, old["id"]),
-        )
-    else:
-        db.execute_and_commit(
-            """INSERT INTO cde_trials_institutions (
-               registration_number, institution_name, is_lead_unit, country_or_region, province, city, postal_address
-               ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (rn, name, 1 if is_lead_unit == 1 else 0, country_or_region, province, city, postal_address),
-        )

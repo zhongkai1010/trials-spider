@@ -1,6 +1,7 @@
 """CDE 数据库基础：重试、初始化及建表。"""
 
 import logging
+import re
 import threading
 import time
 from pathlib import Path
@@ -36,6 +37,53 @@ def retry_on_database_lock(
     if last_exception is not None:
         raise last_exception
     raise RuntimeError(f"{operation_name}失败：未知错误")
+
+
+def _migrate_cde_trials_institutions_add_unique_if_missing(
+    db: SQLiteClient,
+    logger: logging.Logger,
+    cde_trials_institutions_sql: str,
+) -> None:
+    """若 cde_trials_institutions 缺少 UNIQUE(registration_number, institution_name)，则重建表并补上约束。"""
+    db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='cde_trials_institutions'"
+    )
+    row = db.fetchone()
+    if not row or not row[0]:
+        return
+    ddl = str(row[0])
+    if re.search(
+        r"UNIQUE\s*\(\s*registration_number\s*,\s*institution_name\s*\)",
+        ddl,
+        re.IGNORECASE,
+    ):
+        return  # 已有约束，无需迁移
+    logger.info(
+        "cde_trials_institutions 缺少 UNIQUE(registration_number, institution_name)，执行表结构迁移"
+    )
+    db.execute_and_commit("DROP TABLE IF EXISTS cde_trials_institutions_new")
+    new_table_sql = cde_trials_institutions_sql.replace(
+        "CREATE TABLE IF NOT EXISTS cde_trials_institutions (",
+        "CREATE TABLE cde_trials_institutions_new (",
+    )
+    db.execute_and_commit(new_table_sql)
+    db.execute_and_commit("""
+        INSERT INTO cde_trials_institutions_new (
+            registration_number, institution_name, country_or_region, province, city, postal_address, is_lead_unit, created_at, updated_at
+        )
+        SELECT
+            registration_number, institution_name,
+            MAX(country_or_region), MAX(province), MAX(city), MAX(postal_address),
+            MAX(COALESCE(is_lead_unit, 0)),
+            MIN(created_at), MAX(updated_at)
+        FROM cde_trials_institutions
+        GROUP BY registration_number, institution_name
+    """)
+    db.execute_and_commit("DROP TABLE cde_trials_institutions")
+    db.execute_and_commit(
+        "ALTER TABLE cde_trials_institutions_new RENAME TO cde_trials_institutions"
+    )
+    logger.info("cde_trials_institutions 表结构迁移完成")
 
 
 def initialize_database_and_table(
@@ -197,6 +245,9 @@ def initialize_database_and_table(
         )
         """
         db.execute_and_commit(cde_trials_institutions_sql)
+        # 迁移：若 cde_trials_institutions 缺少 UNIQUE(registration_number, institution_name)，
+        # 则重建表并补上约束（旧库可能在该约束加入前已建表，CREATE TABLE IF NOT EXISTS 不会改已有表）
+        _migrate_cde_trials_institutions_add_unique_if_missing(db, logger, cde_trials_institutions_sql)
         cde_trials_investigators_sql = """
         CREATE TABLE IF NOT EXISTS cde_trials_investigators (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

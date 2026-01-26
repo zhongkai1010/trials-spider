@@ -57,10 +57,18 @@ def main() -> None:
     # 步骤2: 初始化日志系统
     task_name = config.get("institution", "name", fallback="机构提取")
     app_name = f"{APP_NAME}-{task_name}"
-    logger = setup_logger_from_config(config, app_name)
+
+    # 从 worker 配置节点读取 log_filename（如果存在）
+    worker_log_filename = config.get("institution", "log_filename", fallback=None)
+    if worker_log_filename:
+        worker_log_filename = worker_log_filename.strip()
+        if not worker_log_filename:
+            worker_log_filename = None
+
+    logger = setup_logger_from_config(config, app_name, log_filename_override=worker_log_filename)
 
     # 步骤3: 记录任务开始日志
-    log_worker_start(logger, app_name, config_path, task_name)
+    log_worker_start(logger, app_name, config_path)
 
     # 步骤4-6: 执行分析任务并记录结果
     try:

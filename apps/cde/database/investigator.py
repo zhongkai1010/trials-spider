@@ -3,7 +3,6 @@
 from typing import Optional
 
 from common.sqlite import SQLiteClient
-from utils.common import prefer_value
 
 
 def upsert_cde_trials_investigator(
@@ -23,8 +22,7 @@ def upsert_cde_trials_investigator(
     is_principal_investigator: int = 0,
 ) -> None:
     """
-    按 (registration_number, institution_name, name) 查询，有则更新（有值优先），无则新增。
-    is_principal_investigator：1 表示主要研究者，0 表示非主要研究者；若曾为 1 则保持 1。
+    按 (registration_number, institution_name, name) upsert：有则更新（有值优先；is_principal_investigator 曾为 1 则保持 1），无则新增。
     """
     rn = (registration_number or "").strip()
     inst = (institution_name or "").strip()
@@ -32,40 +30,76 @@ def upsert_cde_trials_investigator(
     if not rn or not inst or not nm:
         return
 
-    db.execute(
-        "SELECT id, degree, professional_title, phone, email, postal_address, postal_code, "
-        "country_or_region, province, city, is_principal_investigator FROM cde_trials_investigators "
-        "WHERE registration_number = ? AND institution_name = ? AND name = ?",
-        (rn, inst, nm),
+    db.execute_and_commit(
+        """
+        INSERT INTO cde_trials_investigators (
+            registration_number,
+            institution_name,
+            name,
+            degree,
+            professional_title,
+            phone,
+            email,
+            postal_address,
+            postal_code,
+            country_or_region,
+            province,
+            city,
+            is_principal_investigator
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(registration_number, institution_name, name) DO UPDATE SET
+            degree = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.degree, '')), ''),
+                degree
+            ),
+            professional_title = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.professional_title, '')), ''),
+                professional_title
+            ),
+            phone = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.phone, '')), ''),
+                phone
+            ),
+            email = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.email, '')), ''),
+                email
+            ),
+            postal_address = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.postal_address, '')), ''),
+                postal_address
+            ),
+            postal_code = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.postal_code, '')), ''),
+                postal_code
+            ),
+            country_or_region = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.country_or_region, '')), ''),
+                country_or_region
+            ),
+            province = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.province, '')), ''),
+                province
+            ),
+            city = COALESCE(
+                NULLIF(TRIM(COALESCE(excluded.city, '')), ''),
+                city
+            ),
+            is_principal_investigator = CASE WHEN is_principal_investigator = 1 OR excluded.is_principal_investigator = 1 THEN 1 ELSE 0 END,
+            updated_at = CURRENT_TIMESTAMP
+        """,
+        (
+            rn,
+            inst,
+            nm,
+            degree or None,
+            professional_title or None,
+            phone or None,
+            email or None,
+            postal_address or None,
+            postal_code or None,
+            country_or_region or None,
+            province or None,
+            city or None,
+            1 if is_principal_investigator == 1 else 0,
+        ),
     )
-    row = db.fetchone()
-    if row:
-        old = dict(row)
-        degree_f = prefer_value(degree, old.get("degree"))
-        title_f = prefer_value(professional_title, old.get("professional_title"))
-        phone_f = prefer_value(phone, old.get("phone"))
-        email_f = prefer_value(email, old.get("email"))
-        addr_f = prefer_value(postal_address, old.get("postal_address"))
-        code_f = prefer_value(postal_code, old.get("postal_code"))
-        country_f = prefer_value(country_or_region, old.get("country_or_region"))
-        prov_f = prefer_value(province, old.get("province"))
-        city_f = prefer_value(city, old.get("city"))
-        is_principal_final = 1 if (is_principal_investigator == 1 or (old.get("is_principal_investigator") or 0) == 1) else 0
-        db.execute_and_commit(
-            """UPDATE cde_trials_investigators SET
-               degree = ?, professional_title = ?, phone = ?, email = ?,
-               postal_address = ?, postal_code = ?, country_or_region = ?, province = ?, city = ?,
-               is_principal_investigator = ?, updated_at = CURRENT_TIMESTAMP
-               WHERE id = ?""",
-            (degree_f, title_f, phone_f, email_f, addr_f, code_f, country_f, prov_f, city_f, is_principal_final, old["id"]),
-        )
-    else:
-        db.execute_and_commit(
-            """INSERT INTO cde_trials_investigators (
-               registration_number, institution_name, name, degree, professional_title,
-               phone, email, postal_address, postal_code, country_or_region, province, city, is_principal_investigator
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (rn, inst, nm, degree or None, professional_title or None, phone or None, email or None,
-             postal_address or None, postal_code or None, country_or_region or None, province or None, city or None,
-             1 if is_principal_investigator == 1 else 0),
-        )

@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 
-def _add_handlers_from_config(logger: logging.Logger, config: configparser.ConfigParser, append_mode: bool = False) -> None:
+def _add_handlers_from_config(
+    logger: logging.Logger,
+    config: configparser.ConfigParser,
+    append_mode: bool = False,
+    log_filename_override: Optional[str] = None,
+) -> None:
     """
     根据配置文件为 logger 添加处理器（控制台和文件）。
 
@@ -21,6 +26,7 @@ def _add_handlers_from_config(logger: logging.Logger, config: configparser.Confi
         config: ConfigParser 对象，已读取配置文件
         append_mode: 文件处理器是否使用追加模式。默认为 False（覆盖模式）。
                     如果为 True，则使用追加模式，不会覆盖现有文件。
+        log_filename_override: 可选的日志文件名覆盖值。如果提供，将覆盖配置文件中的 log_filename。
     """
     # 从配置文件读取日志配置
     if not config.has_section("log"):
@@ -59,7 +65,11 @@ def _add_handlers_from_config(logger: logging.Logger, config: configparser.Confi
     file = config.getboolean("log", "file", fallback=True)
     if file:
         log_dir_str = config.get("log", "log_dir", fallback="")
-        log_filename = config.get("log", "log_filename", fallback="app.log")
+        # 如果提供了覆盖值，使用覆盖值；否则从配置文件读取
+        if log_filename_override is not None:
+            log_filename = log_filename_override
+        else:
+            log_filename = config.get("log", "log_filename", fallback="app.log")
         encoding = config.get("log", "encoding", fallback="utf-8")
 
         if log_dir_str:
@@ -83,13 +93,18 @@ def _add_handlers_from_config(logger: logging.Logger, config: configparser.Confi
                 print(f"警告: 无法创建日志文件: {e}")
 
 
-def setup_logger_from_config(config: configparser.ConfigParser, logger_name: str) -> logging.Logger:
+def setup_logger_from_config(
+    config: configparser.ConfigParser,
+    logger_name: str,
+    log_filename_override: Optional[str] = None,
+) -> logging.Logger:
     """
     根据配置文件初始化日志对象。
 
     Args:
         config: ConfigParser 对象，已读取配置文件
         logger_name: logger 名称（通常是模块名，如 __name__）
+        log_filename_override: 可选的日志文件名覆盖值。如果提供，将覆盖配置文件中的 log_filename。
 
     Returns:
         logging.Logger: 配置好的 logger 实例
@@ -102,7 +117,7 @@ def setup_logger_from_config(config: configparser.ConfigParser, logger_name: str
 
     # 从配置文件读取日志配置并添加处理器
     if config.has_section("log"):
-        _add_handlers_from_config(logger, config)
+        _add_handlers_from_config(logger, config, log_filename_override=log_filename_override)
 
     return logger
 
@@ -124,7 +139,12 @@ def remove_console_handlers(logger: logging.Logger) -> None:
             logger.removeHandler(handler)
 
 
-def restore_handlers_from_config(logger: logging.Logger, config: configparser.ConfigParser, clear_all: bool = True) -> None:
+def restore_handlers_from_config(
+    logger: logging.Logger,
+    config: configparser.ConfigParser,
+    clear_all: bool = True,
+    log_filename_override: Optional[str] = None,
+) -> None:
     """
     根据配置文件恢复 logger 的 handler 设置。
 
@@ -136,6 +156,7 @@ def restore_handlers_from_config(logger: logging.Logger, config: configparser.Co
         config: ConfigParser 对象，已读取配置文件
         clear_all: 是否在恢复前清除所有现有的 handler。默认为 True。
                    如果为 False，则只清除控制台和文件处理器，保留其他类型的 handler。
+        log_filename_override: 可选的日志文件名覆盖值。如果提供，将覆盖配置文件中的 log_filename。
     """
     # 从配置文件读取日志配置
     if not config.has_section("log"):
@@ -153,7 +174,7 @@ def restore_handlers_from_config(logger: logging.Logger, config: configparser.Co
                 logger.removeHandler(handler)
 
     # 根据配置添加处理器（恢复时使用追加模式，避免覆盖已有日志）
-    _add_handlers_from_config(logger, config, append_mode=True)
+    _add_handlers_from_config(logger, config, append_mode=True, log_filename_override=log_filename_override)
 
 
 def run_worker_task(
@@ -171,16 +192,18 @@ def run_worker_task(
     1. 记录分隔线
     2. 从配置获取任务名称和启用状态
     3. 构建完整的应用名称
-    4. 如果启用，执行任务并记录结果
-    5. 如果禁用，记录跳过信息
-    6. 可选：在任务结束后打印3行空白（用于分隔多个任务）
+    4. 为 worker 创建独立的 logger（使用 worker 专用的日志名称和 log_filename）
+    5. 如果启用，执行任务并记录结果
+    6. 如果禁用，记录跳过信息
+    7. 可选：在任务结束后打印3行空白（用于分隔多个任务）
 
     Args:
-        logger: 日志对象
+        logger: 主日志对象（用于记录任务启用/禁用等信息）
         config: 配置对象
         app_name_value: 应用名称
         section: 配置节点名称（如 "scraper", "download"）
         run_func: 要执行的函数，接收 (logger, config) 参数，返回结果字典
+                  logger 是 worker 专用的 logger，使用独立的日志名称和文件
         add_blank_lines: 是否在任务结束后打印3行空白，默认为 True
 
     Returns:
@@ -206,15 +229,26 @@ def run_worker_task(
     if enabled:
         logger.info(f"[{app_name}] 任务已启用")
         logger.info("-" * 60)
-        result = run_func(logger, config)
-        # logger.info(
-        #     f"{name}: 状态=%s, 总数=%d, 成功=%d, 跳过=%d, 失败=%d",
-        #     "成功" if result.get("ok") else "异常",
-        #     result.get("total", 0),
-        #     result.get("inserted", 0),
-        #     result.get("skipped", 0),
-        #     result.get("error", 0),
-        # )
+
+        # 为 worker 创建独立的 logger，使用 worker 专用的日志名称和 log_filename
+        # 从 worker 配置节点读取 log_filename（如果存在）
+        worker_log_filename = None
+        if config.has_section(section):
+            worker_log_filename = config.get(section, "log_filename", fallback=None)
+            if worker_log_filename:
+                worker_log_filename = worker_log_filename.strip()
+                if not worker_log_filename:
+                    worker_log_filename = None
+
+        # 创建 worker 专用的 logger
+        worker_logger = setup_logger_from_config(
+            config=config,
+            logger_name=app_name,
+            log_filename_override=worker_log_filename,
+        )
+
+        # 将 worker 专用的 logger 传给 run_func
+        result = run_func(worker_logger, config)
     else:
         logger.info(f"[{app_name}] 任务已禁用")
         result = None
@@ -232,7 +266,6 @@ def log_worker_start(
     logger: logging.Logger,
     app_name: str,
     config_path: Path,
-    task_name: str,
 ) -> None:
     """
     记录 worker 启动日志。
@@ -244,7 +277,6 @@ def log_worker_start(
         logger: 日志对象
         app_name: 完整的应用名称（如 "CFDI临床试验机构备案数据-数据抓取"）
         config_path: 配置文件路径
-        task_name: 任务名称（如 "数据抓取"）
     """
     logger.info("=" * 60)
     logger.info(f"[{app_name}] worker 启动")

@@ -25,7 +25,14 @@ def main():
         print(f"警告: {exc}")
         return
 
-    logger = setup_logger_from_config(config, APP_NAME)
+    # 从 worker 配置节点读取 log_filename（如果存在）
+    worker_log_filename = config.get("unregister", "log_filename", fallback=None)
+    if worker_log_filename:
+        worker_log_filename = worker_log_filename.strip()
+        if not worker_log_filename:
+            worker_log_filename = None
+
+    logger = setup_logger_from_config(config, APP_NAME, log_filename_override=worker_log_filename)
     logger.info("=" * 60)
     logger.info(f"{APP_NAME} 注销记录检测任务开始执行")
     logger.info("=" * 60)

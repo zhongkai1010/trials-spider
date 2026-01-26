@@ -130,6 +130,85 @@ def load_scraper_config(
     return cfg
 
 
+# download 默认值
+DEFAULT_DOWNLOAD_BASE_URL = "https://www.chictr.org.cn/showproj.html"
+DEFAULT_DOWNLOAD_MAX_WORKERS = 10
+DEFAULT_DOWNLOAD_PAGE_SIZE = 10
+DEFAULT_TIMEOUT_PAGE_LOAD_DOWNLOAD = 30000
+
+
+def load_download_config(
+    config: configparser.ConfigParser,
+    config_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """从 config 加载 download 相关配置（[download]、[database]、[browser]）。"""
+    base = config_path.parent if config_path else Path.cwd()
+    cfg: Dict[str, Any] = {}
+
+    if config.has_section("download"):
+        cfg["base_url"] = config.get("download", "base_url", fallback=DEFAULT_DOWNLOAD_BASE_URL)
+        cfg["max_workers"] = config.getint("download", "max_workers", fallback=DEFAULT_DOWNLOAD_MAX_WORKERS)
+        raw = config.get("download", "download_path", fallback="").strip()
+        if raw:
+            p = Path(raw)
+            cfg["download_path"] = p.resolve() if p.is_absolute() else (base / raw).resolve()
+        else:
+            cfg["download_path"] = Path("")
+        cfg["page_size"] = config.getint("download", "page_size", fallback=DEFAULT_DOWNLOAD_PAGE_SIZE)
+        cfg["db_batch_enabled"] = config.getboolean("download", "db_batch_enabled", fallback=True)
+        cfg["page_load_strategy"] = config.get("download", "page_load_strategy", fallback="networkidle")
+        cfg["timeout_page_load_download"] = config.getint(
+            "download", "timeout_page_load_download", fallback=DEFAULT_TIMEOUT_PAGE_LOAD_DOWNLOAD
+        )
+    else:
+        cfg["base_url"] = DEFAULT_DOWNLOAD_BASE_URL
+        cfg["max_workers"] = DEFAULT_DOWNLOAD_MAX_WORKERS
+        cfg["download_path"] = Path("")
+        cfg["page_size"] = DEFAULT_DOWNLOAD_PAGE_SIZE
+        cfg["db_batch_enabled"] = True
+        cfg["page_load_strategy"] = "networkidle"
+        cfg["timeout_page_load_download"] = DEFAULT_TIMEOUT_PAGE_LOAD_DOWNLOAD
+
+    if config.has_section("database"):
+        raw = config.get("database", "database_path", fallback="").strip()
+        if raw:
+            p = Path(raw)
+            cfg["database_path"] = p.resolve() if p.is_absolute() else (base / raw).resolve()
+        else:
+            cfg["database_path"] = Path("")
+        cfg["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
+        cfg["create_if_not_exists"] = config.getboolean("database", "create_if_not_exists", fallback=True)
+        cfg["busy_timeout_ms"] = config.getint("database", "busy_timeout_ms", fallback=30000)
+    else:
+        cfg["database_path"] = Path("")
+        cfg["use_wal_mode"] = True
+        cfg["create_if_not_exists"] = True
+        cfg["busy_timeout_ms"] = 30000
+
+    if config.has_section("browser"):
+        cfg["headless"] = config.getboolean("browser", "headless", fallback=True)
+        cfg["slow_mo"] = config.getint("browser", "slow_mo", fallback=0)
+        cfg["viewport_width"] = config.getint("browser", "viewport_width", fallback=1920)
+        cfg["viewport_height"] = config.getint("browser", "viewport_height", fallback=1080)
+        ua = config.get("browser", "user_agent", fallback="").strip()
+        cfg["user_agent"] = ua or ""
+        cfg["locale"] = config.get("browser", "locale", fallback="zh-CN")
+        cfg["timezone"] = config.get("browser", "timezone", fallback="Asia/Shanghai")
+        perm = config.get("browser", "permissions", fallback="").strip()
+        cfg["permissions"] = [p.strip() for p in perm.split(",") if p.strip()] if perm else []
+    else:
+        cfg["headless"] = True
+        cfg["slow_mo"] = 0
+        cfg["viewport_width"] = 1920
+        cfg["viewport_height"] = 1080
+        cfg["user_agent"] = ""
+        cfg["locale"] = "zh-CN"
+        cfg["timezone"] = "Asia/Shanghai"
+        cfg["permissions"] = []
+
+    return cfg
+
+
 def load_parser_config(
     config: configparser.ConfigParser,
     config_path: Optional[Path] = None,
