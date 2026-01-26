@@ -2,8 +2,9 @@
 
 提供 run 入口及执行逻辑：
 1. 加载配置（处理目录）
-2. 遍历所有子目录的 HTML，解析备案号，若文件名与备案号不一致则重命名
-3. 结果汇总
+2. 读取已执行目录记录配置（processed_dirs_file）
+3. 遍历所有子目录的 HTML，解析备案号，若文件名与备案号不一致则重命名
+4. 结果汇总
 """
 
 import logging
@@ -20,9 +21,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     """勘误主流程
 
     执行流程：
-    1. 加载 [erratum].process_dir
-    2. 遍历所有子目录的 HTML，解析备案号，不一致则重命名为 {备案号}.html
-    3. 结果汇总
+    1. 加载 [erratum].process_dir、temp_dir
+    2. 读取已执行目录记录配置（[erratum].processed_dirs_file）
+    3. 遍历所有子目录的 HTML，解析备案号，不一致则重命名为 {备案号}.html
+    4. 结果汇总
     """
     logger.info("步骤1: 加载配置")
 
@@ -53,12 +55,27 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     logger.info("  临时目录: %s", temp_dir)
     logger.info("-" * 60)
 
-    logger.info("步骤2: 执行勘误任务")
-    renamed, err = task(process_dir=process_dir, logger=logger, temp_dir=temp_dir)
+    logger.info("步骤2: 读取已执行目录记录配置")
+    processed_dirs_file = config.get("erratum", "processed_dirs_file", fallback="processed_dirs.json").strip()
+    if processed_dirs_file:
+        processed_dirs_path = process_dir / processed_dirs_file
+        logger.info("  已执行目录记录文件: %s", processed_dirs_path)
+    else:
+        processed_dirs_path = None
+        logger.info("  已执行目录记录: 未配置（禁用跳过）")
+    logger.info("-" * 60)
+
+    logger.info("步骤3: 执行勘误任务")
+    renamed, err = task(
+        process_dir=process_dir,
+        processed_dirs_path=processed_dirs_path,
+        logger=logger,
+        temp_dir=temp_dir,
+    )
     logger.info("  勘误完成，重命名=%d，失败=%d", renamed, err)
     logger.info("-" * 60)
 
-    logger.info("步骤3: 结果汇总")
+    logger.info("步骤4: 结果汇总")
     total = renamed + err
     logger.info("  重命名: %d，失败: %d，合计: %d", renamed, err, total)
 

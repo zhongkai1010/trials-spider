@@ -4,6 +4,7 @@
 有差异则写入 cfdi_institution_changes（按 registration_number、source_time、compare_time  upsert）。
 """
 
+import json
 import logging
 import re
 import sqlite3
@@ -34,6 +35,29 @@ _COMPARE_FIELDS = [
 ]
 
 _DATE_SUBDIR_PATTERN = re.compile(r"^\d{8}$")
+
+
+def _load_compared_set(path: Path) -> Set[Tuple[str, str]]:
+    """从 JSON 文件加载已比较的 (source_time, compare_time) 集合。"""
+    if not path.exists():
+        return set()
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return {tuple(p) for p in data.get("pairs", [])}
+    except (OSError, json.JSONDecodeError):
+        return set()
+
+
+def _save_compared_pair(path: Path, compared_set: Set[Tuple[str, str]]) -> None:
+    """将已比较集合写回 JSON 文件。"""
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(
+            {"pairs": [list(p) for p in sorted(compared_set)]},
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
 
 
 def _parse_dir_html(dir_path: Path, registration_number: str) -> Dict[str, str] | None:
@@ -88,6 +112,7 @@ def _build_row(
 
 def task(
     compare_dir: Path,
+    compared_path: Path | None,
     database_path: str,
     use_wal_mode: bool,
     logger: logging.Logger,
@@ -97,9 +122,11 @@ def task(
 
     子目录名须为 8 位数字 YYYYMMDD，按名称升序后相邻成对： (d[i-1], d[i])，
     source_time=d[i-1].name，compare_time=d[i].name；只处理两边都存在的 html（stem 为 registration_number）。
+    若 compared_path 非空，会跳过已记录在 compared 文件中的目录对，并在每对比较完成后追加记录。
 
     Args:
         compare_dir: 比较根目录（下含 20260110、20260122 等子目录）
+        compared_path: 已比较记录文件路径；None 表示禁用跳过
         database_path: 数据库路径
         use_wal_mode: 是否 WAL
         logger: 日志
@@ -108,17 +135,21 @@ def task(
         (写入条数, 失败数)
     """
     if not compare_dir.is_dir():
-        logger.error("比较目录不存在或不是目录: %s", compare_dir)
+        logger.error("  比较目录不存在或不是目录: %s", compare_dir)
         return 0, 0
 
     subdirs = [d for d in compare_dir.iterdir() if d.is_dir() and _DATE_SUBDIR_PATTERN.match(d.name)]
     subdirs.sort(key=lambda x: x.name)
 
     if len(subdirs) < 2:
-        logger.info("日期子目录不足 2 个，跳过比较: %s", compare_dir)
+        logger.info("  日期子目录不足 2 个，跳过比较: %s", compare_dir)
         return 0, 0
 
-    logger.info("日期子目录（已排序）: %s", ", ".join(d.name for d in subdirs))
+    logger.info("  日期子目录（已排序）: %s", ", ".join(d.name for d in subdirs))
+
+    compared_set: Set[Tuple[str, str]] = _load_compared_set(compared_path) if compared_path else set()
+    if compared_path and compared_set:
+        logger.info("  已比较记录: %d 对", len(compared_set))
 
     written = 0
     errors = 0
@@ -135,6 +166,10 @@ def task(
                 compare_dir_i = subdirs[i]
                 source_time = source_dir.name
                 compare_time = compare_dir_i.name
+
+                if (source_time, compare_time) in compared_set:
+                    logger.info("  跳过已比较: %s vs %s", source_time, compare_time)
+                    continue
 
                 source_stems: Set[str] = {f.stem for f in source_dir.glob("*.html") if f.is_file()}
                 compare_stems: Set[str] = {f.stem for f in compare_dir_i.glob("*.html") if f.is_file()}
@@ -171,8 +206,12 @@ def task(
                     except (sqlite3.Error, OSError, ValueError) as e:
                         errors += 1
                         logger.debug("  比较/写入失败: %s, %s", reg_no, e)
+
+                if compared_path is not None:
+                    compared_set.add((source_time, compare_time))
+                    _save_compared_pair(compared_path, compared_set)
     except sqlite3.Error as e:
-        logger.error("数据库错误: %s", e, exc_info=True)
+        logger.error("  数据库错误: %s", e, exc_info=True)
         raise
 
     return written, errors

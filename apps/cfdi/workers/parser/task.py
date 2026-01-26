@@ -8,7 +8,7 @@ import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from tqdm import tqdm
 
@@ -21,7 +21,7 @@ from database.institution import (
 from utils.page import parse_from_html
 
 
-def process_single_institution(
+def _process_single_institution(
     registration_number: str,
     html_dir: Path,
     save_dir: Optional[Path],
@@ -115,105 +115,60 @@ def process_single_institution(
 
 
 def task(
+    slice: List[str],
     html_dir: Path,
     database_path: str,
     save_dir: Optional[Path],
     delete_file_flag: bool,
     use_wal_mode: bool,
+    busy_timeout_ms: int,
     logger: logging.Logger,
-    busy_timeout_ms: int = 30000,
+    thread_id: int,
 ) -> Tuple[int, int]:
-    """解析所有 HTML 文件
+    """处理指定范围内的备案号（单个线程/区间的执行逻辑，由 run.py 的线程池调用）
 
-    Args:
-        html_dir: HTML 文件目录
-        database_path: 数据库路径
-        save_dir: 保存目录（可选）
-        delete_file_flag: 是否删除文件
-        use_wal_mode: 是否使用 WAL 模式
-        logger: 日志对象
-
-    Returns:
-        Tuple[int, int]: (成功数量, 失败数量)
+    本线程内创建独立进度条，不入参。
     """
-    # 读取所有 HTML 文件
-    html_files = list(html_dir.glob("*.html"))
-    total_count = len(html_files)
-
-    if total_count == 0:
-        logger.info("没有需要处理的 HTML 文件")
-        return 0, 0
-
-    # 从文件名提取备案号（去掉 .html 后缀）
-    registration_numbers = [f.stem for f in html_files]
-    logger.info("HTML 文件读取完成，备案号数量 = %d", len(registration_numbers))
-
-    # 创建进度条
-    pbar = tqdm(
-        total=total_count,
-        desc="解析 HTML 文件",
-        unit="条",
-        ncols=120,
-        position=0,
-        leave=True,
+    config = DatabaseConfig(
+        use_wal_mode=use_wal_mode,
+        create_if_not_exists=False,
+        busy_timeout_ms=busy_timeout_ms,
     )
-
     success_count = 0
     error_count = 0
-
+    thread_pbar = tqdm(
+        total=len(slice),
+        desc=f"线程{thread_id}",
+        unit="条",
+        ncols=120,
+        position=thread_id - 1,
+        leave=True,
+    )
     try:
-        # 创建数据库连接
-        config = DatabaseConfig(
-            use_wal_mode=use_wal_mode,
-            create_if_not_exists=False,
-            busy_timeout_ms=busy_timeout_ms,
-        )
         with closing(SQLiteClient(database_path, config)) as db:
-            # 顺序处理每个备案号
-            for registration_number in registration_numbers:
+            for rn in slice:
                 try:
-                    success, skipped = process_single_institution(
-                        registration_number,
-                        html_dir,
-                        save_dir,
-                        delete_file_flag,
-                        db,
-                        logger,
+                    success, skipped = _process_single_institution(
+                        rn, html_dir, save_dir, delete_file_flag, db, logger
                     )
-
                     if skipped:
                         error_count += 1
-                        logger.warning(
-                            f"跳过处理: registration_number={registration_number}"
-                        )
+                        logger.warning("  跳过处理: registration_number=%s", rn)
                     elif success:
                         success_count += 1
-                        logger.info(
-                            f"处理成功: registration_number={registration_number}"
-                        )
+                        logger.info("  处理成功: registration_number=%s", rn)
                     else:
                         error_count += 1
-                        logger.error(
-                            f"处理失败: registration_number={registration_number}"
-                        )
-
-                    # 更新进度条
-                    pbar.update(1)
-
+                        logger.error("  处理失败: registration_number=%s", rn)
                 except (ValueError, OSError, sqlite3.Error) as e:
                     error_count += 1
                     logger.error(
-                        f"处理异常: registration_number={registration_number}, error={e}",
+                        "  处理异常: registration_number=%s, error=%s",
+                        rn,
+                        e,
                         exc_info=True,
                     )
-                    pbar.update(1)
-
-    except KeyboardInterrupt:
-        logger.warning("\n" + "=" * 60)
-        logger.warning("收到中断信号（Ctrl+C）")
-        logger.warning("=" * 60)
-        raise
+                thread_pbar.update(1)
+        return (success_count, error_count)
     finally:
-        pbar.close()
-
-    return success_count, error_count
+        thread_pbar.close()

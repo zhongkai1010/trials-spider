@@ -57,7 +57,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     # 记录配置信息
     logger.info("  任务名称: %s", download_config.get("name", "数据下载"))
     logger.info("  基础URL: %s", download_config.get("base_url", ""))
-    logger.info("  最大线程数: %d", download_config.get("max_workers", 10))
+    logger.info("  线程数: %d", download_config.get("thread_count", 10))
     logger.info("  下载路径: %s", download_config.get("download_path", ""))
     logger.info("  超时时间: %.1f 秒", download_config.get("timeout", 30.0))
     logger.info("  数据库路径: %s", download_config.get("database_path", ""))
@@ -130,9 +130,9 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         logger.info("  药物数据总数: %d", drug_total_count)
 
         # 步骤4.2: 任务分配
-        max_workers = download_config.get("max_workers", 10)
-        task_ranges = split_tasks(drug_total_count, max_workers, start_index=0)
-        logger.info("  线程数: %d", max_workers)
+        thread_count = download_config.get("thread_count", 10)
+        task_ranges = split_tasks(drug_total_count, thread_count, start_index=0)
+        logger.info("  线程数: %d", thread_count)
         logger.info("  任务数: %d", len(task_ranges))
         logger.info("  任务分配:")
         for i, (start, end) in enumerate(task_ranges, 1):
@@ -163,7 +163,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         drug_error = 0
 
         try:
-            executor = ThreadPoolExecutor(max_workers=max_workers)
+            executor = ThreadPoolExecutor(max_workers=thread_count)
             future_to_args = {executor.submit(task_drug, *args): args for args in task_args}
             logger.info("  开始执行药物数据下载任务...")
             logger.info("  启动 %d 个并发任务", len(future_to_args))
@@ -224,8 +224,9 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         logger.info("  医疗器械数据总数: %d", medical_total_count)
 
         # 步骤5.2: 任务分配
-        task_ranges = split_tasks(medical_total_count, max_workers, start_index=0)
-        logger.info("  线程数: %d", max_workers)
+        thread_count = download_config.get("thread_count", 10)
+        task_ranges = split_tasks(medical_total_count, thread_count, start_index=0)
+        logger.info("  线程数: %d", thread_count)
         logger.info("  任务数: %d", len(task_ranges))
         logger.info("  任务分配:")
         for i, (start, end) in enumerate(task_ranges, 1):
@@ -255,7 +256,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         medical_error = 0
 
         try:
-            executor = ThreadPoolExecutor(max_workers=max_workers)
+            executor = ThreadPoolExecutor(max_workers=thread_count)
             future_to_args = {executor.submit(task_medical_device, *args): args for args in task_args}
             logger.info("  开始执行医疗器械数据下载任务...")
             logger.info("  启动 %d 个并发任务", len(future_to_args))

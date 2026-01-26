@@ -15,8 +15,7 @@ def insert_or_update_investigators(
 ) -> int:
     """插入或更新研究者明细数据
 
-    如果记录已存在（根据 registration_number, specialty_name, principal_investigator），则更新；
-    否则插入新记录。
+    使用 INSERT ... ON CONFLICT(...) DO UPDATE SET 实现：若 (registration_number, specialty_name, principal_investigator) 已存在则更新，否则插入。
 
     Args:
         db: SQLite 客户端对象
@@ -37,12 +36,24 @@ def insert_or_update_investigators(
     if not investigators_data:
         return 0
 
-    insert_count = 0
-    update_count = 0
+    upsert_sql = """
+    INSERT INTO cfdi_investigators (
+        registration_number,
+        institution_name,
+        specialty_name,
+        principal_investigator,
+        title,
+        registration_time
+    ) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(registration_number, specialty_name, principal_investigator) DO UPDATE SET
+        institution_name = excluded.institution_name,
+        title = excluded.title,
+        registration_time = excluded.registration_time,
+        updated_at = CURRENT_TIMESTAMP
+    """
+    count = 0
 
-    # 使用事务批量处理
-    db.conn.execute("BEGIN TRANSACTION")
-
+    db.execute("BEGIN TRANSACTION")
     try:
         for item in investigators_data:
             specialty_name = item.get("专业名称", "").strip()
@@ -53,51 +64,25 @@ def insert_or_update_investigators(
             if not specialty_name or not principal_investigator:
                 continue
 
-            # 检查记录是否已存在
-            check_sql = """
-            SELECT id FROM cfdi_investigators
-            WHERE registration_number = ? AND specialty_name = ? AND principal_investigator = ?
-            LIMIT 1
-            """
-            result = db.execute(check_sql, (registration_number, specialty_name, principal_investigator))
-            existing = result.fetchone()
-
-            if existing:
-                # 更新记录
-                update_sql = """
-                UPDATE cfdi_investigators
-                SET institution_name = ?,
-                    title = ?,
-                    registration_time = ?,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE registration_number = ? AND specialty_name = ? AND principal_investigator = ?
-                """
-                db.execute(update_sql, (institution_name, title, registration_time, registration_number, specialty_name, principal_investigator))
-                update_count += 1
-            else:
-                # 插入新记录
-                insert_sql = """
-                INSERT INTO cfdi_investigators (
+            db.execute(
+                upsert_sql,
+                (
                     registration_number,
                     institution_name,
                     specialty_name,
                     principal_investigator,
                     title,
-                    registration_time
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """
-                db.execute(
-                    insert_sql,
-                    (registration_number, institution_name, specialty_name, principal_investigator, title, registration_time),
-                )
-                insert_count += 1
+                    registration_time,
+                ),
+            )
+            count += 1
 
-        db.conn.commit()
+        db.commit()
     except Exception as e:
-        db.conn.rollback()
+        db.rollback()
         raise sqlite3.Error(f"插入或更新研究者数据失败: {e}") from e
 
-    return insert_count + update_count
+    return count
 
 
 def sync_investigators_from_json(
@@ -115,9 +100,7 @@ def sync_investigators_from_json(
         int: 同步的记录数
     """
     if not json_data or json_data.strip() == "":
-        # 如果 JSON 为空，删除该备案号的所有研究者记录
-        delete_sql = "DELETE FROM cfdi_investigators WHERE registration_number = ?"
-        db.execute_and_commit(delete_sql, (registration_number,))
+        # JSON 为空时不删除已有数据，直接返回 0
         return 0
 
     try:

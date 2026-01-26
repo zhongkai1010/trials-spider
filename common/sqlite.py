@@ -3,6 +3,7 @@ SQLite 数据库操作公共库
 """
 
 import sqlite3
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, List, Tuple, Dict, Optional, Union
@@ -10,6 +11,10 @@ from typing import Any, List, Tuple, Dict, Optional, Union
 
 # 数据库 busy_timeout 配置（毫秒）
 DATABASE_BUSY_TIMEOUT_MS = 30000  # 30秒
+
+# 遇到 database is locked / busy 时的重试次数与间隔（秒）
+EXECUTE_LOCK_MAX_RETRIES = 5
+EXECUTE_LOCK_RETRY_DELAY = 0.3
 
 
 @dataclass
@@ -122,18 +127,30 @@ class SQLiteClient:
         self, sql: str, params: Optional[Union[List, Tuple, Dict]] = None
     ) -> sqlite3.Cursor:
         """
-        执行单条 SQL 语句
+        执行单条 SQL 语句。遇到 database is locked / busy 时自动重试。
+
         Args:
             sql: 执行的 SQL 语句
             params: 可选参数
         Returns:
             cursor: 结果游标
         """
-        if params is None:
-            res = self.cursor.execute(sql)
-        else:
-            res = self.cursor.execute(sql, params)
-        return res
+        last_err = None
+        for attempt in range(EXECUTE_LOCK_MAX_RETRIES):
+            try:
+                if params is None:
+                    return self.cursor.execute(sql)
+                return self.cursor.execute(sql, params)
+            except sqlite3.OperationalError as e:
+                last_err = e
+                msg = str(e).lower()
+                if ("locked" in msg or "busy" in msg) and attempt < EXECUTE_LOCK_MAX_RETRIES - 1:
+                    time.sleep(EXECUTE_LOCK_RETRY_DELAY)
+                else:
+                    raise
+        if last_err is not None:
+            raise last_err
+        raise RuntimeError("execute: unexpected state")
 
     def executemany(
         self, sql: str, seq_of_params: List[Union[List, Tuple, Dict]]
@@ -166,9 +183,22 @@ class SQLiteClient:
 
     def commit(self):
         """
-        提交事务
+        提交事务。遇到 database is locked / busy 时自动重试。
         """
-        self.conn.commit()
+        last_err = None
+        for attempt in range(EXECUTE_LOCK_MAX_RETRIES):
+            try:
+                self.conn.commit()
+                return
+            except sqlite3.OperationalError as e:
+                last_err = e
+                msg = str(e).lower()
+                if ("locked" in msg or "busy" in msg) and attempt < EXECUTE_LOCK_MAX_RETRIES - 1:
+                    time.sleep(EXECUTE_LOCK_RETRY_DELAY)
+                else:
+                    raise
+        if last_err is not None:
+            raise last_err
 
     def rollback(self):
         """

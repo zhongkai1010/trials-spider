@@ -1,15 +1,13 @@
 from typing import List, Tuple
 
 
-def split_tasks(
-    total_count: int, num_workers: int, start_index: int = 0
-) -> List[Tuple[int, int]]:
+def split_tasks(total_count: int, thread_count: int, start_index: int = 0) -> List[Tuple[int, int]]:
     """
     按总数量和并发数智能分配任务区间。
 
     Args:
         total_count: 要处理的数据总量
-        num_workers: 并发数（线程数）
+        thread_count: 并发数（线程数）
         start_index: 起始编号（默认为0）
 
     Returns:
@@ -18,8 +16,10 @@ def split_tasks(
     if total_count <= 0:
         return []
 
-    if num_workers <= 0:
+    if thread_count <= 0:
         num_workers = 1
+    else:
+        num_workers = thread_count
 
     if num_workers >= total_count:
         # 如果并发数大于等于总数，每个工作单元处理一个项目

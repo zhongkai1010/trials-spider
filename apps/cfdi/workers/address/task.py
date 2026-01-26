@@ -1,115 +1,111 @@
 """CFDI 地址解析单任务逻辑
 
-负责从数据库读取所有记录，解析地址字段并更新省市区信息。
+负责处理本区间内的地址记录：解析地址字段并更新省市区信息。
 """
 
 import logging
-import sqlite3
 from contextlib import closing
+from typing import List
 
 from tqdm import tqdm
 
 from common.sqlite import DatabaseConfig, SQLiteClient
-from database.institution import (
-    get_all_institutions_with_address,
-    update_institution_province_city_district,
-)
+from database.institution import update_institution_province_city_district
 from utils.address import parse_address
 
 
-def task(
-    database_path: str,
-    use_wal_mode: bool,
+def _process_single_address(
+    registration_number: str,
+    address: str,
+    db: SQLiteClient,
     logger: logging.Logger,
-    busy_timeout_ms: int = 30000,
-) -> tuple[int, int]:
-    """解析所有记录的地址字段并更新省市区信息
+) -> None:
+    """处理单条地址：解析并更新省市区。
 
     Args:
+        registration_number: 备案号
+        address: 地址字符串
+        db: 数据库连接
+        logger: 日志对象
+
+    Raises:
+        异常不在此捕获，由 task 的循环统一处理。
+    """
+    province, city, district = parse_address(address)
+    update_institution_province_city_district(
+        db,
+        registration_number,
+        province or "",
+        city or "",
+        district or "",
+    )
+    logger.debug(
+        "  地址解析成功: registration_number=%s, province=%s, city=%s, district=%s",
+        registration_number,
+        province,
+        city,
+        district,
+    )
+
+
+def task(
+    slice: List[dict],
+    database_path: str,
+    use_wal_mode: bool,
+    busy_timeout_ms: int,
+    logger: logging.Logger,
+    thread_id: int,
+) -> tuple[int, int]:
+    """处理指定区间内的地址记录（单个线程的执行逻辑，由 run.py 的线程池调用）
+
+    本线程内创建独立进度条，不入参。
+
+    Args:
+        slice: 本区间记录列表，每项为 dict，含 registration_number、address
         database_path: 数据库路径
         use_wal_mode: 是否使用 WAL 模式
+        busy_timeout_ms: 忙等待超时毫秒
         logger: 日志对象
+        thread_id: 线程编号
 
     Returns:
         tuple[int, int]: (成功数量, 失败数量)
     """
-    # 创建数据库连接
     config = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
         busy_timeout_ms=busy_timeout_ms,
     )
-
     success_count = 0
     error_count = 0
-
+    thread_pbar = tqdm(
+        total=len(slice),
+        desc=f"线程{thread_id}",
+        unit="条",
+        ncols=120,
+        position=thread_id - 1,
+        leave=True,
+    )
     try:
         with closing(SQLiteClient(database_path, config)) as db:
-            # 查询所有记录的 registration_number 和 address
-            rows = get_all_institutions_with_address(db)
-            total_count = len(rows)
-
-            if total_count == 0:
-                logger.info("没有需要处理的地址记录")
-                return 0, 0
-
-            logger.info("地址记录读取完成，总数 = %d", total_count)
-
-            # 创建进度条
-            pbar = tqdm(
-                total=total_count,
-                desc="解析地址",
-                unit="条",
-                ncols=120,
-                position=0,
-                leave=True,
-            )
-
-            try:
-                # 遍历每条记录
-                for row in rows:
-                    registration_number = row["registration_number"]
-                    address = row["address"]
-
-                    try:
-                        # 解析地址
-                        province, city, district = parse_address(address)
-
-                        # 更新数据库
-                        update_institution_province_city_district(
-                            db,
-                            registration_number,
-                            province or "",
-                            city or "",
-                            district or "",
-                        )
-
-                        success_count += 1
-                        logger.debug(
-                            f"地址解析成功: registration_number={registration_number}, "
-                            f"province={province}, city={city}, district={district}"
-                        )
-
-                    except Exception as e:
-                        error_count += 1
-                        logger.error(
-                            f"地址解析失败: registration_number={registration_number}, error={e}",
-                            exc_info=True,
-                        )
-
-                    # 更新进度条
-                    pbar.update(1)
-
-            finally:
-                pbar.close()
-
-    except sqlite3.Error as e:
-        logger.error(f"数据库操作失败: {e}", exc_info=True)
-        raise
-    except KeyboardInterrupt:
-        logger.warning("\n" + "=" * 60)
-        logger.warning("收到中断信号（Ctrl+C）")
-        logger.warning("=" * 60)
-        raise
-
-    return success_count, error_count
+            for row in slice:
+                try:
+                    _process_single_address(
+                        row["registration_number"],
+                        row["address"],
+                        db,
+                        logger,
+                    )
+                    success_count += 1
+                except Exception as e:
+                    error_count += 1
+                    logger.error(
+                        "  地址解析失败: registration_number=%s, error=%s",
+                        row["registration_number"],
+                        e,
+                        exc_info=True,
+                    )
+                thread_pbar.update(1)
+        return (success_count, error_count)
+    finally:
+        thread_pbar.close()

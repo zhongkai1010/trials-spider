@@ -141,22 +141,22 @@ def load_parser_config(config: configparser.ConfigParser, config_path: Optional[
         # 处理 delete_file
         delete_file = config.getboolean("parser", "delete_file", fallback=True)
 
-        # 处理 max_workers
-        max_workers_str = config.get("parser", "max_workers", fallback="").strip()
-        if max_workers_str.lower() in ("none", "null", ""):
-            max_workers = None
+        # 处理 thread_count
+        thread_count_str = config.get("parser", "thread_count", fallback="").strip()
+        if thread_count_str.lower() in ("none", "null", ""):
+            thread_count = None
         else:
             try:
-                max_workers = config.getint("parser", "max_workers")
+                thread_count = config.getint("parser", "thread_count")
             except (ValueError, configparser.NoOptionError):
-                max_workers = None
+                thread_count = None
     else:
         cfg_name = "数据解析"
         cfg_enabled = True
         html_dir = Path("")
         save_dir = None
         delete_file = True
-        max_workers = None
+        thread_count = None
 
     # 从 [database] 部分读取数据库配置
     if config.has_section("database"):
@@ -183,7 +183,7 @@ def load_parser_config(config: configparser.ConfigParser, config_path: Optional[
         "database_path": database_path,
         "save_dir": save_dir,
         "delete_file": delete_file,
-        "max_workers": max_workers,
+        "thread_count": thread_count,
         "use_wal_mode": use_wal_mode,
         "busy_timeout_ms": busy_timeout_ms,
     }
@@ -206,7 +206,7 @@ def load_download_config(config: configparser.ConfigParser, config_path: Optiona
     if config.has_section("download"):
         download_config["name"] = config.get("download", "name", fallback="数据下载")
         download_config["enabled"] = config.getboolean("download", "enabled", fallback=True)
-        download_config["max_workers"] = config.getint("download", "max_workers", fallback=10)
+        download_config["thread_count"] = config.getint("download", "thread_count", fallback=10)
 
         # 处理 download_path（相对路径转换为绝对路径）
         download_path_str = config.get("download", "download_path", fallback="").strip()
@@ -224,7 +224,7 @@ def load_download_config(config: configparser.ConfigParser, config_path: Optiona
     else:
         download_config["name"] = "数据下载"
         download_config["enabled"] = True
-        download_config["max_workers"] = 10
+        download_config["thread_count"] = 10
         download_config["download_path"] = Path("")
         download_config["timeout"] = 30.0
 
@@ -297,6 +297,47 @@ def load_database_config(config: configparser.ConfigParser, config_path: Optiona
         database_config["busy_timeout_ms"] = 30000
 
     return database_config
+
+
+def load_address_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """
+    从配置文件中提取地址解析任务相关配置（数据库配置 + [address] 的 thread_count）。
+
+    Args:
+        config: ConfigParser 对象
+        config_path: 配置文件路径（可选），用于解析相对路径
+
+    Returns:
+        dict: 数据库配置与 thread_count 的合并结果
+    """
+    database_config = load_database_config(config, config_path)
+    if config.has_section("address"):
+        thread_count = config.getint("address", "thread_count", fallback=1)
+    else:
+        thread_count = 1
+    thread_count = max(1, thread_count)
+    return {**database_config, "thread_count": thread_count}
+
+
+def load_inspection_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """从配置中提取监督检查数据同步相关配置（数据库配置 + [inspection] 的 thread_count）。"""
+    database_config = load_database_config(config, config_path)
+    thread_count = config.getint("inspection", "thread_count", fallback=1) if config.has_section("inspection") else 1
+    return {**database_config, "thread_count": max(1, thread_count)}
+
+
+def load_investigator_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """从配置中提取研究者数据同步相关配置（数据库配置 + [investigator] 的 thread_count）。"""
+    database_config = load_database_config(config, config_path)
+    thread_count = config.getint("investigator", "thread_count", fallback=1) if config.has_section("investigator") else 1
+    return {**database_config, "thread_count": max(1, thread_count)}
+
+
+def load_province_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """从配置中提取省份补全相关配置（数据库配置 + [province] 的 thread_count）。"""
+    database_config = load_database_config(config, config_path)
+    thread_count = config.getint("province", "thread_count", fallback=1) if config.has_section("province") else 1
+    return {**database_config, "thread_count": max(1, thread_count)}
 
 
 def initialize_database_if_needed(

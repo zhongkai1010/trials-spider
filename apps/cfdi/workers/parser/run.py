@@ -3,17 +3,22 @@
 提供 run 入口及执行逻辑：
 1. 加载配置和初始化
 2. 数据库初始化
-3. 执行解析任务
-4. 结果汇总和统计
+3. 读取待解析文件
+4. 分解任务
+5. 并发执行解析任务
+6. 结果汇总和统计
 """
 
 import logging
+import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict
 
 from common.log import remove_console_handlers, restore_handlers_from_config
+from common.thread import split_tasks
 
 from constants import APP_NAME
 from database.db import initialize_database_and_table
@@ -28,8 +33,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     执行流程：
     1. 加载配置和初始化
     2. 数据库初始化（如果 init_database=True）
-    3. 执行解析任务
-    4. 结果汇总和统计
+    3. 读取待解析文件
+    4. 分解任务
+    5. 并发执行解析任务
+    6. 结果汇总和统计
 
     Args:
         logger: 日志对象
@@ -49,6 +56,14 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     delete_source_file = parser_config.get("delete_file")
     save_dir = parser_config.get("save_dir")
     use_wal_mode = parser_config.get("use_wal_mode", True)
+
+    raw_count = parser_config.get("thread_count")
+    if raw_count is None:
+        thread_count = os.cpu_count() or 4
+    else:
+        thread_count = int(raw_count)
+    if thread_count < 1:
+        thread_count = 1
 
     # 验证配置
     if html_dir is None or database_path is None:
@@ -71,6 +86,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     logger.info("  解析后删除源文件: %s", delete_source_file)
     logger.info("  备份目录(save_dir): %s", save_dir_str or "(未设置)")
     logger.info("  启用 WAL 模式: %s", use_wal_mode)
+    logger.info("  并发线程数: %d", thread_count)
     logger.info("-" * 60)
 
     # 步骤2: 数据库初始化（如果需要）
@@ -93,26 +109,80 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         logger.info("  跳过数据库初始化")
     logger.info("-" * 60)
 
-    # 步骤3: 执行解析任务
-    logger.info("步骤3: 执行解析任务")
+    # 步骤3: 读取待解析文件
+    logger.info("步骤3: 读取待解析文件")
 
-    remove_console_handlers(logger)
+    html_files = list(html_dir.glob("*.html"))
+    registration_numbers = [f.stem for f in html_files]
+    total_count = len(registration_numbers)
 
     parser_success = 0
     parser_error = 0
 
+    if total_count == 0:
+        logger.info("  没有需要处理的 HTML 文件")
+    else:
+        logger.info("  HTML 文件读取完成，备案号数量 = %d", total_count)
+    logger.info("-" * 60)
+
+    # 步骤4: 分解任务
+    logger.info("步骤4: 分解任务")
+
+    task_ranges = []
+    if total_count > 0:
+        task_ranges = split_tasks(total_count, thread_count, start_index=0)
+        logger.info("  线程数: %d", thread_count)
+        logger.info("  任务数: %d", len(task_ranges))
+        logger.info("  任务分配:")
+        for i, (s, e) in enumerate(task_ranges, 1):
+            logger.info("    任务 %d: start_index=%d, end_index=%d", i, s, e)
+    else:
+        logger.info("  待处理数=0，跳过分解")
+    logger.info("-" * 60)
+
+    # 步骤5: 并发执行解析任务
+    logger.info("步骤5: 并发执行解析任务")
+
     try:
-        parser_success, parser_error = task(
-            html_dir=html_dir,
-            database_path=str(database_path),
-            save_dir=Path(save_dir_str) if save_dir_str else None,
-            delete_file_flag=bool(delete_source_file)
-            if delete_source_file is not None
-            else True,
-            use_wal_mode=bool(use_wal_mode) if use_wal_mode is not None else True,
-            logger=logger,
-            busy_timeout_ms=parser_config.get("busy_timeout_ms", 30000),
-        )
+        if total_count == 0:
+            logger.info("  跳过并发执行")
+        else:
+            remove_console_handlers(logger)
+            save_dir_path = Path(save_dir_str) if save_dir_str else None
+            delete_file_flag = (
+                bool(delete_source_file) if delete_source_file is not None else True
+            )
+            use_wal = bool(use_wal_mode) if use_wal_mode is not None else True
+            busy_timeout_ms = parser_config.get("busy_timeout_ms", 30000)
+            executor = ThreadPoolExecutor(max_workers=thread_count)
+            try:
+                futures = {
+                    executor.submit(
+                        task,
+                        registration_numbers[s : e + 1],
+                        html_dir,
+                        database_path_str,
+                        save_dir_path,
+                        delete_file_flag,
+                        use_wal,
+                        busy_timeout_ms,
+                        logger,
+                        i,
+                    ): (s, e)
+                    for i, (s, e) in enumerate(task_ranges, 1)
+                }
+                for future in as_completed(futures):
+                    s, e = future.result()
+                    parser_success += s
+                    parser_error += e
+            except KeyboardInterrupt:
+                logger.warning("\n" + "-" * 60)
+                logger.warning("  收到中断信号（Ctrl+C）")
+                logger.warning("-" * 60)
+                executor.shutdown(wait=False)
+                raise
+            finally:
+                executor.shutdown(wait=True)
         logger.info("  解析任务完成，成功=%d，失败=%d", parser_success, parser_error)
     except Exception as e:
         logger.error("  解析任务失败: %s", e, exc_info=True)
@@ -121,8 +191,8 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         restore_handlers_from_config(logger, config, clear_all=False)
     logger.info("-" * 60)
 
-    # 步骤4: 结果汇总和统计
-    logger.info("步骤4: 结果汇总和统计")
+    # 步骤6: 结果汇总和统计
+    logger.info("步骤6: 结果汇总和统计")
 
     total_processed = parser_success + parser_error
 

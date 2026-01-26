@@ -122,6 +122,7 @@
     - `name`：任务名称，用于日志显示（如 `name = 数据抓取`）。
     - `enabled`：是否启用该 worker，布尔值（如 `enabled = True`）。
   - 其他 worker 特定配置项可根据需要添加。
+- **线程数配置命名**：表示线程/并发数量的配置项统一命名为 `thread_count`，禁止使用 `max_workers`、`workers` 等其它名称。`thread_count` 可为整数或 `None`（表示按 CPU 核心数等自动推断，由各 loader 约定）。
 
 ## 5. 导入规范
 
@@ -186,8 +187,8 @@
   - 其他辅助函数必须使用 `_` 开头（如 `_run`、`_load_config`），表示内部私有函数。
   - 禁止导出以下划线开头的函数。
 - **task.py 文件规则**：
-  - 必须提供一个公开的 `task(...)` 函数作为任务执行入口（函数名可以是 `task_drug`、`task_address` 等具体名称）。
-  - 其他辅助函数必须使用 `_` 开头，表示内部私有函数。
+  - **被 run.py 调用的任务入口函数**：仅有一个时命名为 `task`，有多个时命名为 `task_xxx`（如 `task_drug`、`task_medical_device`、`task_parse_range`）。
+  - **仅在 task.py 内部使用的函数**必须以 `_` 开头（如 `_process_single_institution`、`_fetch_batch`），表示内部私有，禁止被 run.py 或其他模块导入。
   - 禁止导出以下划线开头的函数。
 
 ## 7. 项目结构
@@ -240,6 +241,19 @@
   - `main.py`：加载配置、初始化日志、调用 `run`、处理异常和结果展示。
   - `run.py`：执行主流程（配置加载、数据库初始化、调用 task、结果汇总）。
   - `task.py`：单任务执行逻辑（仅在需要并发时使用）。
+
+### 7.5 线程池与 task 职责划分（多线程 worker）
+当 worker 使用多线程/多进程时，必须遵循以下分工：
+- **run.py 负责**：
+  - 线程池/进程池的创建与销毁（`ThreadPoolExecutor`、`ProcessPoolExecutor`）。
+  - 任务划分：`split_tasks`、`split_page_range` 等，以及向 executor 提交任务（`submit`）。
+  - 结果汇总：`as_completed` 或 `wait` 收集各 future 结果并累加。
+  - 进度条 `tqdm` 的创建（若需共享）、`remove_console_handlers` / `restore_handlers_from_config` 的调用时机。
+  - `KeyboardInterrupt` 时对 executor 的 `shutdown(wait=False)` 及 `raise`。
+- **task.py 负责**：
+  - 每个线程/每个区间的**具体执行逻辑**（如 `task_parse_range`、`task_drug`、`task_address`）。
+  - 接受「本区间/本线程」所需的参数（如 `slice`、`start`、`end`、`html_dir`、`database_path`、`logger`、`pbar` 等），**不**接受 `max_workers`，**不**创建线程池、不调用 `split_tasks`、不直接使用 `ThreadPoolExecutor` / `as_completed`。
+  - 返回本区间的处理结果（如 `(成功数, 失败数)` 或 `{ "success": int, "error": int }`），供 `run.py` 汇总。
 
 ## 8. 文档和维护
 

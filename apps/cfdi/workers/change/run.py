@@ -2,9 +2,10 @@
 
 提供 run 入口及执行逻辑：
 1. 加载配置（比较目录、数据库）
-2. 数据库初始化
-3. 按日期子目录两两比较 HTML，有差异则 upsert 到 cfdi_institution_changes
-4. 结果汇总
+2. 读取已比较记录配置（compared_file）
+3. 数据库初始化
+4. 按日期子目录两两比较 HTML，有差异则 upsert 到 cfdi_institution_changes
+5. 结果汇总
 """
 
 import logging
@@ -23,9 +24,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
 
     执行流程：
     1. 加载配置（[change].compare_dir；数据库通用）
-    2. 数据库初始化（若 init_database=True）
-    3. 按日期子目录两两比较，有差异则 upsert cfdi_institution_changes
-    4. 结果汇总
+    2. 读取已比较记录配置（[change].compared_file）
+    3. 数据库初始化（若 init_database=True）
+    4. 按日期子目录两两比较，有差异则 upsert cfdi_institution_changes
+    5. 结果汇总
     """
     logger.info("步骤1: 加载配置和初始化")
 
@@ -53,7 +55,17 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     logger.info("  数据库: %s，WAL=%s", database_path, use_wal_mode)
     logger.info("-" * 60)
 
-    logger.info("步骤2: 数据库初始化")
+    logger.info("步骤2: 读取已比较记录配置")
+    compared_file = config.get("change", "compared_file", fallback="compared.json").strip()
+    if compared_file:
+        compared_path = compare_dir / compared_file
+        logger.info("  已比较记录文件: %s", compared_path)
+    else:
+        compared_path = None
+        logger.info("  已比较记录: 未配置（禁用跳过）")
+    logger.info("-" * 60)
+
+    logger.info("步骤3: 数据库初始化")
     database_path_resolved = initialize_database_if_needed(
         logger=logger,
         config=config,
@@ -64,9 +76,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         return {"ok": False, "total": 0, "written": 0, "inserted": 0, "skipped": 0, "error": 0}
     logger.info("-" * 60)
 
-    logger.info("步骤3: 执行机构变更比较任务")
+    logger.info("步骤4: 执行机构变更比较任务")
     written, err = task(
         compare_dir=compare_dir,
+        compared_path=compared_path,
         database_path=str(database_path_resolved),
         use_wal_mode=use_wal_mode,
         logger=logger,
@@ -75,7 +88,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     logger.info("  变更比较完成，写入=%d，失败=%d", written, err)
     logger.info("-" * 60)
 
-    logger.info("步骤4: 结果汇总")
+    logger.info("步骤5: 结果汇总")
     total = written + err
     logger.info("  写入: %d，失败: %d，合计: %d", written, err, total)
 

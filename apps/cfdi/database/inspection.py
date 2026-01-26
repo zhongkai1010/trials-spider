@@ -15,8 +15,7 @@ def insert_or_update_inspections(
 ) -> int:
     """插入或更新监督检查明细数据
 
-    如果记录已存在（根据 registration_number, inspection_date, inspection_category），则更新；
-    否则插入新记录。
+    使用 INSERT ... ON CONFLICT(...) DO UPDATE SET 实现：若 (registration_number, inspection_date, inspection_category) 已存在则更新，否则插入。
 
     Args:
         db: SQLite 客户端对象
@@ -37,12 +36,24 @@ def insert_or_update_inspections(
     if not inspections_data:
         return 0
 
-    insert_count = 0
-    update_count = 0
+    upsert_sql = """
+    INSERT INTO cfdi_inspections (
+        registration_number,
+        institution_name,
+        inspection_date,
+        inspection_category,
+        inspection_result,
+        handling_status
+    ) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(registration_number, inspection_date, inspection_category) DO UPDATE SET
+        institution_name = excluded.institution_name,
+        inspection_result = excluded.inspection_result,
+        handling_status = excluded.handling_status,
+        updated_at = CURRENT_TIMESTAMP
+    """
+    count = 0
 
-    # 使用事务批量处理
-    db.conn.execute("BEGIN TRANSACTION")
-
+    db.execute("BEGIN TRANSACTION")
     try:
         for item in inspections_data:
             inspection_date = item.get("检查日期", "").strip()
@@ -53,70 +64,25 @@ def insert_or_update_inspections(
             if not inspection_date:
                 continue
 
-            # 检查记录是否已存在
-            check_sql = """
-            SELECT id FROM cfdi_inspections
-            WHERE registration_number = ? AND inspection_date = ? AND inspection_category = ?
-            LIMIT 1
-            """
-            result = db.execute(
-                check_sql, (registration_number, inspection_date, inspection_category)
-            )
-            existing = result.fetchone()
-
-            if existing:
-                # 更新记录
-                update_sql = """
-                UPDATE cfdi_inspections
-                SET institution_name = ?,
-                    inspection_result = ?,
-                    handling_status = ?,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE registration_number = ? AND inspection_date = ? AND inspection_category = ?
-                """
-                db.execute(
-                    update_sql,
-                    (
-                        institution_name,
-                        inspection_result,
-                        handling_status,
-                        registration_number,
-                        inspection_date,
-                        inspection_category,
-                    ),
-                )
-                update_count += 1
-            else:
-                # 插入新记录
-                insert_sql = """
-                INSERT INTO cfdi_inspections (
+            db.execute(
+                upsert_sql,
+                (
                     registration_number,
                     institution_name,
                     inspection_date,
                     inspection_category,
                     inspection_result,
-                    handling_status
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """
-                db.execute(
-                    insert_sql,
-                    (
-                        registration_number,
-                        institution_name,
-                        inspection_date,
-                        inspection_category,
-                        inspection_result,
-                        handling_status,
-                    ),
-                )
-                insert_count += 1
+                    handling_status,
+                ),
+            )
+            count += 1
 
-        db.conn.commit()
+        db.commit()
     except Exception as e:
-        db.conn.rollback()
+        db.rollback()
         raise sqlite3.Error(f"插入或更新监督检查数据失败: {e}") from e
 
-    return insert_count + update_count
+    return count
 
 
 def sync_inspections_from_json(
@@ -134,9 +100,7 @@ def sync_inspections_from_json(
         int: 同步的记录数
     """
     if not json_data or json_data.strip() == "":
-        # 如果 JSON 为空，删除该备案号的所有监督检查记录
-        delete_sql = "DELETE FROM cfdi_inspections WHERE registration_number = ?"
-        db.execute_and_commit(delete_sql, (registration_number,))
+        # JSON 为空时不删除已有数据，直接返回 0
         return 0
 
     try:
