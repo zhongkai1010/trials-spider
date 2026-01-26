@@ -11,7 +11,7 @@ from typing import Dict, Tuple
 
 from common.http import post_request
 from common.sqlite import DatabaseConfig, SQLiteClient
-from database.institution import batch_insert_or_update_cfdi_institutions
+from database.institution import batch_insert_cfdi_institutions
 
 
 def task_drug(
@@ -85,18 +85,18 @@ def task_drug(
                 )
                 return 0, 0
 
-            # 批量插入或更新数据
-            insert_count, update_count = batch_insert_or_update_cfdi_institutions(db, data_list)
+            # 批量插入数据（已存在的记录会跳过）
+            insert_count, skip_count = batch_insert_cfdi_institutions(db, data_list)
 
             logger.info(
-                "  药物数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
+                "  药物数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，跳过 = %d",
                 start_page,
                 page_size,
                 insert_count,
-                update_count,
+                skip_count,
             )
 
-            return insert_count, update_count
+            return insert_count, skip_count
 
     except sqlite3.Error as e:
         logger.error("  数据库操作失败: %s", e, exc_info=True)
@@ -177,18 +177,18 @@ def task_medical_device(
                 )
                 return 0, 0
 
-            # 批量插入或更新数据
-            insert_count, update_count = batch_insert_or_update_cfdi_institutions(db, data_list)
+            # 批量插入数据（已存在的记录会跳过）
+            insert_count, skip_count = batch_insert_cfdi_institutions(db, data_list)
 
             logger.info(
-                "  医疗器械数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，更新 = %d",
+                "  医疗器械数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，跳过 = %d",
                 start_page,
                 page_size,
                 insert_count,
-                update_count,
+                skip_count,
             )
 
-            return insert_count, update_count
+            return insert_count, skip_count
 
     except sqlite3.Error as e:
         logger.error("  数据库操作失败: %s", e, exc_info=True)

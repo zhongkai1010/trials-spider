@@ -50,10 +50,24 @@ def _load_compared_set(path: Path) -> Set[Tuple[str, str]]:
 
 
 def _save_compared_pair(path: Path, compared_set: Set[Tuple[str, str]]) -> None:
-    """将已比较集合写回 JSON 文件。"""
+    """将已比较集合写回 JSON 文件，保留原有其他字段。"""
+    # 先读取原有数据（如果存在），保留其他字段
+    existing_data = {}
+    if path.exists():
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                existing_data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            # 如果读取失败，使用空字典
+            existing_data = {}
+
+    # 更新 pairs 字段，保留其他字段
+    existing_data["pairs"] = [list(p) for p in sorted(compared_set)]
+
+    # 写回文件
     with open(path, "w", encoding="utf-8") as f:
         json.dump(
-            {"pairs": [list(p) for p in sorted(compared_set)]},
+            existing_data,
             f,
             ensure_ascii=False,
             indent=2,

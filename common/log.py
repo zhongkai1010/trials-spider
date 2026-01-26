@@ -249,6 +249,14 @@ def run_worker_task(
 
         # 将 worker 专用的 logger 传给 run_func
         result = run_func(worker_logger, config)
+        logger.info(
+            f"{name}: 状态=%s, 总数=%d, 成功=%d, 跳过=%d, 失败=%d",
+            "成功" if result.get("ok") else "异常",
+            result.get("total", 0),
+            result.get("inserted", 0),
+            result.get("skipped", 0),
+            result.get("error", 0),
+        )
     else:
         logger.info(f"[{app_name}] 任务已禁用")
         result = None

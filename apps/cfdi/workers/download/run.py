@@ -3,10 +3,11 @@
 提供 run 入口及 ThreadPoolExecutor 并发逻辑：
 1. 加载配置和初始化
 2. 数据库初始化
-3. 获取未下载数据总数
+3. 根据最大下载数查询需要下载的数据（按 registration_number 升序排序）
 4. 任务分配
 5. 并发执行下载任务
 6. 结果汇总和统计
+7. 检查并重置 is_download 标志（如果未下载记录数为 0）
 """
 
 import logging
@@ -22,8 +23,10 @@ from common.thread import split_tasks
 from constants import APP_NAME
 from database.db import initialize_database_and_table
 from database.institution import (
+    get_cfdi_institutions_undownloaded_count,
     get_cfdi_institutions_undownloaded_count_drug,
     get_cfdi_institutions_undownloaded_count_medical_device,
+    update_all_cfdi_institutions_is_download,
 )
 from utils.config import load_download_config
 
@@ -36,9 +39,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     执行流程：
     1. 加载配置和初始化
     2. 数据库初始化（如果 init_database=True）
-    3. 执行药物数据下载
-    4. 执行医疗器械数据下载
+    3. 执行药物数据下载（按 registration_number 升序排序，限制最大下载数）
+    4. 执行医疗器械数据下载（按 registration_number 升序排序，限制最大下载数）
     5. 结果汇总和统计
+    6. 检查并重置 is_download 标志（如果未下载记录数为 0）
 
     Args:
         logger: 日志对象
@@ -58,6 +62,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     logger.info("  任务名称: %s", download_config.get("name", "数据下载"))
     logger.info("  基础URL: %s", download_config.get("base_url", ""))
     logger.info("  线程数: %d", download_config.get("thread_count", 10))
+    logger.info("  最大下载数: %d", download_config.get("max_download_count", 500))
     logger.info("  下载路径: %s", download_config.get("download_path", ""))
     logger.info("  超时时间: %.1f 秒", download_config.get("timeout", 30.0))
     logger.info("  数据库路径: %s", download_config.get("database_path", ""))
@@ -113,6 +118,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
 
     # 步骤4.1: 获取药物数据总数
     use_wal_mode = download_config.get("use_wal_mode", True)
+    max_download_count = download_config.get("max_download_count", 500)
     config_db = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
@@ -121,17 +127,20 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
 
     with closing(SQLiteClient(database_path_str, config_db)) as db:
         drug_total_count = get_cfdi_institutions_undownloaded_count_drug(db)
+        # 限制最大下载数
+        drug_total_count = min(drug_total_count, max_download_count)
 
     if drug_total_count == 0:
         logger.info("  没有需要下载的药物数据")
         drug_success = 0
         drug_error = 0
     else:
-        logger.info("  药物数据总数: %d", drug_total_count)
+        logger.info("  药物数据总数: %d（最大下载数: %d）", drug_total_count, max_download_count)
 
-        # 步骤4.2: 任务分配
+        # 步骤4.2: 任务分配（使用 split_tasks 计算分页范围）
         thread_count = download_config.get("thread_count", 10)
         task_ranges = split_tasks(drug_total_count, thread_count, start_index=0)
+        
         logger.info("  线程数: %d", thread_count)
         logger.info("  任务数: %d", len(task_ranges))
         logger.info("  任务分配:")
@@ -143,7 +152,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         task_args: List[Tuple] = [
             (
                 start,
-                end + 1,
+                end - start + 1,  # end_index 是闭区间，limit = end - start + 1
                 i + 1,
                 database_path_str,
                 base_url,
@@ -215,17 +224,20 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     # 步骤5.1: 获取医疗器械数据总数
     with closing(SQLiteClient(database_path_str, config_db)) as db:
         medical_total_count = get_cfdi_institutions_undownloaded_count_medical_device(db)
+        # 限制最大下载数
+        medical_total_count = min(medical_total_count, max_download_count)
 
     if medical_total_count == 0:
         logger.info("  没有需要下载的医疗器械数据")
         medical_success = 0
         medical_error = 0
     else:
-        logger.info("  医疗器械数据总数: %d", medical_total_count)
+        logger.info("  医疗器械数据总数: %d（最大下载数: %d）", medical_total_count, max_download_count)
 
-        # 步骤5.2: 任务分配
+        # 步骤5.2: 任务分配（使用 split_tasks 计算分页范围）
         thread_count = download_config.get("thread_count", 10)
         task_ranges = split_tasks(medical_total_count, thread_count, start_index=0)
+        
         logger.info("  线程数: %d", thread_count)
         logger.info("  任务数: %d", len(task_ranges))
         logger.info("  任务分配:")
@@ -236,7 +248,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         task_args = [
             (
                 start,
-                end + 1,
+                end - start + 1,  # end_index 是闭区间，limit = end - start + 1
                 i + 1,
                 database_path_str,
                 base_url,
@@ -316,6 +328,21 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         "  总成功率: %.2f%%",
         (total_success / total_processed * 100) if total_processed > 0 else 0,
     )
+
+    logger.info("-" * 60)
+
+    # 步骤7: 检查并重置 is_download 标志
+    logger.info("步骤7: 检查并重置 is_download 标志")
+    with closing(SQLiteClient(database_path_str, config_db)) as db:
+        undownloaded_count = get_cfdi_institutions_undownloaded_count(db)
+        logger.info("  未下载记录数: %d", undownloaded_count)
+        
+        if undownloaded_count == 0:
+            logger.info("  未下载记录数为 0，重置所有记录的 is_download=0")
+            updated_count = update_all_cfdi_institutions_is_download(db, is_download=0)
+            logger.info("  已重置 %d 条记录的 is_download=0", updated_count)
+        else:
+            logger.info("  仍有未下载记录，不重置 is_download 标志")
 
     return {
         "ok": True,

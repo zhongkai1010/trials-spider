@@ -221,12 +221,14 @@ def load_download_config(config: configparser.ConfigParser, config_path: Optiona
         download_config["download_path"] = download_path
 
         download_config["timeout"] = config.getfloat("download", "timeout", fallback=30.0)
+        download_config["max_download_count"] = config.getint("download", "max_download_count", fallback=500)
     else:
         download_config["name"] = "数据下载"
         download_config["enabled"] = True
         download_config["thread_count"] = 10
         download_config["download_path"] = Path("")
         download_config["timeout"] = 30.0
+        download_config["max_download_count"] = 500
 
     # 从 [api] 部分读取 API 配置
     if config.has_section("api"):

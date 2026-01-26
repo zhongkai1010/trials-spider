@@ -36,17 +36,18 @@ def cfdi_institution_exists(db: SQLiteClient, registration_number: str) -> bool:
     return result.fetchone() is not None
 
 
-def batch_insert_or_update_cfdi_institutions(db: SQLiteClient, data_list: List[Dict]) -> tuple[int, int]:
-    """批量插入或更新 cfdi_institutions 表数据
+def batch_insert_cfdi_institutions(db: SQLiteClient, data_list: List[Dict]) -> tuple[int, int]:
+    """批量插入 cfdi_institutions 表数据
 
-    使用事务批量处理多条数据，大幅提升写入性能。
+    根据 registration_number 判断是否新增：如果 registration_number 已存在则跳过，否则插入。
+    只执行新增操作，不更新已存在的记录。
 
     Args:
         db: SQLite 客户端对象
         data_list: 数据字典列表
 
     Returns:
-        tuple: (插入数量, 更新数量)
+        tuple: (插入数量, 跳过数量) - 跳过数量表示 registration_number 已存在的记录数
 
     Raises:
         sqlite3.Error: 如果数据库操作失败
@@ -55,7 +56,24 @@ def batch_insert_or_update_cfdi_institutions(db: SQLiteClient, data_list: List[D
         return 0, 0
 
     insert_count = 0
-    update_count = 0
+    skip_count = 0
+
+    # 使用 INSERT ... ON CONFLICT DO NOTHING，只插入新数据，已存在的跳过
+    insert_sql = """
+    INSERT INTO cfdi_institutions (
+        registration_number,
+        institution_name,
+        address,
+        contact_person,
+        contact_info,
+        registration_status,
+        companyId,
+        is_download,
+        is_manual,
+        is_deleted
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0)
+    ON CONFLICT(registration_number) DO NOTHING
+    """
 
     # 使用事务批量处理
     db.conn.execute("BEGIN TRANSACTION")
@@ -73,66 +91,25 @@ def batch_insert_or_update_cfdi_institutions(db: SQLiteClient, data_list: List[D
             registration_status = str(data.get("recordStatus", "")).strip()
             company_id = str(data.get("companyId", "")).strip()
 
-            # 检查数据是否已存在
-            exists = cfdi_institution_exists(db, registration_number)
-
-            if exists:
-                # 更新数据（含 is_deleted=0，从源头重新拉取视为未删除）
-                update_sql = """
-                UPDATE cfdi_institutions
-                SET institution_name = ?,
-                    address = ?,
-                    contact_person = ?,
-                    contact_info = ?,
-                    registration_status = ?,
-                    companyId = ?,
-                    is_download = 0,
-                    is_deleted = 0,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE registration_number = ?
-                """
-                db.cursor.execute(
-                    update_sql,
-                    (
-                        institution_name,
-                        address,
-                        contact_person,
-                        contact_info,
-                        registration_status,
-                        company_id,
-                        registration_number,
-                    ),
-                )
-                update_count += 1
-            else:
-                # 插入新数据
-                insert_sql = """
-                INSERT INTO cfdi_institutions (
+            # 执行插入（如果已存在则跳过）
+            db.cursor.execute(
+                insert_sql,
+                (
                     registration_number,
                     institution_name,
                     address,
                     contact_person,
                     contact_info,
                     registration_status,
-                    companyId,
-                    is_download,
-                    is_manual,
-                    is_deleted
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0)
-                """
-                db.cursor.execute(
-                    insert_sql,
-                    (
-                        registration_number,
-                        institution_name,
-                        address,
-                        contact_person,
-                        contact_info,
-                        registration_status,
-                        company_id,
-                    ),
-                )
+                    company_id,
+                ),
+            )
+
+            # 根据 rowcount 判断是否插入成功（rowcount > 0 表示插入，= 0 表示跳过）
+            if db.cursor.rowcount > 0:
                 insert_count += 1
+            else:
+                skip_count += 1
 
         # 提交事务
         db.conn.commit()
@@ -142,7 +119,7 @@ def batch_insert_or_update_cfdi_institutions(db: SQLiteClient, data_list: List[D
         db.conn.rollback()
         raise e
 
-    return insert_count, update_count
+    return insert_count, skip_count
 
 
 # ==================== 查询函数 ====================
@@ -491,82 +468,74 @@ def get_cfdi_institutions_undownloaded_count_medical_device(db: SQLiteClient) ->
     return row[0] if row else 0
 
 
-def get_cfdi_institutions_undownloaded_data_drug(db: SQLiteClient, limit: Optional[int] = None, offset: int = 0) -> List[Tuple[str, str]]:
+def get_cfdi_institutions_undownloaded_data_drug(
+    db: SQLiteClient, limit: Optional[int] = None, offset: int = 0
+) -> List[Tuple[str, str]]:
     """获取药物临床试验机构备案未下载的数据（is_download = 0，registration_number 包含"药临床机构备"），支持分页
 
     Args:
         db: SQLite 客户端对象
-        limit: 每页数量限制，如果为 None 则返回所有数据
-        offset: 偏移量，从第几条开始
+        limit: 每页数量限制，如果为 None 则返回所有数据（可选）
+        offset: 偏移量，从第几条开始，默认为 0
 
     Returns:
         List[Tuple[str, str]]: 列表，每个元素为 (registration_number, companyId) 元组
     """
+    query_sql = """
+    SELECT registration_number, companyId 
+    FROM cfdi_institutions 
+    WHERE is_download = 0 
+      AND companyId IS NOT NULL 
+      AND companyId != ''
+      AND registration_number LIKE '%药临床机构备%'
+      AND (is_deleted IS NULL OR is_deleted != 1)
+    ORDER BY registration_number
+    """
+    
     if limit is not None:
-        query_sql = """
-        SELECT registration_number, companyId 
-        FROM cfdi_institutions 
-        WHERE is_download = 0 
-          AND companyId IS NOT NULL 
-          AND companyId != ''
-          AND registration_number LIKE '%药临床机构备%'
-          AND (is_deleted IS NULL OR is_deleted != 1)
-        ORDER BY registration_number
-        LIMIT ? OFFSET ?
-        """
+        query_sql += " LIMIT ? OFFSET ?"
         result = db.execute(query_sql, (limit, offset))
+    elif offset > 0:
+        query_sql += " LIMIT -1 OFFSET ?"
+        result = db.execute(query_sql, (offset,))
     else:
-        query_sql = """
-        SELECT registration_number, companyId 
-        FROM cfdi_institutions 
-        WHERE is_download = 0 
-          AND companyId IS NOT NULL 
-          AND companyId != ''
-          AND registration_number LIKE '%药临床机构备%'
-          AND (is_deleted IS NULL OR is_deleted != 1)
-        ORDER BY registration_number
-        """
         result = db.execute(query_sql)
 
     rows = result.fetchall()
     return [(row[0], row[1]) for row in rows]
 
 
-def get_cfdi_institutions_undownloaded_data_medical_device(db: SQLiteClient, limit: Optional[int] = None, offset: int = 0) -> List[Tuple[str, str]]:
+def get_cfdi_institutions_undownloaded_data_medical_device(
+    db: SQLiteClient, limit: Optional[int] = None, offset: int = 0
+) -> List[Tuple[str, str]]:
     """获取医疗器械临床试验机构备案未下载的数据（is_download = 0，registration_number 包含"械临机构备"），支持分页
 
     Args:
         db: SQLite 客户端对象
-        limit: 每页数量限制，如果为 None 则返回所有数据
-        offset: 偏移量，从第几条开始
+        limit: 每页数量限制，如果为 None 则返回所有数据（可选）
+        offset: 偏移量，从第几条开始，默认为 0
 
     Returns:
         List[Tuple[str, str]]: 列表，每个元素为 (registration_number, companyId) 元组
     """
+    query_sql = """
+    SELECT registration_number, companyId 
+    FROM cfdi_institutions 
+    WHERE is_download = 0 
+      AND companyId IS NOT NULL 
+      AND companyId != ''
+      AND registration_number LIKE '%械临机构备%'
+      AND (is_deleted IS NULL OR is_deleted != 1)
+    ORDER BY registration_number
+    """
+    
     if limit is not None:
-        query_sql = """
-        SELECT registration_number, companyId 
-        FROM cfdi_institutions 
-        WHERE is_download = 0 
-          AND companyId IS NOT NULL 
-          AND companyId != ''
-          AND registration_number LIKE '%械临机构备%'
-          AND (is_deleted IS NULL OR is_deleted != 1)
-        ORDER BY registration_number
-        LIMIT ? OFFSET ?
-        """
+        query_sql += " LIMIT ? OFFSET ?"
         result = db.execute(query_sql, (limit, offset))
+    elif offset > 0:
+        query_sql += " LIMIT -1 OFFSET ?"
+        result = db.execute(query_sql, (offset,))
     else:
-        query_sql = """
-        SELECT registration_number, companyId 
-        FROM cfdi_institutions 
-        WHERE is_download = 0 
-          AND companyId IS NOT NULL 
-          AND companyId != ''
-          AND registration_number LIKE '%械临机构备%'
-          AND (is_deleted IS NULL OR is_deleted != 1)
-        ORDER BY registration_number
-        """
         result = db.execute(query_sql)
 
     rows = result.fetchall()
@@ -587,3 +556,22 @@ def update_cfdi_institution_is_download(db: SQLiteClient, registration_number: s
     WHERE registration_number = ?
     """
     db.execute_and_commit(update_sql, (is_download, registration_number))
+
+
+def update_all_cfdi_institutions_is_download(db: SQLiteClient, is_download: int = 0) -> int:
+    """批量更新所有 cfdi_institutions 记录的 is_download 字段
+
+    Args:
+        db: SQLite 客户端对象
+        is_download: 是否已下载（0=未下载，1=已下载），默认为 0
+
+    Returns:
+        int: 实际更新的记录数
+    """
+    update_sql = """
+    UPDATE cfdi_institutions 
+    SET is_download = ?, updated_at = CURRENT_TIMESTAMP
+    """
+    db.cursor.execute(update_sql, (is_download,))
+    db.conn.commit()
+    return db.cursor.rowcount

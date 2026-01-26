@@ -31,9 +31,23 @@ def _load_processed_dirs(path: Path) -> Set[str]:
 
 
 def _save_processed_dirs(path: Path, processed_set: Set[str]) -> None:
-    """将已执行目录集合写回 JSON 文件。"""
+    """将已执行目录集合写回 JSON 文件，保留原有其他字段。"""
+    # 先读取原有数据（如果存在），保留其他字段
+    existing_data = {}
+    if path.exists():
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                existing_data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            # 如果读取失败，使用空字典
+            existing_data = {}
+
+    # 更新 dirs 字段，保留其他字段
+    existing_data["dirs"] = sorted(processed_set)
+
+    # 写回文件
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"dirs": sorted(processed_set)}, f, ensure_ascii=False, indent=2)
+        json.dump(existing_data, f, ensure_ascii=False, indent=2)
 
 
 def task(

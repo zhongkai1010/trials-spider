@@ -1,6 +1,6 @@
 """CFDI 数据下载单任务逻辑
 
-负责单个线程下载指定范围的药物或医疗器械临床试验机构备案数据。
+负责单个线程下载指定分页范围的药物或医疗器械临床试验机构备案数据。
 """
 
 import logging
@@ -20,7 +20,7 @@ from utils.request import download_and_save_page
 
 def task_drug(
     start_index: int,
-    end_index: int,
+    limit: int,
     thread_id: int,
     database_path: str,
     base_url: str,
@@ -28,13 +28,13 @@ def task_drug(
     download_config: Dict,
     logger: logging.Logger,
 ) -> Dict[str, int]:
-    """处理指定范围的药物机构数据
+    """处理指定分页范围的药物机构数据
 
-    每个线程逐个处理数据，下载一个文件后立即更新一行数据。
+    每个线程根据分页范围查询数据，然后逐个处理，下载一个文件后立即更新一行数据。
 
     Args:
-        start_index: 起始索引（从0开始）
-        end_index: 结束索引（不包含）
+        start_index: 起始索引（从0开始，用于 offset）
+        limit: 每页数量限制
         thread_id: 线程ID
         database_path: 数据库文件路径
         base_url: 基础URL
@@ -45,7 +45,7 @@ def task_drug(
     Returns:
         dict: 处理结果，包含 {"processed": int, "success": int, "error": int}
     """
-    logger.info(f"  线程 {thread_id} 开始处理药物数据: start_index={start_index}, end_index={end_index}")
+    logger.info(f"  线程 {thread_id} 开始处理药物数据: start_index={start_index}, limit={limit}")
 
     download_path_abs = Path(download_path).resolve()
 
@@ -61,10 +61,9 @@ def task_drug(
     thread_pbar = None
 
     try:
-        limit = end_index - start_index
-        offset = start_index
-        all_institutions = get_cfdi_institutions_undownloaded_data_drug(thread_db, limit=limit, offset=offset)
-        total_count = len(all_institutions)
+        # 根据分页范围查询数据
+        institutions_list = get_cfdi_institutions_undownloaded_data_drug(thread_db, limit=limit, offset=start_index)
+        total_count = len(institutions_list)
 
         if total_count == 0:
             return {
@@ -89,7 +88,7 @@ def task_drug(
         total_success = 0
         total_error = 0
 
-        for registration_number, company_id in all_institutions:
+        for registration_number, company_id in institutions_list:
             success = download_and_save_page(
                 registration_number,
                 company_id,
@@ -141,7 +140,7 @@ def task_drug(
 
 def task_medical_device(
     start_index: int,
-    end_index: int,
+    limit: int,
     thread_id: int,
     database_path: str,
     base_url: str,
@@ -149,13 +148,13 @@ def task_medical_device(
     download_config: Dict,
     logger: logging.Logger,
 ) -> Dict[str, int]:
-    """处理指定范围的医疗器械机构数据
+    """处理指定分页范围的医疗器械机构数据
 
-    每个线程逐个处理数据，下载一个文件后立即更新一行数据。
+    每个线程根据分页范围查询数据，然后逐个处理，下载一个文件后立即更新一行数据。
 
     Args:
-        start_index: 起始索引（从0开始）
-        end_index: 结束索引（不包含）
+        start_index: 起始索引（从0开始，用于 offset）
+        limit: 每页数量限制
         thread_id: 线程ID
         database_path: 数据库文件路径
         base_url: 基础URL
@@ -166,7 +165,7 @@ def task_medical_device(
     Returns:
         dict: 处理结果，包含 {"processed": int, "success": int, "error": int}
     """
-    logger.info(f"  线程 {thread_id} 开始处理医疗器械数据: start_index={start_index}, end_index={end_index}")
+    logger.info(f"  线程 {thread_id} 开始处理医疗器械数据: start_index={start_index}, limit={limit}")
 
     download_path_abs = Path(download_path).resolve()
 
@@ -182,10 +181,9 @@ def task_medical_device(
     thread_pbar = None
 
     try:
-        limit = end_index - start_index
-        offset = start_index
-        all_institutions = get_cfdi_institutions_undownloaded_data_medical_device(thread_db, limit=limit, offset=offset)
-        total_count = len(all_institutions)
+        # 根据分页范围查询数据
+        institutions_list = get_cfdi_institutions_undownloaded_data_medical_device(thread_db, limit=limit, offset=start_index)
+        total_count = len(institutions_list)
 
         if total_count == 0:
             return {
@@ -210,7 +208,7 @@ def task_medical_device(
         total_success = 0
         total_error = 0
 
-        for registration_number, company_id in all_institutions:
+        for registration_number, company_id in institutions_list:
             success = download_and_save_page(
                 registration_number,
                 company_id,
