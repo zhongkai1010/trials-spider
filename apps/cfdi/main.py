@@ -3,30 +3,39 @@
 执行流程：
 1. 读取配置文件并初始化日志系统
 2. 调用 run 执行数据抓取任务（根据 scraper.enabled 决定是否执行）
-3. 调用 run 执行数据下载任务（根据 download.enabled 决定是否执行）
-4. 调用 run 执行数据解析任务（根据 parser.enabled 决定是否执行）
-5. 调用 run 执行地址解析任务（根据 address.enabled 决定是否执行）
-6. 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
-7. 调用 run 执行地理编码任务（根据 geocoder.enabled 决定是否执行）
-8. 调用 run 执行文件合并、机构变更比较、注销记录检测等任务（根据对应 enabled 决定）
+3. 调用 run 执行注销记录检测任务（根据 unregister.enabled 决定是否执行）
+4. 调用 run 执行数据下载任务（根据 download.enabled 决定是否执行）
+5. 调用 run 执行数据更新任务（根据 update.enabled 决定是否执行）
+6. 调用 run 执行勘误任务（根据 erratum.enabled 决定是否执行）
+7. 调用 run 执行数据解析任务（根据 parser.enabled 决定是否执行）
+8. 调用 run 执行地址解析任务（根据 address.enabled 决定是否执行）
+9. 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
+10. 调用 run 执行地理编码任务（根据 geocoder.enabled 决定是否执行）
+11. 调用 run 执行研究者数据同步任务（根据 investigator.enabled 决定是否执行）
+12. 调用 run 执行监督检查数据同步任务（根据 inspection.enabled 决定是否执行）
+13. 调用 run 执行数据归档任务（根据 archive.enabled 决定是否执行）
+14. 调用 run 执行机构变更比较任务（根据 change.enabled 决定是否执行）
+15. 调用 run 执行文件合并任务（根据 merge.enabled 决定是否执行）
 """
 
 import os
 import sys
 from pathlib import Path
 
-from workers.address import run as run_address
-from workers.change import run as run_change
-from workers.download import run as run_download
-from workers.erratum import run as run_erratum
-from workers.geocoder import run as run_geocoder
-from workers.inspection import run as run_inspection
-from workers.investigator import run as run_investigator
-from workers.merge import run as run_merge
-from workers.parser import run as run_parser
-from workers.province import run as run_province
-from workers.scraper import run as run_scraper
-from workers.unregister import run as run_unregister
+from workers.address import run as run_address  # type: ignore
+from workers.archive import run as run_archive  # type: ignore
+from workers.change import run as run_change  # type: ignore
+from workers.download import run as run_download  # type: ignore
+from workers.erratum import run as run_erratum  # type: ignore
+from workers.geocoder import run as run_geocoder  # type: ignore
+from workers.inspection import run as run_inspection  # type: ignore
+from workers.investigator import run as run_investigator  # type: ignore
+from workers.merge import run as run_merge  # type: ignore
+from workers.parser import run as run_parser  # type: ignore
+from workers.province import run as run_province  # type: ignore
+from workers.scraper import run as run_scraper  # type: ignore
+from workers.unregister import run as run_unregister  # type: ignore
+from workers.update import run as run_update  # type: ignore
 
 from common.config import load_config
 from common.log import run_worker_task, setup_logger_from_config
@@ -82,7 +91,16 @@ def main():
         run_func=lambda lg, cfg: run_scraper(lg, cfg, init_database=False),
     )
 
-    # 步骤3: 调用 run 执行数据下载任务（根据 download.enabled 决定是否执行）
+    # 步骤3: 调用 run 执行注销记录检测任务（根据 unregister.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="unregister",
+        run_func=lambda lg, cfg: run_unregister(lg, cfg, init_database=False),
+    )
+
+    # 步骤4: 调用 run 执行数据下载任务（根据 download.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -91,7 +109,25 @@ def main():
         run_func=lambda lg, cfg: run_download(lg, cfg, init_database=False),
     )
 
-    # 步骤4: 调用 run 执行数据解析任务（根据 parser.enabled 决定是否执行）
+    # 步骤5: 调用 run 执行数据更新任务（根据 update.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="update",
+        run_func=lambda lg, cfg: run_update(lg, cfg, init_database=False),
+    )
+
+    # 步骤6: 调用 run 执行勘误任务（根据 erratum.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="erratum",
+        run_func=lambda lg, cfg: run_erratum(lg, cfg, init_database=False),
+    )
+
+    # 步骤7: 调用 run 执行数据解析任务（根据 parser.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -100,7 +136,7 @@ def main():
         run_func=lambda lg, cfg: run_parser(lg, cfg, init_database=False),
     )
 
-    # 步骤5: 调用 run 执行地址解析任务（根据 address.enabled 决定是否执行）
+    # 步骤8: 调用 run 执行地址解析任务（根据 address.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -109,25 +145,7 @@ def main():
         run_func=lambda lg, cfg: run_address(lg, cfg, init_database=False),
     )
 
-    # 步骤5.5: 调用 run 执行研究者数据同步任务（根据 investigator.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="investigator",
-        run_func=lambda lg, cfg: run_investigator(lg, cfg, init_database=False),
-    )
-
-    # 步骤5.6: 调用 run 执行监督检查数据同步任务（根据 inspection.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="inspection",
-        run_func=lambda lg, cfg: run_inspection(lg, cfg, init_database=False),
-    )
-
-    # 步骤6: 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
+    # 步骤9: 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -136,7 +154,7 @@ def main():
         run_func=lambda lg, cfg: run_province(lg, cfg, init_database=False),
     )
 
-    # 步骤7: 调用 run 执行地理编码任务（根据 geocoder.enabled 决定是否执行）
+    # 步骤10: 调用 run 执行地理编码任务（根据 geocoder.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -145,27 +163,34 @@ def main():
         run_func=lambda lg, cfg: run_geocoder(lg, cfg, init_database=False),
     )
 
-    # 步骤8: 调用 run 执行文件合并任务（根据 merge.enabled 决定是否执行）
+    # 步骤11: 调用 run 执行研究者数据同步任务（根据 investigator.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
         app_name_value=APP_NAME,
-        section="merge",
-        run_func=lambda lg, cfg: run_merge(lg, cfg, init_database=False),
-        add_blank_lines=False,
+        section="investigator",
+        run_func=lambda lg, cfg: run_investigator(lg, cfg, init_database=False),
     )
 
-    # 步骤8.5: 调用 run 执行勘误任务（根据 erratum.enabled 决定是否执行）
+    # 步骤12: 调用 run 执行监督检查数据同步任务（根据 inspection.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
         app_name_value=APP_NAME,
-        section="erratum",
-        run_func=lambda lg, cfg: run_erratum(lg, cfg, init_database=False),
-        add_blank_lines=False,
+        section="inspection",
+        run_func=lambda lg, cfg: run_inspection(lg, cfg, init_database=False),
     )
 
-    # 步骤8.6: 调用 run 执行机构变更比较任务（根据 change.enabled 决定是否执行）
+    # 步骤13: 调用 run 执行数据归档任务（根据 archive.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="archive",
+        run_func=lambda lg, cfg: run_archive(lg, cfg, init_database=False),
+    )
+
+    # 步骤14: 调用 run 执行机构变更比较任务（根据 change.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
@@ -175,13 +200,13 @@ def main():
         add_blank_lines=False,
     )
 
-    # 步骤9: 调用 run 执行注销记录检测任务（根据 unregister.enabled 决定是否执行）
+    # 步骤15: 调用 run 执行文件合并任务（根据 merge.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
         app_name_value=APP_NAME,
-        section="unregister",
-        run_func=lambda lg, cfg: run_unregister(lg, cfg, init_database=False),
+        section="merge",
+        run_func=lambda lg, cfg: run_merge(lg, cfg, init_database=False),
         add_blank_lines=False,
     )
 
