@@ -45,6 +45,7 @@ def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> 
         is_download INTEGER DEFAULT 0,
         is_manual INTEGER DEFAULT 0,
         is_deleted INTEGER DEFAULT 0,
+        is_update INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
@@ -72,6 +73,19 @@ def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> 
             )
             db.conn.commit()
             logger.info("  表 %s 已补充 is_deleted 列", table_name)
+        except sqlite3.OperationalError as e:
+            if "duplicate column name" not in str(e).lower():
+                raise
+            # 列已存在，忽略
+
+    # 若表已存在但缺少 is_update，则补列（兼容旧库）
+    if table_exists_after:
+        try:
+            db.conn.execute(
+                "ALTER TABLE cfdi_institutions ADD COLUMN is_update INTEGER DEFAULT 0"
+            )
+            db.conn.commit()
+            logger.info("  表 %s 已补充 is_update 列", table_name)
         except sqlite3.OperationalError as e:
             if "duplicate column name" not in str(e).lower():
                 raise

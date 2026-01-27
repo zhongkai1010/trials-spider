@@ -70,8 +70,9 @@ def batch_insert_cfdi_institutions(db: SQLiteClient, data_list: List[Dict]) -> t
         companyId,
         is_download,
         is_manual,
-        is_deleted
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0)
+        is_deleted,
+        is_update
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0)
     ON CONFLICT(registration_number) DO NOTHING
     """
 
@@ -314,6 +315,7 @@ def update_cfdi_institution_data(db: SQLiteClient, registration_number: str, dat
         "registered_specialty_and_principal_investigator",
         "supervision_inspection_info",
         "is_manual",
+        "is_update",
     ]
 
     for field in updatable_fields:
