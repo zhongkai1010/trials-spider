@@ -1,9 +1,9 @@
 """CFDI 勘误 run 模块
 
 提供 run 入口及执行逻辑：
-1. 加载配置（处理目录）
-2. 读取已执行目录记录配置（processed_dirs_file）
-3. 遍历所有子目录的 HTML，解析备案号，若文件名与备案号不一致则重命名
+1. 加载配置
+2. 处理目录（统计文件总数）
+3. 遍历目录下的 HTML，解析备案号，若文件名与备案号不一致则重命名
 4. 结果汇总
 """
 
@@ -22,8 +22,8 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
 
     执行流程：
     1. 加载 [erratum].process_dir、temp_dir
-    2. 读取已执行目录记录配置（[erratum].processed_dirs_file）
-    3. 遍历所有子目录的 HTML，解析备案号，不一致则重命名为 {备案号}.html
+    2. 处理目录（统计文件总数）
+    3. 遍历目录下的 HTML，解析备案号，不一致则重命名为 {备案号}.html
     4. 结果汇总
     """
     logger.info("步骤1: 加载配置")
@@ -55,20 +55,22 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     logger.info("  临时目录: %s", temp_dir)
     logger.info("-" * 60)
 
-    logger.info("步骤2: 读取已执行目录记录配置")
-    processed_dirs_file = config.get("erratum", "processed_dirs_file", fallback="processed_dirs.json").strip()
-    if processed_dirs_file:
-        processed_dirs_path = process_dir / processed_dirs_file
-        logger.info("  已执行目录记录文件: %s", processed_dirs_path)
-    else:
-        processed_dirs_path = None
-        logger.info("  已执行目录记录: 未配置（禁用跳过）")
+    logger.info("步骤2: 处理目录")
+    if not process_dir.is_dir():
+        logger.error("  处理目录不存在或不是目录: %s", process_dir)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    # 统计目录下的 HTML 文件总数
+    html_files = list(process_dir.glob("*.html"))
+    html_files = [f for f in html_files if f.is_file()]
+    total_files = len(html_files)
+
+    logger.info("  文件总数: %d", total_files)
     logger.info("-" * 60)
 
     logger.info("步骤3: 执行勘误任务")
     renamed, err = task(
         process_dir=process_dir,
-        processed_dirs_path=processed_dirs_path,
         logger=logger,
         temp_dir=temp_dir,
     )

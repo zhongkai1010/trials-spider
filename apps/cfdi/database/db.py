@@ -1,7 +1,9 @@
-"""CFDI 数据库基础：初始化及建表。"""
+"""CFDI 数据库基础：初始化及建表。
+
+注意：本模块不使用外键约束，所有表之间通过业务逻辑维护数据一致性。
+"""
 
 import logging
-import sqlite3
 from pathlib import Path
 
 from common.sqlite import DatabaseConfig, SQLiteClient
@@ -46,6 +48,7 @@ def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> 
         is_manual INTEGER DEFAULT 0,
         is_deleted INTEGER DEFAULT 0,
         is_update INTEGER DEFAULT 0,
+        is_parsed INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
@@ -64,32 +67,6 @@ def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> 
         logger.info("  表 %s 验证成功，已存在", table_name)
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
-
-    # 若表已存在但缺少 is_deleted，则补列（兼容旧库）
-    if table_exists_after:
-        try:
-            db.conn.execute(
-                "ALTER TABLE cfdi_institutions ADD COLUMN is_deleted INTEGER DEFAULT 0"
-            )
-            db.conn.commit()
-            logger.info("  表 %s 已补充 is_deleted 列", table_name)
-        except sqlite3.OperationalError as e:
-            if "duplicate column name" not in str(e).lower():
-                raise
-            # 列已存在，忽略
-
-    # 若表已存在但缺少 is_update，则补列（兼容旧库）
-    if table_exists_after:
-        try:
-            db.conn.execute(
-                "ALTER TABLE cfdi_institutions ADD COLUMN is_update INTEGER DEFAULT 0"
-            )
-            db.conn.commit()
-            logger.info("  表 %s 已补充 is_update 列", table_name)
-        except sqlite3.OperationalError as e:
-            if "duplicate column name" not in str(e).lower():
-                raise
-            # 列已存在，忽略
 
 
 def create_cfdi_investigators_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -121,7 +98,6 @@ def create_cfdi_investigators_table(db: SQLiteClient, logger: logging.Logger) ->
         registration_time TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (registration_number) REFERENCES cfdi_institutions(registration_number),
         UNIQUE(registration_number, specialty_name, principal_investigator)
     )
     """
@@ -170,7 +146,6 @@ def create_cfdi_inspections_table(db: SQLiteClient, logger: logging.Logger) -> N
         handling_status TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (registration_number) REFERENCES cfdi_institutions(registration_number),
         UNIQUE(registration_number, inspection_date, inspection_category)
     )
     """
@@ -315,7 +290,7 @@ def initialize_database_and_table(
 
         db.close()
         logger.info("  数据库连接已关闭")
-    except (sqlite3.OperationalError, sqlite3.DatabaseError, OSError, ValueError) as e:
+    except (OSError, ValueError) as e:
         error_msg = f"数据库初始化失败: {e}"
         logger.error(error_msg)
         raise RuntimeError(error_msg) from e

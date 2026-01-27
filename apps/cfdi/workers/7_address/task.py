@@ -71,11 +71,10 @@ def task(
     Returns:
         tuple[int, int]: (成功数量, 失败数量)
     """
-    config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
+    config = DatabaseConfig()
+    config.use_wal_mode = use_wal_mode
+    config.create_if_not_exists = False
+    config.busy_timeout_ms = busy_timeout_ms
     success_count = 0
     error_count = 0
     thread_pbar = tqdm(

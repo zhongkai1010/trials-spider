@@ -7,7 +7,6 @@
 4. 任务分配
 5. 并发执行下载任务
 6. 结果汇总和统计
-7. 检查并重置 is_download 标志（如果未下载记录数为 0）
 """
 
 import logging
@@ -23,10 +22,8 @@ from common.thread import split_tasks
 from constants import APP_NAME
 from database.db import initialize_database_and_table
 from database.institution import (
-    get_cfdi_institutions_undownloaded_count,
     get_cfdi_institutions_undownloaded_count_drug,
     get_cfdi_institutions_undownloaded_count_medical_device,
-    update_all_cfdi_institutions_is_download,
 )
 from utils.config import load_download_config
 
@@ -42,7 +39,6 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     3. 执行药物数据下载（按 registration_number 升序排序，限制最大下载数）
     4. 执行医疗器械数据下载（按 registration_number 升序排序，限制最大下载数）
     5. 结果汇总和统计
-    6. 检查并重置 is_download 标志（如果未下载记录数为 0）
 
     Args:
         logger: 日志对象
@@ -330,19 +326,6 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     )
 
     logger.info("-" * 60)
-
-    # 步骤7: 检查并重置 is_download 标志
-    logger.info("步骤7: 检查并重置 is_download 标志")
-    with closing(SQLiteClient(database_path_str, config_db)) as db:
-        undownloaded_count = get_cfdi_institutions_undownloaded_count(db)
-        logger.info("  未下载记录数: %d", undownloaded_count)
-        
-        if undownloaded_count == 0:
-            logger.info("  未下载记录数为 0，重置所有记录的 is_download=0")
-            updated_count = update_all_cfdi_institutions_is_download(db, is_download=0)
-            logger.info("  已重置 %d 条记录的 is_download=0", updated_count)
-        else:
-            logger.info("  仍有未下载记录，不重置 is_download 标志")
 
     return {
         "ok": True,

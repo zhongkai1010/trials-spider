@@ -113,7 +113,7 @@ def sync_investigators_from_json(
 
 
 def get_all_institutions_with_investigators(db: SQLiteClient) -> List[Tuple[str, str, str]]:
-    """查询所有有研究者数据的机构记录
+    """查询所有有研究者数据的机构记录（is_parsed = 1）
 
     Args:
         db: SQLite 客户端对象
@@ -126,6 +126,7 @@ def get_all_institutions_with_investigators(db: SQLiteClient) -> List[Tuple[str,
     FROM cfdi_institutions
     WHERE registered_specialty_and_principal_investigator IS NOT NULL
       AND registered_specialty_and_principal_investigator != ''
+      AND is_parsed = 1
     """
     result = db.execute(query_sql)
     return result.fetchall()

@@ -127,19 +127,16 @@ def load_parser_config(config: configparser.ConfigParser, config_path: Optional[
         else:
             html_dir = Path("")
 
-        # 处理 save_dir（相对路径转换为绝对路径）
-        save_dir_str = config.get("parser", "save_dir", fallback="").strip()
-        if save_dir_str:
+        # 处理 ignore_file（相对路径转换为绝对路径）
+        ignore_file_str = config.get("parser", "ignore_file", fallback="").strip()
+        if ignore_file_str:
             if config_path:
                 config_dir = config_path.parent
             else:
                 config_dir = Path.cwd()
-            save_dir = (config_dir / save_dir_str).resolve()
+            ignore_file = (config_dir / ignore_file_str).resolve()
         else:
-            save_dir = None
-
-        # 处理 delete_file
-        delete_file = config.getboolean("parser", "delete_file", fallback=True)
+            ignore_file = None
 
         # 处理 thread_count
         thread_count_str = config.get("parser", "thread_count", fallback="").strip()
@@ -154,8 +151,7 @@ def load_parser_config(config: configparser.ConfigParser, config_path: Optional[
         cfg_name = "数据解析"
         cfg_enabled = True
         html_dir = Path("")
-        save_dir = None
-        delete_file = True
+        ignore_file = None
         thread_count = None
 
     # 从 [database] 部分读取数据库配置
@@ -181,8 +177,7 @@ def load_parser_config(config: configparser.ConfigParser, config_path: Optional[
     return {
         "html_dir": html_dir,
         "database_path": database_path,
-        "save_dir": save_dir,
-        "delete_file": delete_file,
+        "ignore_file": ignore_file,
         "thread_count": thread_count,
         "use_wal_mode": use_wal_mode,
         "busy_timeout_ms": busy_timeout_ms,
@@ -340,6 +335,81 @@ def load_province_config(config: configparser.ConfigParser, config_path: Optiona
     database_config = load_database_config(config, config_path)
     thread_count = config.getint("province", "thread_count", fallback=1) if config.has_section("province") else 1
     return {**database_config, "thread_count": max(1, thread_count)}
+
+
+def load_update_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """
+    从配置文件中提取数据更新任务相关配置。
+
+    Args:
+        config: ConfigParser 对象
+        config_path: 配置文件路径（可选），用于解析相对路径
+
+    Returns:
+        dict: 数据更新任务配置字典
+    """
+    update_config: Dict[str, Any] = {}
+
+    # 从 [update] 部分读取
+    if config.has_section("update"):
+        update_config["name"] = config.get("update", "name", fallback="数据更新")
+        update_config["enabled"] = config.getboolean("update", "enabled", fallback=True)
+        update_config["thread_count"] = config.getint("update", "thread_count", fallback=5)
+
+        # 处理 download_path（相对路径转换为绝对路径）
+        download_path_str = config.get("update", "download_path", fallback="").strip()
+        if download_path_str:
+            if config_path:
+                config_dir = config_path.parent
+            else:
+                config_dir = Path.cwd()
+            download_path = (config_dir / download_path_str).resolve()
+        else:
+            download_path = Path("")
+        update_config["download_path"] = download_path
+
+        update_config["timeout"] = config.getfloat("update", "timeout", fallback=240.0)
+        update_config["max_page_count"] = config.getint("update", "max_page_count", fallback=500)
+    else:
+        update_config["name"] = "数据更新"
+        update_config["enabled"] = True
+        update_config["thread_count"] = 5
+        update_config["download_path"] = Path("")
+        update_config["timeout"] = 240.0
+        update_config["max_page_count"] = 500
+
+    # 从 [api] 部分读取 API 配置
+    if config.has_section("api"):
+        update_config["base_url"] = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
+        update_config["retry_count"] = config.getint("api", "retry_count", fallback=3)
+        update_config["request_delay"] = config.getfloat("api", "request_delay", fallback=1.0)
+    else:
+        update_config["base_url"] = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do"
+        update_config["retry_count"] = 3
+        update_config["request_delay"] = 1.0
+
+    # 从 [database] 部分读取数据库配置
+    if config.has_section("database"):
+        # 处理 database_path（相对路径转换为绝对路径）
+        database_path_str = config.get("database", "database_path", fallback="").strip()
+        if database_path_str:
+            if config_path:
+                config_dir = config_path.parent
+            else:
+                config_dir = Path.cwd()
+            database_path = (config_dir / database_path_str).resolve()
+        else:
+            database_path = Path("")
+        update_config["database_path"] = database_path
+
+        update_config["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
+        update_config["busy_timeout_ms"] = config.getint("database", "busy_timeout_ms", fallback=30000)
+    else:
+        update_config["database_path"] = Path("")
+        update_config["use_wal_mode"] = True
+        update_config["busy_timeout_ms"] = 30000
+
+    return update_config
 
 
 def initialize_database_if_needed(

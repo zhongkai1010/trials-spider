@@ -113,7 +113,7 @@ def sync_inspections_from_json(
 
 
 def get_all_institutions_with_inspections(db: SQLiteClient) -> List[Tuple[str, str, str]]:
-    """查询所有有监督检查数据的机构记录
+    """查询所有有监督检查数据的机构记录（is_parsed = 1）
 
     Args:
         db: SQLite 客户端对象
@@ -126,6 +126,7 @@ def get_all_institutions_with_inspections(db: SQLiteClient) -> List[Tuple[str, s
     FROM cfdi_institutions
     WHERE supervision_inspection_info IS NOT NULL
       AND supervision_inspection_info != ''
+      AND is_parsed = 1
     """
     result = db.execute(query_sql)
     return result.fetchall()

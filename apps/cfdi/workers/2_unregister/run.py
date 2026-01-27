@@ -3,7 +3,7 @@
 提供 run 入口及执行逻辑：
 1. 加载配置和初始化（API、数据库，参考 scraper）
 2. 数据库初始化
-3. 请求药物和医疗器械 API 汇总全部备案号，与 cfdi_institutions 对比并标记删除
+3. 请求药物和医疗器械 API 汇总全部备案号（保证一次性获取所有数据，来检测相关数据是否删除），与 cfdi_institutions 对比并标记删除
 4. 结果汇总和统计
 """
 
@@ -87,9 +87,9 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     """CFDI 注销记录检测主流程
 
     执行流程：
-    1. 加载配置（API、drug、medical_device 参考 scraper；数据库通用）
+    1. 加载配置（API、数据库通用）
     2. 数据库初始化（如果 init_database=True）
-    3. 请求药物、医疗器械 API，与 cfdi_institutions 对比，标记不在 API 中的记录为删除
+    3. 请求药物、医疗器械 API，汇总全部备案号（保证一次性获取所有数据，来检测相关数据是否删除），与 cfdi_institutions 对比，标记不在 API 中的记录为删除
     4. 结果汇总和统计
 
     Args:
@@ -110,18 +110,12 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     database_path = db_cfg.get("database_path")
     use_wal_mode = db_cfg.get("use_wal_mode", True)
 
-    # 从 [unregister] 读取每页数量默认值，再从 [drug]、[medical_device] 读取（缺省时用默认值）
-    default_page_size = (
+    # 从 [unregister] 读取每页数量（保证一次性获取所有数据，来检测相关数据是否删除）
+    page_size = (
         config.getint("unregister", "page_size", fallback=5000) if config.has_section("unregister") else 5000
     )
-    drug_page_size = (
-        config.getint("drug", "page_size", fallback=default_page_size) if config.has_section("drug") else default_page_size
-    )
-    medical_page_size = (
-        config.getint("medical_device", "page_size", fallback=default_page_size)
-        if config.has_section("medical_device")
-        else default_page_size
-    )
+    drug_page_size = page_size
+    medical_page_size = page_size
 
     if not database_path or not str(database_path).strip():
         logger.error("  数据库路径不能为空")
