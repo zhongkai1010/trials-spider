@@ -211,7 +211,7 @@ def _process_cn_pure_range(
             total=total_count,
             desc=f"CN_PURE 进程{process_id} [{start_index}-{end_index}]",
             unit="条",
-            ncols=100,
+            ncols=120,
             position=process_id - 1,
             leave=True,
         ) as pbar:

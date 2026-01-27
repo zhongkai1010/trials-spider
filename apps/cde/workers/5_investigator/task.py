@@ -51,6 +51,7 @@ def task(
         total=total,
         desc=f"{APP_NAME}-研究者[{start_index}-{end_index}]",
         unit="条",
+        ncols=120,
         position=position,
         leave=True,
     )

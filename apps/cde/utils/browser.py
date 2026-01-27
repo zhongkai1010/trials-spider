@@ -1,6 +1,6 @@
 """CDE 浏览器操作工具模块
 
-基于 common.async_browser，仅保留 CDE 专用：get_total_pages_async、jump_to_page_async、
+基于 common.async_browser，仅保留 CDE 专用：get_trial_total_count_async、jump_to_page_async、
 create_context_and_goto_async。重复的 launch/context/page 逻辑已移除。
 """
 
@@ -18,18 +18,24 @@ from common.async_browser import (
 )
 
 
-async def get_total_pages_async(
-    url: str, browser_config: Dict[str, Any], logger: logging.Logger
-) -> int:
-    """打开链接，获取总页数，关闭浏览器，返回总页数（异步）。使用 common.async_browser。"""
+async def get_trial_total_count_async(browser_config: Dict[str, Any], logger: logging.Logger) -> int:
+    """打开 CDE 临床试验列表页，获取总记录数（异步）。使用 common.async_browser。
+
+    说明：
+    - URL 固定为：http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml
+    - CDE 的 gotopage(n) 对应第 n 条记录详情，因此这里的"总页数"即"总记录数"
+
+    Returns:
+        总记录数（失败返回 0）
+    """
+    # CDE 临床试验列表页 URL（固定值）
+    url = "http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml"
     total_pages = 0
     selector = "#toolbar_top > div > span:nth-child(2)"
 
     try:
         async with async_playwright() as p:
-            browser, context = await create_browser_context_from_config_async(
-                p, browser_config
-            )
+            browser, context = await create_browser_context_from_config_async(p, browser_config)
             page = await create_browser_page_async(context)
 
             page_timeout = browser_config.get("page_timeout", 60000)
@@ -46,23 +52,21 @@ async def get_total_pages_async(
                         numbers = re.findall(r"\d+", text_content)
                         if numbers:
                             total_pages = int(numbers[-1])
-                            logger.info("获取总页数成功，总页数 = %d", total_pages)
+                            logger.info("获取总记录数成功，总记录数 = %d", total_pages)
                         else:
-                            logger.warning(
-                                "无法从文本中提取数字，文本 = %s", text_content
-                            )
+                            logger.warning("无法从文本中提取数字，文本 = %s", text_content)
                     else:
                         logger.warning("选择器 '%s' 的文本内容为空", selector)
                 else:
                     logger.warning("未找到选择器 '%s' 对应的元素", selector)
             except Exception as e:
-                logger.error("获取总页数失败，错误 = %s", e, exc_info=True)
+                logger.error("获取总记录数失败，错误 = %s", e, exc_info=True)
 
             await browser.close()
             logger.info("浏览器已关闭")
 
     except Exception as e:
-        logger.error("获取总页数过程失败，错误 = %s", e, exc_info=True)
+        logger.error("获取总记录数过程失败，错误 = %s", e, exc_info=True)
 
     return total_pages
 
@@ -86,17 +90,13 @@ async def jump_to_page_async(page: Any, page_num: int, logger: logging.Logger) -
             # 捕获导航相关的异常（如 Execution context was destroyed）
             error_msg = str(nav_error)
             if "Execution context was destroyed" in error_msg or "navigation" in error_msg.lower():
-                logger.warning(
-                    "执行 gotopage(%d) 时页面正在导航，等待页面稳定后重试", page_num
-                )
+                logger.warning("执行 gotopage(%d) 时页面正在导航，等待页面稳定后重试", page_num)
                 # 等待页面稳定后重试一次
                 try:
                     await page.wait_for_load_state("networkidle", timeout=10000)
                     has_gotopage = await page.evaluate("typeof gotopage !== 'undefined'")
                 except Exception as retry_error:
-                    logger.error(
-                        "重试检查 gotopage 函数失败，错误 = %s", retry_error, exc_info=True
-                    )
+                    logger.error("重试检查 gotopage 函数失败，错误 = %s", retry_error, exc_info=True)
                     return False
             else:
                 # 其他异常直接抛出
@@ -112,9 +112,7 @@ async def jump_to_page_async(page: Any, page_num: int, logger: logging.Logger) -
             except Exception as eval_error:
                 error_msg = str(eval_error)
                 if "Execution context was destroyed" in error_msg or "navigation" in error_msg.lower():
-                    logger.warning(
-                        "执行 gotopage(%d) 时页面正在导航，等待后重试", page_num
-                    )
+                    logger.warning("执行 gotopage(%d) 时页面正在导航，等待后重试", page_num)
                     # 等待页面稳定后重试
                     try:
                         await page.wait_for_load_state("networkidle", timeout=10000)
@@ -123,9 +121,7 @@ async def jump_to_page_async(page: Any, page_num: int, logger: logging.Logger) -
                         logger.info("页面跳转完成（重试后），已跳转到第 %d 页", page_num)
                         return True
                     except Exception as retry_error:
-                        logger.error(
-                            "重试执行 gotopage(%d) 失败，错误 = %s", page_num, retry_error, exc_info=True
-                        )
+                        logger.error("重试执行 gotopage(%d) 失败，错误 = %s", page_num, retry_error, exc_info=True)
                         return False
                 else:
                     raise

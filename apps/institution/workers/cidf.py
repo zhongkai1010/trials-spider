@@ -116,7 +116,7 @@ def worker_cidf(
 
         try:
             with tqdm(
-                total=total, desc="CIDF 写入 map_site_names", unit="条", ncols=100
+                total=total, desc="CIDF 写入 map_site_names", unit="条", ncols=120
             ) as pbar:
                 for record in records:
                     row_stats = _process_cidf_record(logger, record, db_client)

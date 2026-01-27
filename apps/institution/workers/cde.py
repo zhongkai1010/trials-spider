@@ -186,7 +186,7 @@ def _process_cde_range(
             total=total_count,
             desc=f"CDE 线程{thread_id} [{start_index}-{end_index}]",
             unit="条",
-            ncols=100,
+            ncols=120,
             position=thread_id - 1,
             leave=True,
         ) as pbar:

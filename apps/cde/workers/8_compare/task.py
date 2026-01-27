@@ -47,6 +47,7 @@ def task(
         total=total,
         desc=f"{APP_NAME}-比较[{start_index}-{end_index}]",
         unit="条",
+        ncols=120,
         position=position,
         leave=True,
     )

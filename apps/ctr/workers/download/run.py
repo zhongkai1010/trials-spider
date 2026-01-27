@@ -89,7 +89,7 @@ def run(logger: logging.Logger, config: Any) -> dict:
     ]
 
     remove_console_handlers(logger)
-    pbar = tqdm(total=total_count, desc=app_name, unit="页", leave=True)
+    pbar = tqdm(total=total_count, desc=app_name, unit="页", ncols=120, leave=True)
     thread_args_with_pbar = [
         (s, end_ex, tid, database_path_str, base_url, dp, cfg, logger, pbar)
         for s, end_ex, tid, database_path_str, base_url, dp, cfg, logger, _ in thread_args

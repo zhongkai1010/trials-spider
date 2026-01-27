@@ -36,6 +36,7 @@ async def task(
         total=total_pages,
         desc=f"{APP_NAME}[{start_page}-{end_page}]",
         unit="页",
+        ncols=120,
         position=position,
         leave=True,
     )

@@ -22,10 +22,13 @@ from playwright.async_api import async_playwright
 
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
-from utils.browser import get_total_pages_async
+from utils.browser import get_trial_total_count_async
 from utils.config import load_scraper_config
 
 from .task import task
+
+# CDE 临床试验数据查询入口 URL（固定值）
+CDE_TARGET_URL = "http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml"
 
 
 async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
@@ -60,7 +63,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
         cfg.browser_config.get("viewport_height"),
         cfg.browser_config.get("page_timeout"),
     )
-    logger.info("  目标URL: %s", cfg.url)
+    logger.info("  目标URL: %s", CDE_TARGET_URL)
     logger.info("  并发数: %d", cfg.thread_count)
     logger.info("  保存目录: %s", cfg.save_dir)
     logger.info("  处理最大页数: %d（-1 表示动态获取）", cfg.max_pages)
@@ -106,7 +109,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
 
     if cfg.max_pages == -1:
         logger.info("  动态获取总页数...")
-        total_pages = await get_total_pages_async(cfg.url, cfg.browser_config, logger)
+        total_pages = await get_trial_total_count_async(cfg.browser_config, logger)
     else:
         logger.info("  使用配置的最大页数: %d", cfg.max_pages)
         total_pages = cfg.max_pages
@@ -149,7 +152,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                 task(
                     start_page,
                     end_page,
-                    cfg.url,
+                    CDE_TARGET_URL,
                     cfg.browser_config,
                     save_dir_path,
                     logger,

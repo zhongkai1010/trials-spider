@@ -9,20 +9,26 @@ CDE 临床试验数据采集
 5. 调用 run 执行机构提取任务
 6. 调用 run 执行研究者提取任务
 7. 调用 run 执行申办方提取任务
-8. 调用 run 执行数据比较任务
+8. 调用 run 执行数据归档任务
+9. 调用 run 执行数据比较任务
+10. 调用 run 执行注销记录检测任务
+11. 调用 run 执行文件合并任务
 """
 
 import os
 import sys
 from pathlib import Path
 
-from workers.compare import run as run_compare
-from workers.institution import run as run_institution
-from workers.investigator import run as run_investigator
-from workers.parser import run as run_parser
-from workers.scraper import run as run_scraper
-from workers.sponsor import run as run_sponsor
-from workers.update import run as run_update
+from workers.scraper import run as run_scraper  # type: ignore
+from workers.update import run as run_update  # type: ignore
+from workers.parser import run as run_parser  # type: ignore
+from workers.institution import run as run_institution  # type: ignore
+from workers.investigator import run as run_investigator  # type: ignore
+from workers.sponsor import run as run_sponsor  # type: ignore
+from workers.archive import run as run_archive  # type: ignore
+from workers.compare import run as run_compare  # type: ignore
+from workers.unregister import run as run_unregister  # type: ignore
+from workers.merge import run as run_merge  # type: ignore
 
 from common.config import load_config
 from common.log import run_worker_task, setup_logger_from_config
@@ -99,13 +105,41 @@ def main():
         run_func=run_sponsor,
     )
 
-    # 步骤8: 调用 run_compare 执行数据比较任务（根据 compare.enabled 决定是否执行）
+    # 步骤8: 调用 run_archive 执行数据归档任务（根据 archive.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="archive",
+        run_func=run_archive,
+    )
+
+    # 步骤9: 调用 run_compare 执行数据比较任务（根据 compare.enabled 决定是否执行）
     run_worker_task(
         logger=logger,
         config=config,
         app_name_value=APP_NAME,
         section="compare",
         run_func=run_compare,
+        add_blank_lines=False,
+    )
+
+    # 步骤10: 调用 run_unregister 执行注销记录检测任务（根据 unregister.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="unregister",
+        run_func=run_unregister,
+    )
+
+    # 步骤11: 调用 run_merge 执行文件合并任务（根据 merge.enabled 决定是否执行）
+    run_worker_task(
+        logger=logger,
+        config=config,
+        app_name_value=APP_NAME,
+        section="merge",
+        run_func=run_merge,
         add_blank_lines=False,
     )
 

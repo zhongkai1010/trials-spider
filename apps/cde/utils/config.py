@@ -55,20 +55,17 @@ def load_scraper_config(config: ConfigParser) -> ScraperConfig:
         "scraper", "max_refresh_retries", fallback=5
     )
     max_pages = config.getint("scraper", "max_pages", fallback=-1)
-    url = config.get(
-        "browser",
-        "target_url",
-        fallback="http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml",
-    )
     thread_count = config.getint("scraper", "thread_count", fallback=10)
     save_dir = config.get(
         "scraper", "save_dir", fallback="D:/projects/spider-trials/data/cde"
     )
     name = config.get("scraper", "name")
+    # url 字段已不再使用，代码中直接使用 CDE_TARGET_URL 常量
+    # 这里保留一个占位值以满足 ScraperConfig 类型要求
     return ScraperConfig(
         name=name,
         browser_config=browser_config,
-        url=url,
+        url="",  # 不再使用，代码中直接使用 CDE_TARGET_URL
         thread_count=thread_count,
         save_dir=save_dir,
         max_pages=max_pages,
@@ -83,8 +80,7 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
     delete_source_file = config.getboolean(
         "parser", "delete_source_file", fallback=False
     )
-    sort_by = config.get("parser", "sort_by", fallback="name")
-    sort_order = config.get("parser", "sort_order", fallback="asc")
+    ignore_file_str = config.get("parser", "ignore_file", fallback="D:\\projects\\spider-trials\\data\\cde\\.ignore")
     thread_count = max(1, config.getint("parser", "thread_count", fallback=1))
 
     database_path_str = config.get("database", "database_path", fallback="")
@@ -97,6 +93,7 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
     parser_dir = Path(parser_dir_str) if parser_dir_str else None
     database_path = Path(database_path_str) if database_path_str else None
     save_dir = Path(save_dir_str) if save_dir_str else None
+    ignore_file = Path(ignore_file_str) if ignore_file_str else None
 
     return {
         "name": name,
@@ -104,11 +101,10 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
         "database_path": database_path,
         "save_dir": save_dir,
         "delete_source_file": delete_source_file,
+        "ignore_file": ignore_file,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
         "busy_timeout_ms": busy_timeout_ms,
-        "sort_by": sort_by,
-        "sort_order": sort_order,
         "thread_count": thread_count,
     }
 
@@ -200,15 +196,15 @@ def load_compare_config(config: ConfigParser) -> Dict[str, Any]:
 def load_update_config(config: ConfigParser) -> Dict[str, Any]:
     """从 ConfigParser 加载滚动更新 worker 配置（update、database）。"""
     name = config.get("update", "name", fallback="滚动更新")
-    max_pages = config.getint("update", "max_pages", fallback=-1)
+    max_count = config.getint("update", "max_count", fallback=8000)
     thread_count = max(1, config.getint("update", "thread_count", fallback=1))
     save_dir = config.get(
         "update", "save_dir", fallback="D:/projects/spider-trials/data/cde"
     )
-    target_url = config.get(
+    status_file = config.get(
         "update",
-        "target_url",
-        fallback="http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml",
+        "status_file",
+        fallback="D:/projects/spider-trials/data/cde/update_status.json",
     )
     database_path_str = config.get("database", "database_path", fallback="")
     create_if_not_exists = config.getboolean(
@@ -219,10 +215,10 @@ def load_update_config(config: ConfigParser) -> Dict[str, Any]:
     database_path = Path(database_path_str) if database_path_str else None
     return {
         "name": name,
-        "max_pages": max_pages,
+        "max_count": max_count,
         "thread_count": thread_count,
         "save_dir": Path(save_dir),
-        "target_url": target_url,
+        "status_file": Path(status_file),
         "database_path": database_path,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,

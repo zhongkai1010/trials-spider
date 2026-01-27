@@ -5,7 +5,7 @@
 
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from tqdm import tqdm
 
@@ -29,8 +29,12 @@ def task(
     use_wal_mode: bool = True,
     busy_timeout_ms: int = 30000,
     position: int = 0,
-) -> Dict[str, int]:
-    """处理指定范围内的文件列表：读取、解析、入库、删档；本任务独立进度条。"""
+) -> Tuple[Dict[str, int], List[str]]:
+    """处理指定范围内的文件列表：读取、解析、入库、删档；本任务独立进度条。
+    
+    Returns:
+        Tuple[Dict[str, int], List[str]]: (结果统计字典, 成功解析的文件名列表)
+    """
     file_list_paths = [Path(f) if isinstance(f, str) else f for f in file_list]
     total_files = end_index - start_index + 1
 
@@ -38,11 +42,13 @@ def task(
         total=total_files,
         desc=f"{APP_NAME}[{start_index}-{end_index}]",
         unit="文件",
+        ncols=120,
         position=position,
         leave=True,
     )
     success_count = 0
     error_count = 0
+    successful_files = []
     config = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=True,
@@ -70,6 +76,7 @@ def task(
                 upsert_cde_trials(db, parsed_data)
                 handle_file_after_parsing(file, delete_source_file, save_dir)
                 success_count += 1
+                successful_files.append(file.name)
                 logger.info("线程 %d: 文件 %s 处理成功", process_id, file)
                 pbar.set_postfix(文件=file.name)
             except (ValueError, OSError, FileNotFoundError, PermissionError) as e:
@@ -93,8 +100,11 @@ def task(
         db.close()
         pbar.close()
 
-    return {
-        "processed": success_count + error_count,
-        "success": success_count,
-        "error": error_count,
-    }
+    return (
+        {
+            "processed": success_count + error_count,
+            "success": success_count,
+            "error": error_count,
+        },
+        successful_files,
+    )
