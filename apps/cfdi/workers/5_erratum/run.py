@@ -12,6 +12,7 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict
 
+from common.log import remove_console_handlers, restore_handlers_from_config
 from constants import APP_NAME
 
 from .task import task
@@ -69,12 +70,22 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     logger.info("-" * 60)
 
     logger.info("步骤3: 执行勘误任务")
-    renamed, err = task(
-        process_dir=process_dir,
-        logger=logger,
-        temp_dir=temp_dir,
-    )
-    logger.info("  勘误完成，重命名=%d，失败=%d", renamed, err)
+    remove_console_handlers(logger)
+
+    renamed = 0
+    err = 0
+
+    try:
+        renamed, err = task(
+            process_dir=process_dir,
+            logger=logger,
+            temp_dir=temp_dir,
+        )
+        logger.info("  勘误完成，重命名=%d，失败=%d", renamed, err)
+    except Exception as e:
+        logger.error("  勘误任务失败: %s", e, exc_info=True)
+    finally:
+        restore_handlers_from_config(logger, config, clear_all=False)
     logger.info("-" * 60)
 
     logger.info("步骤4: 结果汇总")
