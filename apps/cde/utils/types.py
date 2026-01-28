@@ -14,3 +14,4 @@ class ScraperConfig:
     thread_count: int
     save_dir: str
     max_pages: int = -1  # -1: 动态获取总页数；>0: 直接使用该值
+    file_batch_size: int = 100  # 单任务文件批量保存条数

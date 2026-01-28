@@ -68,6 +68,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  保存目录: %s", cfg["save_dir"])
     logger.info("  最大记录数: %d", cfg["max_count"])
     logger.info("  增长系数: %.2f", cfg.get("growth_factor", 1.2))
+    logger.info("  文件批量保存条数: %d", cfg.get("file_batch_size", 100))
     logger.info("  状态文件: %s", cfg["status_file"])
     logger.info("-" * 60)
 
@@ -196,6 +197,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                     logger,
                     playwright,
                     position=i,
+                    file_batch_size=cfg.get("file_batch_size", 100),
                 )
                 for i, (task_start_page, task_end_page) in enumerate(task_ranges)
             ]

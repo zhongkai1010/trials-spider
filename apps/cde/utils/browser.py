@@ -103,11 +103,9 @@ async def jump_to_page_async(page: Any, page_num: int, logger: logging.Logger) -
                 raise
 
         if has_gotopage:
-            logger.info("执行页面脚本 gotopage(%d)", page_num)
             try:
                 await page.evaluate(f"gotopage({page_num})")
                 await page.wait_for_load_state("networkidle")
-                logger.info("页面跳转完成，已跳转到第 %d 页", page_num)
                 return True
             except Exception as eval_error:
                 error_msg = str(eval_error)
@@ -118,7 +116,6 @@ async def jump_to_page_async(page: Any, page_num: int, logger: logging.Logger) -
                         await page.wait_for_load_state("networkidle", timeout=10000)
                         await page.evaluate(f"gotopage({page_num})")
                         await page.wait_for_load_state("networkidle")
-                        logger.info("页面跳转完成（重试后），已跳转到第 %d 页", page_num)
                         return True
                     except Exception as retry_error:
                         logger.error("重试执行 gotopage(%d) 失败，错误 = %s", page_num, retry_error, exc_info=True)

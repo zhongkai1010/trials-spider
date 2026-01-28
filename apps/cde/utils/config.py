@@ -10,30 +10,16 @@ def extract_browser_config(config: ConfigParser) -> Dict[str, Any]:
     browser_config: Dict[str, Any] = {}
 
     if config.has_section("browser"):
-        browser_config["headless"] = config.getboolean(
-            "browser", "headless", fallback=True
-        )
+        browser_config["headless"] = config.getboolean("browser", "headless", fallback=True)
         browser_config["slow_mo"] = config.getint("browser", "slow_mo", fallback=500)
-        browser_config["viewport_width"] = config.getint(
-            "browser", "viewport_width", fallback=1920
-        )
-        browser_config["viewport_height"] = config.getint(
-            "browser", "viewport_height", fallback=1080
-        )
+        browser_config["viewport_width"] = config.getint("browser", "viewport_width", fallback=1920)
+        browser_config["viewport_height"] = config.getint("browser", "viewport_height", fallback=1080)
         browser_config["locale"] = config.get("browser", "locale", fallback="zh-CN")
-        browser_config["timezone"] = config.get(
-            "browser", "timezone", fallback="Asia/Shanghai"
-        )
+        browser_config["timezone"] = config.get("browser", "timezone", fallback="Asia/Shanghai")
         permissions_str = config.get("browser", "permissions", fallback="").strip()
-        browser_config["permissions"] = (
-            [p.strip() for p in permissions_str.split(",") if p.strip()]
-            if permissions_str
-            else ["geolocation"]
-        )
+        browser_config["permissions"] = [p.strip() for p in permissions_str.split(",") if p.strip()] if permissions_str else ["geolocation"]
         # 页面超时：config 为秒，Playwright 用毫秒
-        browser_config["page_timeout"] = (
-            config.getint("browser", "page_timeout", fallback=60) * 1000
-        )
+        browser_config["page_timeout"] = config.getint("browser", "page_timeout", fallback=60) * 1000
     else:
         # 默认浏览器配置
         browser_config["headless"] = True
@@ -51,14 +37,11 @@ def extract_browser_config(config: ConfigParser) -> Dict[str, Any]:
 def load_scraper_config(config: ConfigParser) -> ScraperConfig:
     """从 ConfigParser 加载并合并抓取配置（浏览器、scraper）。"""
     browser_config = extract_browser_config(config)
-    browser_config["max_refresh_retries"] = config.getint(
-        "scraper", "max_refresh_retries", fallback=5
-    )
+    browser_config["max_refresh_retries"] = config.getint("scraper", "max_refresh_retries", fallback=5)
     max_pages = config.getint("scraper", "max_pages", fallback=-1)
     thread_count = config.getint("scraper", "thread_count", fallback=10)
-    save_dir = config.get(
-        "scraper", "save_dir", fallback="D:/projects/spider-trials/data/cde"
-    )
+    save_dir = config.get("scraper", "save_dir", fallback="D:/projects/spider-trials/data/cde")
+    file_batch_size = max(1, config.getint("scraper", "file_batch_size", fallback=100))
     name = config.get("scraper", "name")
     # url 字段已不再使用，代码中直接使用 CDE_TARGET_URL 常量
     # 这里保留一个占位值以满足 ScraperConfig 类型要求
@@ -69,6 +52,7 @@ def load_scraper_config(config: ConfigParser) -> ScraperConfig:
         thread_count=thread_count,
         save_dir=save_dir,
         max_pages=max_pages,
+        file_batch_size=file_batch_size,
     )
 
 
@@ -78,11 +62,11 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
     parser_dir_str = config.get("parser", "parser_dir", fallback="")
     ignore_file_str = config.get("parser", "ignore_file", fallback="D:\\projects\\spider-trials\\data\\cde\\.ignore")
     thread_count = max(1, config.getint("parser", "thread_count", fallback=1))
+    db_batch_size = max(1, config.getint("parser", "db_batch_size", fallback=100))
+    file_batch_size = max(1, config.getint("parser", "file_batch_size", fallback=100))
 
     database_path_str = config.get("database", "database_path", fallback="")
-    create_if_not_exists = config.getboolean(
-        "database", "create_if_not_exists", fallback=True
-    )
+    create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
     busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
 
@@ -99,6 +83,8 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
         "use_wal_mode": use_wal_mode,
         "busy_timeout_ms": busy_timeout_ms,
         "thread_count": thread_count,
+        "db_batch_size": db_batch_size,
+        "file_batch_size": file_batch_size,
     }
 
 
@@ -107,9 +93,7 @@ def load_institution_config(config: ConfigParser) -> Dict[str, Any]:
     name = config.get("institution", "name", fallback="机构提取")
     thread_count = max(1, config.getint("institution", "thread_count", fallback=1))
     database_path_str = config.get("database", "database_path", fallback="")
-    create_if_not_exists = config.getboolean(
-        "database", "create_if_not_exists", fallback=True
-    )
+    create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
     busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
@@ -128,9 +112,7 @@ def load_investigator_config(config: ConfigParser) -> Dict[str, Any]:
     name = config.get("investigator", "name", fallback="研究者提取")
     thread_count = max(1, config.getint("investigator", "thread_count", fallback=1))
     database_path_str = config.get("database", "database_path", fallback="")
-    create_if_not_exists = config.getboolean(
-        "database", "create_if_not_exists", fallback=True
-    )
+    create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
     busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
@@ -149,9 +131,7 @@ def load_sponsor_config(config: ConfigParser) -> Dict[str, Any]:
     name = config.get("sponsor", "name", fallback="申办方提取")
     thread_count = max(1, config.getint("sponsor", "thread_count", fallback=1))
     database_path_str = config.get("database", "database_path", fallback="")
-    create_if_not_exists = config.getboolean(
-        "database", "create_if_not_exists", fallback=True
-    )
+    create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
     busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
@@ -188,9 +168,7 @@ def load_compare_config(config: ConfigParser) -> Dict[str, Any]:
     compare_dir = config.get("compare", "compare_dir", fallback="")
     compared_file = config.get("compare", "compared_file", fallback="history.json")
     database_path_str = config.get("database", "database_path", fallback="")
-    create_if_not_exists = config.getboolean(
-        "database", "create_if_not_exists", fallback=True
-    )
+    create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
     busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
@@ -211,19 +189,16 @@ def load_update_config(config: ConfigParser) -> Dict[str, Any]:
     name = config.get("update", "name", fallback="滚动更新")
     max_count = config.getint("update", "max_count", fallback=8000)
     thread_count = max(1, config.getint("update", "thread_count", fallback=1))
-    save_dir = config.get(
-        "update", "save_dir", fallback="D:/projects/spider-trials/data/cde"
-    )
+    save_dir = config.get("update", "save_dir", fallback="D:/projects/spider-trials/data/cde")
     status_file = config.get(
         "update",
         "status_file",
         fallback="D:/projects/spider-trials/data/cde/update_status.json",
     )
     growth_factor = config.getfloat("update", "growth_factor", fallback=1.2)
+    file_batch_size = max(1, config.getint("update", "file_batch_size", fallback=100))
     database_path_str = config.get("database", "database_path", fallback="")
-    create_if_not_exists = config.getboolean(
-        "database", "create_if_not_exists", fallback=True
-    )
+    create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
     busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
@@ -234,6 +209,7 @@ def load_update_config(config: ConfigParser) -> Dict[str, Any]:
         "save_dir": Path(save_dir),
         "status_file": Path(status_file),
         "growth_factor": growth_factor,
+        "file_batch_size": file_batch_size,
         "database_path": database_path,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
@@ -244,9 +220,7 @@ def load_update_config(config: ConfigParser) -> Dict[str, Any]:
 def load_archive_config(config: ConfigParser) -> Dict[str, Any]:
     """从 ConfigParser 加载数据归档 worker 配置（archive、database）。"""
     name = config.get("archive", "name", fallback="数据归档")
-    download_path = config.get(
-        "archive", "download_path", fallback="D:/projects/spider-trials/data/cde"
-    )
+    download_path = config.get("archive", "download_path", fallback="D:/projects/spider-trials/data/cde")
     compare_path = config.get(
         "archive",
         "compare_path",
@@ -258,9 +232,7 @@ def load_archive_config(config: ConfigParser) -> Dict[str, Any]:
         fallback="D:/projects/spider-trials/data/cde/archive_status.json",
     )
     database_path_str = config.get("database", "database_path", fallback="")
-    create_if_not_exists = config.getboolean(
-        "database", "create_if_not_exists", fallback=True
-    )
+    create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
     busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None
@@ -281,9 +253,7 @@ def load_unregister_config(config: ConfigParser) -> Dict[str, Any]:
     name = config.get("unregister", "name", fallback="注销记录检测")
     compare_dir = config.get("unregister", "compare_dir", fallback="")
     database_path_str = config.get("database", "database_path", fallback="")
-    create_if_not_exists = config.getboolean(
-        "database", "create_if_not_exists", fallback=True
-    )
+    create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
     use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
     busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     database_path = Path(database_path_str) if database_path_str else None

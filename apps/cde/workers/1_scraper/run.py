@@ -67,6 +67,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  并发数: %d", cfg.thread_count)
     logger.info("  保存目录: %s", cfg.save_dir)
     logger.info("  处理最大页数: %d（-1 表示动态获取）", cfg.max_pages)
+    logger.info("  文件批量保存条数: %d", cfg.file_batch_size)
     logger.info("-" * 60)
 
     # 步骤2: 数据库初始化（可选）
@@ -74,9 +75,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
 
     try:
         database_path_str = config.get("database", "database_path", fallback="").strip()
-        create_if_not_exists = config.getboolean(
-            "database", "create_if_not_exists", fallback=True
-        )
+        create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
         use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
         busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
     except Exception as e:
@@ -124,9 +123,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     # 步骤4: 任务分配
     logger.info("步骤4: 任务分配")
 
-    task_ranges: List[Tuple[int, int]] = split_tasks(
-        total_pages, cfg.thread_count, start_index=1
-    )
+    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, cfg.thread_count, start_index=1)
     logger.info("  并发数: %d", cfg.thread_count)
     logger.info("  总页数: %d", total_pages)
     logger.info("  任务数: %d", len(task_ranges))
@@ -158,6 +155,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                     logger,
                     playwright,
                     position=i,
+                    file_batch_size=cfg.file_batch_size,
                 )
                 for i, (start_page, end_page) in enumerate(task_ranges)
             ]

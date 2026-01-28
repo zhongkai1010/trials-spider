@@ -72,6 +72,8 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  数据库不存在时创建: %s", create_if_not_exists)
     logger.info("  启用 WAL 模式: %s", use_wal_mode)
     logger.info("  并发线程数: %d", thread_count)
+    logger.info("  数据库批量提交条数: %d", parser_config.get("db_batch_size", 100))
+    logger.info("  文件批量处理条数: %d", parser_config.get("file_batch_size", 100))
     logger.info("-" * 60)
 
     # 步骤2: 数据库初始化
@@ -100,7 +102,6 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
         try:
             with open(ignore_file, "r", encoding="utf-8") as f:
                 ignored_files = {line.strip() for line in f if line.strip()}
-            logger.info("  已读取忽略文件，跳过 %d 个已解析文件", len(ignored_files))
         except OSError as e:
             logger.warning("  读取忽略文件失败: %s", e)
     elif ignore_file:
@@ -116,9 +117,14 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     total_files_all = len(all_html_files)
     total_count = len(html_files)
 
+    # 先打印目录下总文件数，再打印忽略数据
+    logger.info("  目录下 HTML 文件总数: %d", total_files_all)
+    if ignored_files:
+        logger.info("  忽略列表(.ignore) 中记录的已解析文件数: %d", len(ignored_files))
+
     skipped_count = total_files_all - total_count
     if skipped_count > 0:
-        logger.info("  已跳过 %d 个已解析文件", skipped_count)
+        logger.info("  实际跳过的已解析文件: %d 个", skipped_count)
 
     if total_count == 0:
         logger.info("  没有需要处理的 HTML 文件")
@@ -170,6 +176,8 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
                     use_wal_mode,
                     parser_config.get("busy_timeout_ms", 30000),
                     i,
+                    parser_config.get("db_batch_size", 100),
+                    parser_config.get("file_batch_size", 100),
                 )
                 for i, (start, end) in enumerate(tasks_ranges)
             ]

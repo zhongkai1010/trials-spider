@@ -1,6 +1,6 @@
 """cde_trials 表：插入、更新、统计与分页查询。"""
 
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple
 
 from common.sqlite import SQLiteClient
 
@@ -24,11 +24,7 @@ def fetch_all_registration_numbers(db: SQLiteClient) -> list[str]:
     """
     db.execute("SELECT registration_number FROM cde_trials")
     rows = db.fetchall()
-    registration_numbers = {
-        str(row["registration_number"]).strip()
-        for row in rows
-        if row["registration_number"] and str(row["registration_number"]).strip()
-    }
+    registration_numbers = {str(row["registration_number"]).strip() for row in rows if row["registration_number"] and str(row["registration_number"]).strip()}
     return list(registration_numbers)
 
 
@@ -81,16 +77,65 @@ def upsert_cde_trials(db: SQLiteClient, data: Dict) -> None:
     fp = _get_cde_trials_field_params(data)
 
     def _op() -> None:
-        if not _cde_trials_exists(db, rn):
-            cols = ", ".join(["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_parsed", "created_at", "updated_at"])
-            # 占位符：registration_number(1) + CDE_TRIALS_DATA_FIELDS(N) + is_parsed(1) + created_at/updated_at 用 CURRENT_TIMESTAMP
-            ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS))) + ", 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
-            db.execute_and_commit(f"INSERT INTO cde_trials ({cols}) VALUES ({ph})", (rn,) + fp)
-        else:
-            set_clause = ", ".join([f"{f} = ?" for f in CDE_TRIALS_DATA_FIELDS])
-            db.execute_and_commit(
-                f"UPDATE cde_trials SET {set_clause}, is_parsed = 1, updated_at = CURRENT_TIMESTAMP WHERE registration_number = ?",
-                fp + (rn,),
-            )
+        """使用 INSERT OR REPLACE 简化插入/更新逻辑。
+
+        - registration_number 作为主键/唯一键时，OR REPLACE 会在冲突时用新行替换旧行
+        - is_parsed 始终写入 1
+        - created_at / updated_at 由数据库使用 CURRENT_TIMESTAMP 填充
+        """
+        cols = ", ".join(["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_parsed", "created_at", "updated_at"])
+        # 占位符：registration_number(1) + CDE_TRIALS_DATA_FIELDS(N) + is_parsed(1) + created_at/updated_at 用 CURRENT_TIMESTAMP
+        ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS) + 1)) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
+        params = (rn,) + fp + (1,)
+        db.execute_and_commit(f"INSERT OR REPLACE INTO cde_trials ({cols}) VALUES ({ph})", params)
 
     retry_on_database_lock(_op, "插入或更新 cde_trials")
+
+
+def upsert_cde_trials_batch(db: SQLiteClient, data_list: List[Dict]) -> None:
+    """
+    批量插入或更新 cde_trials。
+
+    Args:
+        db: 数据库客户端
+        data_list: 数据字典列表，每个字典包含 registration_number 和其他字段
+    """
+    if not data_list:
+        return
+
+    # 过滤掉没有 registration_number 的记录
+    valid_data = []
+    for data in data_list:
+        rn = (data.get("registration_number") or "").strip()
+        if rn:
+            valid_data.append(data)
+
+    if not valid_data:
+        return
+
+    def _op() -> None:
+        """使用 INSERT OR REPLACE 批量插入/更新。
+
+        - registration_number 作为主键/唯一键时，OR REPLACE 会在冲突时用新行替换旧行
+        - is_parsed 始终写入 1
+        - created_at / updated_at 由数据库使用 CURRENT_TIMESTAMP 填充
+        """
+        cols = ", ".join(["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_parsed", "created_at", "updated_at"])
+        # 占位符：registration_number(1) + CDE_TRIALS_DATA_FIELDS(N) + is_parsed(1) + created_at/updated_at 用 CURRENT_TIMESTAMP
+        ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS) + 1)) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
+
+        # 准备批量参数
+        params_list = []
+        for data in valid_data:
+            rn = (data.get("registration_number") or "").strip()
+            fp = _get_cde_trials_field_params(data)
+            params_list.append((rn,) + fp + (1,))
+
+        # 执行批量插入
+        db.executemany(
+            f"INSERT OR REPLACE INTO cde_trials ({cols}) VALUES ({ph})",
+            params_list,
+        )
+        db.commit()
+
+    retry_on_database_lock(_op, "批量插入或更新 cde_trials")

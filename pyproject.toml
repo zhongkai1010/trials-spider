@@ -20,6 +20,7 @@ dependencies = [
     "aiohttp",
     "cpca",
     "deepdiff",
+    "aiofiles",
     "setuptools",
 ]
 
