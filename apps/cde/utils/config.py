@@ -76,10 +76,6 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
     """从 ConfigParser 加载解析配置（parser、database）。"""
     name = config.get("parser", "name")
     parser_dir_str = config.get("parser", "parser_dir", fallback="")
-    save_dir_str = config.get("parser", "save_dir", fallback="")
-    delete_source_file = config.getboolean(
-        "parser", "delete_source_file", fallback=False
-    )
     ignore_file_str = config.get("parser", "ignore_file", fallback="D:\\projects\\spider-trials\\data\\cde\\.ignore")
     thread_count = max(1, config.getint("parser", "thread_count", fallback=1))
 
@@ -92,15 +88,12 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
 
     parser_dir = Path(parser_dir_str) if parser_dir_str else None
     database_path = Path(database_path_str) if database_path_str else None
-    save_dir = Path(save_dir_str) if save_dir_str else None
     ignore_file = Path(ignore_file_str) if ignore_file_str else None
 
     return {
         "name": name,
         "parser_dir": parser_dir,
         "database_path": database_path,
-        "save_dir": save_dir,
-        "delete_source_file": delete_source_file,
         "ignore_file": ignore_file,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
@@ -172,10 +165,28 @@ def load_sponsor_config(config: ConfigParser) -> Dict[str, Any]:
     }
 
 
+def load_check_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载文件完整性检查 worker 配置（check）。"""
+    name = config.get("check", "name", fallback="文件完整性检查")
+    thread_count = max(1, config.getint("check", "thread_count", fallback=10))
+    compare_dir = config.get("check", "compare_dir", fallback="")
+    check_record_file = config.get("check", "check_record_file", fallback="check_record.json").strip()
+    max_file_size = max(1, config.getint("check", "max_file_size", fallback=61440))
+    return {
+        "name": name,
+        "thread_count": thread_count,
+        "compare_dir": compare_dir,
+        "check_record_file": check_record_file,
+        "max_file_size": max_file_size,
+    }
+
+
 def load_compare_config(config: ConfigParser) -> Dict[str, Any]:
     """从 ConfigParser 加载数据比较 worker 配置（compare、database）。"""
     name = config.get("compare", "name")
     thread_count = max(1, config.getint("compare", "thread_count", fallback=1))
+    compare_dir = config.get("compare", "compare_dir", fallback="")
+    compared_file = config.get("compare", "compared_file", fallback="history.json")
     database_path_str = config.get("database", "database_path", fallback="")
     create_if_not_exists = config.getboolean(
         "database", "create_if_not_exists", fallback=True
@@ -186,6 +197,8 @@ def load_compare_config(config: ConfigParser) -> Dict[str, Any]:
     return {
         "name": name,
         "thread_count": thread_count,
+        "compare_dir": compare_dir,
+        "compared_file": compared_file,
         "database_path": database_path,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
@@ -206,6 +219,7 @@ def load_update_config(config: ConfigParser) -> Dict[str, Any]:
         "status_file",
         fallback="D:/projects/spider-trials/data/cde/update_status.json",
     )
+    growth_factor = config.getfloat("update", "growth_factor", fallback=1.2)
     database_path_str = config.get("database", "database_path", fallback="")
     create_if_not_exists = config.getboolean(
         "database", "create_if_not_exists", fallback=True
@@ -219,8 +233,77 @@ def load_update_config(config: ConfigParser) -> Dict[str, Any]:
         "thread_count": thread_count,
         "save_dir": Path(save_dir),
         "status_file": Path(status_file),
+        "growth_factor": growth_factor,
         "database_path": database_path,
         "create_if_not_exists": create_if_not_exists,
         "use_wal_mode": use_wal_mode,
         "busy_timeout_ms": busy_timeout_ms,
+    }
+
+
+def load_archive_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载数据归档 worker 配置（archive、database）。"""
+    name = config.get("archive", "name", fallback="数据归档")
+    download_path = config.get(
+        "archive", "download_path", fallback="D:/projects/spider-trials/data/cde"
+    )
+    compare_path = config.get(
+        "archive",
+        "compare_path",
+        fallback="D:/projects/spider-trials/data/cde_compare",
+    )
+    status_file = config.get(
+        "archive",
+        "status_file",
+        fallback="D:/projects/spider-trials/data/cde/archive_status.json",
+    )
+    database_path_str = config.get("database", "database_path", fallback="")
+    create_if_not_exists = config.getboolean(
+        "database", "create_if_not_exists", fallback=True
+    )
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
+    database_path = Path(database_path_str) if database_path_str else None
+    return {
+        "name": name,
+        "download_path": Path(download_path),
+        "compare_path": Path(compare_path),
+        "status_file": Path(status_file),
+        "database_path": database_path,
+        "create_if_not_exists": create_if_not_exists,
+        "use_wal_mode": use_wal_mode,
+        "busy_timeout_ms": busy_timeout_ms,
+    }
+
+
+def load_unregister_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载注销记录检测 worker 配置（unregister、database）。"""
+    name = config.get("unregister", "name", fallback="注销记录检测")
+    compare_dir = config.get("unregister", "compare_dir", fallback="")
+    database_path_str = config.get("database", "database_path", fallback="")
+    create_if_not_exists = config.getboolean(
+        "database", "create_if_not_exists", fallback=True
+    )
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
+    database_path = Path(database_path_str) if database_path_str else None
+    return {
+        "name": name,
+        "compare_dir": compare_dir,
+        "database_path": database_path,
+        "create_if_not_exists": create_if_not_exists,
+        "use_wal_mode": use_wal_mode,
+        "busy_timeout_ms": busy_timeout_ms,
+    }
+
+
+def load_merge_config(config: ConfigParser) -> Dict[str, Any]:
+    """从 ConfigParser 加载文件合并 worker 配置（merge）。"""
+    name = config.get("merge", "name", fallback="文件合并")
+    merge_dir = config.get("merge", "merge_dir", fallback="")
+    target_dir = config.get("merge", "target_dir", fallback="")
+    return {
+        "name": name,
+        "merge_dir": Path(merge_dir) if merge_dir else None,
+        "target_dir": Path(target_dir) if target_dir else None,
     }

@@ -8,6 +8,37 @@ from typing import Optional, Union
 from common.sqlite import DatabaseConfig, SQLiteClient
 
 
+def deletion_log_exists(db: SQLiteClient, registration_number: str) -> bool:
+    """检查注销记录是否已存在。
+
+    Args:
+        db: SQLite 客户端对象
+        registration_number: 注册号
+
+    Returns:
+        如果记录已存在返回 True，否则返回 False
+    """
+    db.execute(
+        "SELECT 1 FROM cde_trials_deletion_logs WHERE registration_number = ? LIMIT 1",
+        (registration_number,),
+    )
+    return db.fetchone() is not None
+
+
+def insert_deletion_log(db: SQLiteClient, registration_number: str, collect_time: str) -> None:
+    """插入注销记录到 cde_trials_deletion_logs 表。
+
+    Args:
+        db: SQLite 客户端对象
+        registration_number: 注册号
+        collect_time: 采集时间（格式：YYYY-MM-DD HH:MM:SS）
+    """
+    db.execute_and_commit(
+        "INSERT INTO cde_trials_deletion_logs (registration_number, collect_time) VALUES (?, ?)",
+        (registration_number, collect_time),
+    )
+
+
 def log_missing_files_to_cde_trials_deletion_log(
     database_path: Union[str, Path],
     save_dir: Path,

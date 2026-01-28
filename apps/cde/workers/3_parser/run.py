@@ -15,7 +15,6 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -54,8 +53,6 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     parser_config = load_parser_config(config)
     parser_dir = parser_config.get("parser_dir")
     database_path = parser_config.get("database_path")
-    delete_source_file = parser_config.get("delete_source_file", False)
-    save_dir = parser_config.get("save_dir")
     ignore_file = parser_config.get("ignore_file")
     create_if_not_exists = parser_config.get("create_if_not_exists", True)
     use_wal_mode = parser_config.get("use_wal_mode", True)
@@ -69,21 +66,9 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
         logger.error("  解析目录或数据库路径不能为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    if delete_source_file and not (save_dir is not None and str(save_dir).strip()):
-        logger.error("  删除前备份目录(save_dir)必填")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    # 处理备份目录
-    if delete_source_file and save_dir:
-        save_dir_str = str(Path(save_dir) / datetime.now().strftime("%Y%m%d"))
-    else:
-        save_dir_str = str(save_dir) if save_dir else None
-
     # 记录配置信息
     logger.info("  解析目录: %s", parser_dir)
     logger.info("  数据库路径: %s", database_path)
-    logger.info("  解析后删除源文件: %s", delete_source_file)
-    logger.info("  备份目录(save_dir): %s", save_dir_str or "(未设置)")
     logger.info("  忽略文件路径: %s", ignore_file)
     logger.info("  数据库不存在时创建: %s", create_if_not_exists)
     logger.info("  启用 WAL 模式: %s", use_wal_mode)
@@ -182,9 +167,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
                     end,
                     i + 1,
                     database_path_str,
-                    delete_source_file,
                     logger,
-                    save_dir_str,
                     use_wal_mode,
                     parser_config.get("busy_timeout_ms", 30000),
                     i,

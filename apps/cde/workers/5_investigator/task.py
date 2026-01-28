@@ -13,7 +13,7 @@ from constants import APP_NAME
 
 from common.sqlite import DatabaseConfig, SQLiteClient
 from database.investigator import upsert_cde_trials_investigator
-from database.trials import fetch_cde_trials_all_range
+from database.trials import fetch_parsed_cde_trials_range
 from utils.common import val
 from utils.extract import extract_investigators
 
@@ -67,7 +67,7 @@ def task(
     try:
         offset = start_index
         limit = total
-        rows = fetch_cde_trials_all_range(db, offset, limit)
+        rows = fetch_parsed_cde_trials_range(db, offset, limit)
         for r in rows:
             reg = val(r.get("registration_number"))
             if not reg:

@@ -119,6 +119,7 @@ def create_cde_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
         completion_date_domestic TEXT,
         completion_date_foreign TEXT,
         clinical_trial_results_summary TEXT,
+        is_parsed INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
@@ -161,7 +162,10 @@ def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger
     CREATE TABLE IF NOT EXISTS cde_trials_change_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         registration_number TEXT NOT NULL,
-        collect_date TEXT NOT NULL,
+        source_date TEXT NOT NULL,
+        compare_date TEXT NOT NULL,
+        source_file_path TEXT NOT NULL,
+        compare_file_path TEXT NOT NULL,
         related_registration_number_old TEXT,
         related_registration_number_new TEXT,
         former_name_old TEXT,
@@ -214,6 +218,18 @@ def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger
         logger.info("  表 %s 创建成功", table_name)
     else:
         logger.info("  表 %s 已存在，跳过创建", table_name)
+
+    # 创建唯一索引（如果不存在），用于 ON CONFLICT 操作
+    create_unique_index_sql = """
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cde_trials_change_logs_unique
+    ON cde_trials_change_logs (registration_number, source_date, compare_date)
+    """
+    try:
+        db.execute(create_unique_index_sql)
+        db.commit()
+    except Exception as e:
+        # 如果索引已存在或其他错误，记录但不中断
+        logger.debug("  创建唯一索引时出现异常（可能已存在）: %s", e)
 
     # 验证表是否存在
     table_exists_after = db.table_exists(table_name)

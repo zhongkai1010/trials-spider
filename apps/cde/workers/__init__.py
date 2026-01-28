@@ -12,9 +12,10 @@
 5. investigator（研究者数据提取）
 6. sponsor（申办方数据提取）
 7. archive（数据归档）
-8. compare（数据比较）
-9. unregister（注销记录检测）
-10. merge（文件合并）
+8. check（文件完整性检查）
+9. compare（数据比较）
+10. unregister（注销记录检测）
+11. merge（文件合并）
 """
 
 import sys
@@ -30,9 +31,10 @@ _WORKER_MAP = {
     "investigator": "5_investigator",
     "sponsor": "6_sponsor",
     "archive": "7_archive",
-    "compare": "8_compare",
-    "unregister": "9_unregister",
-    "merge": "10_merge",
+    "check": "8_check",
+    "compare": "9_compare",
+    "unregister": "10_unregister",
+    "merge": "11_merge",
 }
 
 
@@ -88,14 +90,17 @@ sponsor, sponsor_run = _import_worker("sponsor", "6_sponsor")
 # 7. archive（数据归档）
 archive, archive_run = _import_worker("archive", "7_archive")
 
-# 8. compare（数据比较）
-compare, compare_run = _import_worker("compare", "8_compare")
+# 8. check（文件完整性检查）
+check, check_run = _import_worker("check", "8_check")
 
-# 9. unregister（注销记录检测）
-unregister, unregister_run = _import_worker("unregister", "9_unregister")
+# 9. compare（数据比较）
+compare, compare_run = _import_worker("compare", "9_compare")
 
-# 10. merge（文件合并）
-merge, merge_run = _import_worker("merge", "10_merge")
+# 10. unregister（注销记录检测）
+unregister, unregister_run = _import_worker("unregister", "10_unregister")
+
+# 11. merge（文件合并）
+merge, merge_run = _import_worker("merge", "11_merge")
 
 __all__ = [
     "scraper",
@@ -105,6 +110,7 @@ __all__ = [
     "investigator",
     "sponsor",
     "archive",
+    "check",
     "compare",
     "unregister",
     "merge",
@@ -115,6 +121,7 @@ __all__ = [
     "investigator_run",
     "sponsor_run",
     "archive_run",
+    "check_run",
     "compare_run",
     "unregister_run",
     "merge_run",

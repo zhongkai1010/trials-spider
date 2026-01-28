@@ -67,11 +67,23 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  并发数: %d", cfg["thread_count"])
     logger.info("  保存目录: %s", cfg["save_dir"])
     logger.info("  最大记录数: %d", cfg["max_count"])
+    logger.info("  增长系数: %.2f", cfg.get("growth_factor", 1.2))
     logger.info("  状态文件: %s", cfg["status_file"])
     logger.info("-" * 60)
 
-    # 步骤2: 数据库初始化（可选）
-    logger.info("步骤2: 数据库初始化")
+    # 步骤2: 获取总记录数
+    # TODO 其实可以把获取总记录数存起来，下次再获取总是的时候计数差值，就可以精准的计数结束个数
+    logger.info("步骤2: 获取总记录数")
+
+    total_records = await get_trial_total_count_async(browser_config, logger)
+    if total_records <= 0:
+        logger.error("  获取总记录数失败，任务终止")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    logger.info("  获取总记录数成功: %d", total_records)
+    logger.info("-" * 60)
+
+    # 步骤3: 数据库初始化（可选）
+    logger.info("步骤3: 数据库初始化")
 
     try:
         database_path_str = config.get("database", "database_path", fallback="").strip()
@@ -103,26 +115,31 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
         logger.info("  跳过数据库初始化")
     logger.info("-" * 60)
 
-    # 步骤3: 初始化更新位置
-    logger.info("步骤3: 初始化更新位置")
+    # 步骤4: 初始化更新位置
+    logger.info("步骤4: 初始化更新位置")
 
-    last_updated_count = read_update_status(cfg["status_file"], logger)
+    raw_last_updated_count = read_update_status(cfg["status_file"], logger)
     max_count = cfg["max_count"]
+    growth_factor = cfg.get("growth_factor", 1.2)
 
-    if last_updated_count is None:
-        logger.info("  最后更新的个数为空，访问列表页获取总记录数")
-        total_records = await get_trial_total_count_async(browser_config, logger)
-        if total_records <= 0:
-            logger.error("  获取总记录数失败，任务终止")
-            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    if raw_last_updated_count is None:
+        logger.info("  最后更新的个数为空，使用总记录数")
         last_updated_count = total_records
-        logger.info("  获取总记录数成功: %d，设置为最后更新的个数", total_records)
+        logger.info("  设置为最后更新的个数: %d", last_updated_count)
     else:
-        logger.info("  读取最后更新的个数: %d", last_updated_count)
+        logger.info("  读取最后更新的个数: %d", raw_last_updated_count)
+        # 应用增长系数，但不能超过总记录数
+        adjusted_count = int(raw_last_updated_count * growth_factor)
+        if adjusted_count > total_records:
+            logger.info("  应用增长系数后 (%d * %.2f = %d) 超过总记录数 (%d)，限制为总记录数", raw_last_updated_count, growth_factor, adjusted_count, total_records)
+            last_updated_count = total_records
+        else:
+            last_updated_count = adjusted_count
+            logger.info("  应用增长系数: %d * %.2f = %d", raw_last_updated_count, growth_factor, last_updated_count)
     logger.info("-" * 60)
 
-    # 步骤4: 计算更新范围
-    logger.info("步骤4: 计算更新范围")
+    # 步骤5: 计算更新范围
+    logger.info("步骤5: 计算更新范围")
 
     start_count = last_updated_count - max_count
     end_count = last_updated_count
@@ -142,8 +159,8 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  页码范围: [%d-%d]（页码=记录序号）", start_page, end_page)
     logger.info("-" * 60)
 
-    # 步骤5: 执行下载
-    logger.info("步骤5: 执行下载")
+    # 步骤6: 执行下载
+    logger.info("步骤6: 执行下载")
 
     save_dir_path = Path(cfg["save_dir"])
     save_dir_path.mkdir(parents=True, exist_ok=True)
@@ -218,8 +235,8 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
 
     logger.info("-" * 60)
 
-    # 步骤6: 结果汇总和统计
-    logger.info("步骤6: 结果汇总和统计")
+    # 步骤7: 结果汇总和统计
+    logger.info("步骤7: 结果汇总和统计")
 
     logger.info("  总处理页数: %d", total_processed)
     logger.info("  成功页数: %d", total_success)

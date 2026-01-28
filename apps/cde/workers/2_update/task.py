@@ -13,6 +13,7 @@ from constants import APP_NAME
 
 from common.async_browser import create_browser_async
 from utils.browser import create_context_and_goto_async, jump_to_page_async
+from utils.check import is_html_complete
 from utils.file import get_filename_async, save_page_async
 
 
@@ -94,6 +95,20 @@ async def task(
                             if refresh_attempt < max_refresh_retries:
                                 continue
                             ok, msg = False, "未获取到文件名"
+                            break
+
+                        # 校验 HTML 内容完整性
+                        try:
+                            html_content = await page.content()
+                            if not is_html_complete(html_content):
+                                if refresh_attempt < max_refresh_retries:
+                                    continue
+                                ok, msg = False, "内容不完整"
+                                break
+                        except Exception:
+                            if refresh_attempt < max_refresh_retries:
+                                continue
+                            ok, msg = False, "内容不完整"
                             break
 
                         filepath = await save_page_async(page, filename, save_dir)

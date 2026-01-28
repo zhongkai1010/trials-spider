@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Tuple
 
 from constants import APP_NAME
 from database.db import initialize_database_and_table
-from database.trials import count_cde_trials_all
+from database.trials import count_parsed_cde_trials
 
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.sqlite import DatabaseConfig, SQLiteClient
@@ -97,7 +97,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     )
     db = SQLiteClient(database_path_str, db_config)
     try:
-        total_count = count_cde_trials_all(db)
+        total_count = count_parsed_cde_trials(db)
     finally:
         db.close()
 

@@ -5,7 +5,7 @@
 
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 from tqdm import tqdm
 
@@ -13,7 +13,6 @@ from common.file import get_file_content
 from common.sqlite import DatabaseConfig, SQLiteClient
 from constants import APP_NAME, FILE_ENCODING
 from database.trials import upsert_cde_trials
-from utils.file import handle_file_after_parsing
 from utils.page import parse_from_html
 
 
@@ -23,14 +22,12 @@ def task(
     end_index: int,
     process_id: int,
     database_path: str,
-    delete_source_file: bool,
     logger: logging.Logger,
-    save_dir: Optional[str] = None,
     use_wal_mode: bool = True,
     busy_timeout_ms: int = 30000,
     position: int = 0,
 ) -> Tuple[Dict[str, int], List[str]]:
-    """处理指定范围内的文件列表：读取、解析、入库、删档；本任务独立进度条。
+    """处理指定范围内的文件列表：读取、解析、入库；本任务独立进度条。
     
     Returns:
         Tuple[Dict[str, int], List[str]]: (结果统计字典, 成功解析的文件名列表)
@@ -72,9 +69,10 @@ def task(
                     pbar.update(1)
                     continue
                 parsed_data["registration_number"] = registration_number
+                # 设置 is_parsed = 1，表示已解析（无论是新增还是更新）
+                parsed_data["is_parsed"] = 1
 
                 upsert_cde_trials(db, parsed_data)
-                handle_file_after_parsing(file, delete_source_file, save_dir)
                 success_count += 1
                 successful_files.append(file.name)
                 logger.info("线程 %d: 文件 %s 处理成功", process_id, file)

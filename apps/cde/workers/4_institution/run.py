@@ -22,7 +22,7 @@ from common.sqlite import DatabaseConfig, SQLiteClient
 from common.thread import split_tasks
 from constants import APP_NAME
 from database.db import initialize_database_and_table
-from database.trials import count_cde_trials_all
+from database.trials import count_parsed_cde_trials
 from utils.config import load_institution_config
 
 from .task import task
@@ -96,7 +96,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     )
     db = SQLiteClient(database_path_str, db_config)
     try:
-        total_count = count_cde_trials_all(db)
+        total_count = count_parsed_cde_trials(db)
     finally:
         db.close()
 
