@@ -15,7 +15,6 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
-from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from common.log import remove_console_handlers, restore_handlers_from_config
@@ -116,7 +115,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     html_files = [f for f in all_html_files if f.name not in ignored_files]
     total_files_all = len(all_html_files)
     total_count = len(html_files)
-    
+
     skipped_count = total_files_all - total_count
     if skipped_count > 0:
         logger.info("  已跳过 %d 个已解析文件", skipped_count)
@@ -148,7 +147,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
     # 初始化成功解析的文件列表
     successful_files = []
-    
+
     remove_console_handlers(logger)
     executor = None
     total_processed = 0
@@ -217,7 +216,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
     # 步骤6: 将所有成功解析的文件名写入 .ignore 文件
     logger.info("步骤6: 将所有成功解析的文件名写入 .ignore 文件")
-    
+
     if ignore_file and successful_files:
         try:
             # 读取现有的忽略文件内容（避免重复）
@@ -225,16 +224,16 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
             if ignore_file.exists():
                 with open(ignore_file, "r", encoding="utf-8") as f:
                     existing_ignored = {line.strip() for line in f if line.strip()}
-            
+
             # 合并新的成功文件
             existing_ignored.update(successful_files)
-            
+
             # 写入忽略文件
             ignore_file.parent.mkdir(parents=True, exist_ok=True)
             with open(ignore_file, "w", encoding="utf-8") as f:
                 for filename in sorted(existing_ignored):
                     f.write(f"{filename}\n")
-            
+
             logger.info("  已更新忽略文件，新增 %d 个文件", len(successful_files))
         except OSError as e:
             logger.warning("  写入忽略文件失败: %s", e)

@@ -171,7 +171,7 @@ def load_check_config(config: ConfigParser) -> Dict[str, Any]:
     thread_count = max(1, config.getint("check", "thread_count", fallback=10))
     compare_dir = config.get("check", "compare_dir", fallback="")
     check_record_file = config.get("check", "check_record_file", fallback="check_record.json").strip()
-    max_file_size = max(1, config.getint("check", "max_file_size", fallback=61440))
+    max_file_size = config.getint("check", "max_file_size", fallback=-1)
     return {
         "name": name,
         "thread_count": thread_count,

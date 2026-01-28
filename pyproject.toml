@@ -19,6 +19,7 @@ dependencies = [
     "zhconv",
     "aiohttp",
     "cpca",
+    "deepdiff",
     "setuptools",
 ]
 

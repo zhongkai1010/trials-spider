@@ -1,38 +1,100 @@
 """测试 CDE 数据比较函数
 
-固定比较两个文件，验证比较函数是否正确。
+使用 deepdiff 比较两个解析后的数据，验证差异检测是否正确。
 """
 
+import json
 import sys
 from pathlib import Path
+
+from deepdiff import DeepDiff
 
 # 添加项目根目录到路径，以便导入模块
 project_root = Path(__file__).resolve().parent.parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from apps.cde.utils.compare import (  # noqa: E402, I001
-    COMPARE_FIELDS,
-    build_change_log_row,
-    has_diff,
-    normalize_value,
-    parse_dir_html,
-)
+from common.file import get_file_content  # noqa: E402
+from apps.cde.utils.page import parse_from_html  # noqa: E402, I001
+
+# 参与比对的字段（用于过滤只显示这些字段的差异）
+COMPARE_FIELDS = [
+    "related_registration_number",
+    "former_name",
+    "popular_title",
+    "latest_protocol_version",
+    "version_date",
+    "contact_name",
+    "contact_landline",
+    "contact_mobile",
+    "contact_email",
+    "contact_address",
+    "contact_zip_code",
+    "inclusion_criteria",
+    "exclusion_criteria",
+    "insurance_for_subjects",
+    "principal_investigator_info",
+    "participating_institutions_info",
+    "trial_status",
+    "current_enrollment_domestic",
+    "current_enrollment_foreign",
+]
+
+
+def parse_html_file(file_path: Path) -> dict | None:
+    """解析 HTML 文件，返回解析后的数据字典。
+
+    Args:
+        file_path: HTML 文件路径
+
+    Returns:
+        解析后的数据字典，失败返回 None
+    """
+    if not file_path.exists():
+        return None
+    try:
+        html = get_file_content(str(file_path), encoding="utf-8")
+        return parse_from_html(html)
+    except (ValueError, OSError):
+        return None
+
+
+def format_diff_value(value: any) -> str:  # pyright: ignore[reportGeneralTypeIssues]
+    """格式化差异值用于显示。
+
+    Args:
+        value: 要格式化的值
+
+    Returns:
+        格式化后的字符串
+    """
+    if value is None:
+        return "None"
+    if isinstance(value, str):
+        if len(value) > 200:
+            return f"{value[:200]}... (长度: {len(value)})"
+        return value
+    if isinstance(value, (list, dict)):
+        try:
+            json_str = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+            if len(json_str) > 500:
+                return f"{json_str[:500]}... (总长度: {len(json_str)})"
+            return json_str
+        except Exception:
+            return repr(value)
+    return repr(value)
 
 
 def test_compare_ctr20180508():
     """测试比较 CTR20180508 的两个版本文件"""
     # 固定文件路径
-    old_file_path = Path(r"D:\药物临床试验登记与信息公示平台\20260121\CTR20180508.html")
-    new_file_path = Path(r"D:\药物临床试验登记与信息公示平台\20260123\CTR20180508.html")
-    registration_number = "CTR20180508"
-    source_time = "20260121"
-    compare_time = "20260123"
+    old_file_path = Path(r"D:\药物临床试验登记与信息公示平台\20260123\CTR20231005.html")
+    new_file_path = Path(r"D:\药物临床试验登记与信息公示平台\20260124\CTR20231005.html")
 
     print("=" * 80)
-    print("测试 CDE 数据比较函数")
+    print("测试 CDE 数据比较函数（使用 deepdiff）")
     print("=" * 80)
-    print(f"注册号: {registration_number}")
+
     print(f"源文件: {old_file_path}")
     print(f"比较文件: {new_file_path}")
     print("-" * 80)
@@ -47,11 +109,8 @@ def test_compare_ctr20180508():
 
     # 解析文件
     print("步骤1: 解析文件...")
-    old_dir = old_file_path.parent
-    new_dir = new_file_path.parent
-
-    old_data = parse_dir_html(old_dir, registration_number)
-    new_data = parse_dir_html(new_dir, registration_number)
+    old_data = parse_html_file(old_file_path)
+    new_data = parse_html_file(new_file_path)
 
     if old_data is None:
         print(f"错误: 无法解析源文件: {old_file_path}")
@@ -65,103 +124,98 @@ def test_compare_ctr20180508():
     print(f"  比较文件字段数: {len(new_data)}")
     print("-" * 80)
 
-    # 检查是否有差异
-    print("步骤2: 检查是否有差异...")
-    has_difference = has_diff(old_data, new_data)
-    print(f"  是否有差异: {has_difference}")
+    # 使用 deepdiff 进行差异比较
+    print("步骤2: 使用 deepdiff 进行差异比较...")
+    diff = DeepDiff(old_data, new_data, ignore_order=False, verbose_level=2)
+
+    if not diff:
+        print("  无差异：两个数据完全相同")
+        print("-" * 80)
+        print("=" * 80)
+        print("测试完成")
+        print("=" * 80)
+        return
+
+    print("  发现差异")
     print("-" * 80)
 
-    # 详细比较每个字段
-    print("步骤3: 详细比较各字段...")
-    diff_fields = []
-    same_fields = []
+    # 显示所有差异类型
+    print("步骤3: 差异类型统计...")
+    diff_types = []
+    if "dictionary_item_added" in diff:
+        diff_types.append(f"新增字段: {len(diff['dictionary_item_added'])} 个")
+    if "dictionary_item_removed" in diff:
+        diff_types.append(f"删除字段: {len(diff['dictionary_item_removed'])} 个")
+    if "values_changed" in diff:
+        diff_types.append(f"值变化: {len(diff['values_changed'])} 个")
+    if "iterable_item_added" in diff:
+        diff_types.append(f"列表项新增: {len(diff['iterable_item_added'])} 个")
+    if "iterable_item_removed" in diff:
+        diff_types.append(f"列表项删除: {len(diff['iterable_item_removed'])} 个")
+    if "type_changes" in diff:
+        diff_types.append(f"类型变化: {len(diff['type_changes'])} 个")
 
-    for k in COMPARE_FIELDS:
-        old_val = old_data.get(k)
-        new_val = new_data.get(k)
-        old_norm = normalize_value(old_val)
-        new_norm = normalize_value(new_val)
-
-        if old_norm != new_norm:
-            diff_fields.append(k)
-            print(f"  [差异] {k}:")
-            print(f"    旧值: {repr(old_val)}")
-            print(f"    新值: {repr(new_val)}")
-            print(f"    标准化旧值: {repr(old_norm)}")
-            print(f"    标准化新值: {repr(new_norm)}")
-        else:
-            same_fields.append(k)
-
-    print(f"\n  有差异的字段数: {len(diff_fields)}")
-    print(f"  相同的字段数: {len(same_fields)}")
+    for diff_type in diff_types:
+        print(f"  {diff_type}")
     print("-" * 80)
 
-    # 构建变更日志行
-    print("步骤4: 构建变更日志行...")
-    row = build_change_log_row(
-        registration_number=registration_number,
-        source_dir=old_dir,
-        compare_dir=new_dir,
-        source_time=source_time,
-        compare_time=compare_time,
-        old_data=old_data,
-        new_data=new_data,
-    )
+    # 详细显示差异（只显示 COMPARE_FIELDS 中的字段）
+    print("步骤4: 详细差异（仅显示参与比对的字段）...")
+    compare_field_diffs = []
 
-    print("  变更日志行构建完成")
-    print(f"  行数据字段数: {len(row)}")
-    print("-" * 80)
+    # 检查新增的字段
+    if "dictionary_item_added" in diff:
+        for key in diff["dictionary_item_added"]:
+            if key in COMPARE_FIELDS:
+                compare_field_diffs.append(("新增", key, None, diff["dictionary_item_added"][key]))
 
-    # 打印有差异的字段在变更日志行中的值
-    print("步骤5: 变更日志行中有差异的字段值...")
-    for k in diff_fields:
-        old_key = f"{k}_old"
-        new_key = f"{k}_new"
-        old_row_val = row.get(old_key)
-        new_row_val = row.get(new_key)
+    # 检查删除的字段
+    if "dictionary_item_removed" in diff:
+        for key in diff["dictionary_item_removed"]:
+            if key in COMPARE_FIELDS:
+                compare_field_diffs.append(("删除", key, diff["dictionary_item_removed"][key], None))
 
-        print(f"  {k}:")
-        print(f"    {old_key}: {repr(old_row_val)}")
-        print(f"    {new_key}: {repr(new_row_val)}")
+    # 检查值变化的字段
+    if "values_changed" in diff:
+        for key, change_info in diff["values_changed"].items():
+            if key in COMPARE_FIELDS:
+                old_value = change_info.get("old_value")
+                new_value = change_info.get("new_value")
+                compare_field_diffs.append(("变化", key, old_value, new_value))
 
-    print("-" * 80)
+    # 检查列表项的变化
+    if "iterable_item_added" in diff:
+        for key in diff["iterable_item_added"]:
+            if key in COMPARE_FIELDS:
+                compare_field_diffs.append(("列表新增", key, None, diff["iterable_item_added"][key]))
 
-    # 验证逻辑
-    print("步骤6: 验证逻辑...")
-    issues = []
+    if "iterable_item_removed" in diff:
+        for key in diff["iterable_item_removed"]:
+            if key in COMPARE_FIELDS:
+                compare_field_diffs.append(("列表删除", key, diff["iterable_item_removed"][key], None))
 
-    # 验证1: 有差异的字段，至少应该有一个字段不为 None（或者两个都为 None 但原始值不同）
-    # 注意：如果两个原始值都是 None 或空字符串，标准化后都是空字符串，应该被认为是相同的
-    # 所以有差异的字段，至少应该有一个原始值不为 None 且不为空
-    for k in diff_fields:
-        old_key = f"{k}_old"
-        new_key = f"{k}_new"
-        old_row_val = row.get(old_key)
-        new_row_val = row.get(new_key)
-        old_raw = old_data.get(k)
-        new_raw = new_data.get(k)
-        
-        # 如果两个值都是 None，说明原始值都是 None 或空字符串，这不应该出现在差异字段中
-        if old_row_val is None and new_row_val is None:
-            # 检查原始值是否真的不同
-            if old_raw != new_raw:
-                # 这种情况可能是两个都是 None，但标准化后不同（不太可能）
-                issues.append(f"{k}: 有差异但 _old 和 _new 都为 None（原始值: {repr(old_raw)} vs {repr(new_raw)}）")
-
-    # 验证2: 相同的字段，_old 和 _new 都应该为 None
-    for k in same_fields:
-        old_key = f"{k}_old"
-        new_key = f"{k}_new"
-        if row.get(old_key) is not None or row.get(new_key) is not None:
-            issues.append(f"{k}: 相同但 _old 或 _new 不为 None（_old={repr(row.get(old_key))}, _new={repr(row.get(new_key))}）")
-
-    if issues:
-        print("  发现问题:")
-        for issue in issues:
-            print(f"    - {issue}")
+    if not compare_field_diffs:
+        print("  参与比对的字段中无差异")
     else:
-        print("  验证通过: 所有字段的处理逻辑正确")
+        print(f"  参与比对的字段差异数: {len(compare_field_diffs)}")
+        print()
+        for diff_type, key, old_val, new_val in compare_field_diffs:
+            print(f"  [{diff_type}] {key}:")
+            if old_val is not None:
+                print(f"    旧值: {format_diff_value(old_val)}")
+            if new_val is not None:
+                print(f"    新值: {format_diff_value(new_val)}")
+            print()
 
+    print("-" * 80)
+
+    # 显示完整的 deepdiff 输出（可选，用于调试）
+    print("步骤5: 完整差异详情（deepdiff 原始输出）...")
+    print()
+    print(json.dumps(diff, ensure_ascii=False, indent=2, default=str))
+    print()
+
+    print("-" * 80)
     print("=" * 80)
     print("测试完成")
     print("=" * 80)

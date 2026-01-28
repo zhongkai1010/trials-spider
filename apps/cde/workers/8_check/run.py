@@ -101,7 +101,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     compare_dir_str = cfg.get("compare_dir", "").strip()
     thread_count = cfg.get("thread_count", 10)
     check_record_file_str = cfg.get("check_record_file", "").strip()
-    max_file_size = cfg.get("max_file_size", 61440)
+    max_file_size = cfg.get("max_file_size", -1)
 
     if not compare_dir_str:
         logger.error("  [check] 比较目录 compare_dir 未配置")
@@ -126,7 +126,10 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
     logger.info("  比较目录: %s", compare_dir)
     logger.info("  并发线程数: %d", thread_count)
-    logger.info("  最大文件大小: %d 字节 (%.2f KB)", max_file_size, max_file_size / 1024)
+    if max_file_size == -1:
+        logger.info("  最大文件大小: 无限制（不进行文件大小过滤）")
+    else:
+        logger.info("  最大文件大小: %d 字节 (%.2f KB)", max_file_size, max_file_size / 1024)
     if check_record_path:
         logger.info("  检查记录文件: %s", check_record_path)
     else:
@@ -197,33 +200,42 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     logger.info("-" * 60)
 
     logger.info("步骤4: 只检查小于等于最大文件大小的文件")
-    # 只检查小于等于最大文件大小的文件
+    # 如果 max_file_size 为 -1，跳过文件大小过滤
     html_files_to_check: List[Path] = []
     skipped_by_size = 0
     size_filter_errors = 0
-    for html_file in all_html_files:
-        try:
-            file_size = html_file.stat().st_size
-            if file_size <= max_file_size:
+    
+    if max_file_size == -1:
+        # 不进行文件大小过滤，检查所有文件
+        html_files_to_check = all_html_files
+        logger.info("  文件大小过滤已禁用（max_file_size = -1），检查所有文件")
+    else:
+        # 只检查小于等于最大文件大小的文件
+        for html_file in all_html_files:
+            try:
+                file_size = html_file.stat().st_size
+                if file_size <= max_file_size:
+                    html_files_to_check.append(html_file)
+                else:
+                    skipped_by_size += 1
+                    logger.debug("  跳过过大文件: %s (大小: %d 字节, %.2f KB)", html_file, file_size, file_size / 1024)
+            except OSError as e:
+                # 如果无法获取文件大小，记录为错误，但仍然需要检查
+                size_filter_errors += 1
+                logger.warning("  无法获取文件大小: %s, 错误: %s", html_file, e)
                 html_files_to_check.append(html_file)
-            else:
-                skipped_by_size += 1
-                logger.debug("  跳过过大文件: %s (大小: %d 字节, %.2f KB)", html_file, file_size, file_size / 1024)
-        except OSError as e:
-            # 如果无法获取文件大小，记录为错误，但仍然需要检查
-            size_filter_errors += 1
-            logger.warning("  无法获取文件大小: %s, 错误: %s", html_file, e)
-            html_files_to_check.append(html_file)
+        
+        remaining_after_size = len(html_files_to_check)
+        if skipped_by_size > 0:
+            logger.info("  跳过过大文件: %d 个（大于 %d 字节，%.2f KB）", skipped_by_size, max_file_size, max_file_size / 1024)
+            logger.info("  剩余待检查文件: %d 个（步骤3剩余 %d - 过大文件 %d）", remaining_after_size, remaining_after_record, skipped_by_size)
+        else:
+            logger.info("  所有文件均小于等于 %d 字节（%.2f KB），剩余待检查文件: %d 个", max_file_size, max_file_size / 1024, remaining_after_size)
+        if size_filter_errors > 0:
+            logger.warning("  文件大小检查错误数: %d", size_filter_errors)
     
     all_html_files = html_files_to_check
     remaining_after_size = len(all_html_files)
-    if skipped_by_size > 0:
-        logger.info("  跳过过大文件: %d 个（大于 %d 字节，%.2f KB）", skipped_by_size, max_file_size, max_file_size / 1024)
-        logger.info("  剩余待检查文件: %d 个（步骤3剩余 %d - 过大文件 %d）", remaining_after_size, remaining_after_record, skipped_by_size)
-    else:
-        logger.info("  所有文件均小于等于 %d 字节（%.2f KB），剩余待检查文件: %d 个", max_file_size, max_file_size / 1024, remaining_after_size)
-    if size_filter_errors > 0:
-        logger.warning("  文件大小检查错误数: %d", size_filter_errors)
     logger.info("-" * 60)
 
     total_count = len(all_html_files)

@@ -49,13 +49,40 @@ def normalize_value(value: Any) -> str:
         return ""
     if isinstance(value, (list, dict)):
         # 对于列表和字典，转换为 JSON 字符串进行比较
+        # 先清理列表/字典中字符串的换行符，然后再序列化
+        cleaned_value = _clean_newlines_in_value(value)
         try:
             import orjson
 
-            return orjson.dumps(value).decode("utf-8").strip()
+            result = orjson.dumps(cleaned_value).decode("utf-8").strip()
         except ImportError:
-            return json.dumps(value, ensure_ascii=False).strip()
-    return str(value).strip()
+            result = json.dumps(cleaned_value, ensure_ascii=False).strip()
+        # 清理 JSON 字符串中的换行符（将 \n 替换为空格）
+        return result.replace("\\n", " ").replace("\n", " ")
+    # 对于字符串和其他类型，去除首尾空白并清理换行符
+    result = str(value).strip()
+    # 将换行符替换为空格（保留多个空格，后续可以统一处理）
+    return result.replace("\n", " ").replace("\r", " ")
+
+
+def _clean_newlines_in_value(value: Any) -> Any:
+    """递归清理值中的换行符（用于列表和字典）。
+
+    Args:
+        value: 要清理的值（列表、字典或字符串）
+
+    Returns:
+        清理后的值
+    """
+    if isinstance(value, list):
+        return [_clean_newlines_in_value(item) for item in value]
+    elif isinstance(value, dict):
+        return {k: _clean_newlines_in_value(v) for k, v in value.items()}
+    elif isinstance(value, str):
+        # 将换行符替换为空格，并去除首尾空白
+        return value.replace("\n", " ").replace("\r", " ").strip()
+    else:
+        return value
 
 
 def has_diff(old_data: Dict[str, Any], new_data: Dict[str, Any]) -> bool:
@@ -88,6 +115,7 @@ def parse_dir_html(dir_path: Path, registration_number: str) -> Dict[str, Any] |
     """
     p = dir_path / f"{registration_number}.html"
     if not p.is_file():
+        print(f"文件不存在，文件路径：{p}")
         return None
     try:
         html = get_file_content(str(p), encoding="utf-8")
@@ -156,12 +184,14 @@ def build_change_log_row(
             if old_raw is None:
                 row[f"{k}_old"] = None
             elif isinstance(old_raw, str):
-                # 字符串类型：去除空白后存储（如果为空字符串，存储 None）
-                stripped = old_raw.strip()
-                row[f"{k}_old"] = stripped if stripped else None
+                # 字符串类型：去除空白和换行符后存储（如果为空字符串，存储 None）
+                cleaned = old_raw.replace("\n", " ").replace("\r", " ").strip()
+                row[f"{k}_old"] = cleaned if cleaned else None
             elif isinstance(old_raw, (list, dict)):
                 # 列表或字典：转换为 JSON 字符串存储（如果为空，存储 None）
-                row[f"{k}_old"] = old_normalized if old_normalized else None
+                # 清理 JSON 字符串中的换行符
+                cleaned = old_normalized.replace("\\n", " ").replace("\n", " ") if old_normalized else ""
+                row[f"{k}_old"] = cleaned if cleaned else None
             else:
                 # 其他类型：转换为字符串并去除空白
                 stripped = str(old_raw).strip()
@@ -171,12 +201,14 @@ def build_change_log_row(
             if new_raw is None:
                 row[f"{k}_new"] = None
             elif isinstance(new_raw, str):
-                # 字符串类型：去除空白后存储（如果为空字符串，存储 None）
-                stripped = new_raw.strip()
-                row[f"{k}_new"] = stripped if stripped else None
+                # 字符串类型：去除空白和换行符后存储（如果为空字符串，存储 None）
+                cleaned = new_raw.replace("\n", " ").replace("\r", " ").strip()
+                row[f"{k}_new"] = cleaned if cleaned else None
             elif isinstance(new_raw, (list, dict)):
                 # 列表或字典：转换为 JSON 字符串存储（如果为空，存储 None）
-                row[f"{k}_new"] = new_normalized if new_normalized else None
+                # 清理 JSON 字符串中的换行符
+                cleaned = new_normalized.replace("\\n", " ").replace("\n", " ") if new_normalized else ""
+                row[f"{k}_new"] = cleaned if cleaned else None
             else:
                 # 其他类型：转换为字符串并去除空白
                 stripped = str(new_raw).strip()

@@ -12,7 +12,7 @@ project_root = Path(__file__).resolve().parent.parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from common.file import get_file_content
+from common.file import get_file_content  # noqa: E402
 from apps.cde.utils.page import parse_from_html  # noqa: E402, I001
 
 # 字段名到中文的映射
@@ -86,10 +86,55 @@ def get_field_display_name(key: str) -> str:
     return FIELD_NAME_MAP.get(key, key)
 
 
+_VERBOSE_LIST_FIELDS = {
+    "inclusion_criteria",
+    "exclusion_criteria",
+    "principal_investigator_info",
+    "participating_institutions_info",
+}
+
+
+def _try_parse_json(value: str) -> object | None:
+    """尝试把字符串解析为 JSON；失败返回 None。"""
+    s = value.strip()
+    if not s:
+        return None
+    # 只对看起来像 JSON 的字符串尝试解析，避免误判普通文本
+    if not ((s.startswith("[") and s.endswith("]")) or (s.startswith("{") and s.endswith("}"))):
+        return None
+    try:
+        return json.loads(s)
+    except Exception:
+        return None
+
+
+def _print_list_items(field_name_cn: str, items: list) -> None:
+    """逐条打印列表内容（支持 str / dict / 其他类型）。"""
+    print(f"  {field_name_cn}：共 {len(items)} 条")
+    for idx, item in enumerate(items, 1):
+        if item is None:
+            print(f"    - {idx}. 无")
+        elif isinstance(item, str):
+            # 单条过长则截断，避免刷屏
+            if len(item) > 300:
+                print(f"    - {idx}. {item[:300]}... (长度: {len(item)})")
+            else:
+                print(f"    - {idx}. {item}")
+        elif isinstance(item, dict):
+            # 字典：单行输出（一个字典占一行，便于复制/比对）
+            try:
+                json_str = json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+                print(f"    - {idx}. {json_str}")
+            except Exception:
+                print(f"    - {idx}. {repr(item)}")
+        else:
+            print(f"    - {idx}. {repr(item)}")
+
+
 def test_parse_ctr20180508():
     """测试解析 CTR20180508 HTML 文件"""
     # 固定文件路径
-    html_file_path = Path(r"D:\药物临床试验登记与信息公示平台\20260123\CTR20180508.html")
+    html_file_path = Path(r"D:\药物临床试验登记与信息公示平台\20260123\CTR20202121.html")
 
     print("=" * 80)
     print("测试 CDE HTML 解析函数")
@@ -124,6 +169,7 @@ def test_parse_ctr20180508():
     except Exception as e:
         print(f"  错误: 解析失败: {e}")
         import traceback
+
         traceback.print_exc()
         return
 
@@ -138,6 +184,37 @@ def test_parse_ctr20180508():
     for key in sorted_keys:
         value = parsed_data[key]
         field_name_cn = get_field_display_name(key)
+
+        # 重点字段：如果是列表/字典，或字符串但内容为 JSON（如 '["a","b"]'），则循环打印
+        if key in _VERBOSE_LIST_FIELDS:
+            if isinstance(value, list):
+                _print_list_items(field_name_cn, value)
+                continue
+            if isinstance(value, dict):
+                # dict 按 JSON 美化打印
+                try:
+                    json_str = json.dumps(value, ensure_ascii=False, indent=2)
+                    print(f"  {field_name_cn}：")
+                    for line in json_str.split("\n"):
+                        print(f"    {line}")
+                except Exception as e:
+                    print(f"  {field_name_cn}：{repr(value)} (JSON 序列化失败: {e})")
+                continue
+            if isinstance(value, str):
+                parsed_json = _try_parse_json(value)
+                if isinstance(parsed_json, list):
+                    _print_list_items(field_name_cn, parsed_json)
+                    continue
+                if isinstance(parsed_json, dict):
+                    try:
+                        json_str = json.dumps(parsed_json, ensure_ascii=False, indent=2)
+                        print(f"  {field_name_cn}：")
+                        for line in json_str.split("\n"):
+                            print(f"    {line}")
+                    except Exception as e:
+                        print(f"  {field_name_cn}：{repr(parsed_json)} (JSON 序列化失败: {e})")
+                    continue
+                # 非 JSON 的普通字符串：仍然按字符串逻辑输出（但不截断太短的）
 
         # 根据值的类型格式化输出
         if value is None:
@@ -189,21 +266,6 @@ def test_parse_ctr20180508():
 
     print("-" * 80)
 
-    # 打印非 None 值的字段
-    print("步骤5: 非 None 值的字段...")
-    non_none_fields = {k: v for k, v in parsed_data.items() if v is not None}
-    print(f"  非 None 字段数: {len(non_none_fields)}")
-    for key in sorted(non_none_fields.keys()):
-        value = non_none_fields[key]
-        field_name_cn = get_field_display_name(key)
-        if isinstance(value, str) and len(value) > 50:
-            print(f"    {field_name_cn}：{value[:50]}...")
-        elif isinstance(value, (list, dict)):
-            print(f"    {field_name_cn}：{type(value).__name__} (长度: {len(value)})")
-        else:
-            print(f"    {field_name_cn}：{value}")
-
-    print("=" * 80)
     print("测试完成")
     print("=" * 80)
 
