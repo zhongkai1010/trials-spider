@@ -1,4 +1,4 @@
-from common.config import load_config_file_to_dict
+from common.config import load_config
 import os
 from pathlib import Path
 
@@ -24,7 +24,7 @@ def test_load_config_file_to_dict():
     # 构建配置文件的绝对路径
     config_path = os.path.join(script_dir, "config.ini")
     
-    result = load_config_file_to_dict(Path(config_path))
+    result = load_config(Path(config_path))
     print("配置文件解析结果:")
     print_dict(result)
     

@@ -1,0 +1,53 @@
+# 日志配置相关常量
+LOG_SECTION = "log"  # 日志配置节点
+LOG_LEVEL = "level"  # 日志级别
+LOG_FILENAME = "log_filename"  # 日志文件名
+LOG_CONSOLE = "console"  # 是否输出到控制台
+LOG_FILE = "file"  # 是否输出到文件
+LOG_DIR = "log_dir"  # 日志目录
+LOG_ENCODING = "encoding"  # 日志文件编码
+LOG_APPEND_MODE = "append_mode"  # 文件处理器是否使用追加模式。默认为 False（覆盖模式）。
+LOG_CLEAR_ALL = "clear_all"  # 是否在恢复前清除所有现有的 handler。默认为 True。
+
+# 任务结果相关常量
+RESULT_TOTAL = "total"  # 总任务数
+RESULT_INSERTED = "inserted"  # 成功处理数
+RESULT_SKIPPED = "skipped"  # 跳过处理数
+RESULT_ERROR = "error"  # 处理失败数
+RESULT_OK = "ok"  # 成功处理数
+
+# 任务配置相关常量
+WORKER_NAME = "name"  # 任务名称
+WORKER_ENABLED = "enabled"  # 是否启用
+WORKER_LOG_FILENAME = "log_filename"  # 日志文件名
+WORKER_THREAD_COUNT = "thread_count"  # 并发线程数
+WORKER_SAVE_DIR = "save_dir"  # 文件保存目录
+WORKER_STATUS_FILE = "status_file"  # 状态文件路径
+WORKER_FILE_BATCH_SIZE = "file_batch_size"  # 文件批量保存条数
+WORKER_DB_BATCH_SIZE = "db_batch_size"  # 数据库批量提交条数
+WORKER_DOWNLOAD_PATH = "download_path"  # 下载文件目录
+WORKER_COMPARE_PATH = "compare_path"  # 比较目录
+WORKER_MERGE_DIR = "merge_dir"  # 合并目录
+WORKER_TARGET_DIR = "target_dir"  # 目标目录
+WORKER_MAX_PAGES = "max_pages"  # 最大页数
+WORKER_MAX_REFRESH_RETRIES = "max_refresh_retries"  # 最大刷新重试次数
+
+# 浏览器配置相关常量
+BROWSER_SECTION = "browser"  # 浏览器配置节点
+BROWSER_HEADLESS = "headless"  # 是否无头模式
+BROWSER_SLOW_MO = "slow_mo"  # 浏览器慢速模式延迟（毫秒）
+BROWSER_PAGE_TIMEOUT = "page_timeout"  # 页面加载超时时间
+BROWSER_VIEWPORT_WIDTH = "viewport_width"  # 视口宽度
+BROWSER_VIEWPORT_HEIGHT = "viewport_height"  # 视口高度
+BROWSER_LOCALE = "locale"  # 语言环境
+BROWSER_TIMEZONE = "timezone"  # 时区
+BROWSER_PERMISSIONS = "permissions"  # 权限列表（逗号分隔）
+
+# 数据库配置相关常量
+DATABASE_SECTION = "database"  # 数据库配置节点
+DATABASE_PATH = "database_path"  # SQLite 数据库文件路径
+DATABASE_CREATE_IF_NOT_EXISTS = "create_if_not_exists"  # 数据库不存在时是否自动创建
+DATABASE_USE_WAL_MODE = "use_wal_mode"  # 是否启用 WAL 模式
+DATABASE_BUSY_TIMEOUT_MS = "busy_timeout_ms"  # 数据库锁定等待超时（毫秒）
+DATABASE_DB_MAX_RETRIES = "db_max_retries"  # 数据库锁定等待超时（毫秒）
+DATABASE_DB_RETRY_DELAY = "db_retry_delay"  # 数据库锁定等待超时（毫秒）

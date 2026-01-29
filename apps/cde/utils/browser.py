@@ -10,11 +10,12 @@ from typing import Any, Dict, Tuple
 
 from playwright.async_api import async_playwright
 
-from common.async_browser import (
+from common.browser_asyn import (
     create_browser_context_async,
     create_browser_context_from_config_async,
     create_browser_page_async,
     get_element_by_selector,
+    create_context_and_goto_async,
 )
 
 
@@ -135,16 +136,5 @@ async def create_context_and_goto_async(
     browser_config: Dict[str, Any],
     url: str,
 ) -> Tuple[Any, Any]:
-    """从已有浏览器创建 Context 与 Page，打开 URL（异步）。返回 (context, page)。使用 common.async_browser。"""
-    context = await create_browser_context_async(
-        browser,
-        viewport_width=browser_config.get("viewport_width", 1920),
-        viewport_height=browser_config.get("viewport_height", 1080),
-        locale=browser_config.get("locale", "zh-CN"),
-        timezone_id=browser_config.get("timezone", "Asia/Shanghai"),
-        permissions=browser_config.get("permissions", ["geolocation"]),
-    )
-    page = await create_browser_page_async(context)
-    page_timeout = browser_config.get("page_timeout", 60000)
-    await page.goto(url, wait_until="networkidle", timeout=page_timeout)
-    return (context, page)
+    """CDE 封装：直接复用 common.browser_asyn.create_context_and_goto_async。"""
+    return await create_context_and_goto_async(browser, browser_config, url)

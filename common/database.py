@@ -1,32 +1,35 @@
-"""
-SQLite 数据库操作公共库
-"""
+from dataclasses import dataclass
+import logging
+from pathlib import Path
 
 import sqlite3
 import time
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, List, Tuple, Dict, Optional, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, TypeVar, Union
 
-
-# 数据库 busy_timeout 配置（毫秒）
-DATABASE_BUSY_TIMEOUT_MS = 30000  # 30秒
-
-# 遇到 database is locked / busy 时的重试次数与间隔（秒）
-EXECUTE_LOCK_MAX_RETRIES = 5
-EXECUTE_LOCK_RETRY_DELAY = 0.3
+T = TypeVar("T")
 
 
 @dataclass
 class DatabaseConfig:
-    """数据库配置对象
+    """数据库配置"""
 
-    封装数据库连接和初始化相关的配置参数。
-    """
+    """数据库文件路径"""
+    database_path: str = ""
 
-    use_wal_mode: bool = True  # 是否启用 WAL 模式
-    create_if_not_exists: bool = True  # 如果数据库不存在是否创建
-    busy_timeout_ms: int = DATABASE_BUSY_TIMEOUT_MS  # 数据库锁定超时时间（毫秒）
+    """数据库不存在时是否自动创建"""
+    create_if_not_exists: bool = True
+
+    """是否启用 WAL 模式"""
+    use_wal_mode: bool = True
+
+    """数据库锁定等待超时（毫秒）"""
+    busy_timeout_ms: int = 30000
+
+    """遇到 database is locked / busy 时的重试次数"""
+    db_max_retries: int = 5
+
+    """遇到 database is locked / busy 时的重试间隔（秒）"""
+    db_retry_delay: float = 0.3
 
 
 class SQLiteClient:
@@ -56,9 +59,7 @@ class SQLiteClient:
         # 处理数据库文件路径
         if db_path != ":memory:":
             # 确保数据库文件存在（如果不存在则创建）
-            db_path_str = self._create_database_file(
-                db_path, database_config.create_if_not_exists
-            )
+            db_path_str = self._create_database_file(db_path, database_config.create_if_not_exists)
         else:
             db_path_str = ":memory:"
 
@@ -73,9 +74,7 @@ class SQLiteClient:
         # 应用配置
         self._apply_config()
 
-    def _create_database_file(
-        self, database_path: Union[str, Path], create_if_not_exists: bool
-    ) -> str:
+    def _create_database_file(self, database_path: Union[str, Path], create_if_not_exists: bool) -> str:
         """创建数据库文件（如果不存在）
 
         Args:
@@ -123,9 +122,7 @@ class SQLiteClient:
         if self.config.use_wal_mode:
             self.execute_and_commit("PRAGMA journal_mode=WAL")
 
-    def execute(
-        self, sql: str, params: Optional[Union[List, Tuple, Dict]] = None
-    ) -> sqlite3.Cursor:
+    def execute(self, sql: str, params: Optional[Union[List, Tuple, Dict]] = None) -> sqlite3.Cursor:
         """
         执行单条 SQL 语句。遇到 database is locked / busy 时自动重试。
 
@@ -136,7 +133,7 @@ class SQLiteClient:
             cursor: 结果游标
         """
         last_err = None
-        for attempt in range(EXECUTE_LOCK_MAX_RETRIES):
+        for attempt in range(self.config.db_max_retries):
             try:
                 if params is None:
                     return self.cursor.execute(sql)
@@ -144,17 +141,15 @@ class SQLiteClient:
             except sqlite3.OperationalError as e:
                 last_err = e
                 msg = str(e).lower()
-                if ("locked" in msg or "busy" in msg) and attempt < EXECUTE_LOCK_MAX_RETRIES - 1:
-                    time.sleep(EXECUTE_LOCK_RETRY_DELAY)
+                if ("locked" in msg or "busy" in msg) and attempt < self.config.db_retry_delay - 1:
+                    time.sleep(self.config.db_retry_delay)
                 else:
                     raise
         if last_err is not None:
             raise last_err
         raise RuntimeError("execute: unexpected state")
 
-    def executemany(
-        self, sql: str, seq_of_params: List[Union[List, Tuple, Dict]]
-    ) -> sqlite3.Cursor:
+    def executemany(self, sql: str, seq_of_params: List[Union[List, Tuple, Dict]]) -> sqlite3.Cursor:
         """
         批量执行参数化 SQL 语句
         Args:
@@ -186,15 +181,15 @@ class SQLiteClient:
         提交事务。遇到 database is locked / busy 时自动重试。
         """
         last_err = None
-        for attempt in range(EXECUTE_LOCK_MAX_RETRIES):
+        for attempt in range(self.config.db_max_retries):
             try:
                 self.conn.commit()
                 return
             except sqlite3.OperationalError as e:
                 last_err = e
                 msg = str(e).lower()
-                if ("locked" in msg or "busy" in msg) and attempt < EXECUTE_LOCK_MAX_RETRIES - 1:
-                    time.sleep(EXECUTE_LOCK_RETRY_DELAY)
+                if ("locked" in msg or "busy" in msg) and attempt < self.config.db_retry_delay - 1:
+                    time.sleep(self.config.db_retry_delay)
                 else:
                     raise
         if last_err is not None:
@@ -213,9 +208,7 @@ class SQLiteClient:
         self.cursor.close()
         self.conn.close()
 
-    def query(
-        self, sql: str, params: Optional[Union[List, Tuple, Dict]] = None
-    ) -> List[Dict[str, Any]]:
+    def query(self, sql: str, params: Optional[Union[List, Tuple, Dict]] = None) -> List[Dict[str, Any]]:
         """
         执行 SQL 查询并返回所有结果（每行为字典）
         Args:
@@ -228,9 +221,7 @@ class SQLiteClient:
         rows = cur.fetchall()
         return [dict(row) for row in rows]
 
-    def execute_and_commit(
-        self, sql: str, params: Optional[Union[List, Tuple, Dict]] = None
-    ):
+    def execute_and_commit(self, sql: str, params: Optional[Union[List, Tuple, Dict]] = None):
         """
         执行数据库写操作并自动提交
         Args:
@@ -289,9 +280,7 @@ class SQLiteClient:
             # 在 CREATE TABLE 后插入 IF NOT EXISTS
             sql_upper = create_table_sql.upper()
             if "CREATE TABLE" in sql_upper:
-                create_table_sql = create_table_sql.replace(
-                    "CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1
-                )
+                create_table_sql = create_table_sql.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)
 
         # 执行创建表语句
         self.execute_and_commit(create_table_sql)
@@ -404,6 +393,37 @@ class SQLiteClient:
             # 使用自定义主键字段
             db.update_by_id("products", "PROD001", {"price": 99.99}, id_field="product_code")
         """
-        return self.update(
-            table_name, fields, f"{id_field} = ?", (record_id,), auto_commit
-        )
+        return self.update(table_name, fields, f"{id_field} = ?", (record_id,), auto_commit)
+
+
+TableCreator = Callable[[SQLiteClient, logging.Logger], None]
+
+
+def initialize_database_and_table(
+    config: DatabaseConfig,
+    table_creators: Iterable[TableCreator],
+    logger: logging.Logger,
+) -> None:
+    # 确保数据库文件的父目录存在
+    database_path = Path(config.database_path)
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+
+    database_file_exists = database_path.exists()
+    if database_file_exists:
+        logger.info("  数据库文件已存在: %s", database_path)
+    else:
+        logger.info("  数据库文件不存在，将创建: %s", database_path)
+
+    try:
+        db = SQLiteClient(database_path, config)
+        
+        logger.info("  开始初始化数据库表结构")
+        for creator in table_creators:
+            creator(db, logger)
+        logger.info("  数据库表结构初始化完成")
+
+        db.close()
+        logger.info("  数据库连接已关闭")
+
+    except (OSError, ValueError) as e:
+        raise Exception(f"initialize_database_and_table: 数据库初始化失败: {e}") from e

@@ -13,16 +13,31 @@
 
 import asyncio
 from configparser import ConfigParser
+import logging
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from common.log import remove_console_handlers, restore_handlers_from_config
+from common.log import (
+    get_log_config_from_config,
+    remove_console_handlers,
+    restore_handlers_from_config,
+)
 from common.thread import split_tasks
-from constants import APP_NAME
-from database.db import initialize_database_and_table
+from common.constants import (
+    WORKER_FILE_BATCH_SIZE,
+    WORKER_LOG_FILENAME,
+    WORKER_MAX_PAGES,
+    WORKER_MAX_REFRESH_RETRIES,
+    WORKER_SAVE_DIR,
+    WORKER_STATUS_FILE,
+    WORKER_THREAD_COUNT,
+)
+from common.config import get_config_worker_name
+from common.worker import run_with_database
+from database.db import create_cde_trials_table
 from playwright.async_api import async_playwright
 from utils.browser import get_trial_total_count_async
-from utils.config import load_scraper_config
+
 from utils.status import write_status_value
 
 from .task import task
@@ -31,7 +46,12 @@ from .task import task
 CDE_TARGET_URL = "http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml"
 
 
-async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
+async def _run_async(
+    section: str,
+    config: ConfigParser,
+    logger: logging.Logger,
+    init_database: bool = True,
+) -> Dict[str, Any]:
     """CDE 数据抓取异步主流程
 
     执行流程：
@@ -50,68 +70,55 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
         包含执行结果统计的字典
     """
     # 步骤1: 加载配置和初始化
-    logger.info("步骤1: 加载配置和初始化")
+    logger.info("步骤1: 初始化配置")
+    try:
+        log_config = get_log_config_from_config(config, section)
+        name = get_config_worker_name(section, config)
+        log_filename = config.get(section, WORKER_LOG_FILENAME, fallback=f"{section}_log.log")
+        max_refresh_retries = config.getint(section, WORKER_MAX_REFRESH_RETRIES, fallback=5)
+        thread_count = config.getint(section, WORKER_THREAD_COUNT, fallback=10)
+        file_batch_size = config.getint(section, WORKER_FILE_BATCH_SIZE, fallback=100)
+        max_pages = config.getint(section, WORKER_MAX_PAGES, fallback=-1)
+        save_dir = config.get(section, WORKER_SAVE_DIR, fallback="")
+        status_file = config.get(section, WORKER_STATUS_FILE, fallback="")
 
-    cfg = load_scraper_config(config)
+        logger.info("  任务名称: %s", name)
+        logger.info("  日志文件名: %s", log_filename)
+        logger.info("  最大刷新重试次数: %d", max_refresh_retries)
+        logger.info("  并发数: %d", thread_count)
+        logger.info("  文件批量保存条数: %d", file_batch_size)
+        logger.info("  保存目录: %s", save_dir)
+        logger.info("  处理最大页数: %d（-1 表示动态获取）", max_pages)
+        logger.info("  状态文件: %s", status_file)
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    # 记录配置信息
-    logger.info("  任务名称: %s", cfg.name)
-    logger.info(
-        "  浏览器配置: headless=%s, viewport=%dx%d, timeout=%dms",
-        cfg.browser_config.get("headless"),
-        cfg.browser_config.get("viewport_width"),
-        cfg.browser_config.get("viewport_height"),
-        cfg.browser_config.get("page_timeout"),
-    )
-    logger.info("  目标URL: %s", CDE_TARGET_URL)
-    logger.info("  并发数: %d", cfg.thread_count)
-    logger.info("  保存目录: %s", cfg.save_dir)
-    logger.info("  处理最大页数: %d（-1 表示动态获取）", cfg.max_pages)
-    logger.info("  文件批量保存条数: %d", cfg.file_batch_size)
     logger.info("-" * 60)
 
     # 步骤2: 数据库初始化（可选）
-    logger.info("步骤2: 数据库初始化")
+    logger.info("步骤2: 初始化数据库")
 
     try:
-        database_path_str = config.get("database", "database_path", fallback="").strip()
-        create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
-        use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
-        busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
+        if init_database:
+            run_with_database(config, [create_cde_trials_table], logger)
+        else:
+            logger.info("  跳过初始化数据库")
     except Exception as e:
-        logger.warning("数据库配置解析失败，使用默认值: %s", e)
-        database_path_str = ""
-        create_if_not_exists = True
-        use_wal_mode = True
-        busy_timeout_ms = 30000
+        logger.error("  初始化数据库失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    if database_path_str:
-        try:
-            path_resolved = initialize_database_and_table(
-                logger,
-                Path(database_path_str),
-                create_if_not_exists=create_if_not_exists,
-                use_wal_mode=use_wal_mode,
-                busy_timeout_ms=busy_timeout_ms,
-            )
-            logger.info("  数据库初始化成功，路径=%s", path_resolved)
-            logger.info("  WAL模式: %s", use_wal_mode)
-        except RuntimeError as e:
-            logger.error("  数据库初始化失败: %s", e)
-            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    else:
-        logger.info("  跳过数据库初始化")
     logger.info("-" * 60)
 
     # 步骤3: 获取总页数
-    logger.info("步骤3: 获取总页数")
+    logger.info("步骤3: 获取总个数")
 
-    if cfg.max_pages == -1:
-        logger.info("  动态获取总页数...")
+    if max_pages == -1:
+        logger.info("  动态获取总个数...")
         total_pages = await get_trial_total_count_async(cfg.browser_config, logger)
     else:
-        logger.info("  使用配置的最大页数: %d", cfg.max_pages)
-        total_pages = cfg.max_pages
+        logger.info("  使用配置的最大页数: %d", max_pages)
+        total_pages = max_pages
 
     if total_pages <= 0:
         logger.error("  获取总页数失败，任务终止")
@@ -123,8 +130,8 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     # 步骤4: 任务分配
     logger.info("步骤4: 任务分配")
 
-    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, cfg.thread_count, start_index=1)
-    logger.info("  并发数: %d", cfg.thread_count)
+    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, thread_count, start_index=1)
+    logger.info("  并发数: %d", thread_count)
     logger.info("  总页数: %d", total_pages)
     logger.info("  任务数: %d", len(task_ranges))
     logger.info("  任务分配:")
@@ -135,7 +142,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     # 步骤5: 并发执行抓取任务
     logger.info("步骤5: 并发执行抓取任务")
 
-    save_dir_path = Path(cfg.save_dir)
+    save_dir_path = Path(save_dir)
     remove_console_handlers(logger)
     total_processed = 0
     total_success = 0
@@ -203,18 +210,16 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
             worker_log_filename = worker_log_filename.strip() or None
         restore_handlers_from_config(
             logger,
-            config,
-            clear_all=False,
-            log_filename_override=worker_log_filename,
+            log_config,
         )
 
     # 步骤6: 重置滚动更新状态统计（仅在全量抓取模式下）
     logger.info("步骤6: 重置滚动更新状态统计")
 
-    if cfg.max_pages == -1:
+    if max_pages == -1:
         status_file = (
-            Path(cfg.status_file)
-            if cfg.status_file
+            Path(status_file)
+            if status_file
             else Path(
                 "D:/projects/spider-trials/data/cde/update_status.json",
             )
@@ -228,7 +233,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
             desc="最后更新的个数",
         )
     else:
-        logger.info("  当前为限制页数模式(max_pages=%d)，跳过状态重置", cfg.max_pages)
+        logger.info("  当前为限制页数模式(max_pages=%d)，跳过状态重置", max_pages)
 
     logger.info("-" * 60)
 
@@ -253,8 +258,10 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
 
 
 def run(
-    logger: Any,
+    section: str,
     config: ConfigParser,
+    logger: logging.Logger,
+    init_database: bool = True,
 ) -> Dict[str, Any]:
     """CDE 数据抓取 run 入口函数
 
@@ -265,25 +272,26 @@ def run(
     4. 返回执行结果
 
     Args:
+        section: 配置节点名称
         logger: 日志对象
         config: 配置对象
+        init_database: 是否初始化数据库，默认为 True
 
     Returns:
         包含执行结果统计的字典
     """
     # 获取任务名称
-    task_name = config.get("scraper", "name", fallback="数据抓取")
-    app_name = f"{APP_NAME}-{task_name}"
+    name = get_config_worker_name(section, config)
 
     # 记录任务开始日志
-    logger.info(f"[{app_name}] 开始执行")
+    logger.info(f"[{name}] 开始执行")
     logger.info("-" * 60)
 
     # 执行异步抓取任务
-    result = asyncio.run(_run_async(logger, config))
+    result = asyncio.run(_run_async(section, config, logger, init_database))
 
     # 记录任务结束日志
     logger.info("-" * 60)
-    logger.info(f"[{app_name}] 结束执行")
+    logger.info(f"[{name}] 结束执行")
 
     return result
