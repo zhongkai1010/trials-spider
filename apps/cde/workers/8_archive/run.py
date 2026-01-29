@@ -25,7 +25,7 @@ from database.db import initialize_database_and_table
 from common.sqlite import DatabaseConfig, SQLiteClient
 from utils.config import load_archive_config, load_update_config
 from utils.file import get_html_files
-from utils.status import read_update_status
+from utils.status import read_status_value
 
 
 def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
@@ -66,7 +66,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     if download_path is None or compare_path is None or database_path is None:
         logger.error("  下载文件目录、比较目录或数据库路径不能为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    
+
     if update_status_file is None:
         logger.error("  更新状态文件路径不能为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
@@ -107,7 +107,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     )
     db = SQLiteClient(database_path_str, db_config)
     reset_count = 0
-    
+
     try:
         # 将所有记录的 is_parsed 设置为 0
         db.execute_and_commit("UPDATE cde_trials SET is_parsed = 0")
@@ -126,8 +126,13 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     logger.info("步骤4: 检查更新状态")
 
     # 检查 update_status.json 中的 last_updated_count
-    last_updated_count = read_update_status(update_status_file, logger)
-    
+    last_updated_count = read_status_value(
+        update_status_file,
+        "last_updated_count",
+        logger,
+        "最后更新的记录个数",
+    )
+
     if last_updated_count is None or last_updated_count != 0:
         if last_updated_count is None:
             logger.info("  更新状态文件不存在或为空，跳过归档")
@@ -140,7 +145,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
             "skipped": 1,
             "error": 0,
         }
-    
+
     logger.info("  最后更新的个数 = 0，所有文件已处理，开始执行归档")
     logger.info("-" * 60)
 
@@ -150,7 +155,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     # 创建 YYYYMMDD 格式的日期子文件夹
     date_str = datetime.now().strftime("%Y%m%d")
     date_subdir = compare_path / date_str
-    
+
     try:
         date_subdir.mkdir(parents=True, exist_ok=True)
         logger.info("  日期子文件夹创建成功: %s", date_subdir)
@@ -169,7 +174,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
         html_files = []
     else:
         html_files = list(html_files_result)
-    
+
     archived_count = 0
     error_count = 0
 

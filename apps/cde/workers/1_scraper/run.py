@@ -16,14 +16,14 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from common.log import remove_console_handlers, restore_handlers_from_config
+from common.thread import split_tasks
 from constants import APP_NAME
 from database.db import initialize_database_and_table
 from playwright.async_api import async_playwright
-
-from common.log import remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
 from utils.browser import get_trial_total_count_async
 from utils.config import load_scraper_config
+from utils.status import write_status_value
 
 from .task import task
 
@@ -194,12 +194,46 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                         res,
                         exc_info=True,
                     )
+
+        logger.info("-" * 60)
     finally:
-        restore_handlers_from_config(logger, config, clear_all=False)
+        # 恢复控制台 / 文件 handler 时，继续使用 scraper 节点里的 log_filename
+        worker_log_filename = config.get("scraper", "log_filename", fallback=None)
+        if worker_log_filename is not None:
+            worker_log_filename = worker_log_filename.strip() or None
+        restore_handlers_from_config(
+            logger,
+            config,
+            clear_all=False,
+            log_filename_override=worker_log_filename,
+        )
+
+    # 步骤6: 重置滚动更新状态统计（仅在全量抓取模式下）
+    logger.info("步骤6: 重置滚动更新状态统计")
+
+    if cfg.max_pages == -1:
+        status_file = (
+            Path(cfg.status_file)
+            if cfg.status_file
+            else Path(
+                "D:/projects/spider-trials/data/cde/update_status.json",
+            )
+        )
+        logger.info("  使用状态文件: %s", status_file)
+        write_status_value(
+            status_file=status_file,
+            key="last_updated_count",
+            value=0,
+            logger=logger,
+            desc="最后更新的个数",
+        )
+    else:
+        logger.info("  当前为限制页数模式(max_pages=%d)，跳过状态重置", cfg.max_pages)
+
     logger.info("-" * 60)
 
-    # 步骤6: 结果汇总和统计
-    logger.info("步骤6: 结果汇总和统计")
+    # 步骤7: 结果汇总和统计
+    logger.info("步骤7: 结果汇总和统计")
 
     logger.info("  总处理页数: %d", total_processed)
     logger.info("  成功页数: %d", total_success)

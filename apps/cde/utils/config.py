@@ -43,6 +43,11 @@ def load_scraper_config(config: ConfigParser) -> ScraperConfig:
     save_dir = config.get("scraper", "save_dir", fallback="D:/projects/spider-trials/data/cde")
     file_batch_size = max(1, config.getint("scraper", "file_batch_size", fallback=100))
     name = config.get("scraper", "name")
+    status_file = config.get(
+        "scraper",
+        "status_file",
+        fallback="D:/projects/spider-trials/data/cde/update_status.json",
+    )
     # url 字段已不再使用，代码中直接使用 CDE_TARGET_URL 常量
     # 这里保留一个占位值以满足 ScraperConfig 类型要求
     return ScraperConfig(
@@ -53,6 +58,7 @@ def load_scraper_config(config: ConfigParser) -> ScraperConfig:
         save_dir=save_dir,
         max_pages=max_pages,
         file_batch_size=file_batch_size,
+        status_file=status_file,
     )
 
 

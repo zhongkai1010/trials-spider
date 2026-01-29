@@ -1,14 +1,14 @@
-"""CDE 研究者提取 run 模块
+"""CDE 机构提取 run 模块
 
 提供 run 入口及 ThreadPoolExecutor 并发逻辑：
 1. 加载配置和初始化
 2. 数据库初始化
 3. 统计所有记录
 4. 任务分配
-5. 并发执行研究者提取任务
+5. 并发执行机构提取任务
 6. 结果汇总和统计
 
-该模块负责协调整个研究者提取流程，包括配置加载、任务分配和结果统计。
+该模块负责协调整个机构提取流程，包括配置加载、任务分配和结果统计。
 """
 
 import logging
@@ -17,27 +17,26 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from constants import APP_NAME
-from database.db import initialize_database_and_table
-from database.trials import count_parsed_cde_trials
-
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.sqlite import DatabaseConfig, SQLiteClient
 from common.thread import split_tasks
-from utils.config import load_investigator_config
+from constants import APP_NAME
+from database.db import initialize_database_and_table
+from database.trials import count_parsed_cde_trials
+from utils.config import load_institution_config
 
 from .task import task
 
 
 def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
-    """CDE 研究者提取主流程
+    """CDE 机构提取主流程
 
     执行流程：
     1. 加载配置和初始化
     2. 数据库初始化
     3. 统计所有记录
     4. 任务分配
-    5. 并发执行研究者提取任务
+    5. 并发执行机构提取任务
     6. 结果汇总和统计
 
     Args:
@@ -50,7 +49,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     # 步骤1: 加载配置和初始化
     logger.info("步骤1: 加载配置和初始化")
 
-    cfg = load_investigator_config(config)
+    cfg = load_institution_config(config)
     database_path = cfg.get("database_path")
     create_if_not_exists = cfg.get("create_if_not_exists", True)
     use_wal_mode = cfg.get("use_wal_mode", True)
@@ -133,8 +132,9 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
         logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
     logger.info("-" * 60)
 
-    # 步骤5: 并发执行研究者提取任务
-    logger.info("步骤5: 并发执行研究者提取任务")
+    # 步骤5: 并发执行机构提取任务
+    logger.info("步骤5: 并发执行机构提取任务")
+    logger.info("-" * 60)
 
     remove_console_handlers(logger)
     executor = None
@@ -144,7 +144,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     try:
         executor = ThreadPoolExecutor(max_workers=thread_count)
         future_to_args = {executor.submit(task, *args): args for args in task_args}
-        logger.info("  开始执行研究者提取任务...")
+        logger.info("  开始执行机构提取任务...")
         logger.info("  启动 %d 个并发任务", len(future_to_args))
 
         for future in as_completed(future_to_args):
@@ -180,7 +180,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
             "error": total_count,
         }
     except Exception as e:
-        logger.error("  研究者提取异常: %s", e, exc_info=True)
+        logger.error("  机构提取异常: %s", e, exc_info=True)
         if executor:
             executor.shutdown(wait=False)
         raise
@@ -190,7 +190,16 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
                 executor.shutdown(wait=True)
             except Exception:
                 pass
-        restore_handlers_from_config(logger, config, clear_all=False)
+        # 恢复控制台 / 文件 handler 时，继续使用 institution 节点里的 log_filename
+        worker_log_filename = config.get("institution", "log_filename", fallback=None)
+        if worker_log_filename is not None:
+            worker_log_filename = worker_log_filename.strip() or None
+        restore_handlers_from_config(
+            logger,
+            config,
+            clear_all=False,
+            log_filename_override=worker_log_filename,
+        )
     logger.info("-" * 60)
 
     # 步骤6: 结果汇总和统计
@@ -212,11 +221,11 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
 
 def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
-    """CDE 研究者提取 run 入口函数
+    """CDE 机构提取 run 入口函数
 
-    协调整个研究者提取流程，包括：
+    协调整个机构提取流程，包括：
     1. 记录任务开始日志
-    2. 调用主流程执行研究者提取任务
+    2. 调用主流程执行机构提取任务
     3. 记录任务结束日志
     4. 返回执行结果
 
@@ -228,7 +237,7 @@ def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
         包含执行结果统计的字典
     """
     # 获取任务名称
-    task_name = config.get("investigator", "name", fallback="研究者提取")
+    task_name = config.get("institution", "name", fallback="机构提取")
     app_name = f"{APP_NAME}-{task_name}"
 
     # 记录任务开始日志

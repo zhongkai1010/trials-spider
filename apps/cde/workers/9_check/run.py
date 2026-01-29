@@ -309,8 +309,16 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
             except Exception as e:
                 logger.error("  任务异常: %s", e, exc_info=True)
     finally:
-        # 恢复控制台日志处理器
-        restore_handlers_from_config(logger, config, clear_all=False)
+        # 恢复控制台 / 文件 handler 时，继续使用 check 节点里的 log_filename
+        worker_log_filename = config.get("check", "log_filename", fallback=None)
+        if worker_log_filename is not None:
+            worker_log_filename = worker_log_filename.strip() or None
+        restore_handlers_from_config(
+            logger,
+            config,
+            clear_all=False,
+            log_filename_override=worker_log_filename,
+        )
         executor.shutdown(wait=True)
 
     logger.info("-" * 60)

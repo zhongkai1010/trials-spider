@@ -218,7 +218,16 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
                 executor.shutdown(wait=True)
             except Exception:
                 pass
-        restore_handlers_from_config(logger, config, clear_all=False)
+        # 恢复控制台 / 文件 handler 时，继续使用 parser 节点里的 log_filename
+        worker_log_filename = config.get("parser", "log_filename", fallback=None)
+        if worker_log_filename is not None:
+            worker_log_filename = worker_log_filename.strip() or None
+        restore_handlers_from_config(
+            logger,
+            config,
+            clear_all=False,
+            log_filename_override=worker_log_filename,
+        )
     logger.info("  解析任务完成，成功=%d，失败=%d", total_success, total_error)
     logger.info("-" * 60)
 

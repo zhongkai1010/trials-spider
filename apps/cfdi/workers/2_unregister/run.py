@@ -111,9 +111,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     use_wal_mode = db_cfg.get("use_wal_mode", True)
 
     # 从 [unregister] 读取每页数量（保证一次性获取所有数据，来检测相关数据是否删除）
-    page_size = (
-        config.getint("unregister", "page_size", fallback=5000) if config.has_section("unregister") else 5000
-    )
+    page_size = config.getint("unregister", "page_size", fallback=5000) if config.has_section("unregister") else 5000
     drug_page_size = page_size
     medical_page_size = page_size
 
@@ -200,7 +198,16 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         logger.error("  注销记录检测任务失败: %s", e, exc_info=True)
 
     finally:
-        restore_handlers_from_config(logger, config, clear_all=False)
+        # 恢复控制台 / 文件 handler 时，继续使用 unregister 节点里的 log_filename
+        worker_log_filename = config.get("unregister", "log_filename", fallback=None)
+        if worker_log_filename is not None:
+            worker_log_filename = worker_log_filename.strip() or None
+        restore_handlers_from_config(
+            logger,
+            config,
+            clear_all=False,
+            log_filename_override=worker_log_filename,
+        )
     logger.info("-" * 60)
 
     # 步骤4: 结果汇总和统计

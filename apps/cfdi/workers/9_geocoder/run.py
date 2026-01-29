@@ -90,7 +90,16 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         logger.error("  地理编码任务失败: %s", e, exc_info=True)
 
     finally:
-        restore_handlers_from_config(logger, config, clear_all=False)
+        # 恢复控制台 / 文件 handler 时，继续使用 geocoder 节点里的 log_filename
+        worker_log_filename = config.get("geocoder", "log_filename", fallback=None)
+        if worker_log_filename is not None:
+            worker_log_filename = worker_log_filename.strip() or None
+        restore_handlers_from_config(
+            logger,
+            config,
+            clear_all=False,
+            log_filename_override=worker_log_filename,
+        )
     logger.info("-" * 60)
 
     # 步骤4: 结果汇总和统计

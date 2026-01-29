@@ -181,8 +181,16 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
         logger.info("  数据比较完成，总写入=%d，总失败=%d", total_written, total_errors)
     finally:
-        # 恢复控制台日志处理器
-        restore_handlers_from_config(logger, config, clear_all=False)
+        # 恢复控制台 / 文件 handler 时，继续使用 compare 节点里的 log_filename
+        worker_log_filename = config.get("compare", "log_filename", fallback=None)
+        if worker_log_filename is not None:
+            worker_log_filename = worker_log_filename.strip() or None
+        restore_handlers_from_config(
+            logger,
+            config,
+            clear_all=False,
+            log_filename_override=worker_log_filename,
+        )
 
     logger.info("-" * 60)
 

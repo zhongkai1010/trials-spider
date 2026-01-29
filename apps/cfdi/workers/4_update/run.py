@@ -135,7 +135,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         # 步骤4.2: 任务分配（使用 split_tasks 计算分页范围）
         thread_count = update_config.get("thread_count", 5)
         task_ranges = split_tasks(drug_total_count, thread_count, start_index=0)
-        
+
         logger.info("  线程数: %d", thread_count)
         logger.info("  任务数: %d", len(task_ranges))
         logger.info("  任务分配:")
@@ -205,7 +205,16 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
                 executor.shutdown(wait=False)
             raise
         finally:
-            restore_handlers_from_config(logger, config, clear_all=False)
+            # 恢复控制台 / 文件 handler 时，继续使用 update 节点里的 log_filename
+            worker_log_filename = config.get("update", "log_filename", fallback=None)
+            if worker_log_filename is not None:
+                worker_log_filename = worker_log_filename.strip() or None
+            restore_handlers_from_config(
+                logger,
+                config,
+                clear_all=False,
+                log_filename_override=worker_log_filename,
+            )
             if executor:
                 executor.shutdown(wait=True)
 
@@ -232,7 +241,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         # 步骤5.2: 任务分配（使用 split_tasks 计算分页范围）
         thread_count = update_config.get("thread_count", 5)
         task_ranges = split_tasks(medical_total_count, thread_count, start_index=0)
-        
+
         logger.info("  线程数: %d", thread_count)
         logger.info("  任务数: %d", len(task_ranges))
         logger.info("  任务分配:")
@@ -299,7 +308,16 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
                 executor.shutdown(wait=False)
             raise
         finally:
-            restore_handlers_from_config(logger, config, clear_all=False)
+            # 恢复控制台 / 文件 handler 时，继续使用 update 节点里的 log_filename
+            worker_log_filename = config.get("update", "log_filename", fallback=None)
+            if worker_log_filename is not None:
+                worker_log_filename = worker_log_filename.strip() or None
+            restore_handlers_from_config(
+                logger,
+                config,
+                clear_all=False,
+                log_filename_override=worker_log_filename,
+            )
             if executor:
                 executor.shutdown(wait=True)
 
@@ -323,7 +341,6 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         "  总成功率: %.2f%%",
         (total_success / total_processed * 100) if total_processed > 0 else 0,
     )
-
 
     return {
         "ok": True,

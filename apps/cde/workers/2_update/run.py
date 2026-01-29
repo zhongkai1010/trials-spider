@@ -6,9 +6,10 @@
 3. 初始化更新位置
 4. 计算更新范围
 5. 执行下载
-6. 结果汇总和统计
+6. 更新状态文件
+7. 结果汇总和统计
 
-该模块负责协调整个滚动更新流程，包括配置加载、任务分配和结果统计。
+该模块负责协调整个滚动更新流程，包括配置加载、任务分配、状态更新和结果统计。
 """
 
 import asyncio
@@ -24,7 +25,7 @@ from common.log import remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from utils.browser import get_trial_total_count_async
 from utils.config import extract_browser_config, load_update_config
-from utils.status import read_update_status, write_update_status
+from utils.status import read_status_value, write_status_value
 
 from .task import task
 
@@ -119,7 +120,12 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     # 步骤4: 初始化更新位置
     logger.info("步骤4: 初始化更新位置")
 
-    raw_last_updated_count = read_update_status(cfg["status_file"], logger)
+    raw_last_updated_count = read_status_value(
+        cfg["status_file"],
+        "last_updated_count",
+        logger,
+        "最后更新的记录个数",
+    )
     max_count = cfg["max_count"]
     growth_factor = cfg.get("growth_factor", 1.2)
 
@@ -233,12 +239,45 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                     logger.warning("任务 [%d-%d] 返回了未知类型的结果: %s", task_start_page, task_end_page, type(res))
                     total_error += task_end_page - task_start_page + 1
     finally:
-        restore_handlers_from_config(logger, config, clear_all=False)
+        # 恢复控制台 / 文件 handler 时，继续使用 update 节点里的 log_filename
+        worker_log_filename = config.get("update", "log_filename", fallback=None)
+        if worker_log_filename is not None:
+            worker_log_filename = worker_log_filename.strip() or None
+        restore_handlers_from_config(
+            logger,
+            config,
+            clear_all=False,
+            log_filename_override=worker_log_filename,
+        )
 
     logger.info("-" * 60)
 
-    # 步骤7: 结果汇总和统计
-    logger.info("步骤7: 结果汇总和统计")
+    # 步骤7: 更新状态文件
+    logger.info("步骤7: 更新状态文件")
+
+    # 计算新的 last_updated_count：
+    # - 如果本轮有成功页，则使用起始个数减 1（表示向前推进一段）
+    # - 如果本轮没有成功页，则保持原值（如果原值为空，则保持为 None）
+    if total_success > 0:
+        new_last_updated_count = start_count - 1
+    else:
+        # 没有成功页，保持原值（如果原值为空，则使用当前 last_updated_count）
+        new_last_updated_count = last_updated_count
+
+    # 使用公共写入函数，仅更新 last_updated_count，保留其他字段
+    write_status_value(
+        cfg["status_file"],
+        "last_updated_count",
+        new_last_updated_count,
+        logger,
+        "最后更新的记录个数",
+    )
+    logger.info("  状态文件写入 last_updated_count = %d", new_last_updated_count)
+
+    logger.info("-" * 60)
+
+    # 步骤8: 结果汇总和统计
+    logger.info("步骤8: 结果汇总和统计")
 
     logger.info("  总处理页数: %d", total_processed)
     logger.info("  成功页数: %d", total_success)
@@ -246,27 +285,6 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     if total_processed > 0:
         success_rate = (total_success / total_processed) * 100
         logger.info("  成功率: %.2f%%", success_rate)
-
-    # 更新状态文件：如果下载成功，更新最后更新的个数
-    if total_success > 0:
-        # 根据文档示例：
-        # - 第一轮：起始 25381，结束 33381；完成后将 25380 写入配置文件
-        # - 第二轮：起始 17380，结束 25380
-        # 说明：如果所有页都成功，更新为起始个数减1（表示下次从 start_count - 1 开始）
-        if total_error == 0 and total_success == total_pages:
-            # 所有页都成功，更新为起始个数减1
-            new_last_updated_count = start_count - 1
-            write_update_status(cfg["status_file"], new_last_updated_count, logger)
-            logger.info("  所有页面下载成功，状态文件已更新，新的最后更新个数: %d", new_last_updated_count)
-        else:
-            # 部分成功，不更新状态文件，下次继续从相同位置开始
-            logger.warning(
-                "  部分页面下载成功（%d/%d），不更新状态文件，下次继续从相同位置开始",
-                total_success,
-                total_pages,
-            )
-    else:
-        logger.warning("  没有成功下载的页面，跳过状态文件更新")
 
     return {
         "ok": total_error == 0,

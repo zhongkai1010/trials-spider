@@ -1,40 +1,42 @@
 """CDE Workers 包
 
 提供所有 workers 的统一导入接口。
-目录已按执行顺序重命名（1_scraper, 2_update 等），
+目录已按执行顺序重命名（1_scraper, 2_update, 3_erratum 等），
 但通过此文件保持原有的导入路径不变。
 
 执行顺序：
 1. scraper（数据抓取）
 2. update（滚动更新）
-3. parser（数据解析）
-4. institution（机构数据提取）
-5. investigator（研究者数据提取）
-6. sponsor（申办方数据提取）
-7. archive（数据归档）
-8. check（文件完整性检查）
-9. compare（数据比较）
-10. unregister（注销记录检测）
+3. erratum（勘误 / 错误处理，占位）
+4. parser（数据解析）
+5. institution（机构数据提取）
+6. investigator（研究者数据提取）
+7. sponsor（申办方数据提取）
+8. archive（数据归档）
+9. check（文件完整性检查）
+10. compare（数据比较）
 11. merge（文件合并）
+12. unregister（注销记录检测）
 """
 
 import sys
 from importlib import import_module
 from pathlib import Path
 
-# Worker 名称映射：旧名称 -> 新目录名
+# Worker 名称映射：旧名称 -> 新目录名（按执行顺序）
 _WORKER_MAP = {
     "scraper": "1_scraper",
     "update": "2_update",
-    "parser": "3_parser",
-    "institution": "4_institution",
-    "investigator": "5_investigator",
-    "sponsor": "6_sponsor",
-    "archive": "7_archive",
-    "check": "8_check",
-    "compare": "9_compare",
-    "unregister": "10_unregister",
+    "erratum": "3_erratum",
+    "parser": "4_parser",
+    "institution": "5_institution",
+    "investigator": "6_investigator",
+    "sponsor": "7_sponsor",
+    "archive": "8_archive",
+    "check": "9_check",
+    "compare": "10_compare",
     "merge": "11_merge",
+    "unregister": "12_unregister",
 }
 
 
@@ -75,36 +77,40 @@ scraper, scraper_run = _import_worker("scraper", "1_scraper")
 # 2. update（滚动更新）
 update, update_run = _import_worker("update", "2_update")
 
-# 3. parser（数据解析）
-parser, parser_run = _import_worker("parser", "3_parser")
+# 3. erratum（勘误 / 错误处理，占位）
+erratum, erratum_run = _import_worker("erratum", "3_erratum")
 
-# 4. institution（机构数据提取）
-institution, institution_run = _import_worker("institution", "4_institution")
+# 4. parser（数据解析）
+parser, parser_run = _import_worker("parser", "4_parser")
 
-# 5. investigator（研究者数据提取）
-investigator, investigator_run = _import_worker("investigator", "5_investigator")
+# 5. institution（机构数据提取）
+institution, institution_run = _import_worker("institution", "5_institution")
 
-# 6. sponsor（申办方数据提取）
-sponsor, sponsor_run = _import_worker("sponsor", "6_sponsor")
+# 6. investigator（研究者数据提取）
+investigator, investigator_run = _import_worker("investigator", "6_investigator")
 
-# 7. archive（数据归档）
-archive, archive_run = _import_worker("archive", "7_archive")
+# 7. sponsor（申办方数据提取）
+sponsor, sponsor_run = _import_worker("sponsor", "7_sponsor")
 
-# 8. check（文件完整性检查）
-check, check_run = _import_worker("check", "8_check")
+# 8. archive（数据归档）
+archive, archive_run = _import_worker("archive", "8_archive")
 
-# 9. compare（数据比较）
-compare, compare_run = _import_worker("compare", "9_compare")
+# 9. check（文件完整性检查）
+check, check_run = _import_worker("check", "9_check")
 
-# 10. unregister（注销记录检测）
-unregister, unregister_run = _import_worker("unregister", "10_unregister")
+# 10. compare（数据比较）
+compare, compare_run = _import_worker("compare", "10_compare")
 
 # 11. merge（文件合并）
 merge, merge_run = _import_worker("merge", "11_merge")
 
+# 12. unregister（注销记录检测）
+unregister, unregister_run = _import_worker("unregister", "12_unregister")
+
 __all__ = [
     "scraper",
     "update",
+    "erratum",
     "parser",
     "institution",
     "investigator",
@@ -112,10 +118,11 @@ __all__ = [
     "archive",
     "check",
     "compare",
-    "unregister",
     "merge",
+    "unregister",
     "scraper_run",
     "update_run",
+    "erratum_run",
     "parser_run",
     "institution_run",
     "investigator_run",
@@ -123,6 +130,6 @@ __all__ = [
     "archive_run",
     "check_run",
     "compare_run",
-    "unregister_run",
     "merge_run",
+    "unregister_run",
 ]

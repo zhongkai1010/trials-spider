@@ -117,7 +117,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     html_files = [f for f in all_html_files if f.name not in ignored_files]
     registration_numbers = [f.stem for f in html_files]
     total_count = len(registration_numbers)
-    
+
     skipped_count = len(all_html_files) - total_count
     if skipped_count > 0:
         logger.info("  已跳过 %d 个已解析文件", skipped_count)
@@ -151,7 +151,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
 
     # 初始化成功解析的文件列表
     successful_files = []
-    
+
     try:
         if total_count == 0:
             logger.info("  跳过并发执行")
@@ -193,12 +193,21 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         logger.error("  解析任务失败: %s", e, exc_info=True)
 
     finally:
-        restore_handlers_from_config(logger, config, clear_all=False)
+        # 恢复控制台 / 文件 handler 时，继续使用 parser 节点里的 log_filename
+        worker_log_filename = config.get("parser", "log_filename", fallback=None)
+        if worker_log_filename is not None:
+            worker_log_filename = worker_log_filename.strip() or None
+        restore_handlers_from_config(
+            logger,
+            config,
+            clear_all=False,
+            log_filename_override=worker_log_filename,
+        )
     logger.info("-" * 60)
 
     # 步骤6: 将所有成功解析的文件名写入 .ignore 文件
     logger.info("步骤6: 将所有成功解析的文件名写入 .ignore 文件")
-    
+
     if ignore_file and successful_files:
         try:
             # 读取现有的忽略文件内容（避免重复）
@@ -206,16 +215,16 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
             if ignore_file.exists():
                 with open(ignore_file, "r", encoding="utf-8") as f:
                     existing_ignored = {line.strip() for line in f if line.strip()}
-            
+
             # 合并新的成功文件
             existing_ignored.update(successful_files)
-            
+
             # 写入忽略文件
             ignore_file.parent.mkdir(parents=True, exist_ok=True)
             with open(ignore_file, "w", encoding="utf-8") as f:
                 for filename in sorted(existing_ignored):
                     f.write(f"{filename}\n")
-            
+
             logger.info("  已更新忽略文件，新增 %d 个文件", len(successful_files))
         except OSError as e:
             logger.warning("  写入忽略文件失败: %s", e)

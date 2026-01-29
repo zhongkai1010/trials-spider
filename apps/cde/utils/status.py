@@ -9,16 +9,13 @@ from pathlib import Path
 from typing import Optional
 
 
-def read_update_status(status_file: Path, logger: logging.Logger) -> Optional[int]:
-    """读取更新状态文件，获取最后更新的记录个数
-
-    Args:
-        status_file: 状态文件路径
-        logger: 日志对象
-
-    Returns:
-        最后更新的记录个数，如果文件不存在或读取失败返回 None
-    """
+def read_status_value(
+    status_file: Path,
+    key: str,
+    logger: logging.Logger,
+    desc: str,
+) -> Optional[int]:
+    """通用状态读取函数：从 JSON 中读取指定字段的整数值。"""
     try:
         if not status_file.exists():
             logger.info("  状态文件不存在: %s", status_file)
@@ -26,95 +23,50 @@ def read_update_status(status_file: Path, logger: logging.Logger) -> Optional[in
 
         with open(status_file, "r", encoding="utf-8") as f:
             data = json.load(f)
-            last_updated_count = data.get("last_updated_count")
-            if last_updated_count is not None:
-                logger.info("  读取状态文件成功，最后更新的个数: %d", last_updated_count)
-                return int(last_updated_count)
-            else:
-                logger.warning("  状态文件中缺少 last_updated_count 字段")
-                return None
+
+        value = data.get(key)
+        if value is not None:
+            logger.info("  读取状态文件成功，%s: %d", desc, value)
+            return int(value)
+
+        logger.warning("  状态文件中缺少 %s 字段(%s)", desc, key)
+        return None
     except (json.JSONDecodeError, ValueError, OSError) as e:
         logger.error("  读取状态文件失败: %s", e, exc_info=True)
         return None
 
 
-def write_update_status(
-    status_file: Path, last_updated_count: int, logger: logging.Logger
+def write_status_value(
+    status_file: Path,
+    key: str,
+    value: int,
+    logger: logging.Logger,
+    desc: str,
 ) -> bool:
-    """写入更新状态文件，更新最后更新的记录个数
-
-    Args:
-        status_file: 状态文件路径
-        last_updated_count: 最后更新的记录个数
-        logger: 日志对象
-
-    Returns:
-        是否写入成功
-    """
+    """通用状态写入函数：仅更新指定字段，保留 JSON 中的其他内容。"""
     try:
         # 确保目录存在
         status_file.parent.mkdir(parents=True, exist_ok=True)
 
-        data = {"last_updated_count": last_updated_count}
+        # 读取原有内容（如果存在），以便保留其他字段
+        data = {}
+        if status_file.exists():
+            try:
+                with open(status_file, "r", encoding="utf-8") as f:
+                    data = json.load(f) or {}
+                if not isinstance(data, dict):
+                    # 非字典结构时，重置为字典
+                    data = {}
+            except (json.JSONDecodeError, ValueError, OSError) as e:
+                logger.warning("  读取现有状态文件失败，将重写文件: %s", e)
+                data = {}
+
+        # 更新指定字段
+        data[key] = value
+
         with open(status_file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-        logger.info("  写入状态文件成功，最后更新的个数: %d", last_updated_count)
-        return True
-    except (OSError, ValueError) as e:
-        logger.error("  写入状态文件失败: %s", e, exc_info=True)
-        return False
-
-
-def read_archive_status(status_file: Path, logger: logging.Logger) -> Optional[int]:
-    """读取归档状态文件，获取最后归档的记录个数
-
-    Args:
-        status_file: 状态文件路径
-        logger: 日志对象
-
-    Returns:
-        最后归档的记录个数，如果文件不存在或读取失败返回 None
-    """
-    try:
-        if not status_file.exists():
-            logger.info("  状态文件不存在: %s", status_file)
-            return None
-
-        with open(status_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            last_archived_count = data.get("last_archived_count")
-            if last_archived_count is not None:
-                logger.info("  读取状态文件成功，最后归档的个数: %d", last_archived_count)
-                return int(last_archived_count)
-            else:
-                logger.warning("  状态文件中缺少 last_archived_count 字段")
-                return None
-    except (json.JSONDecodeError, ValueError, OSError) as e:
-        logger.error("  读取状态文件失败: %s", e, exc_info=True)
-        return None
-
-
-def write_archive_status(
-    status_file: Path, last_archived_count: int, logger: logging.Logger
-) -> bool:
-    """写入归档状态文件，更新最后归档的记录个数
-
-    Args:
-        status_file: 状态文件路径
-        last_archived_count: 最后归档的记录个数
-        logger: 日志对象
-
-    Returns:
-        是否写入成功
-    """
-    try:
-        # 确保目录存在
-        status_file.parent.mkdir(parents=True, exist_ok=True)
-
-        data = {"last_archived_count": last_archived_count}
-        with open(status_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        logger.info("  写入状态文件成功，最后归档的个数: %d", last_archived_count)
+        logger.info("  写入状态文件成功，%s: %d", desc, value)
         return True
     except (OSError, ValueError) as e:
         logger.error("  写入状态文件失败: %s", e, exc_info=True)
