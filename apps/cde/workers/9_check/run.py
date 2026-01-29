@@ -19,7 +19,7 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 
-from common.log import remove_console_handlers, restore_handlers_from_config
+from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from constants import APP_NAME
 
@@ -82,7 +82,7 @@ def _save_checked_set(path: Path, checked_set: Set[str]) -> None:
         )
 
 
-def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
+def _run(logger: logging.Logger, config: ConfigParser, section: str = "check") -> Dict[str, Any]:
     """文件完整性检查主流程
 
     执行流程：
@@ -97,11 +97,11 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     """
     logger.info("步骤1: 加载配置和初始化")
 
-    cfg = load_check_config(config)
-    compare_dir_str = cfg.get("compare_dir", "").strip()
-    thread_count = cfg.get("thread_count", 10)
-    check_record_file_str = cfg.get("check_record_file", "").strip()
-    max_file_size = cfg.get("max_file_size", -1)
+    check_config = load_check_config(config, logger)
+    compare_dir_str = (check_config.compare_dir or "").strip()
+    thread_count = check_config.thread_count
+    check_record_file_str = (check_config.check_record_file or "").strip()
+    max_file_size = check_config.max_file_size
 
     if not compare_dir_str:
         logger.error("  [check] 比较目录 compare_dir 未配置")
@@ -124,16 +124,6 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
         else:
             check_record_path = check_record_path.resolve()
 
-    logger.info("  比较目录: %s", compare_dir)
-    logger.info("  并发线程数: %d", thread_count)
-    if max_file_size == -1:
-        logger.info("  最大文件大小: 无限制（不进行文件大小过滤）")
-    else:
-        logger.info("  最大文件大小: %d 字节 (%.2f KB)", max_file_size, max_file_size / 1024)
-    if check_record_path:
-        logger.info("  检查记录文件: %s", check_record_path)
-    else:
-        logger.info("  检查记录文件: 未配置（禁用跳过）")
     logger.info("-" * 60)
 
     logger.info("步骤2: 扫描子目录并收集所有 HTML 文件")
@@ -153,12 +143,12 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  比较目录下的子目录（共 %d 个）:", len(subdirs))
     for subdir in subdirs:
         logger.info("    - %s", subdir.name)
-    
+
     # 收集所有 HTML 文件并统计总数
     all_html_files: List[Path] = []
     for subdir in subdirs:
         all_html_files.extend(subdir.glob("*.html"))
-    
+
     total_html_files = len(all_html_files)
     logger.info("  扫描到的 HTML 文件总数: %d", total_html_files)
     logger.info("-" * 60)
@@ -193,7 +183,12 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
         all_html_files = html_files_after_record_filter
         remaining_after_record = len(all_html_files)
         logger.info("  过滤已检查的文件: %d 个", skipped_by_record)
-        logger.info("  剩余待检查文件: %d 个（总数 %d - 已检查 %d）", remaining_after_record, total_html_files, skipped_by_record)
+        logger.info(
+            "  剩余待检查文件: %d 个（总数 %d - 已检查 %d）",
+            remaining_after_record,
+            total_html_files,
+            skipped_by_record,
+        )
     else:
         remaining_after_record = total_html_files
         logger.info("  未进行过滤，剩余待检查文件: %d 个", remaining_after_record)
@@ -204,7 +199,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     html_files_to_check: List[Path] = []
     skipped_by_size = 0
     size_filter_errors = 0
-    
+
     if max_file_size == -1:
         # 不进行文件大小过滤，检查所有文件
         html_files_to_check = all_html_files
@@ -224,22 +219,34 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
                 size_filter_errors += 1
                 logger.warning("  无法获取文件大小: %s, 错误: %s", html_file, e)
                 html_files_to_check.append(html_file)
-        
+
         remaining_after_size = len(html_files_to_check)
         if skipped_by_size > 0:
-            logger.info("  跳过过大文件: %d 个（大于 %d 字节，%.2f KB）", skipped_by_size, max_file_size, max_file_size / 1024)
-            logger.info("  剩余待检查文件: %d 个（步骤3剩余 %d - 过大文件 %d）", remaining_after_size, remaining_after_record, skipped_by_size)
+            logger.info(
+                "  跳过过大文件: %d 个（大于 %d 字节，%.2f KB）", skipped_by_size, max_file_size, max_file_size / 1024
+            )
+            logger.info(
+                "  剩余待检查文件: %d 个（步骤3剩余 %d - 过大文件 %d）",
+                remaining_after_size,
+                remaining_after_record,
+                skipped_by_size,
+            )
         else:
-            logger.info("  所有文件均小于等于 %d 字节（%.2f KB），剩余待检查文件: %d 个", max_file_size, max_file_size / 1024, remaining_after_size)
+            logger.info(
+                "  所有文件均小于等于 %d 字节（%.2f KB），剩余待检查文件: %d 个",
+                max_file_size,
+                max_file_size / 1024,
+                remaining_after_size,
+            )
         if size_filter_errors > 0:
             logger.warning("  文件大小检查错误数: %d", size_filter_errors)
-    
+
     all_html_files = html_files_to_check
     remaining_after_size = len(all_html_files)
     logger.info("-" * 60)
 
     total_count = len(all_html_files)
-    
+
     if total_count == 0:
         logger.info("  没有需要检查的 HTML 文件")
         return {
@@ -262,10 +269,10 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     logger.info("-" * 60)
 
     logger.info("步骤6: 并发执行检查任务")
-    
+
     # 移除控制台处理器，避免日志干扰进度条显示
     remove_console_handlers(logger)
-    
+
     total_checked = 0
     total_deleted = 0
     total_error = size_filter_errors  # 包含文件大小检查的错误
@@ -274,15 +281,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     try:
         executor = ThreadPoolExecutor(max_workers=thread_count)
         task_args: List[Tuple] = [
-            (
-                all_html_files,
-                start,
-                end,
-                i + 1,
-                logger,
-                i,
-                compare_dir,  # 传递 compare_dir 用于计算相对路径
-            )
+            (all_html_files, start, end, i + 1, check_config, logger, i, compare_dir)
             for i, (start, end) in enumerate(tasks_ranges)
         ]
         future_to_args = {executor.submit(task, *args): args for args in task_args}
@@ -309,16 +308,15 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
             except Exception as e:
                 logger.error("  任务异常: %s", e, exc_info=True)
     finally:
-        # 恢复控制台 / 文件 handler 时，继续使用 check 节点里的 log_filename
-        worker_log_filename = config.get("check", "log_filename", fallback=None)
+        # 恢复控制台 / 文件 handler 时，继续使用当前节点里的 log_filename
+        log_config = get_log_config_from_config(config, section)
+        log_config.clear_all = False
+        worker_log_filename = config.get(section, "log_filename", fallback=None)
         if worker_log_filename is not None:
             worker_log_filename = worker_log_filename.strip() or None
-        restore_handlers_from_config(
-            logger,
-            config,
-            clear_all=False,
-            log_filename_override=worker_log_filename,
-        )
+        if worker_log_filename is not None:
+            log_config.log_filename = worker_log_filename
+        restore_handlers_from_config(logger, log_config)
         executor.shutdown(wait=True)
 
     logger.info("-" * 60)
@@ -351,18 +349,18 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     }
 
 
-def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
+def run(section: str, config: ConfigParser, logger: Any) -> Dict[str, Any]:
     """文件完整性检查 run 入口
 
     协调整个文件完整性检查流程，记录开始/结束日志并返回统计。
     """
-    task_name = config.get("check", "name", fallback="文件完整性检查")
+    task_name = config.get(section, "name", fallback="文件完整性检查")
     app_name = f"{APP_NAME}-{task_name}"
 
     logger.info("[%s] 开始执行", app_name)
     logger.info("-" * 60)
 
-    result = _run(logger, config)
+    result = _run(logger, config, section)
 
     logger.info("-" * 60)
     logger.info("[%s] 结束执行", app_name)

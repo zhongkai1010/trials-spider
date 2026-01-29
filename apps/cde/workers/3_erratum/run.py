@@ -53,7 +53,7 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     }
 
 
-def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
+def run(section: str, config: ConfigParser, logger: Any) -> Dict[str, Any]:
     """CDE 勘误 / 错误处理 run 入口函数。
 
     协调整个勘误 / 错误处理流程，包括：
@@ -63,7 +63,7 @@ def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     4. 返回执行结果
     """
     # 获取任务名称
-    task_name = config.get("erratum", "name", fallback="勘误 / 错误处理")
+    task_name = config.get(section, "name", fallback="勘误 / 错误处理")
     app_name = f"{APP_NAME}-{task_name}"
 
     # 记录任务开始日志

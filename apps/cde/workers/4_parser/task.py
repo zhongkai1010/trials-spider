@@ -8,51 +8,26 @@ import logging
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-import aiofiles
+
 from tqdm import tqdm
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
+from common.file import read_files_batch_async
+from apps.cde.utils.types import ParserConfig
 from constants import APP_NAME, FILE_ENCODING
 from database.trials import upsert_cde_trials_batch
 from utils.page import parse_from_html
-
-
-async def _read_files_batch_async(
-    files: List[Path],
-    encoding: str,
-    logger: logging.Logger,
-    process_id: int,
-) -> Dict[Path, str]:
-    """使用 aiofiles 异步批量读取文件内容。
-
-    读取失败的文件会在日志中记录 warning，并在结果中省略。
-    """
-    results: Dict[Path, str] = {}
-
-    async def _read_one(path: Path) -> None:
-        try:
-            async with aiofiles.open(path, "r", encoding=encoding) as f:
-                content = await f.read()
-            results[path] = content
-        except Exception as e:  # noqa: BLE001
-            logger.warning("线程 %d: 读取文件失败: %s，错误: %s", process_id, path, e)
-
-    await asyncio.gather(*[_read_one(p) for p in files])
-    return results
 
 
 def task(
     file_list: List[str],
     start_index: int,
     end_index: int,
+    position: int,
     process_id: int,
-    database_path: str,
+    parser_config: ParserConfig,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
-    use_wal_mode: bool = True,
-    busy_timeout_ms: int = 30000,
-    position: int = 0,
-    batch_size: int = 100,
-    file_batch_size: int = 100,
 ) -> Tuple[Dict[str, int], List[str]]:
     """处理指定范围内的文件列表：读取、解析、入库；本任务独立进度条。
 
@@ -74,11 +49,11 @@ def task(
     error_count = 0
     successful_files = []
     config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
+        use_wal_mode=database_config.use_wal_mode,
         create_if_not_exists=True,
-        busy_timeout_ms=busy_timeout_ms,
+        busy_timeout_ms=database_config.busy_timeout_ms,
     )
-    db = SQLiteClient(database_path, config)
+    db = SQLiteClient(database_config.database_path, config)
 
     # 批量提交缓冲区（数据库）
     batch_buffer: List[Dict] = []
@@ -87,11 +62,11 @@ def task(
         current = start_index
         while current <= end_index and current < len(file_list_paths):
             # 依据 file_batch_size 计算本次要处理的文件范围
-            file_batch_end = min(current + file_batch_size - 1, end_index, len(file_list_paths) - 1)
+            file_batch_end = min(current + parser_config.file_batch_size - 1, end_index, len(file_list_paths) - 1)
             file_batch_paths = [file_list_paths[i] for i in range(current, file_batch_end + 1)]
 
             # 异步批量读取本批次文件
-            read_result = asyncio.run(_read_files_batch_async(file_batch_paths, FILE_ENCODING, logger, process_id))
+            read_result = asyncio.run(read_files_batch_async(file_batch_paths, FILE_ENCODING, logger, process_id))
 
             for file in file_batch_paths:
                 if file not in read_result:
@@ -104,7 +79,9 @@ def task(
                 html_content = read_result[file]
                 try:
                     parsed_data = parse_from_html(html_content)
-                    registration_number = (parsed_data.get("registration_number") or "").strip() or (file.stem if (file.suffix or "").lower() == ".html" else "")
+                    registration_number = (parsed_data.get("registration_number") or "").strip() or (
+                        file.stem if (file.suffix or "").lower() == ".html" else ""
+                    )
                     if not registration_number:
                         error_count += 1
                         logger.warning("线程 %d: 文件 %s 跳过，原因: 缺少注册号", process_id, file)
@@ -122,9 +99,9 @@ def task(
                     successful_files.append(file.name)
 
                     # 当缓冲区达到批量大小时，执行批量提交
-                    if len(batch_buffer) >= batch_size:
+                    if len(batch_buffer) >= parser_config.db_batch_size:
                         upsert_cde_trials_batch(db, batch_buffer)
-                        logger.debug("线程 %d: 批量提交 %d 条记录", process_id, batch_size)
+                        logger.debug("线程 %d: 批量提交 %d 条记录", process_id, parser_config.db_batch_size)
                         batch_buffer.clear()
 
                     pbar.set_postfix(文件=file.name)

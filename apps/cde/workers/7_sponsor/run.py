@@ -2,11 +2,10 @@
 
 提供 run 入口及 ThreadPoolExecutor 并发逻辑：
 1. 加载配置和初始化
-2. 数据库初始化
-3. 统计所有记录
-4. 任务分配
-5. 并发执行申办方提取任务
-6. 结果汇总和统计
+2. 统计所有记录
+3. 任务分配
+4. 并发执行申办方提取任务
+5. 结果汇总和统计
 
 该模块负责协调整个申办方提取流程，包括配置加载、任务分配和结果统计。
 """
@@ -17,31 +16,30 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from common.log import remove_console_handlers, restore_handlers_from_config
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
+from common.database import DatabaseConfig, SQLiteClient
 from common.thread import split_tasks
 from constants import APP_NAME
-from database.db import initialize_database_and_table
 from database.trials import count_parsed_cde_trials
 from utils.config import load_sponsor_config
 
 from .task import task
 
 
-def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
+def _run(logger: logging.Logger, config: ConfigParser, section: str = "sponsor") -> Dict[str, Any]:
     """CDE 申办方提取主流程
 
     执行流程：
     1. 加载配置和初始化
-    2. 数据库初始化
-    3. 统计所有记录
-    4. 任务分配
-    5. 并发执行申办方提取任务
-    6. 结果汇总和统计
+    2. 统计所有记录
+    3. 任务分配
+    4. 并发执行申办方提取任务
+    5. 结果汇总和统计
 
     Args:
         logger: 日志对象
         config: 配置对象
+        section: 配置节点名称
 
     Returns:
         包含执行结果统计的字典
@@ -49,52 +47,30 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     # 步骤1: 加载配置和初始化
     logger.info("步骤1: 加载配置和初始化")
 
-    cfg = load_sponsor_config(config)
-    database_path = cfg.get("database_path")
-    create_if_not_exists = cfg.get("create_if_not_exists", True)
-    use_wal_mode = cfg.get("use_wal_mode", True)
-    thread_count = int(cfg.get("thread_count") or 1)
-    if thread_count < 1:
-        thread_count = 1
+    sponsor_config = load_sponsor_config(config, logger)
+    thread_count = max(1, sponsor_config.thread_count)
+    database_path_str = config.get("database", "database_path", fallback="").strip()
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
 
     # 验证配置
-    if database_path is None or not str(database_path).strip():
+    if not database_path_str:
         logger.error("  数据库路径不能为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    # 记录配置信息
-    logger.info("  数据库路径: %s", database_path)
-    logger.info("  数据库不存在时创建: %s", create_if_not_exists)
-    logger.info("  启用 WAL 模式: %s", use_wal_mode)
-    logger.info("  并发线程数: %d", thread_count)
-    logger.info("-" * 60)
-
-    # 步骤2: 数据库初始化
-    logger.info("步骤2: 数据库初始化")
-
-    try:
-        database_path_str = initialize_database_and_table(
-            logger=logger,
-            database_path=Path(database_path),
-            create_if_not_exists=create_if_not_exists,
-            use_wal_mode=use_wal_mode,
-            busy_timeout_ms=cfg.get("busy_timeout_ms", 30000),
-        )
-        logger.info("  数据库初始化成功，路径=%s", database_path_str)
-    except RuntimeError as exc:
-        logger.error("  数据库初始化失败: %s", str(exc))
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("-" * 60)
-
-    # 步骤3: 统计所有记录
-    logger.info("步骤3: 统计所有记录")
-
-    db_config = DatabaseConfig(
+    database_config = DatabaseConfig(
+        database_path=database_path_str,
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
-        busy_timeout_ms=cfg.get("busy_timeout_ms", 30000),
+        busy_timeout_ms=busy_timeout_ms,
     )
-    db = SQLiteClient(database_path_str, db_config)
+
+    logger.info("-" * 60)
+
+    # 步骤2: 统计所有记录
+    logger.info("步骤2: 统计所有记录")
+
+    db = SQLiteClient(database_config.database_path, database_config)
     try:
         total_count = count_parsed_cde_trials(db)
     finally:
@@ -107,21 +83,12 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  记录总数: %d", total_count)
     logger.info("-" * 60)
 
-    # 步骤4: 任务分配
-    logger.info("步骤4: 任务分配")
+    # 步骤3: 任务分配
+    logger.info("步骤3: 任务分配")
 
     task_ranges = split_tasks(total_count, thread_count, start_index=0)
     task_args: List[Tuple] = [
-        (
-            start,
-            end,
-            i + 1,
-            database_path_str,
-            logger,
-            use_wal_mode,
-            cfg.get("busy_timeout_ms", 30000),
-            i,
-        )
+        (start, end, i + 1, sponsor_config, database_config, logger, i)
         for i, (start, end) in enumerate(task_ranges)
     ]
 
@@ -132,8 +99,8 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
         logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
     logger.info("-" * 60)
 
-    # 步骤5: 并发执行申办方提取任务
-    logger.info("步骤5: 并发执行申办方提取任务")
+    # 步骤4: 并发执行申办方提取任务
+    logger.info("步骤4: 并发执行申办方提取任务")
 
     remove_console_handlers(logger)
     executor = None
@@ -189,20 +156,19 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
                 executor.shutdown(wait=True)
             except Exception:
                 pass
-        # 恢复控制台 / 文件 handler 时，继续使用 sponsor 节点里的 log_filename
-        worker_log_filename = config.get("sponsor", "log_filename", fallback=None)
+        # 恢复控制台 / 文件 handler 时，继续使用当前节点里的 log_filename
+        log_config = get_log_config_from_config(config, section)
+        log_config.clear_all = False
+        worker_log_filename = config.get(section, "log_filename", fallback=None)
         if worker_log_filename is not None:
             worker_log_filename = worker_log_filename.strip() or None
-        restore_handlers_from_config(
-            logger,
-            config,
-            clear_all=False,
-            log_filename_override=worker_log_filename,
-        )
+        if worker_log_filename is not None:
+            log_config.log_filename = worker_log_filename
+        restore_handlers_from_config(logger, log_config)
     logger.info("-" * 60)
 
-    # 步骤6: 结果汇总和统计
-    logger.info("步骤6: 结果汇总和统计")
+    # 步骤5: 结果汇总和统计
+    logger.info("步骤5: 结果汇总和统计")
 
     success_rate = (total_success / total_count * 100) if total_count > 0 else 0
     logger.info("  处理总数: %d", total_count)
@@ -219,7 +185,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     }
 
 
-def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
+def run(section: str, config: ConfigParser, logger: Any) -> Dict[str, Any]:
     """CDE 申办方提取 run 入口函数
 
     协调整个申办方提取流程，包括：
@@ -229,14 +195,15 @@ def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     4. 返回执行结果
 
     Args:
-        logger: 日志对象
+        section: 配置节点名称
         config: 配置对象
+        logger: 日志对象
 
     Returns:
         包含执行结果统计的字典
     """
     # 获取任务名称
-    task_name = config.get("sponsor", "name", fallback="申办方提取")
+    task_name = config.get(section, "name", fallback="申办方提取")
     app_name = f"{APP_NAME}-{task_name}"
 
     # 记录任务开始日志
@@ -244,7 +211,7 @@ def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     logger.info(f"[{app_name}] 任务开始执行")
     logger.info("-" * 60)
 
-    result = _run(logger, config)
+    result = _run(logger, config, section)
 
     # 记录任务结束日志
     logger.info("-" * 60)

@@ -42,6 +42,8 @@ BROWSER_VIEWPORT_HEIGHT = "viewport_height"  # 视口高度
 BROWSER_LOCALE = "locale"  # 语言环境
 BROWSER_TIMEZONE = "timezone"  # 时区
 BROWSER_PERMISSIONS = "permissions"  # 权限列表（逗号分隔）
+BROWSER_USER_AGENT = "user_agent"  # 用户代理
+BROWSER_GEOLOCATION = "geolocation"  # 地理位置信息
 
 # 数据库配置相关常量
 DATABASE_SECTION = "database"  # 数据库配置节点

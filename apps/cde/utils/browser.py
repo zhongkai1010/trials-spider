@@ -1,26 +1,25 @@
 """CDE 浏览器操作工具模块
 
-基于 common.async_browser，仅保留 CDE 专用：get_trial_total_count_async、jump_to_page_async、
-create_context_and_goto_async。重复的 launch/context/page 逻辑已移除。
+基于 common.browser_asyn，仅保留 CDE 专用：get_trial_total_count_async、jump_to_page_async、
+fetch_single_page_once。重复的 launch/context/page 逻辑已移除。
 """
 
 import logging
 import re
-from typing import Any, Dict, Tuple
+from typing import Any
 
 from playwright.async_api import async_playwright
 
-from common.browser_asyn import (
-    create_browser_context_async,
-    create_browser_context_from_config_async,
-    create_browser_page_async,
-    get_element_by_selector,
-    create_context_and_goto_async,
-)
+from common.browser import BrowserConfig
+from common.browser_asyn import create_browser, create_context_and_goto
+
+from apps.cde.utils.file import get_filename_async
+
+from apps.cde.utils.check import is_html_complete
 
 
-async def get_trial_total_count_async(browser_config: Dict[str, Any], logger: logging.Logger) -> int:
-    """打开 CDE 临床试验列表页，获取总记录数（异步）。使用 common.async_browser。
+async def get_trial_total_count_async(browser_config: BrowserConfig, logger: logging.Logger) -> int:
+    """打开 CDE 临床试验列表页，获取总记录数（异步）。使用 common.browser_asyn。
 
     说明：
     - URL 固定为：http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml
@@ -36,17 +35,13 @@ async def get_trial_total_count_async(browser_config: Dict[str, Any], logger: lo
 
     try:
         async with async_playwright() as p:
-            browser, context = await create_browser_context_from_config_async(p, browser_config)
-            page = await create_browser_page_async(context)
-
-            page_timeout = browser_config.get("page_timeout", 60000)
+            browser = await create_browser(p, browser_config)
+            context, page = await create_context_and_goto(browser, browser_config, url)
             logger.info("打开链接，URL = %s", url)
-            await page.goto(url, wait_until="networkidle", timeout=page_timeout)
-            await page.wait_for_load_state("networkidle")
             logger.info("链接打开成功")
 
             try:
-                loc = get_element_by_selector(page, selector).first
+                loc = page.locator(selector).first
                 if await loc.count() > 0:
                     text_content = await loc.text_content()
                     if text_content:
@@ -131,10 +126,42 @@ async def jump_to_page_async(page: Any, page_num: int, logger: logging.Logger) -
         return False
 
 
-async def create_context_and_goto_async(
-    browser: Any,
-    browser_config: Dict[str, Any],
-    url: str,
-) -> Tuple[Any, Any]:
-    """CDE 封装：直接复用 common.browser_asyn.create_context_and_goto_async。"""
-    return await create_context_and_goto_async(browser, browser_config, url)
+async def fetch_single_page_once(
+    page: Any,
+    page_num: int,
+    logger: logging.Logger,
+    range_id: str,
+) -> tuple[bool, str, str]:
+    """单次尝试抓取一页（不包含刷新重试逻辑）。
+
+    Returns:
+        (ok, filename, html_or_message)
+        - ok=True: filename 为文件名，html_or_message 为页面 HTML 内容
+        - ok=False: filename 可能为空，html_or_message 为错误信息
+    """
+    # 1. 跳转到指定页
+    jump_ok = await jump_to_page_async(page, page_num, logger)
+    if not jump_ok:
+        return False, "", "跳转页面失败"
+
+    # 2. 获取文件名
+    filename = await get_filename_async(page)
+    if not filename:
+        return False, "", "未获取到文件名"
+
+    # 3. 获取并校验 HTML 内容
+    try:
+        html_content = await page.content()
+    except Exception as e:  # noqa: BLE001
+        logger.debug(
+            "任务 %s: 第 %d 页获取页面内容异常: %s",
+            range_id,
+            page_num,
+            e,
+        )
+        return False, filename, "获取页面内容异常"
+
+    if not is_html_complete(html_content):
+        return False, filename, "内容不完整"
+
+    return True, filename, html_content

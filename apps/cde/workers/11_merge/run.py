@@ -22,26 +22,26 @@ from utils.config import load_merge_config
 
 def _get_all_html_files(merge_dir: Path) -> List[Path]:
     """获取合并目录下所有子文件夹中的 HTML 文件
-    
+
     Args:
         merge_dir: 合并目录路径
-        
+
     Returns:
         所有 HTML 文件的路径列表，按子文件夹名称（日期）升序排序
     """
     html_files: List[Path] = []
-    
+
     if not merge_dir.exists() or not merge_dir.is_dir():
         return html_files
-    
+
     # 获取所有子文件夹，按名称升序排序
     subdirs = sorted([d for d in merge_dir.iterdir() if d.is_dir()])
-    
+
     for subdir in subdirs:
         # 获取子文件夹中的所有 HTML 文件，按文件名排序
         html_files_in_subdir = sorted(subdir.glob("*.html"))
         html_files.extend(html_files_in_subdir)
-    
+
     return html_files
 
 
@@ -64,9 +64,9 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     # 步骤1: 加载配置和初始化
     logger.info("步骤1: 加载配置和初始化")
 
-    cfg = load_merge_config(config)
-    merge_dir = cfg.get("merge_dir")
-    target_dir = cfg.get("target_dir")
+    merge_config = load_merge_config(config, logger)
+    merge_dir = merge_config.merge_dir
+    target_dir = merge_config.target_dir
 
     if not merge_dir:
         logger.error("  合并目录未配置")
@@ -77,7 +77,7 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
             "skipped": 0,
             "error": 0,
         }
-    
+
     if not target_dir:
         logger.error("  目标目录未配置")
         return {
@@ -88,10 +88,6 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
             "error": 0,
         }
 
-    # 记录配置信息
-    logger.info("  合并目录: %s", merge_dir)
-    logger.info("  目标目录: %s", target_dir)
-    
     # 检查合并目录是否存在
     if not merge_dir.exists():
         logger.error("  合并目录不存在: %s", merge_dir)
@@ -102,7 +98,7 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
             "skipped": 0,
             "error": 0,
         }
-    
+
     # 创建目标目录（如果不存在）
     target_dir.mkdir(parents=True, exist_ok=True)
     logger.info("-" * 60)
@@ -112,7 +108,7 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
 
     html_files = _get_all_html_files(merge_dir)
     total_files = len(html_files)
-    
+
     if total_files == 0:
         logger.warning("  未找到任何 HTML 文件")
         return {
@@ -122,7 +118,7 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
             "skipped": 0,
             "error": 0,
         }
-    
+
     logger.info("  找到 %d 个 HTML 文件", total_files)
     logger.info("-" * 60)
 
@@ -132,7 +128,7 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     inserted_count = 0
     skipped_count = 0
     error_count = 0
-    
+
     # 使用进度条显示迁移进度
     pbar = tqdm(
         total=total_files,
@@ -141,13 +137,13 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
         ncols=120,
         leave=True,
     )
-    
+
     try:
         for html_file in html_files:
             try:
                 # 构建目标文件路径
                 target_file = target_dir / html_file.name
-                
+
                 # 如果目标文件已存在，则跳过
                 if target_file.exists():
                     skipped_count += 1
@@ -165,7 +161,7 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
                 pbar.update(1)
     finally:
         pbar.close()
-    
+
     logger.info("-" * 60)
 
     # 步骤4: 结果汇总和统计
@@ -183,7 +179,7 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     }
 
 
-def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
+def run(section: str, config: ConfigParser, logger: Any) -> Dict[str, Any]:
     """CDE 文件合并 run 入口函数
 
     协调整个文件合并流程，包括：
@@ -193,14 +189,15 @@ def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     4. 返回执行结果
 
     Args:
-        logger: 日志对象
+        section: 配置节点名称
         config: 配置对象
+        logger: 日志对象
 
     Returns:
         包含执行结果统计的字典
     """
     # 获取任务名称
-    task_name = config.get("merge", "name", fallback="文件合并")
+    task_name = config.get(section, "name", fallback="文件合并")
     app_name = f"{APP_NAME}-{task_name}"
 
     # 记录任务开始日志

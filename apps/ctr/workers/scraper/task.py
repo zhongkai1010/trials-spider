@@ -6,11 +6,8 @@ from typing import Any, Dict, Optional, cast
 
 from playwright.sync_api import sync_playwright
 
-from common.browser import (
-    create_browser_context_from_config,
-    create_browser_page,
-    is_browser_connection_error,
-)
+from common.browser import is_browser_connection_error
+from common.browser_sync import create_browser_context_from_config, create_browser_page
 from common.sqlite import DatabaseConfig, SQLiteClient
 from utils.browser import browser_resource_manager
 from utils.constants import (
@@ -86,9 +83,7 @@ def process_pages_range(
         total_error = 0
 
         with sync_playwright() as playwright:
-            browser, context = create_browser_context_from_config(
-                playwright, cast(Dict[str, Any], scraper_config)
-            )
+            browser, context = create_browser_context_from_config(playwright, cast(Dict[str, Any], scraper_config))
             page = None
             with browser_resource_manager(browser, context, page, thread_id, logger) as (
                 _mb,
@@ -123,9 +118,7 @@ def process_pages_range(
                             pages_pbar.set_postfix(成功=total_success, 失败=total_error)
                         logger.info(
                             "  %s",
-                            format_page_complete(
-                                thread_id, start_page, end_page, page_num, success_count, error_count
-                            ),
+                            format_page_complete(thread_id, start_page, end_page, page_num, success_count, error_count),
                         )
                         current_page += 1
 
@@ -137,13 +130,20 @@ def process_pages_range(
                             pages_pbar.update(1)
                             pages_pbar.set_postfix(成功=total_success, 失败=total_error)
                         if is_browser_connection_error(e):
-                            logger.warning("  %s", format_browser_connection_error_exit(thread_id, start_page, end_page, processed_count))
+                            logger.warning(
+                                "  %s",
+                                format_browser_connection_error_exit(thread_id, start_page, end_page, processed_count),
+                            )
                             page = None
                             logger.info("  %s", format_browser_resources_cleared(thread_id))
                             logger.info("  %s", format_result_built(thread_id))
                             return _build_result(
-                                thread_id, start_page=start_page, end_page=end_page,
-                                processed_count=processed_count, success_count=total_success, error_count=total_error,
+                                thread_id,
+                                start_page=start_page,
+                                end_page=end_page,
+                                processed_count=processed_count,
+                                success_count=total_success,
+                                error_count=total_error,
                             )
                         current_page += 1
                         continue
@@ -151,27 +151,42 @@ def process_pages_range(
                     except Exception as e:
                         total_error += 1
                         processed_count += 1
-                        logger.error("  %s", format_page_error(thread_id, start_page, end_page, page_num, e), exc_info=True)
+                        logger.error(
+                            "  %s", format_page_error(thread_id, start_page, end_page, page_num, e), exc_info=True
+                        )
                         if pages_pbar:
                             pages_pbar.update(1)
                             pages_pbar.set_postfix(成功=total_success, 失败=total_error)
                         if is_browser_connection_error(e):
-                            logger.warning("  %s", format_browser_connection_error_exit(thread_id, start_page, end_page, processed_count))
+                            logger.warning(
+                                "  %s",
+                                format_browser_connection_error_exit(thread_id, start_page, end_page, processed_count),
+                            )
                             page = None
                             logger.info("  %s", format_browser_resources_cleared(thread_id))
                             logger.info("  %s", format_result_built(thread_id))
                             return _build_result(
-                                thread_id, start_page=start_page, end_page=end_page,
-                                processed_count=processed_count, success_count=total_success, error_count=total_error,
+                                thread_id,
+                                start_page=start_page,
+                                end_page=end_page,
+                                processed_count=processed_count,
+                                success_count=total_success,
+                                error_count=total_error,
                             )
                         current_page += 1
                         continue
 
                 logger.info(
                     "  %s",
-                    format_page_range_complete(thread_id, start_page, end_page, processed_count, total_success, total_error),
+                    format_page_range_complete(
+                        thread_id, start_page, end_page, processed_count, total_success, total_error
+                    ),
                 )
                 return _build_result(
-                    thread_id, start_page=start_page, end_page=end_page,
-                    processed_count=processed_count, success_count=total_success, error_count=total_error,
+                    thread_id,
+                    start_page=start_page,
+                    end_page=end_page,
+                    processed_count=processed_count,
+                    success_count=total_success,
+                    error_count=total_error,
                 )

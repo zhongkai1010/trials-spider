@@ -2,11 +2,9 @@
 
 from typing import Dict, List, Tuple
 
-from common.sqlite import SQLiteClient
+from common.database import SQLiteClient, retry_on_database_lock
 
 from constants import CDE_TRIALS_DATA_FIELDS, CDE_TRIALS_INT_FIELDS
-
-from .db import retry_on_database_lock
 
 
 def count_parsed_cde_trials(db: SQLiteClient) -> int:
@@ -24,7 +22,11 @@ def fetch_all_registration_numbers(db: SQLiteClient) -> list[str]:
     """
     db.execute("SELECT registration_number FROM cde_trials")
     rows = db.fetchall()
-    registration_numbers = {str(row["registration_number"]).strip() for row in rows if row["registration_number"] and str(row["registration_number"]).strip()}
+    registration_numbers = {
+        str(row["registration_number"]).strip()
+        for row in rows
+        if row["registration_number"] and str(row["registration_number"]).strip()
+    }
     return list(registration_numbers)
 
 

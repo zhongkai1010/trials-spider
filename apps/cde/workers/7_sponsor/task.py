@@ -11,21 +11,21 @@ from tqdm import tqdm
 
 from constants import APP_NAME
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from database.sponsor import upsert_cde_trials_sponsor
 from database.trials import fetch_parsed_cde_trials_range
 from utils.common import val
 from utils.extract import extract_sponsors
+from utils.types import SponsorConfig
 
 
 def task(
     start_index: int,
     end_index: int,
     process_id: int,
-    database_path: str,
+    sponsor_config: SponsorConfig,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
-    use_wal_mode: bool = True,
-    busy_timeout_ms: int = 30000,
     position: int = 0,
 ) -> Dict[str, int]:
     """处理 [start_index, end_index] 范围内所有 cde_trials，提取并写入申办方。
@@ -37,9 +37,9 @@ def task(
         start_index: 起始索引（含）
         end_index: 结束索引（含）
         process_id: 线程/进程标识，用于日志
-        database_path: 数据库文件路径
+        sponsor_config: 申办方提取配置
+        database_config: 数据库配置
         logger: 日志对象
-        use_wal_mode: 是否启用 WAL
         position: tqdm 进度条纵向位置
 
     Returns:
@@ -57,12 +57,7 @@ def task(
     )
     success_count = 0
     error_count = 0
-    config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
-    db = SQLiteClient(database_path, config)
+    db = SQLiteClient(database_config.database_path, database_config)
 
     try:
         offset = start_index

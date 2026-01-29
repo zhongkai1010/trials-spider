@@ -9,10 +9,14 @@
 - 路径和文件名安全性验证（防止路径遍历攻击）
 """
 
+import asyncio
+import logging
 import re
 import shutil
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+
+import aiofiles
 
 
 def get_full_path(path: str) -> Path:
@@ -244,9 +248,7 @@ def move_file(source: str, destination: str, overwrite: bool = False) -> Path:
     return dest_path
 
 
-def validate_path_safety(
-    path: Path, base_dir: Optional[Path] = None
-) -> Tuple[bool, str]:
+def validate_path_safety(path: Path, base_dir: Optional[Path] = None) -> Tuple[bool, str]:
     """验证路径安全性，防止路径遍历攻击
 
     优化点 #19 - 输入验证不足：提供路径安全性验证，防止路径遍历攻击。
@@ -398,3 +400,27 @@ def sanitize_filename(filename: str) -> str:
         filename = "unnamed"
 
     return filename.strip()
+
+
+async def read_files_batch_async(
+    files: List[Path],
+    encoding: str,
+    logger: logging.Logger,
+    process_id: int,
+) -> Dict[Path, str]:
+    """使用 aiofiles 异步批量读取文件内容。
+
+    读取失败的文件会在日志中记录 warning，并在结果中省略。
+    """
+    results: Dict[Path, str] = {}
+
+    async def _read_one(path: Path) -> None:
+        try:
+            async with aiofiles.open(path, "r", encoding=encoding) as f:
+                content = await f.read()
+            results[path] = content
+        except Exception as e:  # noqa: BLE001
+            logger.warning("线程 %d: 读取文件失败: %s，错误: %s", process_id, path, e)
+
+    await asyncio.gather(*[_read_one(p) for p in files])
+    return results

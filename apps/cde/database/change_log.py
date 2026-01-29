@@ -5,7 +5,7 @@
 
 from typing import Any, Dict
 
-from common.sqlite import SQLiteClient
+from common.database import SQLiteClient
 
 
 def upsert_cde_trials_change_log(db: SQLiteClient, row: Dict[str, Any]) -> None:
@@ -24,7 +24,9 @@ def upsert_cde_trials_change_log(db: SQLiteClient, row: Dict[str, Any]) -> None:
     compare_file_path = row.get("compare_file_path")
 
     if not registration_number or not source_date or not compare_date or not source_file_path or not compare_file_path:
-        raise ValueError("registration_number、source_date、compare_date、source_file_path 和 compare_file_path 不能为空")
+        raise ValueError(
+            "registration_number、source_date、compare_date、source_file_path 和 compare_file_path 不能为空"
+        )
 
     # 构建字段列表和值列表
     fields = [

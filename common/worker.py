@@ -31,7 +31,7 @@ from common.database import DatabaseConfig, TableCreator, initialize_database_an
 def worker_main(
     section: str,
     config_path: Path,
-    run_func: Callable[[str, ConfigParser, logging.Logger, bool], Dict[str, Any]],
+    run_func: Callable[[str, ConfigParser, logging.Logger], Dict[str, Any]],
     desc: Optional[str] = None,
     encoding: str = "utf-8",
 ) -> None:
@@ -83,7 +83,7 @@ def worker_main(
 
     try:
         # 步骤4: 执行任务
-        result = run_func(section, config, logger, True)
+        result = run_func(section, config, logger)
         status = "成功" if result.get(RESULT_OK, False) else "异常"
         total = result.get(RESULT_TOTAL, 0)
         inserted = result.get(RESULT_INSERTED, 0)

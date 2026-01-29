@@ -13,6 +13,7 @@ from common.file import get_file_content
 from constants import APP_NAME
 
 from utils.check import is_html_complete
+from utils.types import CheckConfig
 
 
 def task(
@@ -20,21 +21,23 @@ def task(
     start_index: int,
     end_index: int,
     process_id: int,
+    check_config: CheckConfig,
     logger: logging.Logger,
     position: int = 0,
     compare_dir: Path | None = None,
 ) -> Dict[str, int | Set[str]]:
     """处理指定范围内的文件列表：检查并删除不完整的文件；本任务独立进度条。
-    
+
     Args:
         file_list: 文件路径列表
         start_index: 起始索引（包含）
         end_index: 结束索引（包含）
         process_id: 进程/线程 ID
+        check_config: 检查任务配置
         logger: 日志对象
         position: 进度条位置（用于多线程时区分不同进度条）
-        compare_dir: 比较目录（用于计算相对路径）
-    
+        compare_dir: 比较目录（已解析的 Path，用于计算相对路径）
+
     Returns:
         结果统计字典，包含 checked, deleted, error, checked_files
     """

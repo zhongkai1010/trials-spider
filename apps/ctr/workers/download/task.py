@@ -6,7 +6,8 @@ from typing import Any, Dict, List, Optional
 
 from playwright.sync_api import sync_playwright
 
-from common.browser import cleanup_browser_resources, create_browser_context_from_config
+from common.browser import cleanup_browser_resources
+from common.browser_sync import create_browser_context_from_config
 from common.sqlite import DatabaseConfig, SQLiteClient
 from database.trials import (
     batch_update_ctr_trials_is_download,

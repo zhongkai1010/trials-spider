@@ -2,13 +2,12 @@
 
 提供 run 入口及主流程逻辑：
 1. 加载配置和初始化
-2. 数据库初始化
-3. 重置解析状态
-4. 检查更新状态
-5. 创建日期子文件夹
-6. 迁移文件
-7. 清理下载文件目录
-8. 结果汇总和统计
+2. 重置解析状态
+3. 检查更新状态
+4. 创建日期子文件夹
+5. 迁移文件
+6. 清理下载文件目录
+7. 结果汇总和统计
 
 该模块负责协调整个数据归档流程，包括配置加载、文件迁移和状态重置。
 """
@@ -20,9 +19,7 @@ from datetime import datetime
 from typing import Any, Dict
 
 from constants import APP_NAME
-from database.db import initialize_database_and_table
-
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from utils.config import load_archive_config, load_update_config
 from utils.file import get_html_files
 from utils.status import read_status_value
@@ -33,13 +30,12 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
     执行流程：
     1. 加载配置和初始化
-    2. 数据库初始化
-    3. 重置解析状态
-    4. 检查更新状态
-    5. 创建日期子文件夹
-    6. 迁移文件
-    7. 清理下载文件目录
-    8. 结果汇总和统计
+    2. 重置解析状态
+    3. 检查更新状态
+    4. 创建日期子文件夹
+    5. 迁移文件
+    6. 清理下载文件目录
+    7. 结果汇总和统计
 
     Args:
         logger: 日志对象
@@ -51,59 +47,37 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     # 步骤1: 加载配置和初始化
     logger.info("步骤1: 加载配置和初始化")
 
-    archive_cfg = load_archive_config(config)
-    download_path = archive_cfg.get("download_path")
-    compare_path = archive_cfg.get("compare_path")
-    database_path = archive_cfg.get("database_path")
-    create_if_not_exists = archive_cfg.get("create_if_not_exists", True)
-    use_wal_mode = archive_cfg.get("use_wal_mode", True)
-
-    # 需要读取 update 的 status_file 来检查更新状态
-    update_cfg = load_update_config(config)
-    update_status_file = update_cfg.get("status_file")
+    archive_config = load_archive_config(config, logger)
+    download_path = archive_config.download_path
+    compare_path = archive_config.compare_path
+    update_config = load_update_config(config)
+    update_status_file = update_config.status_file
+    database_path_str = config.get("database", "database_path", fallback="").strip()
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
 
     # 验证配置
-    if download_path is None or compare_path is None or database_path is None:
-        logger.error("  下载文件目录、比较目录或数据库路径不能为空")
+    if download_path is None or compare_path is None:
+        logger.error("  下载文件目录或比较目录不能为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     if update_status_file is None:
         logger.error("  更新状态文件路径不能为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    # 记录配置信息
-    logger.info("  下载文件目录: %s", download_path)
-    logger.info("  比较目录: %s", compare_path)
-    logger.info("  更新状态文件: %s", update_status_file)
-    logger.info("  数据库路径: %s", database_path)
-    logger.info("  数据库不存在时创建: %s", create_if_not_exists)
-    logger.info("  启用 WAL 模式: %s", use_wal_mode)
-    logger.info("-" * 60)
-
-    # 步骤2: 数据库初始化
-    logger.info("步骤2: 数据库初始化")
-
-    try:
-        database_path_str = initialize_database_and_table(
-            logger=logger,
-            database_path=database_path,
-            create_if_not_exists=create_if_not_exists,
-            use_wal_mode=use_wal_mode,
-            busy_timeout_ms=archive_cfg.get("busy_timeout_ms", 30000),
-        )
-        logger.info("  数据库初始化成功，路径=%s", database_path_str)
-    except RuntimeError as exc:
-        logger.error("  数据库初始化失败: %s", str(exc))
+    if not database_path_str:
+        logger.error("  数据库路径不能为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
     logger.info("-" * 60)
 
-    # 步骤3: 重置解析状态
-    logger.info("步骤3: 重置解析状态")
+    # 步骤2: 重置解析状态
+    logger.info("步骤2: 重置解析状态")
 
     db_config = DatabaseConfig(
         use_wal_mode=use_wal_mode,
         create_if_not_exists=False,
-        busy_timeout_ms=archive_cfg.get("busy_timeout_ms", 30000),
+        busy_timeout_ms=busy_timeout_ms,
     )
     db = SQLiteClient(database_path_str, db_config)
     reset_count = 0
@@ -122,8 +96,8 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
     logger.info("-" * 60)
 
-    # 步骤4: 检查更新状态
-    logger.info("步骤4: 检查更新状态")
+    # 步骤3: 检查更新状态
+    logger.info("步骤3: 检查更新状态")
 
     # 检查 update_status.json 中的 last_updated_count
     last_updated_count = read_status_value(
@@ -149,8 +123,8 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  最后更新的个数 = 0，所有文件已处理，开始执行归档")
     logger.info("-" * 60)
 
-    # 步骤5: 创建日期子文件夹
-    logger.info("步骤5: 创建日期子文件夹")
+    # 步骤4: 创建日期子文件夹
+    logger.info("步骤4: 创建日期子文件夹")
 
     # 创建 YYYYMMDD 格式的日期子文件夹
     date_str = datetime.now().strftime("%Y%m%d")
@@ -164,8 +138,8 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
     logger.info("-" * 60)
 
-    # 步骤6: 迁移文件
-    logger.info("步骤6: 迁移文件")
+    # 步骤5: 迁移文件
+    logger.info("步骤5: 迁移文件")
 
     # 获取下载文件目录中的所有 HTML 文件
     html_files_result = get_html_files(download_path)
@@ -195,8 +169,8 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     logger.info("  HTML 文件迁移完成，成功=%d，失败=%d", archived_count, error_count)
     logger.info("-" * 60)
 
-    # 步骤7: 清理下载文件目录
-    logger.info("步骤7: 清理下载文件目录")
+    # 步骤6: 清理下载文件目录
+    logger.info("步骤6: 清理下载文件目录")
 
     deleted_count = 0
     try:
@@ -215,8 +189,8 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
 
     logger.info("-" * 60)
 
-    # 步骤8: 结果汇总和统计
-    logger.info("步骤8: 结果汇总和统计")
+    # 步骤7: 结果汇总和统计
+    logger.info("步骤7: 结果汇总和统计")
 
     logger.info("  归档文件数: %d", archived_count)
     logger.info("  重置记录数: %d", reset_count)
@@ -231,7 +205,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     }
 
 
-def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
+def run(section: str, config: ConfigParser, logger: Any) -> Dict[str, Any]:
     """CDE 数据归档 run 入口函数
 
     协调整个数据归档流程，包括：
@@ -241,14 +215,15 @@ def run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     4. 返回执行结果
 
     Args:
-        logger: 日志对象
+        section: 配置节点名称
         config: 配置对象
+        logger: 日志对象
 
     Returns:
         包含执行结果统计的字典
     """
     # 获取任务名称
-    task_name = config.get("archive", "name", fallback="数据归档")
+    task_name = config.get(section, "name", fallback="数据归档")
     app_name = f"{APP_NAME}-{task_name}"
 
     # 记录任务开始日志

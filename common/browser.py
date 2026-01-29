@@ -1,7 +1,24 @@
 # 与 common.browser 中 create_browser_context 的 add_init_script 一致
-from dataclasses import dataclass
-from typing import List
+import json
+from configparser import ConfigParser
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+from playwright.sync_api import Browser
+from playwright.sync_api import Page, BrowserContext
 
+from common.constants import (
+    BROWSER_HEADLESS,
+    BROWSER_LOCALE,
+    BROWSER_PAGE_TIMEOUT,
+    BROWSER_SECTION,
+    BROWSER_SLOW_MO,
+    BROWSER_TIMEZONE,
+    BROWSER_USER_AGENT,
+    BROWSER_VIEWPORT_HEIGHT,
+    BROWSER_VIEWPORT_WIDTH,
+    BROWSER_GEOLOCATION,
+    BROWSER_PERMISSIONS,
+)
 
 ANTIDETECT_INIT_SCRIPT = """
 // ============ WebDriver 反检测脚本 ============
@@ -154,6 +171,49 @@ if ('WebDriver' in navigator) {
 }
 """
 
+# CDP 层级注入脚本（Page.addScriptToEvaluateOnNewDocument 的 source），在 JS 执行前注入
+ANTIDETECT_CDP_SCRIPT = """
+// CDP 层级注入 - 最高优先级，在 JavaScript 执行前
+(function() {
+    // 立即移除 webdriver
+    Object.defineProperty(navigator, 'webdriver', {
+        get: () => false,
+        configurable: true,
+        enumerable: false
+    });
+    
+    // 删除所有相关属性
+    try {
+        delete navigator.__proto__.webdriver;
+        delete navigator.webdriver;
+    } catch(e) {}
+    
+    // 防止通过 document 检测
+    Object.defineProperty(document, '$cdc_', {
+        get: () => undefined,
+        configurable: true
+    });
+    Object.defineProperty(document, '$chrome_asyncScriptInfo', {
+        get: () => undefined,
+        configurable: true
+    });
+})();
+"""
+
+# 页面默认请求头（与常见浏览器一致）
+DEFAULT_PAGE_HEADERS = {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Cache-Control": "max-age=0",
+    "Connection": "keep-alive",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Fetch-User": "?1",
+}
+
 
 @dataclass
 class BrowserConfig:
@@ -181,4 +241,171 @@ class BrowserConfig:
     timezone: str = "Asia/Shanghai"
 
     """权限"""
-    permissions: List[str] = ["geolocation"]
+    permissions: List[str] = field(default_factory=lambda: ["geolocation"])
+
+    """操作系统平台"""
+    os_platform: str = "Windows NT 10.0; Win64; x64"
+
+    """浏览器版本"""
+    browser_version: str = "120.0.0.0"
+
+    """用户代理"""
+    user_agent: str = (
+        f"Mozilla/5.0 ({os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{browser_version} Safari/537.36"
+    )
+
+    """地理位置信息"""
+    geolocation: Optional[Dict[str, Any]] = None
+
+
+def browser_config_from_dict(config: Dict[str, Any]) -> BrowserConfig:
+    """从配置字典构建 BrowserConfig，用于兼容传入 dict 的调用方。"""
+    user_agent = config.get("user_agent")
+    if not user_agent:
+        os_platform = config.get("os_platform", "Windows NT 10.0; Win64; x64")
+        browser_version = config.get("browser_version", "120.0.0.0")
+        user_agent = (
+            f"Mozilla/5.0 ({os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{browser_version} Safari/537.36"
+        )
+    return BrowserConfig(
+        headless=config.get("headless", True),
+        slow_mo=config.get("slow_mo", 500),
+        page_timeout=config.get("page_timeout", 60000),
+        viewport_width=config.get("viewport_width", 1920),
+        viewport_height=config.get("viewport_height", 1080),
+        locale=config.get("locale", "zh-CN"),
+        timezone=config.get("timezone", "Asia/Shanghai"),
+        permissions=config.get("permissions", ["geolocation"]),
+        user_agent=user_agent,
+        geolocation=config.get("geolocation"),
+    )
+
+
+def browser_config_from_config(config: ConfigParser) -> BrowserConfig:
+    """从 ConfigParser 构建 BrowserConfig，用于兼容传入 ConfigParser 的调用方。"""
+    browser_config = BrowserConfig()
+    browser_config.headless = config.getboolean(BROWSER_SECTION, BROWSER_HEADLESS, fallback=True)
+    browser_config.slow_mo = config.getint(BROWSER_SECTION, BROWSER_SLOW_MO, fallback=500)
+    # config.ini 中 page_timeout 单位为秒，BrowserConfig 与 Playwright 使用毫秒
+    browser_config.page_timeout = config.getint(BROWSER_SECTION, BROWSER_PAGE_TIMEOUT, fallback=60) * 1000
+    browser_config.viewport_width = config.getint(BROWSER_SECTION, BROWSER_VIEWPORT_WIDTH, fallback=1920)
+    browser_config.viewport_height = config.getint(BROWSER_SECTION, BROWSER_VIEWPORT_HEIGHT, fallback=1080)
+    browser_config.locale = config.get(BROWSER_SECTION, BROWSER_LOCALE, fallback="zh-CN")
+    browser_config.timezone = config.get(BROWSER_SECTION, BROWSER_TIMEZONE, fallback="Asia/Shanghai")
+    _perms = config.get(BROWSER_SECTION, BROWSER_PERMISSIONS, fallback="geolocation")
+    browser_config.permissions = [s.strip() for s in _perms.split(",") if s.strip()] if _perms else ["geolocation"]
+    browser_config.user_agent = config.get(BROWSER_SECTION, BROWSER_USER_AGENT, fallback="")
+    # _geo = config.get(BROWSER_SECTION, BROWSER_GEOLOCATION, fallback=None)
+    # if _geo and _geo.strip():
+    #     try:
+    #         geo = json.loads(_geo)
+    #         if isinstance(geo, dict) and geo.get("latitude") is not None and geo.get("longitude") is not None:
+    #             float(geo["latitude"])
+    #             float(geo["longitude"])
+    #             browser_config.geolocation = geo
+    #         else:
+    #             browser_config.geolocation = None
+    #     except (json.JSONDecodeError, TypeError, ValueError):
+    #         browser_config.geolocation = None
+    # else:
+    #     browser_config.geolocation = None
+
+    return browser_config
+
+
+def is_browser_connection_error(error: Exception) -> bool:
+    """判断异常是否是浏览器连接异常（用于监听循环等场景）
+
+    Args:
+        error: 异常对象
+
+    Returns:
+        bool: 如果是浏览器连接异常返回 True，否则返回 False
+    """
+    error_msg = str(error).lower()
+    error_type = type(error).__name__
+
+    # 检查是否是浏览器连接相关的异常
+    return (
+        any(
+            keyword in error_msg
+            for keyword in [
+                "connection closed",
+                "target closed",
+                "browser",
+                "context",
+                "disconnected",
+                "closed",
+            ]
+        )
+        or "TargetClosed" in error_type
+        or "BrowserContext" in error_type
+    )
+
+
+def safe_close_resource(resource, resource_name: str, thread_id: int, logger) -> bool:
+    """安全关闭资源，记录异常但不抛出
+
+    优化点 #20 - 资源清理不完整：提供统一的资源关闭函数，确保资源被正确清理。
+
+    Args:
+        resource: 要关闭的资源对象（page, context, browser）
+        resource_name: 资源名称（用于日志）
+        thread_id: 线程ID（用于日志）
+        logger: 日志记录器
+
+    Returns:
+        bool: 是否成功关闭（True=成功，False=失败或资源为None）
+    """
+    if not resource:
+        return False
+
+    try:
+        # 检查资源是否已关闭（通过检查是否有 close 方法）
+        if hasattr(resource, "close"):
+            resource.close()
+            logger.debug(f"线程 {thread_id} 成功关闭 {resource_name}")
+            return True
+        else:
+            logger.warning(f"线程 {thread_id} {resource_name} 没有 close 方法")
+            return False
+    except KeyboardInterrupt:
+        # 用户中断，重新抛出，让上层处理
+        raise
+    except Exception as e:
+        # 记录异常但不抛出，确保其他资源也能被清理
+        error_type = type(e).__name__
+        error_msg = str(e)
+        logger.warning(f"线程 {thread_id} 关闭 {resource_name} 时发生异常（{error_type}）：{error_msg}")
+        return False
+
+
+def cleanup_browser_resources(
+    browser: Optional["Browser"],
+    context: Optional[BrowserContext],
+    page: Optional[Page],
+    thread_id: int,
+    logger,
+) -> None:
+    """清理浏览器资源（按正确顺序关闭：page -> context -> browser）
+
+    优化点 #20 - 资源清理不完整：使用统一的资源清理函数，确保所有资源都被正确清理。
+
+    Args:
+        browser: 浏览器对象（可能已关闭）
+        context: 上下文对象（可能已关闭）
+        page: 页面对象（可能已关闭）
+        thread_id: 线程ID（用于日志）
+        logger: 日志记录器
+    """
+    # 按正确顺序关闭：先关闭页面，再关闭上下文，最后关闭浏览器
+    # 这样可以避免因依赖关系导致的清理失败
+
+    # 1. 关闭页面
+    safe_close_resource(page, "页面", thread_id, logger)
+
+    # 2. 关闭上下文（会自动关闭所有关联的页面）
+    safe_close_resource(context, "上下文", thread_id, logger)
+
+    # 3. 关闭浏览器（会自动关闭所有关联的上下文）
+    safe_close_resource(browser, "浏览器", thread_id, logger)

@@ -2,11 +2,10 @@
 
 提供 run 入口及 asyncio.gather 并发逻辑：
 1. 加载配置和初始化
-2. 数据库初始化（可选）
-3. 获取总页数
-4. 任务分配
-5. 并发执行抓取任务
-6. 结果汇总和统计
+2. 获取总页数
+3. 任务分配
+4. 并发执行抓取任务
+5. 结果汇总和统计
 
 该模块负责协调整个数据抓取流程，包括配置加载、任务分配和结果统计。
 """
@@ -23,21 +22,11 @@ from common.log import (
     restore_handlers_from_config,
 )
 from common.thread import split_tasks
-from common.constants import (
-    WORKER_FILE_BATCH_SIZE,
-    WORKER_LOG_FILENAME,
-    WORKER_MAX_PAGES,
-    WORKER_MAX_REFRESH_RETRIES,
-    WORKER_SAVE_DIR,
-    WORKER_STATUS_FILE,
-    WORKER_THREAD_COUNT,
-)
-from common.config import get_config_worker_name
-from common.worker import run_with_database
-from database.db import create_cde_trials_table
+from common.browser import browser_config_from_config
 from playwright.async_api import async_playwright
+from common.config import get_config_worker_name
 from utils.browser import get_trial_total_count_async
-
+from utils.config import load_scraper_config
 from utils.status import write_status_value
 
 from .task import task
@@ -50,17 +39,15 @@ async def _run_async(
     section: str,
     config: ConfigParser,
     logger: logging.Logger,
-    init_database: bool = True,
 ) -> Dict[str, Any]:
     """CDE 数据抓取异步主流程
 
     执行流程：
     1. 加载配置和初始化
-    2. 数据库初始化（可选）
-    3. 获取总页数
-    4. 任务分配
-    5. 并发执行抓取任务
-    6. 结果汇总和统计
+    2. 获取总页数
+    3. 任务分配
+    4. 并发执行抓取任务
+    5. 结果汇总和统计
 
     Args:
         logger: 日志对象
@@ -72,66 +59,54 @@ async def _run_async(
     # 步骤1: 加载配置和初始化
     logger.info("步骤1: 初始化配置")
     try:
-        log_config = get_log_config_from_config(config, section)
-        name = get_config_worker_name(section, config)
-        log_filename = config.get(section, WORKER_LOG_FILENAME, fallback=f"{section}_log.log")
-        max_refresh_retries = config.getint(section, WORKER_MAX_REFRESH_RETRIES, fallback=5)
-        thread_count = config.getint(section, WORKER_THREAD_COUNT, fallback=10)
-        file_batch_size = config.getint(section, WORKER_FILE_BATCH_SIZE, fallback=100)
-        max_pages = config.getint(section, WORKER_MAX_PAGES, fallback=-1)
-        save_dir = config.get(section, WORKER_SAVE_DIR, fallback="")
-        status_file = config.get(section, WORKER_STATUS_FILE, fallback="")
-
-        logger.info("  任务名称: %s", name)
-        logger.info("  日志文件名: %s", log_filename)
-        logger.info("  最大刷新重试次数: %d", max_refresh_retries)
-        logger.info("  并发数: %d", thread_count)
-        logger.info("  文件批量保存条数: %d", file_batch_size)
-        logger.info("  保存目录: %s", save_dir)
-        logger.info("  处理最大页数: %d（-1 表示动态获取）", max_pages)
-        logger.info("  状态文件: %s", status_file)
+        scraper_config = load_scraper_config(config, logger)
     except Exception as e:
         logger.error("  初始化配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
 
-    # 步骤2: 数据库初始化（可选）
-    logger.info("步骤2: 初始化数据库")
+    # 步骤2: 获取总页数
+    logger.info("步骤2: 初始化浏览器配置，并获取总个数")
 
     try:
-        if init_database:
-            run_with_database(config, [create_cde_trials_table], logger)
+        browser_config = browser_config_from_config(config)
+        logger.info("  浏览器配置:")
+        logger.info("    headless: %s", browser_config.headless)
+        logger.info("    slow_mo: %d", browser_config.slow_mo)
+        logger.info("    page_timeout: %d ms", browser_config.page_timeout)
+        logger.info("    viewport: %d x %d", browser_config.viewport_width, browser_config.viewport_height)
+        logger.info("    locale: %s", browser_config.locale)
+        logger.info("    timezone: %s", browser_config.timezone)
+        logger.info("    permissions: %s", browser_config.permissions)
+        ua = browser_config.user_agent or ""
+        logger.info("    user_agent: %s", ua[:80] + "..." if len(ua) > 80 else ua)
+        logger.info("    geolocation: %s", browser_config.geolocation)
+
+        if scraper_config.max_pages == -1:
+            logger.info("  动态获取总个数...")
+            total_pages = await get_trial_total_count_async(browser_config, logger)
         else:
-            logger.info("  跳过初始化数据库")
+            logger.info("  使用配置的最大页数: %d", scraper_config.max_pages)
+            total_pages = scraper_config.max_pages
+
+        if total_pages <= 0:
+            logger.error("  获取总页数失败，任务终止")
+            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+        logger.info("  总页数获取成功: %d", total_pages)
+
     except Exception as e:
-        logger.error("  初始化数据库失败: %s", e)
+        logger.error("  初始化浏览器配置，并获取总个数失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
 
-    # 步骤3: 获取总页数
-    logger.info("步骤3: 获取总个数")
+    # 步骤3: 任务分配
+    logger.info("步骤3: 任务分配")
 
-    if max_pages == -1:
-        logger.info("  动态获取总个数...")
-        total_pages = await get_trial_total_count_async(cfg.browser_config, logger)
-    else:
-        logger.info("  使用配置的最大页数: %d", max_pages)
-        total_pages = max_pages
-
-    if total_pages <= 0:
-        logger.error("  获取总页数失败，任务终止")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    logger.info("  总页数获取成功: %d", total_pages)
-    logger.info("-" * 60)
-
-    # 步骤4: 任务分配
-    logger.info("步骤4: 任务分配")
-
-    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, thread_count, start_index=1)
-    logger.info("  并发数: %d", thread_count)
+    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, scraper_config.thread_count, start_index=1)
+    logger.info("  并发数: %d", scraper_config.thread_count)
     logger.info("  总页数: %d", total_pages)
     logger.info("  任务数: %d", len(task_ranges))
     logger.info("  任务分配:")
@@ -139,10 +114,10 @@ async def _run_async(
         logger.info("    任务 %d: start_page=%d, end_page=%d", i, start_page, end_page)
     logger.info("-" * 60)
 
-    # 步骤5: 并发执行抓取任务
-    logger.info("步骤5: 并发执行抓取任务")
+    # 步骤4: 并发执行抓取任务
+    logger.info("步骤4: 并发执行抓取任务")
 
-    save_dir_path = Path(save_dir)
+    save_dir_path = Path(scraper_config.save_dir)
     remove_console_handlers(logger)
     total_processed = 0
     total_success = 0
@@ -157,12 +132,12 @@ async def _run_async(
                     start_page,
                     end_page,
                     CDE_TARGET_URL,
-                    cfg.browser_config,
+                    scraper_config,
+                    browser_config,
                     save_dir_path,
                     logger,
-                    playwright,
+                    playwright=playwright,
                     position=i,
-                    file_batch_size=cfg.file_batch_size,
                 )
                 for i, (start_page, end_page) in enumerate(task_ranges)
             ]
@@ -205,40 +180,36 @@ async def _run_async(
         logger.info("-" * 60)
     finally:
         # 恢复控制台 / 文件 handler 时，继续使用 scraper 节点里的 log_filename
-        worker_log_filename = config.get("scraper", "log_filename", fallback=None)
-        if worker_log_filename is not None:
-            worker_log_filename = worker_log_filename.strip() or None
-        restore_handlers_from_config(
-            logger,
-            log_config,
-        )
+        log_config = get_log_config_from_config(config, section)
+        log_config.clear_all = False
+        if scraper_config.log_filename:
+            log_config.log_filename = scraper_config.log_filename
+        restore_handlers_from_config(logger, log_config)
 
-    # 步骤6: 重置滚动更新状态统计（仅在全量抓取模式下）
-    logger.info("步骤6: 重置滚动更新状态统计")
+    # 步骤5: 重置滚动更新状态统计（仅在全量抓取模式下）
+    logger.info("步骤5: 重置滚动更新状态统计")
 
-    if max_pages == -1:
-        status_file = (
-            Path(status_file)
-            if status_file
-            else Path(
-                "D:/projects/spider-trials/data/cde/update_status.json",
-            )
+    if scraper_config.max_pages == -1:
+        status_file_path = (
+            Path(scraper_config.status_file)
+            if scraper_config.status_file
+            else Path("D:/projects/spider-trials/data/cde/update_status.json")
         )
-        logger.info("  使用状态文件: %s", status_file)
+        logger.info("  使用状态文件: %s", status_file_path)
         write_status_value(
-            status_file=status_file,
+            status_file=status_file_path,
             key="last_updated_count",
             value=0,
             logger=logger,
             desc="最后更新的个数",
         )
     else:
-        logger.info("  当前为限制页数模式(max_pages=%d)，跳过状态重置", max_pages)
+        logger.info("  当前为限制页数模式(max_pages=%d)，跳过状态重置", scraper_config.max_pages)
 
     logger.info("-" * 60)
 
-    # 步骤7: 结果汇总和统计
-    logger.info("步骤7: 结果汇总和统计")
+    # 步骤6: 结果汇总和统计
+    logger.info("步骤6: 结果汇总和统计")
 
     logger.info("  总处理页数: %d", total_processed)
     logger.info("  成功页数: %d", total_success)
@@ -261,7 +232,6 @@ def run(
     section: str,
     config: ConfigParser,
     logger: logging.Logger,
-    init_database: bool = True,
 ) -> Dict[str, Any]:
     """CDE 数据抓取 run 入口函数
 
@@ -273,9 +243,8 @@ def run(
 
     Args:
         section: 配置节点名称
-        logger: 日志对象
         config: 配置对象
-        init_database: 是否初始化数据库，默认为 True
+        logger: 日志对象
 
     Returns:
         包含执行结果统计的字典
@@ -288,7 +257,7 @@ def run(
     logger.info("-" * 60)
 
     # 执行异步抓取任务
-    result = asyncio.run(_run_async(section, config, logger, init_database))
+    result = asyncio.run(_run_async(section, config, logger))
 
     # 记录任务结束日志
     logger.info("-" * 60)

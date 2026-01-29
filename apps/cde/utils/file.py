@@ -3,12 +3,14 @@
 提供页面内容保存、文件名处理、HTML 文件列表获取与排序、解析后文件处理等（异步 API 与同步辅助）。
 """
 
+import asyncio
 import logging
 import os
 import shutil
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 
+import aiofiles
 from common.file import sanitize_filename
 
 
@@ -27,9 +29,7 @@ def handle_file_after_parsing(
                 shutil.copy2(file, save_path / file.name)
             except Exception as e:
                 if logger:
-                    logger.warning(
-                        "保存文件失败: %s -> %s, 错误: %s", file, save_dir, e
-                    )
+                    logger.warning("保存文件失败: %s -> %s, 错误: %s", file, save_dir, e)
         if delete_source_file:
             try:
                 os.remove(file)
@@ -44,9 +44,7 @@ def handle_file_after_parsing(
 async def get_filename_async(page: Any) -> str:
     """从页面中获取并格式化文件名（异步）。优先从 collapseOne 获取，若无则从 collapseTwo 的 td 遍历。"""
     # 1) 优先从 #collapseOne 的 tr 第 1 行、td 第 2 列获取
-    loc1 = page.locator(
-        "#collapseOne > div > table > tbody > tr:nth-child(1) > td:nth-child(2)"
-    )
+    loc1 = page.locator("#collapseOne > div > table > tbody > tr:nth-child(1) > td:nth-child(2)")
     if await loc1.count() > 0:
         text = await loc1.first.text_content()
         if text:
@@ -56,9 +54,7 @@ async def get_filename_async(page: Any) -> str:
                 if filename:
                     return filename
     # 2) 否则从 #collapseTwo 的 td 列表遍历
-    loc2 = page.locator(
-        "#collapseTwo > div > table:nth-child(2) > tbody > tr:nth-child(1) > td"
-    )
+    loc2 = page.locator("#collapseTwo > div > table:nth-child(2) > tbody > tr:nth-child(1) > td")
     n = await loc2.count()
     for i in range(n):
         text = await loc2.nth(i).text_content()
@@ -154,3 +150,35 @@ def process_and_validate_file_list(
         logger.info("没有文件需要处理")
         return None
     return file_list
+
+
+async def flush_file_buffer(
+    buffer: List[Tuple[str, str]],
+    save_dir: Path,
+    logger: logging.Logger,
+    range_id: str,
+) -> None:
+    """使用 aiofiles 将缓冲中的文件批量写入磁盘。
+
+    Args:
+        buffer: 列表，元素为 (filename, html_content)
+    """
+    if not buffer:
+        return
+
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    async def _write_one(name: str, content: str) -> None:
+        filepath = save_dir / f"{name}.html"
+        try:
+            async with aiofiles.open(filepath, "w", encoding="utf-8") as f:
+                await f.write(content)
+        except Exception as e:  # noqa: BLE001
+            logger.error(
+                "任务 %s: 写入文件失败: %s，错误: %s",
+                range_id,
+                filepath,
+                e,
+            )
+
+    await asyncio.gather(*[_write_one(name, html) for name, html in buffer])

@@ -1,3 +1,4 @@
+from configparser import ConfigParser
 from dataclasses import dataclass
 import logging
 from pathlib import Path
@@ -5,6 +6,16 @@ from pathlib import Path
 import sqlite3
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, TypeVar, Union
+
+from common.constants import (
+    DATABASE_BUSY_TIMEOUT_MS,
+    DATABASE_CREATE_IF_NOT_EXISTS,
+    DATABASE_DB_MAX_RETRIES,
+    DATABASE_DB_RETRY_DELAY,
+    DATABASE_PATH,
+    DATABASE_SECTION,
+    DATABASE_USE_WAL_MODE,
+)
 
 T = TypeVar("T")
 
@@ -30,6 +41,40 @@ class DatabaseConfig:
 
     """遇到 database is locked / busy 时的重试间隔（秒）"""
     db_retry_delay: float = 0.3
+
+
+def retry_on_database_lock(
+    op: Callable[[], None],
+    desc: str = "",
+    max_retries: int = 5,
+    retry_delay: float = 0.3,
+) -> None:
+    """在 database is locked / busy 时重试执行无参可调用对象。
+
+    Args:
+        op: 无参可调用对象（通常为包含若干 DB 操作的闭包）
+        desc: 操作描述，用于日志或异常信息
+        max_retries: 最大重试次数
+        retry_delay: 重试间隔（秒）
+
+    Raises:
+        sqlite3.OperationalError: 重试耗尽后仍失败时抛出
+    """
+    last_err = None
+    for attempt in range(max_retries):
+        try:
+            op()
+            return
+        except sqlite3.OperationalError as e:
+            last_err = e
+            msg = str(e).lower()
+            if ("locked" in msg or "busy" in msg) and attempt < max_retries - 1:
+                time.sleep(retry_delay)
+            else:
+                raise
+    if last_err is not None:
+        raise last_err
+    raise RuntimeError("retry_on_database_lock: unexpected state")
 
 
 class SQLiteClient:
@@ -416,7 +461,7 @@ def initialize_database_and_table(
 
     try:
         db = SQLiteClient(database_path, config)
-        
+
         logger.info("  开始初始化数据库表结构")
         for creator in table_creators:
             creator(db, logger)
@@ -427,3 +472,17 @@ def initialize_database_and_table(
 
     except (OSError, ValueError) as e:
         raise Exception(f"initialize_database_and_table: 数据库初始化失败: {e}") from e
+
+
+def database_config_from_config(config: ConfigParser) -> DatabaseConfig:
+    """从配置文件中加载数据库配置"""
+    database_config = DatabaseConfig()
+    database_config.database_path = config.get(DATABASE_SECTION, DATABASE_PATH, fallback="")
+    database_config.create_if_not_exists = config.getboolean(
+        DATABASE_SECTION, DATABASE_CREATE_IF_NOT_EXISTS, fallback=True
+    )
+    database_config.use_wal_mode = config.getboolean(DATABASE_SECTION, DATABASE_USE_WAL_MODE, fallback=True)
+    database_config.busy_timeout_ms = config.getint(DATABASE_SECTION, DATABASE_BUSY_TIMEOUT_MS, fallback=30000)
+    database_config.db_max_retries = config.getint(DATABASE_SECTION, DATABASE_DB_MAX_RETRIES, fallback=5)
+    database_config.db_retry_delay = config.getfloat(DATABASE_SECTION, DATABASE_DB_RETRY_DELAY, fallback=0.3)
+    return database_config

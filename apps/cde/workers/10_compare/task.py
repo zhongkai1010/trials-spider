@@ -14,7 +14,7 @@ from typing import Set, Tuple
 
 from tqdm import tqdm
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from database.change_log import upsert_cde_trials_change_log
 from utils.compare import (
     COMPARE_FIELDS,
@@ -23,6 +23,7 @@ from utils.compare import (
     normalize_value,
     parse_dir_html,
 )
+from utils.types import CompareConfig
 
 
 def _compare_single_file(
@@ -31,24 +32,22 @@ def _compare_single_file(
     compare_dir: Path,
     source_time: str,
     compare_time: str,
-    database_path: str,
-    use_wal_mode: bool,
-    busy_timeout_ms: int,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
 ) -> Tuple[bool, bool, str]:
     """比较单个文件，返回 (是否成功, 是否写入, 错误信息)
-    
+
     Returns:
         (是否成功, 是否写入数据库, 错误信息)
     """
     source_file_path = source_dir / f"{reg_no}.html"
     compare_file_path = compare_dir / f"{reg_no}.html"
-    
+
     try:
         logger.info("  比较文件: %s", reg_no)
         logger.info("    源文件路径: %s", source_file_path)
         logger.info("    比较文件路径: %s", compare_file_path)
-        
+
         old_data = parse_dir_html(source_dir, reg_no)
         new_data = parse_dir_html(compare_dir, reg_no)
         if old_data is None or new_data is None:
@@ -84,12 +83,7 @@ def _compare_single_file(
         )
 
         # 每个线程使用独立的数据库连接
-        config = DatabaseConfig(
-            use_wal_mode=use_wal_mode,
-            create_if_not_exists=False,
-            busy_timeout_ms=busy_timeout_ms,
-        )
-        with closing(SQLiteClient(database_path, config)) as db:
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             upsert_cde_trials_change_log(db, row)
 
         logger.info("    已写入变更日志: %s", reg_no)
@@ -104,11 +98,9 @@ def task(
     compare_dir: Path,
     source_time: str,
     compare_time: str,
-    database_path: str,
-    use_wal_mode: bool,
-    thread_count: int,
+    compare_config: CompareConfig,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
-    busy_timeout_ms: int = 30000,
 ) -> Tuple[int, int]:
     """按日期子目录两两比较 HTML，有差异则 upsert 到 cde_trials_change_logs
 
@@ -119,11 +111,9 @@ def task(
         compare_dir: 比较目录路径
         source_time: 源目录时间（YYYYMMDD）
         compare_time: 比较目录时间（YYYYMMDD）
-        database_path: 数据库路径
-        use_wal_mode: 是否 WAL
-        thread_count: 并发线程数
+        compare_config: 比较任务配置
+        database_config: 数据库配置
         logger: 日志
-        busy_timeout_ms: 数据库锁定等待超时（毫秒）
 
     Returns:
         (写入条数, 失败数)
@@ -144,7 +134,7 @@ def task(
     logger.info("    源目录: %s", source_dir)
     logger.info("    比较目录: %s", compare_dir)
     logger.info("    共同文件数: %d", len(common))
-    
+
     # 使用进度条显示进度
     with tqdm(
         total=len(common),
@@ -154,7 +144,7 @@ def task(
         leave=True,
     ) as pbar:
         # 使用线程池并发处理
-        with ThreadPoolExecutor(max_workers=thread_count) as executor:
+        with ThreadPoolExecutor(max_workers=compare_config.thread_count) as executor:
             # 提交所有任务
             future_to_reg = {
                 executor.submit(
@@ -164,9 +154,7 @@ def task(
                     compare_dir,
                     source_time,
                     compare_time,
-                    database_path,
-                    use_wal_mode,
-                    busy_timeout_ms,
+                    database_config,
                     logger,
                 ): reg_no
                 for reg_no in common

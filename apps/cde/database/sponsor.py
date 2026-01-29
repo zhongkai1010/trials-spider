@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from common.sqlite import SQLiteClient
+from common.database import SQLiteClient
 
 
 def upsert_cde_trials_sponsor(
