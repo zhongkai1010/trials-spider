@@ -20,6 +20,7 @@
 
 from pathlib import Path
 
+from apps.cde.constants import APP_NAME, FILE_ENCODING
 from common.worker import worker_main
 
 from .run import run
@@ -37,8 +38,8 @@ def main() -> None:
         section="erratum",
         config_path=config_path,
         run_func=run,
-        desc="勘误 / 错误处理",
-        encoding="utf-8",
+        desc=APP_NAME,
+        encoding=FILE_ENCODING,
     )
 
 

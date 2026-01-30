@@ -7,13 +7,12 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from tqdm import tqdm
-
 from common.browser import BrowserConfig
 from common.browser_asyn import create_browser, create_context_and_goto
+from common.file import flush_file_buffer
+from common.tqdm import create_tqdm
 from constants import APP_NAME
 from utils.browser import fetch_single_page_once
-from utils.file import flush_file_buffer
 from utils.types import UpdateConfig
 
 
@@ -35,13 +34,11 @@ async def task(
     browser = None
     context = None
 
-    pbar = tqdm(
+    pbar = create_tqdm(
         total=total_pages,
         desc=f"{APP_NAME}[{start_page}-{end_page}]",
         unit="页",
-        ncols=120,
         position=position,
-        leave=True,
     )
     try:
         browser = await create_browser(playwright, browser_config)

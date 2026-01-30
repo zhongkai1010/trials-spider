@@ -30,9 +30,8 @@ from apps.cde.database.db import (
     create_cde_trials_table,
 )
 from common.config import load_config
-from common.database import database_config_from_config, initialize_database_and_table
 from common.log import get_log_config_from_config, setup_logger_from_config
-from common.worker import worker_mian_run
+from common.worker import run_with_database, worker_mian_run
 from workers.archive import run as run_archive  # type: ignore
 from workers.check import run as run_check  # type: ignore
 from workers.compare import run as run_compare  # type: ignore
@@ -50,20 +49,21 @@ from workers.update import run as run_update  # type: ignore
 def main():
     """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
 
+    app_name = "药物临床试验登记与公示平台数据采集"
+
     # 加载配置文件
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
     # 获取日志配置
-    log_config = get_log_config_from_config(config)
+    log_config = get_log_config_from_config(config, name=app_name, log_filename="cde.log")
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)
-    logger.info("药物临床试验登记与公示平台数据采集任务开始执行")
+    logger.info(f"{app_name} 任务开始执行")
     logger.info("=" * 60)
 
     # 获取数据库配置
-    dataabse_config = database_config_from_config(config)
     table_creators = [
         create_cde_trials_table,
         create_cde_trials_change_logs_table,
@@ -74,7 +74,7 @@ def main():
         create_cde_trials_indexes,
     ]
     logger.info("  初始化数据库表结构")
-    initialize_database_and_table(dataabse_config, table_creators, logger)
+    run_with_database(config, table_creators, logger)
     logger.info("  数据库表结构初始化完成")
 
     workers = [
@@ -96,12 +96,13 @@ def main():
         worker_mian_run(
             section=section,
             run_func=run_func,
-            config_path=config_path,
+            logger=logger,
+            config=config,
             add_blank_lines=add_blank_lines,
         )
 
     logger.info("=" * 60)
-    logger.info("药物临床试验登记与公示平台数据采集任务结束执行")
+    logger.info(f"{app_name} 任务结束执行")
     logger.info("=" * 60)
 
 

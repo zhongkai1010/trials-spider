@@ -14,21 +14,21 @@ import asyncio
 import logging
 from configparser import ConfigParser
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from playwright.async_api import async_playwright
 
 from common.browser import browser_config_from_config
-from common.config import get_config_worker_name
+from common.file import write_status_value
 from common.log import (
     get_log_config_from_config,
     remove_console_handlers,
     restore_handlers_from_config,
 )
 from common.thread import split_tasks
+from common.worker import worker_run_async
 from utils.browser import get_trial_total_count_async
 from utils.config import load_scraper_config
-from utils.status import write_status_value
 
 from .task import task
 
@@ -232,36 +232,6 @@ async def _run_async(
 def run(
     section: str,
     config: ConfigParser,
-    logger: logging.Logger,
+    logger: Optional[logging.Logger] = None,
 ) -> Dict[str, Any]:
-    """CDE 数据抓取 run 入口函数
-
-    协调整个数据抓取流程，包括：
-    1. 记录任务开始日志
-    2. 调用异步主流程执行抓取任务
-    3. 记录任务结束日志
-    4. 返回执行结果
-
-    Args:
-        section: 配置节点名称
-        config: 配置对象
-        logger: 日志对象
-
-    Returns:
-        包含执行结果统计的字典
-    """
-    # 获取任务名称
-    name = get_config_worker_name(section, config)
-
-    # 记录任务开始日志
-    logger.info(f"[{name}] 开始执行")
-    logger.info("-" * 60)
-
-    # 执行异步抓取任务
-    result = asyncio.run(_run_async(section, config, logger))
-
-    # 记录任务结束日志
-    logger.info("-" * 60)
-    logger.info(f"[{name}] 结束执行")
-
-    return result
+    return worker_run_async(section, config, run_func=_run_async, logger=logger)

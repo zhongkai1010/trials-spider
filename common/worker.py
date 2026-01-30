@@ -1,10 +1,10 @@
-import configparser
+import asyncio
 import logging
 import os
 import sys
 from configparser import ConfigParser
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, Optional
+from typing import Any, Callable, Coroutine, Dict, Iterable, Optional
 
 from common.config import get_config_worker_name, load_config
 from common.constants import (
@@ -121,11 +121,10 @@ def worker_main(
 
 def worker_mian_run(
     section: str,
-    run_func: Callable[[str, ConfigParser, logging.Logger], Dict[str, Any]],
-    config_path: Optional[Path] = None,
+    run_func: Callable[[str, ConfigParser], Dict[str, Any]],
+    logger: logging.Logger,
+    config: ConfigParser,
     add_blank_lines: bool = True,
-    logger: Optional[logging.Logger] = None,
-    encoding: str = "utf-8",
 ) -> Optional[Dict[str, Any]]:
     """
     worker 运行函数，负责加载配置文件、创建 logger、执行任务、记录任务结束日志。
@@ -139,29 +138,12 @@ def worker_mian_run(
     """
     run_name = section
 
-    # 如果 config_path 不为空，则加载配置文件
-    config = configparser.ConfigParser()
-    if config_path is not None:
-        try:
-            config = load_config(config_path, encoding)
-        except FileNotFoundError as exc:
-            raise FileNotFoundError(f"worker_run: {run_name},加载配置文件失败, 配置文件不存在: {exc}") from exc
-        except Exception as exc:
-            raise Exception(f"worker_run: {run_name},加载配置文件失败, 错误: {exc}") from exc
-
     # 从配置文件读取 app_name
     try:
         name = get_config_worker_name(section, config)
         run_name = f"{run_name}-{name}"
     except KeyError as exc:
         raise KeyError(f"worker_run: {run_name},配置文件中缺少 {exc} 字段") from exc
-
-    # 如果 logger 为空，则创建 logger
-    if logger is None:
-        try:
-            logger = get_logger_from_config(config, section)
-        except Exception as exc:
-            raise Exception(f"worker_run: {run_name},获取日志对象失败: {exc}") from exc
 
     # 记录任务开始日志
     logger.info("=" * 60)
@@ -172,7 +154,7 @@ def worker_mian_run(
         logger.info("-" * 60)
 
         # 将 worker 专用的 logger 传给 run_func
-        result = run_func(section, config, logger)
+        result = run_func(section, config)
         logger.info(
             f"{run_name}: 状态=%s, 总数=%d, 成功=%d, 跳过=%d, 失败=%d",
             "成功" if result.get(RESULT_OK, False) else "异常",
@@ -192,6 +174,77 @@ def worker_mian_run(
         logger.info("")
         logger.info("")
         logger.info("")
+
+    return result
+
+
+def worker_run_async(
+    section: str,
+    config: ConfigParser,
+    run_func: Callable[[str, ConfigParser, logging.Logger], Coroutine[Any, Any, Dict[str, Any]]],
+    logger: Optional[logging.Logger] = None,
+) -> Dict[str, Any]:
+    """
+    worker 运行函数，负责加载配置文件、创建 logger、执行任务、记录任务结束日志。
+    Args:
+        section: worker 名称
+        config: 配置对象
+    """
+    # 如果 logger 为空，则创建 logger
+    if logger is None:
+        logger = get_logger_from_config(config, section)
+    else:
+        logger = logger
+
+    # 获取任务名称
+    name = get_config_worker_name(section, config)
+
+    # 记录任务开始日志
+    logger.info(f"[{name}] 开始执行")
+    logger.info("-" * 60)
+
+    # 执行异步抓取任务
+    result = asyncio.run(run_func(section, config, logger))
+
+    # 记录任务结束日志
+    logger.info("-" * 60)
+    logger.info(f"[{name}] 结束执行")
+
+    return result
+
+
+def worker_run(
+    section: str,
+    config: ConfigParser,
+    run_func: Callable[[str, ConfigParser, logging.Logger], Dict[str, Any]],
+    logger: Optional[logging.Logger] = None,
+) -> Dict[str, Any]:
+    """
+    worker 运行函数，负责加载配置文件、创建 logger、执行任务、记录任务结束日志。
+    Args:
+        section: worker 名称
+        config: 配置对象
+        run_func: 任务执行函数
+    """
+    # 如果 logger 为空，则创建 logger
+    if logger is None:
+        logger = get_logger_from_config(config, section)
+    else:
+        logger = logger
+
+    # 获取任务名称
+    name = get_config_worker_name(section, config)
+
+    # 记录任务开始日志
+    logger.info(f"[{name}] 开始执行")
+    logger.info("-" * 60)
+
+    # 执行任务
+    result = run_func(section, config, logger)
+
+    # 记录任务结束日志
+    logger.info("-" * 60)
+    logger.info(f"[{name}] 结束执行")
 
     return result
 

@@ -16,16 +16,15 @@ import logging
 import shutil
 from configparser import ConfigParser
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from common.database import DatabaseConfig, SQLiteClient
-from constants import APP_NAME
+from common.file import get_html_files, read_status_value
+from common.worker import worker_run
 from utils.config import load_archive_config, load_update_config
-from utils.file import get_html_files
-from utils.status import read_status_value
 
 
-def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
+def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """CDE 数据归档主流程
 
     执行流程：
@@ -205,35 +204,9 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     }
 
 
-def run(section: str, config: ConfigParser, logger: Any) -> Dict[str, Any]:
-    """CDE 数据归档 run 入口函数
-
-    协调整个数据归档流程，包括：
-    1. 记录任务开始日志
-    2. 调用主流程执行数据归档任务
-    3. 记录任务结束日志
-    4. 返回执行结果
-
-    Args:
-        section: 配置节点名称
-        config: 配置对象
-        logger: 日志对象
-
-    Returns:
-        包含执行结果统计的字典
-    """
-    # 获取任务名称
-    task_name = config.get(section, "name", fallback="数据归档")
-    app_name = f"{APP_NAME}-{task_name}"
-
-    # 记录任务开始日志
-    logger.info(f"[{app_name}] 开始执行")
-    logger.info("-" * 60)
-
-    result = _run(logger, config)
-
-    # 记录任务结束日志
-    logger.info("-" * 60)
-    logger.info(f"[{app_name}] 结束执行")
-
-    return result
+def run(
+    section: str,
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> Dict[str, Any]:
+    return worker_run(section, config, run_func=_run, logger=logger)

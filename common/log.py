@@ -6,7 +6,7 @@
 
 import logging
 from configparser import ConfigParser
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
 
@@ -215,19 +215,22 @@ def restore_handlers_from_config(
             if isinstance(handler, (logging.StreamHandler, logging.FileHandler)):
                 logger.removeHandler(handler)
 
-    # 根据配置添加处理器（恢复时使用追加模式，避免覆盖已有日志）
-    _add_handlers_from_config(logger, config)
+    # 恢复时强制追加模式，避免覆盖已有日志（注释见上方）
+    restore_config = replace(config, append_mode=True)
+    _add_handlers_from_config(logger, restore_config)
 
 
 def get_log_config_from_config(
     config: ConfigParser,
     section: Optional[str] = None,
+    name: Optional[str] = None,
     log_filename: Optional[str] = "app.log",
 ) -> LogConfig:
     """
     从配置文件中获取日志配置
     """
-    name = __name__
+    if name is None:
+        name = __name__
     if section is not None:
         name = config.get(section, WORKER_NAME)
         log_filename = config.get(section, WORKER_LOG_FILENAME, fallback=f"{section}_log.log")

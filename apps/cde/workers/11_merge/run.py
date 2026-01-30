@@ -9,13 +9,14 @@
 该模块负责协调整个文件合并流程，包括配置加载、文件复制和结果统计。
 """
 
+import logging
 import shutil
 from configparser import ConfigParser
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from tqdm import tqdm
-
+from common.tqdm import create_tqdm
+from common.worker import worker_run
 from constants import APP_NAME
 from utils.config import load_merge_config
 
@@ -45,7 +46,7 @@ def _get_all_html_files(merge_dir: Path) -> List[Path]:
     return html_files
 
 
-def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
+def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """CDE 文件合并主流程
 
     执行流程：
@@ -130,13 +131,7 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     error_count = 0
 
     # 使用进度条显示迁移进度
-    pbar = tqdm(
-        total=total_files,
-        desc=f"{APP_NAME}[文件合并]",
-        unit="个",
-        ncols=120,
-        leave=True,
-    )
+    pbar = create_tqdm(total=total_files, desc=f"{APP_NAME}[文件合并]", unit="个")
 
     try:
         for html_file in html_files:
@@ -179,35 +174,9 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     }
 
 
-def run(section: str, config: ConfigParser, logger: Any) -> Dict[str, Any]:
-    """CDE 文件合并 run 入口函数
-
-    协调整个文件合并流程，包括：
-    1. 记录任务开始日志
-    2. 调用主流程执行文件合并任务
-    3. 记录任务结束日志
-    4. 返回执行结果
-
-    Args:
-        section: 配置节点名称
-        config: 配置对象
-        logger: 日志对象
-
-    Returns:
-        包含执行结果统计的字典
-    """
-    # 获取任务名称
-    task_name = config.get(section, "name", fallback="文件合并")
-    app_name = f"{APP_NAME}-{task_name}"
-
-    # 记录任务开始日志
-    logger.info(f"[{app_name}] 开始执行")
-    logger.info("-" * 60)
-
-    result = _run(logger, config)
-
-    # 记录任务结束日志
-    logger.info("-" * 60)
-    logger.info(f"[{app_name}] 结束执行")
-
-    return result
+def run(
+    section: str,
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> Dict[str, Any]:
+    return worker_run(section, config, run_func=_run, logger=logger)

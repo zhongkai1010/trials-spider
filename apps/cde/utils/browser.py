@@ -11,9 +11,35 @@ from typing import Any
 from playwright.async_api import async_playwright
 
 from apps.cde.utils.check import is_html_complete
-from apps.cde.utils.file import get_filename_async
 from common.browser import BrowserConfig
 from common.browser_asyn import create_browser, create_context_and_goto
+from common.file import sanitize_filename
+
+
+async def get_filename_async(page: Any) -> str:
+    """从页面中获取并格式化文件名（异步）。优先从 collapseOne 获取，若无则从 collapseTwo 的 td 遍历。"""
+    loc1 = page.locator("#collapseOne > div > table > tbody > tr:nth-child(1) > td:nth-child(2)")
+    if await loc1.count() > 0:
+        text = await loc1.first.text_content()
+        if text:
+            filename = text.strip()
+            if filename:
+                filename = sanitize_filename(filename)
+                if filename:
+                    return filename
+    loc2 = page.locator("#collapseTwo > div > table:nth-child(2) > tbody > tr:nth-child(1) > td")
+    n = await loc2.count()
+    for i in range(n):
+        text = await loc2.nth(i).text_content()
+        if text is None:
+            continue
+        filename = text.strip()
+        if not filename:
+            continue
+        filename = sanitize_filename(filename)
+        if filename:
+            return filename
+    return ""
 
 
 async def get_trial_total_count_async(browser_config: BrowserConfig, logger: logging.Logger) -> int:

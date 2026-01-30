@@ -1,22 +1,29 @@
 """文件公共处理工具模块
 
-提供文件操作的通用函数，包括：
-- 获取完整路径（绝对路径）
-- 获取指定目录文件列表
-- 获取指定文件内容
-- 删除文件
-- 移动文件
-- 路径和文件名安全性验证（防止路径遍历攻击）
+按功能分组：
+- 路径解析
+- 目录与文件列表
+- 文件读写（同步）
+- 文件操作（删除、移动、解析后处理）
+- 路径与文件名安全
+- 文件列表排序与校验
+- 异步读写
 """
 
 import asyncio
+import json
 import logging
+import os
 import re
 import shutil
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import aiofiles
+
+# ---------------------------------------------------------------------------
+# 路径解析
+# ---------------------------------------------------------------------------
 
 
 def get_full_path(path: str) -> Path:
@@ -48,6 +55,11 @@ def get_full_path(path: str) -> Path:
 
     # 如果是相对路径，相对于当前工作目录解析
     return (Path.cwd() / path).resolve()
+
+
+# ---------------------------------------------------------------------------
+# 目录与文件列表
+# ---------------------------------------------------------------------------
 
 
 def get_file_list(
@@ -111,6 +123,21 @@ def get_file_list(
     return sorted(files)
 
 
+def get_html_files(parser_path: Path) -> Optional[List[Path]]:
+    """获取目录下全部 .html 文件（不递归）。"""
+    try:
+        if not parser_path.exists() or not parser_path.is_dir():
+            return None
+        return [f for f in parser_path.glob("*.html") if f.is_file()]
+    except (FileNotFoundError, NotADirectoryError, OSError):
+        return None
+
+
+# ---------------------------------------------------------------------------
+# 文件读写（同步）
+# ---------------------------------------------------------------------------
+
+
 def get_file_content(file_path: str, encoding: str = "utf-8") -> str:
     """获取指定文件的内容
 
@@ -147,6 +174,92 @@ def get_file_content(file_path: str, encoding: str = "utf-8") -> str:
             return f.read()
     except UnicodeDecodeError as e:
         raise ValueError(f"文件编码错误（尝试使用 {encoding} 编码）: {e}")
+
+
+def read_status_value(
+    status_file: Path,
+    key: str,
+    logger: logging.Logger,
+    desc: str,
+) -> Optional[int]:
+    """从 JSON 状态文件中读取指定键的整数值。
+
+    Args:
+        status_file: 状态文件路径。
+        key: 要读取的键名。
+        logger: 日志对象。
+        desc: 字段描述（用于日志）。
+
+    Returns:
+        读取到的整数值，文件不存在或键缺失或出错时返回 None。
+    """
+    try:
+        if not status_file.exists():
+            logger.info("  状态文件不存在: %s", status_file)
+            return None
+
+        with open(status_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        value = data.get(key)
+        if value is not None:
+            logger.info("  读取状态文件成功，%s: %d", desc, value)
+            return int(value)
+
+        logger.warning("  状态文件中缺少 %s 字段(%s)", desc, key)
+        return None
+    except (json.JSONDecodeError, ValueError, OSError) as e:
+        logger.error("  读取状态文件失败: %s", e, exc_info=True)
+        return None
+
+
+def write_status_value(
+    status_file: Path,
+    key: str,
+    value: int,
+    logger: logging.Logger,
+    desc: str,
+) -> bool:
+    """向 JSON 状态文件写入指定键的整数值，保留其他键。
+
+    Args:
+        status_file: 状态文件路径。
+        key: 要写入的键名。
+        value: 要写入的整数值。
+        logger: 日志对象。
+        desc: 字段描述（用于日志）。
+
+    Returns:
+        是否写入成功。
+    """
+    try:
+        status_file.parent.mkdir(parents=True, exist_ok=True)
+
+        data: Dict = {}
+        if status_file.exists():
+            try:
+                with open(status_file, "r", encoding="utf-8") as f:
+                    data = json.load(f) or {}
+                if not isinstance(data, dict):
+                    data = {}
+            except (json.JSONDecodeError, ValueError, OSError) as e:
+                logger.warning("  读取现有状态文件失败，将重写文件: %s", e)
+                data = {}
+
+        data[key] = value
+
+        with open(status_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        logger.info("  写入状态文件成功，%s: %d", desc, value)
+        return True
+    except (OSError, ValueError) as e:
+        logger.error("  写入状态文件失败: %s", e, exc_info=True)
+        return False
+
+
+# ---------------------------------------------------------------------------
+# 文件操作（删除、移动、解析后处理）
+# ---------------------------------------------------------------------------
 
 
 def delete_file(file_path: str) -> bool:
@@ -246,6 +359,38 @@ def move_file(source: str, destination: str, overwrite: bool = False) -> Path:
     shutil.move(str(source_path), str(dest_path))
 
     return dest_path
+
+
+def handle_file_after_parsing(
+    file: Path,
+    delete_source_file: bool,
+    save_dir: Optional[str] = None,
+    logger: Optional[logging.Logger] = None,
+) -> None:
+    """解析后处理：可选备份到 save_dir，按配置删除源文件。"""
+    try:
+        if save_dir:
+            try:
+                save_path = Path(save_dir)
+                save_path.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(file, save_path / file.name)
+            except Exception as e:
+                if logger:
+                    logger.warning("保存文件失败: %s -> %s, 错误: %s", file, save_dir, e)
+        if delete_source_file:
+            try:
+                os.remove(file)
+            except Exception as e:
+                if logger:
+                    logger.warning("删除文件失败: %s, 错误: %s", file, e)
+    except Exception as e:
+        if logger:
+            logger.warning("处理文件失败: %s, 错误: %s", file, e)
+
+
+# ---------------------------------------------------------------------------
+# 路径与文件名安全
+# ---------------------------------------------------------------------------
 
 
 def validate_path_safety(path: Path, base_dir: Optional[Path] = None) -> Tuple[bool, str]:
@@ -402,6 +547,79 @@ def sanitize_filename(filename: str) -> str:
     return filename.strip()
 
 
+# ---------------------------------------------------------------------------
+# 文件列表排序与校验
+# ---------------------------------------------------------------------------
+
+
+def sort_file_list(
+    file_list: List[Path],
+    sort_by: str = "name",
+    sort_order: str = "asc",
+) -> List[Path]:
+    """对文件列表排序：mtime/size/name。"""
+    if not file_list:
+        return file_list
+    if sort_by == "mtime":
+
+        def _key_mtime(p: Path) -> float:
+            try:
+                return p.stat().st_mtime
+            except (OSError, FileNotFoundError):
+                return 0.0
+
+        k = _key_mtime
+    elif sort_by == "size":
+
+        def _key_size(p: Path) -> int:
+            try:
+                return p.stat().st_size
+            except (OSError, FileNotFoundError):
+                return 0
+
+        k = _key_size
+    elif sort_by == "name":
+
+        def _key_name(p: Path) -> str:
+            return p.name.lower()
+
+        k = _key_name
+    else:
+        return file_list
+    try:
+        return sorted(file_list, key=k, reverse=(sort_order == "desc"))
+    except Exception:
+        return file_list
+
+
+def process_and_validate_file_list(
+    file_list: Optional[List[Path]],
+    logger: logging.Logger,
+    sort_by: str = "name",
+    sort_order: str = "asc",
+) -> Optional[List[Path]]:
+    """排序并校验文件列表；空或 None 返回 None。"""
+    if file_list is None:
+        return None
+    if sort_by and sort_by != "none":
+        file_list = sort_file_list(file_list, sort_by, sort_order)
+        logger.info(
+            "文件排序: sort_by=%s, sort_order=%s, 数量=%d",
+            sort_by,
+            sort_order,
+            len(file_list),
+        )
+    if len(file_list) == 0:
+        logger.info("没有文件需要处理")
+        return None
+    return file_list
+
+
+# ---------------------------------------------------------------------------
+# 异步读写
+# ---------------------------------------------------------------------------
+
+
 async def read_files_batch_async(
     files: List[Path],
     encoding: str,
@@ -424,3 +642,38 @@ async def read_files_batch_async(
 
     await asyncio.gather(*[_read_one(p) for p in files])
     return results
+
+
+async def flush_file_buffer(
+    buffer: List[Tuple[str, str]],
+    save_dir: Path,
+    logger: logging.Logger,
+    range_id: str,
+) -> None:
+    """使用 aiofiles 将缓冲中的文件批量写入磁盘。
+
+    Args:
+        buffer: 列表，元素为 (filename, html_content)
+        save_dir: 保存目录
+        logger: 日志对象
+        range_id: 任务范围标识（用于日志）
+    """
+    if not buffer:
+        return
+
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    async def _write_one(name: str, content: str) -> None:
+        filepath = save_dir / f"{name}.html"
+        try:
+            async with aiofiles.open(filepath, "w", encoding="utf-8") as f:
+                await f.write(content)
+        except Exception as e:  # noqa: BLE001
+            logger.error(
+                "任务 %s: 写入文件失败: %s，错误: %s",
+                range_id,
+                filepath,
+                e,
+            )
+
+    await asyncio.gather(*[_write_one(name, html) for name, html in buffer])

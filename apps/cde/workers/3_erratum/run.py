@@ -11,38 +11,43 @@
 - 其他一次性的数据清洗任务
 """
 
+import logging
 from configparser import ConfigParser
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-from constants import APP_NAME
+from common.worker import worker_run
 
 
-def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
+def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """CDE 勘误 / 错误处理主流程（占位实现）。
 
     当前仅输出基础步骤日志，不做任何实际业务处理。
 
     返回值字段含义与其他 worker 保持一致，便于主流程汇总。
     """
-    # 步骤1: 加载配置和初始化
+    # region 步骤1: 加载配置和初始化
     logger.info("步骤1: 加载配置和初始化")
 
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     logger.info("  配置文件路径: %s", config_path)
     logger.info("  当前勘误 / 错误处理逻辑尚未实现，仅作为占位 worker 使用")
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤2: 预留执行勘误 / 错误处理任务的位置
+    # region 步骤2: 预留执行勘误 / 错误处理任务的位置
     logger.info("步骤2: 执行勘误 / 错误处理任务（占位）")
     logger.info("  暂无具体业务逻辑，跳过实际处理")
     logger.info("-" * 60)
 
-    # 步骤3: 结果汇总和统计
+    # endregion
+
+    # region 步骤3: 结果汇总和统计
     logger.info("步骤3: 结果汇总和统计")
     logger.info("  处理总数: %d", 0)
     logger.info("  成功数: %d", 0)
     logger.info("  失败数: %d", 0)
+    # endregion
 
     return {
         "ok": True,
@@ -53,27 +58,9 @@ def _run(logger: Any, config: ConfigParser) -> Dict[str, Any]:
     }
 
 
-def run(section: str, config: ConfigParser, logger: Any) -> Dict[str, Any]:
-    """CDE 勘误 / 错误处理 run 入口函数。
-
-    协调整个勘误 / 错误处理流程，包括：
-    1. 记录任务开始日志
-    2. 调用主流程执行任务
-    3. 记录任务结束日志
-    4. 返回执行结果
-    """
-    # 获取任务名称
-    task_name = config.get(section, "name", fallback="勘误 / 错误处理")
-    app_name = f"{APP_NAME}-{task_name}"
-
-    # 记录任务开始日志
-    logger.info(f"[{app_name}] 开始执行")
-    logger.info("-" * 60)
-
-    result = _run(logger, config)
-
-    # 记录任务结束日志
-    logger.info("-" * 60)
-    logger.info(f"[{app_name}] 结束执行")
-
-    return result
+def run(
+    section: str,
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> Dict[str, Any]:
+    return worker_run(section, config, run_func=_run, logger=logger)

@@ -7,9 +7,8 @@ import logging
 from pathlib import Path
 from typing import Dict, List, Set
 
-from tqdm import tqdm
-
 from common.file import get_file_content
+from common.tqdm import create_tqdm
 from constants import APP_NAME
 from utils.check import is_html_complete
 from utils.types import CheckConfig
@@ -43,13 +42,11 @@ def task(
     total_files = end_index - start_index + 1
     range_id = f"{start_index}-{end_index}"
 
-    pbar = tqdm(
+    pbar = create_tqdm(
         total=total_files,
         desc=f"{APP_NAME}[{range_id}]",
         unit="个",
-        ncols=120,
         position=position,
-        leave=True,
     )
     
     checked_count = 0

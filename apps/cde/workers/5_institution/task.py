@@ -7,13 +7,12 @@
 import logging
 from typing import Dict
 
-from tqdm import tqdm
-
 from common.database import DatabaseConfig, SQLiteClient
+from common.str_utils import val
+from common.tqdm import create_tqdm
 from constants import APP_NAME
 from database.institution import upsert_cde_trials_institution
 from database.trials import fetch_parsed_cde_trials_range
-from utils.common import val
 from utils.extract import extract_institutions
 from utils.types import InstitutionConfig
 
@@ -46,13 +45,11 @@ def task(
     """
     total = end_index - start_index + 1
     # 步骤1: 初始化进度条与数据库连接，并拉取 [start_index, end_index] 内所有 cde_trials
-    pbar = tqdm(
+    pbar = create_tqdm(
         total=total,
         desc=f"{APP_NAME}-机构[{start_index}-{end_index}]",
         unit="条",
-        ncols=120,
         position=position,
-        leave=True,
     )
     success_count = 0
     error_count = 0

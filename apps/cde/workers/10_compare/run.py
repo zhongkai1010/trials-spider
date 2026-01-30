@@ -12,11 +12,11 @@ import logging
 import re
 from configparser import ConfigParser
 from pathlib import Path
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from common.database import DatabaseConfig
 from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
-from constants import APP_NAME
+from common.worker import worker_run
 from utils.compare import save_compared_pair
 from utils.config import load_compare_config
 
@@ -39,7 +39,7 @@ def _load_compared_set(path: Path) -> Set[Tuple[str, str]]:
         return set()
 
 
-def _run(logger: logging.Logger, config: ConfigParser, section: str = "compare") -> Dict[str, Any]:
+def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """数据比较主流程
 
     执行流程：
@@ -191,19 +191,9 @@ def _run(logger: logging.Logger, config: ConfigParser, section: str = "compare")
     }
 
 
-def run(section: str, config: ConfigParser, logger: Any) -> Dict[str, Any]:
-    """数据比较 run 入口
-
-    协调整个数据比较流程，记录开始/结束日志并返回统计。
-    """
-    task_name = config.get(section, "name", fallback="数据对比")
-    app_name = f"{APP_NAME}-{task_name}"
-
-    logger.info("[%s] 开始执行", app_name)
-    logger.info("-" * 60)
-
-    result = _run(logger, config, section)
-
-    logger.info("-" * 60)
-    logger.info("[%s] 结束执行", app_name)
-    return result
+def run(
+    section: str,
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> Dict[str, Any]:
+    return worker_run(section, config, run_func=_run, logger=logger)

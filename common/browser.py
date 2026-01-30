@@ -1,6 +1,7 @@
 # 与 common.browser 中 create_browser_context 的 add_init_script 一致
 from configparser import ConfigParser
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from playwright.sync_api import Browser, BrowserContext, Page
@@ -407,3 +408,13 @@ def cleanup_browser_resources(
 
     # 3. 关闭浏览器（会自动关闭所有关联的上下文）
     safe_close_resource(browser, "浏览器", thread_id, logger)
+
+
+async def save_page_async(page: Any, filename: str, save_dir: Path) -> str:
+    """保存页面内容到文件（异步）。"""
+    save_dir.mkdir(parents=True, exist_ok=True)
+    content = await page.content()
+    filepath = save_dir / f"{filename}.html"
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(content)
+    return str(filepath)

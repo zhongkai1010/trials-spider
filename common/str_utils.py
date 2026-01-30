@@ -1,4 +1,4 @@
-"""CDE 通用工具函数。"""
+"""通用字符串/取值工具。"""
 
 from typing import Optional
 

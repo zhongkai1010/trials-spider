@@ -1,0 +1,51 @@
+import asyncio
+from typing import Any, Optional
+
+from tqdm import tqdm
+
+
+def create_tqdm(total: int, desc: str, unit: str, ncols: int = 180, leave: bool = True, position: int = 0) -> tqdm:
+    """创建 tqdm 进度条。
+
+    Args:
+        total: 总迭代次数（进度条总长度）。
+        desc: 进度条左侧描述文字。
+        unit: 单位名称（如 "页"、"个"）。
+        ncols: 进度条显示宽度（字符数），默认 120。
+        leave: 完成后是否保留进度条，默认 True。
+        position: 多进度条时的垂直位置，默认 0。
+
+    Returns:
+        配置好的 tqdm 进度条实例。
+    """
+
+    pbar = tqdm(
+        total=total,
+        desc=desc,
+        unit=unit,
+        ncols=ncols,
+        leave=leave,
+        position=position,
+    )
+    return pbar
+
+
+async def update_progress_async(
+    pbar: Optional[Any],
+    lock: Optional[asyncio.Lock],
+    n: int = 1,
+) -> None:
+    """异步环境下更新共享进度条。
+
+    Args:
+        pbar: tqdm 进度条实例，为 None 时不更新。
+        lock: 可选异步锁，非空时在锁内更新进度。
+        n: 本次更新的步进数，默认 1。
+    """
+    if pbar is None:
+        return
+    if lock is not None:
+        async with lock:
+            pbar.update(n)
+    else:
+        pbar.update(n)

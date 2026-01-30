@@ -8,11 +8,10 @@ import logging
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-from tqdm import tqdm
-
 from apps.cde.utils.types import ParserConfig
 from common.database import DatabaseConfig, SQLiteClient
 from common.file import read_files_batch_async
+from common.tqdm import create_tqdm
 from constants import APP_NAME, FILE_ENCODING
 from database.trials import upsert_cde_trials_batch
 from utils.page import parse_from_html
@@ -36,13 +35,11 @@ def task(
     file_list_paths = [Path(f) if isinstance(f, str) else f for f in file_list]
     total_files = end_index - start_index + 1
 
-    pbar = tqdm(
+    pbar = create_tqdm(
         total=total_files,
         desc=f"{APP_NAME}[{start_index}-{end_index}]",
         unit="文件",
-        ncols=120,
         position=position,
-        leave=True,
     )
     success_count = 0
     error_count = 0
