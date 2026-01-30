@@ -11,8 +11,8 @@ from typing import List, Tuple
 
 from tqdm import tqdm
 
+from common.database import DatabaseConfig, SQLiteClient
 from common.file import get_file_content
-from common.sqlite import DatabaseConfig, SQLiteClient
 from database.institution import update_cfdi_institution_data
 from utils.page import parse_from_html
 
@@ -71,10 +71,10 @@ def _process_single_institution(
             for field in allowed_fields:
                 if field in parsed_data:
                     update_data[field] = parsed_data[field]
-            
+
             # 设置 is_parsed=1
             update_data["is_parsed"] = 1
-            
+
             # 更新解析出的字段（包括 is_parsed）
             if update_data:
                 update_cfdi_institution_data(db, registration_number, update_data)
@@ -92,9 +92,7 @@ def _process_single_institution(
 def task(
     slice: List[str],
     html_dir: Path,
-    database_path: str,
-    use_wal_mode: bool,
-    busy_timeout_ms: int,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
     thread_id: int,
 ) -> Tuple[int, int, List[str]]:
@@ -105,11 +103,6 @@ def task(
     Returns:
         Tuple[int, int, List[str]]: (成功数, 失败数, 成功解析的文件名列表)
     """
-    config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
     success_count = 0
     error_count = 0
     successful_files = []
@@ -122,12 +115,10 @@ def task(
         leave=True,
     )
     try:
-        with closing(SQLiteClient(database_path, config)) as db:
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             for rn in slice:
                 try:
-                    success, skipped = _process_single_institution(
-                        rn, html_dir, db, logger
-                    )
+                    success, skipped = _process_single_institution(rn, html_dir, db, logger)
                     if skipped:
                         error_count += 1
                         logger.warning("  跳过处理: registration_number=%s", rn)

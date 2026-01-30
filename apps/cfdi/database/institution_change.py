@@ -2,7 +2,7 @@
 
 from typing import Any, Dict
 
-from common.sqlite import SQLiteClient
+from common.database import SQLiteClient
 
 
 def upsert_institution_change(db: SQLiteClient, row: Dict[str, Any]) -> None:

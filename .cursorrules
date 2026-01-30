@@ -184,8 +184,8 @@
 
 ### 6.2 worker 文件函数命名
 - **run.py 文件规则**：
-  - 必须提供一个公开的 `run(logger, config)` 函数作为外部调用入口。
-  - 其他辅助函数必须使用 `_` 开头（如 `_run`、`_load_config`），表示内部私有函数。
+  - 必须提供一个公开的 `run(section, config, logger)` 函数作为外部调用入口，并通过 `worker_run_async` 或 `worker_run` 实现（详见 7.5）。
+  - 其他辅助函数必须使用 `_` 开头（如 `_run`、`_run_async`、`_load_config`），表示内部私有函数。
   - 禁止导出以下划线开头的函数。
 - **task.py 文件规则**：
   - **被 run.py 调用的任务入口函数**：仅有一个时命名为 `task`，有多个时命名为 `task_xxx`（如 `task_drug`、`task_medical_device`、`task_parse_range`）。
@@ -194,22 +194,88 @@
 
 ## 7. 项目结构
 
-### 7.1 工程目录结构
-- **工程基本结构**：
-  - `apps/` 下每个文件夹是一个独立的工程（如 `apps/cfdi`、`apps/cde`）。
-  - 每个工程必须包含以下文件：
-    - `config.ini`：工程配置文件
-    - `main.py`：工程主入口文件
-  - 可选目录：
-    - `utils/`：存放该工程专用的公共辅助函数（如 `utils/config.py`、`utils/request.py`）
-    - `database/`：存放该工程专用的数据库操作函数（如 `database/db.py`、`database/institution.py`）
-    - `workers/`：存放该工程的 worker 模块
-- **工程间隔离规则**：
-  - 禁止 `apps/cfdi` 导入 `apps/cde` 的代码，反之亦然。
-  - 如果多个工程需要共享逻辑，应提取到 `common/` 目录。
-  - 每个工程应独立运行，配置、日志、并发策略等保持自包含。
+### 7.1 应用 main.py 统一结构（cde / cfdi / ctr 等）
+每个应用的顶层 `main.py` 必须参考 `apps/cde/main.py` 的代码结构，统一包含：
+- **日志**：使用 `get_log_config_from_config`、`setup_logger_from_config` 加载并初始化日志（可传入应用名、log_filename 等）。
+- **配置**：使用 `common.config.load_config` 加载 `config.ini`。
+- **数据库**：使用 `run_with_database(config, table_creators, logger)` 初始化数据库表结构。
+- **Worker 调度**：按顺序调用每个 worker 的 `run` 函数，统一通过 `worker_mian_run(section=..., run_func=..., logger=..., config=..., add_blank_lines=...)` 执行，不在 main.py 内重复写加载配置、创建 logger 等逻辑。
 
-### 7.2 task.py 文件规则
+### 7.2 workers 目录命名与 __init__.py 映射
+- **顺序命名**：每个应用的 `workers/` 目录下，每个 worker 必须按执行顺序命名，例如 `1_scraper`、`2_update`、`3_erratum`、`4_parser` 等。
+- **映射**：`workers/__init__.py` 必须维护「逻辑名 → 目录名」的映射（如 `scraper` → `1_scraper`），并对外暴露 `from workers.scraper import run` 等不变路径，使 `main.py` 中 `from workers.scraper import run as run_scraper` 继续可用。
+- 新增或调整 worker 顺序时，须同步更新 `workers/__init__.py` 的映射与导出列表。
+
+### 7.3 工程目录结构
+- **工程基本结构**：
+  - `apps/` 下每个文件夹是一个独立的工程（如 `apps/cfdi`、`apps/cde`、`apps/ctr`）。
+  - 每个工程必须包含：
+    - `config.ini`：工程配置文件
+    - `main.py`：工程主入口（结构见 7.1）
+  - 可选目录：
+    - `utils/`：该工程专用工具（如 `utils/config.py`、`utils/extract.py`）
+    - `database/`：该工程专用数据库操作（如 `database/db.py`、`database/institution.py`）
+    - `workers/`：该工程的 worker 模块（命名与映射见 7.2）
+- **工程间隔离规则**：
+  - 禁止跨应用导入（如 `apps/cfdi` 导入 `apps/cde`）。
+  - 共享逻辑放在 `common/`；各应用配置、日志、并发等自包含。
+
+### 7.4 worker 的 main.py：统一使用 worker_main
+- 每个 worker 的 `main.py` 为「单独运行该 worker」的入口，必须使用 `common.worker.worker_main`。
+- 调用方式：`worker_main(section="xxx", config_path=config_path, run_func=run, desc=..., encoding=...)`，其中 `run` 为该 worker 的 `run.py` 导出的 `run` 函数。
+- 不在此处重复实现配置加载、日志初始化或数据库初始化；由 `worker_main` 与 `run` 内逻辑负责。
+
+### 7.5 worker 的 run.py：导出与内部参数规范
+- **导出函数**：每个 worker 的 `run.py` 必须导出一个名为 `run` 的入口函数，且该入口统一通过 `worker_run_async` 或 `worker_run` 实现，例如：
+  - `def run(section, config, logger=None): return worker_run_async(section, config, run_func=_run_async, logger=logger)`
+  - 或 `def run(section, config, logger=None): return worker_run(section, config, run_func=_run, logger=logger)`
+- **参数**：`run` 与内部实际执行函数（`_run` 或 `_run_async`）的参数均为三个：`section`、`config`、`logger`（其中 `logger` 可为可选，由 `worker_run_async`/`worker_run` 内部创建时可为 None）。
+- **#region / #endregion**：`run.py` 中每个步骤块前后必须使用 `#region`、`# endregion` 注解包裹，便于折叠与导航，例如：
+  ```python
+  #region 步骤1: 加载配置和初始化
+  logger.info("步骤1: 初始化配置")
+  ...
+  # endregion
+  #region 步骤2: 获取总页数
+  ...
+  # endregion
+  ```
+
+### 7.6 worker 配置加载：utils/config.py 与 section 日志
+- 每个 worker 使用独立的配置加载函数，如 `load_scraper_config`、`load_update_config`、`load_parser_config` 等，均放在**该应用**的 `utils/config.py` 中。
+- 各加载函数内部应打印（logger）当前 worker 对应 **section 的配置参数**，便于排查；**不包含**公共配置（如 `[database]`、`[browser]`、`[log]`），公共配置由 common 或调用方按需读取。
+
+### 7.6.1 CFDI worker 配置与 run/task 规则（apps/cfdi/workers）
+生成或修改 `apps/cfdi/workers` 下各 worker 时须按以下规则实现。
+
+- **配置加载（run.py）**
+  - 只调用本 worker 的 `load_XXX_config`，禁止混用其他 worker 的 load（如 unregister 里用 `load_scraper_config`）。若需 [api] 等，在 utils/types 的配置类中增加字段，在 `load_XXX_config` 中从 [api] 读取填入。
+  - 数据库一律用 `database_config = database_config_from_config(config)`，禁止在 utils/config.py 再实现 load_database 或 run 里 `config.get("database", ...)`。
+  - 配置对象为 dataclass，run 中一律属性访问（`xxx_config.name`、`xxx_config.base_url`），禁止 `.get(...)`；恢复日志用 `xxx_config.log_filename`。
+
+- **Task 入参（task.py）**
+  - 入参为 1～2 个配置对象 + logger（可加 slice、thread_id 等业务参数），不传零散的 database_path、use_wal_mode、timeout 等。
+  - task 内从 `xxx_config`、`database_config` 用属性访问取字段；SQLiteClient 直接传 `database_config`，不再在 task 内 new DatabaseConfig。
+
+- **类型定义（utils/types.py）**
+  - 配置类只含本 section 及明确依赖（如 [api]），不含 [database]、[log]；需数据库时由 run 用 `database_config_from_config` 得到 database_config 并传入 task。
+
+- **run.py 步骤与日志**
+  - 不单独做「数据库初始化」步骤，由 main 的 run_with_database 统一处理；不在 run 第一步重复打印 load_XXX_config 已打印的配置项；不做 database_path 空校验（统一在 database_config 来源处处理）。
+
+### 7.7 公共配置与初始化归属
+- **日志**：配置与初始化由 `common.log`（如 `get_log_config_from_config`、`setup_logger_from_config`、`get_logger_from_config`）提供；各应用与 worker 仅调用，不重复实现。
+- **数据库**：配置与初始化由 `common.database`（如 `DatabaseConfig`、`SQLiteClient`、`initialize_database_and_table`）及应用的 `database/` 表结构提供；`run_with_database` 等封装在 `common.worker`。
+- **浏览器**：配置与初始化由 `common.browser`、`common.browser_asyn` 等提供；各应用仅传入配置并调用，不重复实现 launch/context 等逻辑。
+- 其他通用能力（线程、进度条、文件读写等）优先使用 `common` 中已有模块，应用层只做参数与业务编排。
+
+### 7.8 run.py / task.py 中工具函数选用顺序
+- 在 `run.py`、`task.py` 中需要处理**文件、字符串、进度条**等与业务无直接关系的逻辑时，选用顺序为：
+  1. **先查 common**：看 `common.file`、`common.str_utils`、`common.tqdm`、`common.log` 等是否已有所需函数。
+  2. **再查本应用 utils**：看该应用下 `utils/` 是否已有（如 `utils.browser`、`utils.config`）。
+  3. **若都没有**：再在当前文件内编写独立辅助函数，并考虑后续是否抽到 common 或 utils 复用。
+
+### 7.9 task.py 文件规则（工程根目录）
 （仅适用于工程根目录包含 `task.py` 的子项目，不适用于 `workers/` 目录下的 `task.py`）
 - **函数限制**：
   - 每个工程的根目录 `task.py` 文件只能保留一个 `task` 函数，作为任务执行的入口函数。
@@ -218,7 +284,7 @@
   - `task` 函数负责协调和调用 `utils/` 中的具体功能函数，保持代码结构清晰。
   - 如果工程使用 `workers/` 目录结构，则不需要根目录的 `task.py` 文件。
 
-### 7.3 workers/ 目录规则
+### 7.10 workers/ 目录规则
 （适用于使用 `workers/` 目录的子项目）
 - **workers/ 目录用途**：
   - `workers/` 目录用于存放独立的 worker 模块（如 `workers/scraper/`、`workers/parser/`）。
@@ -231,10 +297,10 @@
   - worker 的 `run` 函数负责：加载配置、初始化数据库、调用 `task` 函数、汇总结果。
   - worker 的 `task` 函数负责：执行具体的业务逻辑，接受必要参数和日志对象，返回处理结果（如 `(成功数量, 失败数量)` 或 `{"ok": bool, "total": int, ...}`）。
 
-### 7.4 worker 文件结构规则
+### 7.11 worker 文件结构规则
 - **必需文件**：
-  - `main.py`：worker 单独运行的入口文件，必须提供 `main()` 函数，支持 `python -m workers.<worker_name>` 方式执行。
-  - `run.py`：worker 的执行逻辑文件，必须提供 `run(logger, config)` 函数供外部调用。
+  - `main.py`：worker 单独运行的入口文件，必须提供 `main()` 函数，支持 `python -m workers.<worker_name>` 方式执行；使用 `worker_main`（见 7.4）。
+  - `run.py`：worker 的执行逻辑文件，必须提供 `run(section, config, logger)` 函数供外部调用；通过 `worker_run_async` 或 `worker_run` 实现（见 7.5）。
 - **可选文件**：
   - `task.py`：仅在需要线程池/进程池并发执行任务时创建，提供具体的任务函数（如 `task_drug`、`task_address`）。
   - 如果 worker 是单线程顺序执行（如地址解析、省份补全），不需要 `task.py`，直接在 `run.py` 中实现业务逻辑。
@@ -243,7 +309,7 @@
   - `run.py`：执行主流程（配置加载、数据库初始化、调用 task、结果汇总）。
   - `task.py`：单任务执行逻辑（仅在需要并发时使用）。
 
-### 7.5 线程池与 task 职责划分（多线程 worker）
+### 7.12 线程池与 task 职责划分（多线程 worker）
 当 worker 使用多线程/多进程时，必须遵循以下分工：
 - **run.py 负责**：
   - 线程池/进程池的创建与销毁（`ThreadPoolExecutor`、`ProcessPoolExecutor`）。

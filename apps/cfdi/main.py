@@ -1,21 +1,21 @@
-"""CFDI 临床试验机构备案数据采集
+"""
+CFDI 临床试验机构备案数据采集
 
-执行流程：
-1. 读取配置文件并初始化日志系统
-2. 调用 run 执行数据抓取任务（根据 scraper.enabled 决定是否执行）
-3. 调用 run 执行注销记录检测任务（根据 unregister.enabled 决定是否执行）
-4. 调用 run 执行数据下载任务（根据 download.enabled 决定是否执行）
-5. 调用 run 执行数据更新任务（根据 update.enabled 决定是否执行）
-6. 调用 run 执行勘误任务（根据 erratum.enabled 决定是否执行）
-7. 调用 run 执行数据解析任务（根据 parser.enabled 决定是否执行）
-8. 调用 run 执行地址解析任务（根据 address.enabled 决定是否执行）
-9. 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
-10. 调用 run 执行地理编码任务（根据 geocoder.enabled 决定是否执行）
-11. 调用 run 执行研究者数据同步任务（根据 investigator.enabled 决定是否执行）
-12. 调用 run 执行监督检查数据同步任务（根据 inspection.enabled 决定是否执行）
-13. 调用 run 执行数据归档任务（根据 archive.enabled 决定是否执行）
-14. 调用 run 执行机构变更比较任务（根据 change.enabled 决定是否执行）
-15. 调用 run 执行文件合并任务（根据 merge.enabled 决定是否执行）
+执行流程：参考 apps/cde/main.py，依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一执行）。
+1. scraper - 数据抓取
+2. unregister - 注销记录检测
+3. download - 数据下载
+4. update - 数据更新
+5. erratum - 勘误
+6. parser - 数据解析
+7. address - 地址解析
+8. province - 省份补全
+9. geocoder - 地理编码
+10. investigator - 研究者数据同步
+11. inspection - 监督检查数据同步
+12. archive - 数据归档
+13. change - 机构变更比较
+14. merge - 文件合并
 """
 
 import os
@@ -23,9 +23,10 @@ import sys
 from pathlib import Path
 
 from common.config import load_config
-from common.log import run_worker_task, setup_logger_from_config
+from common.log import get_log_config_from_config, setup_logger_from_config
+from common.worker import run_with_database, worker_mian_run
 from constants import APP_NAME
-from database.db import initialize_database_and_table
+from database.db import table_creators
 from workers.address import run as run_address  # type: ignore
 from workers.archive import run as run_archive  # type: ignore
 from workers.change import run as run_change  # type: ignore
@@ -43,171 +44,49 @@ from workers.update import run as run_update  # type: ignore
 
 
 def main():
-    """主函数：程序入口，负责初始化和调用运行逻辑"""
-    # 步骤1: 读取配置文件并初始化日志系统
+    """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
+    # 加载配置文件
     config_path = Path(__file__).parent / "config.ini"
+    config = load_config(config_path)
 
-    try:
-        config = load_config(config_path)
-    except FileNotFoundError as exc:
-        print(f"警告: {exc}")
-        return
+    # 获取日志配置并初始化
+    log_config = get_log_config_from_config(config, name=APP_NAME, log_filename="cfdi.log")
+    logger = setup_logger_from_config(log_config)
 
-    logger = setup_logger_from_config(config, APP_NAME)
     logger.info("=" * 60)
     logger.info(f"{APP_NAME} 任务开始执行")
     logger.info("=" * 60)
 
-    # 步骤1.5: 初始化数据库
-    database_path_str = config.get("database", "database_path", fallback="").strip()
-    if database_path_str:
-        create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)
-        use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
-        busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
+    # 初始化数据库表结构
+    logger.info("  初始化数据库表结构")
+    run_with_database(config, table_creators, logger)
+    logger.info("  数据库表结构初始化完成")
 
-        try:
-            logger.info("初始化数据库...")
-            initialize_database_and_table(
-                logger=logger,
-                database_path=Path(database_path_str),
-                create_if_not_exists=create_if_not_exists,
-                use_wal_mode=use_wal_mode,
-                busy_timeout_ms=busy_timeout_ms,
-            )
-            logger.info("数据库初始化完成")
-        except RuntimeError as exc:
-            logger.error("数据库初始化失败: %s", str(exc))
-            return
-    else:
-        logger.warning("数据库路径未配置，跳过数据库初始化")
+    workers = [
+        ("scraper", run_scraper, True),
+        ("unregister", run_unregister, True),
+        ("download", run_download, True),
+        ("update", run_update, True),
+        ("erratum", run_erratum, True),
+        ("parser", run_parser, True),
+        ("address", run_address, True),
+        ("province", run_province, True),
+        ("geocoder", run_geocoder, True),
+        ("investigator", run_investigator, True),
+        ("inspection", run_inspection, True),
+        ("archive", run_archive, True),
+        ("change", run_change, False),
+        ("merge", run_merge, False),
+    ]
 
-    # 步骤2: 调用 run 执行数据抓取任务（根据 scraper.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="scraper",
-        run_func=lambda lg, cfg: run_scraper(lg, cfg, init_database=False),
-    )
-
-    # 步骤3: 调用 run 执行注销记录检测任务（根据 unregister.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="unregister",
-        run_func=lambda lg, cfg: run_unregister(lg, cfg, init_database=False),
-    )
-
-    # 步骤4: 调用 run 执行数据下载任务（根据 download.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="download",
-        run_func=lambda lg, cfg: run_download(lg, cfg, init_database=False),
-    )
-
-    # 步骤5: 调用 run 执行数据更新任务（根据 update.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="update",
-        run_func=lambda lg, cfg: run_update(lg, cfg, init_database=False),
-    )
-
-    # 步骤6: 调用 run 执行勘误任务（根据 erratum.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="erratum",
-        run_func=lambda lg, cfg: run_erratum(lg, cfg, init_database=False),
-    )
-
-    # 步骤7: 调用 run 执行数据解析任务（根据 parser.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="parser",
-        run_func=lambda lg, cfg: run_parser(lg, cfg, init_database=False),
-    )
-
-    # 步骤8: 调用 run 执行地址解析任务（根据 address.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="address",
-        run_func=lambda lg, cfg: run_address(lg, cfg, init_database=False),
-    )
-
-    # 步骤9: 调用 run 执行省份补全任务（根据 province.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="province",
-        run_func=lambda lg, cfg: run_province(lg, cfg, init_database=False),
-    )
-
-    # 步骤10: 调用 run 执行地理编码任务（根据 geocoder.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="geocoder",
-        run_func=lambda lg, cfg: run_geocoder(lg, cfg, init_database=False),
-    )
-
-    # 步骤11: 调用 run 执行研究者数据同步任务（根据 investigator.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="investigator",
-        run_func=lambda lg, cfg: run_investigator(lg, cfg, init_database=False),
-    )
-
-    # 步骤12: 调用 run 执行监督检查数据同步任务（根据 inspection.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="inspection",
-        run_func=lambda lg, cfg: run_inspection(lg, cfg, init_database=False),
-    )
-
-    # 步骤13: 调用 run 执行数据归档任务（根据 archive.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="archive",
-        run_func=lambda lg, cfg: run_archive(lg, cfg, init_database=False),
-    )
-
-    # 步骤14: 调用 run 执行机构变更比较任务（根据 change.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="change",
-        run_func=lambda lg, cfg: run_change(lg, cfg, init_database=False),
-        add_blank_lines=False,
-    )
-
-    # 步骤15: 调用 run 执行文件合并任务（根据 merge.enabled 决定是否执行）
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="merge",
-        run_func=lambda lg, cfg: run_merge(lg, cfg, init_database=False),
-        add_blank_lines=False,
-    )
+    for section, run_func, add_blank_lines in workers:
+        worker_mian_run(
+            section=section,
+            run_func=run_func,
+            logger=logger,
+            config=config,
+            add_blank_lines=add_blank_lines,
+        )
 
     logger.info("=" * 60)
     logger.info(f"{APP_NAME} 任务结束执行")
@@ -218,7 +97,5 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        # 使用 sys.stderr 输出，避免与 tqdm 进度条冲突
         sys.stderr.write("\n程序被用户中断\n")
-        # 强制立即退出进程，避免被阻塞的非守护线程拖住
         os._exit(1)

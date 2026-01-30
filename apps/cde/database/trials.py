@@ -84,9 +84,7 @@ def upsert_cde_trials(db: SQLiteClient, data: Dict) -> None:
         - is_parsed 始终写入 1
         - created_at / updated_at 由数据库使用 CURRENT_TIMESTAMP 填充
         """
-        cols = ", ".join(
-            ["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_parsed", "created_at", "updated_at"]
-        )
+        cols = ", ".join(["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_parsed", "created_at", "updated_at"])
         # 占位符：registration_number(1) + DATA_FIELDS(N) + is_parsed(1) + created_at/updated_at
         ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS) + 1)) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
         params = (rn,) + fp + (1,)
@@ -123,9 +121,7 @@ def upsert_cde_trials_batch(db: SQLiteClient, data_list: List[Dict]) -> None:
         - is_parsed 始终写入 1
         - created_at / updated_at 由数据库使用 CURRENT_TIMESTAMP 填充
         """
-        cols = ", ".join(
-            ["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_parsed", "created_at", "updated_at"]
-        )
+        cols = ", ".join(["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_parsed", "created_at", "updated_at"])
         # 占位符：registration_number(1) + DATA_FIELDS(N) + is_parsed(1) + created_at/updated_at
         ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS) + 1)) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
 

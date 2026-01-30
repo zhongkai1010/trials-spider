@@ -1,103 +1,51 @@
 """CFDI 数据解析 run 模块
 
-提供 run 入口及执行逻辑：
+提供 run 入口及执行逻辑（由 common.worker.worker_run 统一调度）：
 1. 加载配置和初始化
-2. 数据库初始化
-3. 读取待解析文件
-4. 分解任务
-5. 并发执行解析任务
-6. 将所有成功解析的文件名写入 .ignore 文件
-7. 结果汇总和统计
+2. 读取待解析文件
+3. 分解任务
+4. 并发执行解析任务
+5. 将所有成功解析的文件名写入 .ignore 文件
+6. 结果汇总和统计
 """
 
 import logging
-import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
+from dataclasses import replace
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-from common.log import remove_console_handlers, restore_handlers_from_config
+from common.database import database_config_from_config
+from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
-from constants import APP_NAME
-from database.db import initialize_database_and_table
+from common.worker import worker_run
 from utils.config import load_parser_config
 
 from .task import task
 
 
-def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
-    """CFDI 数据解析主流程
-
-    执行流程：
-    1. 加载配置和初始化
-    2. 数据库初始化（如果 init_database=True）
-    3. 读取待解析文件
-    4. 分解任务
-    5. 并发执行解析任务
-    6. 将所有成功解析的文件名写入 .ignore 文件
-    7. 结果汇总和统计
-
-    Args:
-        logger: 日志对象
-        config: 配置对象
-        init_database: 是否初始化数据库，默认为 True
-
-    Returns:
-        包含执行结果统计的字典
-    """
-    # 步骤1: 加载配置和初始化
+def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
+    """CFDI 数据解析主流程。数据库可由 main 中 run_with_database 预先初始化。"""
+    # region 步骤1: 加载配置和初始化
     logger.info("步骤1: 加载配置和初始化")
 
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    parser_config = load_parser_config(config, config_path)
-    html_dir = parser_config.get("html_dir")
-    database_path = parser_config.get("database_path")
-    ignore_file = parser_config.get("ignore_file")
-    use_wal_mode = parser_config.get("use_wal_mode", True)
+    parser_config = load_parser_config(config, config_path, logger)
+    database_config = database_config_from_config(config)
+    html_dir = parser_config.html_dir
+    ignore_file = parser_config.ignore_file
+    thread_count = parser_config.thread_count
 
-    raw_count = parser_config.get("thread_count")
-    if raw_count is None:
-        thread_count = os.cpu_count() or 4
-    else:
-        thread_count = int(raw_count)
-    if thread_count < 1:
-        thread_count = 1
-
-    # 验证配置
-    if html_dir is None or database_path is None:
-        logger.error("  HTML目录或数据库路径不能为空")
+    if html_dir is None:
+        logger.error("  HTML目录不能为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    # 记录配置信息
-    logger.info("  HTML目录: %s", html_dir)
-    logger.info("  数据库路径: %s", database_path)
-    logger.info("  启用 WAL 模式: %s", use_wal_mode)
-    logger.info("  并发线程数: %d", thread_count)
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤2: 数据库初始化（如果需要）
-    logger.info("步骤2: 数据库初始化")
-    if init_database:
-        try:
-            database_path_str = initialize_database_and_table(
-                logger=logger,
-                database_path=database_path,
-                create_if_not_exists=True,
-                use_wal_mode=bool(use_wal_mode) if use_wal_mode is not None else True,
-                busy_timeout_ms=parser_config.get("busy_timeout_ms", 30000),
-            )
-            logger.info("  数据库初始化成功，路径=%s", database_path_str)
-        except RuntimeError as exc:
-            logger.error("  数据库初始化失败: %s", str(exc))
-            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    else:
-        database_path_str = str(database_path)
-        logger.info("  跳过数据库初始化")
-    logger.info("-" * 60)
-
-    # 步骤3: 读取待解析文件
-    logger.info("步骤3: 读取待解析文件")
+    # region 步骤2: 读取待解析文件
+    logger.info("步骤2: 读取待解析文件")
 
     # 读取已解析文件列表（从 .ignore 文件）
     ignored_files = set()
@@ -129,9 +77,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     else:
         logger.info("  HTML 文件读取完成，备案号数量 = %d", total_count)
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤4: 分解任务
-    logger.info("步骤4: 分解任务")
+    # region 步骤3: 分解任务
+    logger.info("步骤3: 分解任务")
 
     task_ranges = []
     if total_count > 0:
@@ -144,9 +93,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     else:
         logger.info("  待处理数=0，跳过分解")
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤5: 并发执行解析任务
-    logger.info("步骤5: 并发执行解析任务")
+    # region 步骤4: 并发执行解析任务
+    logger.info("步骤4: 并发执行解析任务")
 
     # 初始化成功解析的文件列表
     successful_files = []
@@ -156,8 +106,6 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
             logger.info("  跳过并发执行")
         else:
             remove_console_handlers(logger)
-            use_wal = bool(use_wal_mode) if use_wal_mode is not None else True
-            busy_timeout_ms = parser_config.get("busy_timeout_ms", 30000)
             executor = ThreadPoolExecutor(max_workers=thread_count)
             try:
                 futures = {
@@ -165,9 +113,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
                         task,
                         registration_numbers[s : e + 1],
                         html_dir,
-                        database_path_str,
-                        use_wal,
-                        busy_timeout_ms,
+                        database_config,
                         logger,
                         i,
                     ): (s, e)
@@ -192,20 +138,17 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         logger.error("  解析任务失败: %s", e, exc_info=True)
 
     finally:
-        # 恢复控制台 / 文件 handler 时，继续使用 parser 节点里的 log_filename
-        worker_log_filename = config.get("parser", "log_filename", fallback=None)
+        worker_log_filename = (parser_config.log_filename or "").strip() or None
+        log_config = get_log_config_from_config(config, section=section)
         if worker_log_filename is not None:
-            worker_log_filename = worker_log_filename.strip() or None
-        restore_handlers_from_config(
-            logger,
-            config,
-            clear_all=False,
-            log_filename_override=worker_log_filename,
-        )
+            log_config = replace(log_config, log_filename=worker_log_filename)
+        log_config = replace(log_config, clear_all=False)
+        restore_handlers_from_config(logger, log_config)
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤6: 将所有成功解析的文件名写入 .ignore 文件
-    logger.info("步骤6: 将所有成功解析的文件名写入 .ignore 文件")
+    # region 步骤5: 将所有成功解析的文件名写入 .ignore 文件
+    logger.info("步骤5: 将所有成功解析的文件名写入 .ignore 文件")
 
     if ignore_file and successful_files:
         try:
@@ -232,9 +175,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     else:
         logger.info("  忽略文件未配置，跳过写入")
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤7: 结果汇总和统计
-    logger.info("步骤7: 结果汇总和统计")
+    # region 步骤6: 结果汇总和统计
+    logger.info("步骤6: 结果汇总和统计")
 
     total_processed = parser_success + parser_error
 
@@ -252,37 +196,13 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         "skipped": 0,
         "error": parser_error,
     }
+    # endregion
 
 
-def run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
-    """CFDI 数据解析 run 入口函数
-
-    协调整个数据解析流程，包括：
-    1. 记录任务开始日志
-    2. 调用主流程执行解析任务
-    3. 记录任务结束日志
-    4. 返回执行结果
-
-    Args:
-        logger: 日志对象
-        config: 配置对象
-        init_database: 是否初始化数据库，默认为 True
-
-    Returns:
-        包含执行结果统计的字典
-    """
-    # 获取任务名称
-    task_name = config.get("parser", "name", fallback="数据解析")
-    app_name = f"{APP_NAME}-{task_name}"
-
-    # 记录任务开始日志
-    logger.info(f"[{app_name}] 开始执行")
-    logger.info("-" * 60)
-
-    result = _run(logger, config, init_database)
-
-    # 记录任务结束日志
-    logger.info("-" * 60)
-    logger.info(f"[{app_name}] 结束执行")
-
-    return result
+def run(
+    section: str,
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> Dict[str, Any]:
+    """CFDI 数据解析 run 入口，供 worker_mian_run / worker_main 调用。"""
+    return worker_run(section, config, run_func=_run, logger=logger)

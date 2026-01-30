@@ -537,9 +537,7 @@ def get_trial_purpose(tree: HTMLParser) -> str:
         str: 试验目的
     """
     html = tree.html or ""
-    pattern = re.compile(
-        r'<div class="sDPTit2">\s*1、试验目的\s*</div>(.*?)<div', re.DOTALL
-    )
+    pattern = re.compile(r'<div class="sDPTit2">\s*1、试验目的\s*</div>(.*?)<div', re.DOTALL)
     match = pattern.search(html) if html else None
     if match:
         return match.group(1).strip()
@@ -934,9 +932,7 @@ def get_insurance_purchased(tree: HTMLParser) -> str:
         str: 是否购买保险
     """
     html = tree.html or ""
-    pattern = re.compile(
-        r'<div class="sDPTit2">\s*7、是否购买保险\s*</div>(.*?)<div', re.DOTALL
-    )
+    pattern = re.compile(r'<div class="sDPTit2">\s*7、是否购买保险\s*</div>(.*?)<div', re.DOTALL)
     match = pattern.search(html) if html else None
     if match:
         return match.group(1).strip()
@@ -978,42 +974,28 @@ def get_principal_investigator_information(
                 "postal_code": "",
                 "organization_name": "",
             }
-            number_elem = table.css_first(
-                "tbody > tr:nth-of-type(1) > th:nth-of-type(1)"
-            )
+            number_elem = table.css_first("tbody > tr:nth-of-type(1) > th:nth-of-type(1)")
             if number_elem:
                 investigator["number"] = number_elem.text(strip=True)
             name_elem = table.css_first("tbody > tr:nth-of-type(1) > td:nth-of-type(1)")
             if name_elem:
                 investigator["name"] = name_elem.text(strip=True)
-            degree_elem = table.css_first(
-                "tbody > tr:nth-of-type(1) > td:nth-of-type(2)"
-            )
+            degree_elem = table.css_first("tbody > tr:nth-of-type(1) > td:nth-of-type(2)")
             if degree_elem:
                 investigator["degree"] = degree_elem.text(strip=True)
-            title_elem = table.css_first(
-                "tbody > tr:nth-of-type(1) > td:nth-of-type(3)"
-            )
+            title_elem = table.css_first("tbody > tr:nth-of-type(1) > td:nth-of-type(3)")
             if title_elem:
                 investigator["title"] = title_elem.text(strip=True)
-            phone_elem = table.css_first(
-                "tbody > tr:nth-of-type(2) > td:nth-of-type(1)"
-            )
+            phone_elem = table.css_first("tbody > tr:nth-of-type(2) > td:nth-of-type(1)")
             if phone_elem:
                 investigator["phone"] = phone_elem.text(strip=True)
-            email_elem = table.css_first(
-                "tbody > tr:nth-of-type(2) > td:nth-of-type(2)"
-            )
+            email_elem = table.css_first("tbody > tr:nth-of-type(2) > td:nth-of-type(2)")
             if email_elem:
                 investigator["email"] = email_elem.text(strip=True)
-            address_elem = table.css_first(
-                "tbody > tr:nth-of-type(2) > td:nth-of-type(3)"
-            )
+            address_elem = table.css_first("tbody > tr:nth-of-type(2) > td:nth-of-type(3)")
             if address_elem:
                 investigator["postal_address"] = address_elem.text(strip=True)
-            postal_elem = table.css_first(
-                "tbody > tr:nth-of-type(3) > td:nth-of-type(1)"
-            )
+            postal_elem = table.css_first("tbody > tr:nth-of-type(3) > td:nth-of-type(1)")
             if postal_elem:
                 investigator["postal_code"] = postal_elem.text(strip=True)
             org_elem = table.css_first("tbody > tr:nth-of-type(3) > td:nth-of-type(2)")
@@ -1119,9 +1101,7 @@ def get_ethics_committee_information(tree: HTMLParser) -> List[Dict[str, str]]:
                     ethics_committee["name"] = name_elem.text(strip=True)
                 conclusion_elem = row.css_first("td:nth-of-type(3)")
                 if conclusion_elem:
-                    ethics_committee["review_conclusion"] = conclusion_elem.text(
-                        strip=True
-                    )
+                    ethics_committee["review_conclusion"] = conclusion_elem.text(strip=True)
                 date_elem = row.css_first("td:nth-of-type(4)")
                 if date_elem:
                     ethics_committee["approval_date"] = date_elem.text(strip=True)
@@ -1146,9 +1126,7 @@ def get_trial_status(tree: HTMLParser) -> Dict[str, str]:
     """
     result = {"trial_status": "", "trial_status_desc": ""}
     html = tree.html or ""
-    pattern = re.compile(
-        r'<div class="sDPTit2">\s*1、试验状态\s*</div>(.*?)<div', re.DOTALL
-    )
+    pattern = re.compile(r'<div class="sDPTit2">\s*1、试验状态\s*</div>(.*?)<div', re.DOTALL)
     match = pattern.search(html) if html else None
     if not match:
         return result
@@ -1185,18 +1163,16 @@ def get_number_of_participants(tree: HTMLParser) -> Dict[str, str]:
         Dict[str, str]: 试验人数信息
     """
     html = tree.html or ""
-    pattern = re.compile(
-        r'<div class="sDPTit2">\s*2、试验人数\s*</div>(.*?)<div', re.DOTALL
-    )
+    pattern = re.compile(r'<div class="sDPTit2">\s*2、试验人数\s*</div>(.*?)<div', re.DOTALL)
     match = pattern.search(html) if html else None
     if match:
         section_html = match.group(1).strip()
         section_tree = HTMLParser(section_html)
 
         participants_number = {
-            "target_enrollment":"",
-            "current_enrollment":"",
-            "total_actual_enrollment":"",
+            "target_enrollment": "",
+            "current_enrollment": "",
+            "total_actual_enrollment": "",
             "target_enrollment_domestic": "",
             "target_enrollment_foreign": "",
             "current_enrollment_domestic": "",
@@ -1234,9 +1210,9 @@ def get_number_of_participants(tree: HTMLParser) -> Dict[str, str]:
 
         return participants_number
     return {
-        "target_enrollment":"",
-        "current_enrollment":"",
-        "total_actual_enrollment":"",
+        "target_enrollment": "",
+        "current_enrollment": "",
+        "total_actual_enrollment": "",
         "target_enrollment_domestic": "",
         "target_enrollment_foreign": "",
         "current_enrollment_domestic": "",
@@ -1371,9 +1347,7 @@ def create_project(tree: HTMLParser) -> Dict:
     # 首次公示信息日期
     first_public_date = get_date_of_first_public_disclosure(tree)
     first_public_date_dt = _get_try_datetime(first_public_date)
-    project["first_public_info_date"] = (
-        first_public_date_dt.isoformat() if first_public_date_dt else ""
-    )
+    project["first_public_info_date"] = first_public_date_dt.isoformat() if first_public_date_dt else ""
 
     # （一）题目和背景信息
     # 1. 登记号
@@ -1392,9 +1366,7 @@ def create_project(tree: HTMLParser) -> Dict:
     project["drug_type"] = get_drug_type(tree)
 
     # 6. 受理号/备案号
-    project["acceptance_number"] = get_clinical_trial_application_acceptance_number(
-        tree
-    )
+    project["acceptance_number"] = get_clinical_trial_application_acceptance_number(tree)
 
     # 8. 适应症
     project["indication"] = get_indications(tree)
@@ -1421,9 +1393,7 @@ def create_project(tree: HTMLParser) -> Dict:
 
     # （二）申请人信息
     # 1. 申请人名称
-    project["applicant_name"] = orjson.dumps(get_applicant_contact(tree)).decode(
-        "utf-8"
-    )
+    project["applicant_name"] = orjson.dumps(get_applicant_contact(tree)).decode("utf-8")
 
     # 2. 联系人姓名
     project["contact_name"] = get_contact_person_name(tree)
@@ -1476,14 +1446,10 @@ def create_project(tree: HTMLParser) -> Dict:
     project["healthy_volunteers"] = get_healthy_volunteers(tree)
 
     # 3.4 入选标准
-    project["inclusion_criteria"] = orjson.dumps(get_inclusion_criteria(tree)).decode(
-        "utf-8"
-    )
+    project["inclusion_criteria"] = orjson.dumps(get_inclusion_criteria(tree)).decode("utf-8")
 
     # 3.5 排除标准
-    project["exclusion_criteria"] = orjson.dumps(get_exclusion_criteria(tree)).decode(
-        "utf-8"
-    )
+    project["exclusion_criteria"] = orjson.dumps(get_exclusion_criteria(tree)).decode("utf-8")
 
     # 4. 试验分组
     # 4.1 试验药
@@ -1494,14 +1460,10 @@ def create_project(tree: HTMLParser) -> Dict:
 
     # 5. 终点指标
     # 5.1 主要终点指标及评价时间
-    project["primary_endpoints"] = orjson.dumps(
-        get_primary_endpoint_and_timing_of_assessment(tree)
-    ).decode("utf-8")
+    project["primary_endpoints"] = orjson.dumps(get_primary_endpoint_and_timing_of_assessment(tree)).decode("utf-8")
 
     # 5.2 次要终点指标及评价时间
-    project["secondary_endpoints"] = orjson.dumps(
-        get_secondary_endpoint_and_timing_of_assessment(tree)
-    ).decode("utf-8")
+    project["secondary_endpoints"] = orjson.dumps(get_secondary_endpoint_and_timing_of_assessment(tree)).decode("utf-8")
 
     # 6. 数据安全监查委员会（DMC）
     project["data_monitoring_committee"] = get_data_monitoring_committee(tree)
@@ -1511,9 +1473,7 @@ def create_project(tree: HTMLParser) -> Dict:
 
     # （四）研究者信息
     # 1. 主要研究者信息
-    project["principal_investigator_info"] = orjson.dumps(
-        get_principal_investigator_information(tree)
-    ).decode("utf-8")
+    project["principal_investigator_info"] = orjson.dumps(get_principal_investigator_information(tree)).decode("utf-8")
 
     # 2. 各参加机构信息
     project["participating_institutions_info"] = orjson.dumps(
@@ -1521,9 +1481,7 @@ def create_project(tree: HTMLParser) -> Dict:
     ).decode("utf-8")
 
     # （五）伦理委员会信息
-    project["ethics_committee_info"] = orjson.dumps(
-        get_ethics_committee_information(tree)
-    ).decode("utf-8")
+    project["ethics_committee_info"] = orjson.dumps(get_ethics_committee_information(tree)).decode("utf-8")
 
     # （六）试验状态信息
     # 1. 试验状态、试验状态描述
@@ -1538,18 +1496,10 @@ def create_project(tree: HTMLParser) -> Dict:
     project["current_enrollment"] = participants_number["current_enrollment"]
     project["total_actual_enrollment"] = participants_number["total_actual_enrollment"]
 
-    project["target_enrollment_domestic"] = _get_try_integer(
-        participants_number["target_enrollment_domestic"]
-    )
-    project["target_enrollment_foreign"] = _get_try_integer(
-        participants_number["target_enrollment_foreign"]
-    )
-    project["current_enrollment_domestic"] = _get_try_integer(
-        participants_number["current_enrollment_domestic"]
-    )
-    project["current_enrollment_foreign"] = _get_try_integer(
-        participants_number["current_enrollment_foreign"]
-    )
+    project["target_enrollment_domestic"] = _get_try_integer(participants_number["target_enrollment_domestic"])
+    project["target_enrollment_foreign"] = _get_try_integer(participants_number["target_enrollment_foreign"])
+    project["current_enrollment_domestic"] = _get_try_integer(participants_number["current_enrollment_domestic"])
+    project["current_enrollment_foreign"] = _get_try_integer(participants_number["current_enrollment_foreign"])
     project["total_actual_enrollment_domestic"] = _get_try_integer(
         participants_number["total_actual_enrollment_domestic"]
     )
@@ -1559,54 +1509,28 @@ def create_project(tree: HTMLParser) -> Dict:
 
     # 3. 受试者招募及试验完成日期
     trial_completion_date = get_subject_recruitment_and_trial_completion_date(tree)
-    first_consent_date_domestic_dt = _get_try_datetime(
-        trial_completion_date["first_consent_date_domestic"]
-    )
+    first_consent_date_domestic_dt = _get_try_datetime(trial_completion_date["first_consent_date_domestic"])
     project["first_consent_date_domestic"] = (
-        first_consent_date_domestic_dt.isoformat()
-        if first_consent_date_domestic_dt
-        else ""
+        first_consent_date_domestic_dt.isoformat() if first_consent_date_domestic_dt else ""
     )
-    first_consent_date_foreign_dt = _get_try_datetime(
-        trial_completion_date["first_consent_date_foreign"]
-    )
+    first_consent_date_foreign_dt = _get_try_datetime(trial_completion_date["first_consent_date_foreign"])
     project["first_consent_date_foreign"] = (
-        first_consent_date_foreign_dt.isoformat()
-        if first_consent_date_foreign_dt
-        else ""
+        first_consent_date_foreign_dt.isoformat() if first_consent_date_foreign_dt else ""
     )
-    first_enrollment_date_domestic_dt = _get_try_datetime(
-        trial_completion_date["first_enrollment_date_domestic"]
-    )
+    first_enrollment_date_domestic_dt = _get_try_datetime(trial_completion_date["first_enrollment_date_domestic"])
     project["first_enrollment_date_domestic"] = (
-        first_enrollment_date_domestic_dt.isoformat()
-        if first_enrollment_date_domestic_dt
-        else ""
+        first_enrollment_date_domestic_dt.isoformat() if first_enrollment_date_domestic_dt else ""
     )
-    first_enrollment_date_foreign_dt = _get_try_datetime(
-        trial_completion_date["first_enrollment_date_foreign"]
-    )
+    first_enrollment_date_foreign_dt = _get_try_datetime(trial_completion_date["first_enrollment_date_foreign"])
     project["first_enrollment_date_foreign"] = (
-        first_enrollment_date_foreign_dt.isoformat()
-        if first_enrollment_date_foreign_dt
-        else ""
+        first_enrollment_date_foreign_dt.isoformat() if first_enrollment_date_foreign_dt else ""
     )
-    completion_date_domestic_dt = _get_try_datetime(
-        trial_completion_date["completion_date_domestic"]
-    )
-    project["completion_date_domestic"] = (
-        completion_date_domestic_dt.isoformat() if completion_date_domestic_dt else ""
-    )
-    completion_date_foreign_dt = _get_try_datetime(
-        trial_completion_date["completion_date_foreign"]
-    )
-    project["completion_date_foreign"] = (
-        completion_date_foreign_dt.isoformat() if completion_date_foreign_dt else ""
-    )
+    completion_date_domestic_dt = _get_try_datetime(trial_completion_date["completion_date_domestic"])
+    project["completion_date_domestic"] = completion_date_domestic_dt.isoformat() if completion_date_domestic_dt else ""
+    completion_date_foreign_dt = _get_try_datetime(trial_completion_date["completion_date_foreign"])
+    project["completion_date_foreign"] = completion_date_foreign_dt.isoformat() if completion_date_foreign_dt else ""
 
     # （八）临床试验结果摘要
-    project["clinical_trial_results_summary"] = orjson.dumps(
-        get_trial_results_summary(tree)
-    ).decode("utf-8")
+    project["clinical_trial_results_summary"] = orjson.dumps(get_trial_results_summary(tree)).decode("utf-8")
 
     return project

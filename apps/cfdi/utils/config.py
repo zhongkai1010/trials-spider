@@ -1,458 +1,558 @@
-"""配置读取模块（CFDI 统一版）
+"""CFDI 配置加载：仅加载 config.ini 各节点自身参数，返回对应配置类；返回前可打印配置。
 
-提供配置文件读取和解析功能，供 apps/cfdi 使用。
+公共配置 [database]/[browser]/[log] 由调用方按需读取。
 """
 
-import configparser
 import logging
+from configparser import ConfigParser
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Optional
+
+from .types import (
+    AddressConfig,
+    ArchiveConfig,
+    ChangeConfig,
+    DownloadConfig,
+    ErratumConfig,
+    GeocoderConfig,
+    InspectionConfig,
+    InvestigatorConfig,
+    MergeConfig,
+    ParserConfig,
+    ProvinceConfig,
+    ScraperConfig,
+    UnregisterConfig,
+    UpdateConfig,
+)
 
 
-def load_config(config_path: Path, encoding: str = "utf-8") -> configparser.ConfigParser:
-    """
-    读取 INI 配置文件并返回 ConfigParser 对象。
+def load_scraper_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> ScraperConfig:
+    """从 ConfigParser 加载 [scraper] + [api] + [drug] + [medical_device] 配置。"""
+    name = config.get("scraper", "name", fallback="数据抓取")
+    log_filename = config.get("scraper", "log_filename", fallback="cfdi_scraper.log")
+    enabled = config.getboolean("scraper", "enabled", fallback=True)
 
-    Args:
-        config_path: 配置文件路径（Path 对象）
-        encoding: 文件编码，默认 utf-8
+    # API 配置
+    base_url = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
+    retry_count = config.getint("api", "retry_count", fallback=3)
+    timeout = config.getfloat("api", "timeout", fallback=30.0)
+    user_agent = config.get(
+        "api",
+        "user_agent",
+        fallback="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    )
+    referer = config.get("api", "referer", fallback="https://beian.cfdi.org.cn/")
+    request_delay = config.getfloat("api", "request_delay", fallback=1.0)
 
-    Returns:
-        configparser.ConfigParser: 已加载配置的对象
+    # 药物配置
+    drug_start_page = config.getint("drug", "start_page", fallback=1)
+    drug_page_size = config.getint("drug", "page_size", fallback=4000)
 
-    Raises:
-        FileNotFoundError: 当配置文件不存在时抛出
-    """
-    config = configparser.ConfigParser(interpolation=None)
+    # 医疗器械配置
+    medical_start_page = config.getint("medical_device", "start_page", fallback=1)
+    medical_page_size = config.getint("medical_device", "page_size", fallback=4000)
 
-    if not config_path.exists():
-        raise FileNotFoundError(f"配置文件不存在: {config_path}")
+    scraper_config = ScraperConfig(
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        base_url=base_url,
+        retry_count=retry_count,
+        timeout=timeout,
+        user_agent=user_agent,
+        referer=referer,
+        request_delay=request_delay,
+        drug_start_page=drug_start_page,
+        drug_page_size=drug_page_size,
+        medical_start_page=medical_start_page,
+        medical_page_size=medical_page_size,
+    )
 
-    config.read(config_path, encoding=encoding)
-    return config
+    if logger:
+        logger.info("  任务名称: %s", scraper_config.name)
+        logger.info("  日志文件名: %s", scraper_config.log_filename)
+        logger.info("  启用状态: %s", scraper_config.enabled)
+        logger.info("  基础URL: %s", scraper_config.base_url)
+        logger.info("  重试次数: %d", scraper_config.retry_count)
+        logger.info("  超时时间: %.1f 秒", scraper_config.timeout)
+        logger.info("  请求间隔: %.1f 秒", scraper_config.request_delay)
+        logger.info("  药物起始页: %d，每页数量: %d", scraper_config.drug_start_page, scraper_config.drug_page_size)
+        logger.info(
+            "  医疗器械起始页: %d，每页数量: %d",
+            scraper_config.medical_start_page,
+            scraper_config.medical_page_size,
+        )
 
-
-def load_scraper_config(config: configparser.ConfigParser) -> Dict[str, Any]:
-    """从 ConfigParser 加载抓取配置（scraper、api、database、drug、medical_device）。"""
-    cfg: Dict[str, Any] = {}
-
-    # 从 [scraper] 部分读取
-    if config.has_section("scraper"):
-        cfg["name"] = config.get("scraper", "name", fallback="数据抓取")
-        cfg["enabled"] = config.getboolean("scraper", "enabled", fallback=True)
-    else:
-        cfg["name"] = "数据抓取"
-        cfg["enabled"] = True
-
-    # 从 [api] 部分读取
-    if config.has_section("api"):
-        cfg["base_url"] = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
-        cfg["retry_count"] = config.getint("api", "retry_count", fallback=3)
-        cfg["request_delay"] = config.getfloat("api", "request_delay", fallback=1.0)
-        cfg["timeout"] = config.getfloat("api", "timeout", fallback=30.0)
-        cfg["user_agent"] = config.get("api", "user_agent", fallback="")
-        cfg["referer"] = config.get("api", "referer", fallback="")
-    else:
-        cfg["base_url"] = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do"
-        cfg["retry_count"] = 3
-        cfg["request_delay"] = 1.0
-        cfg["timeout"] = 30.0
-        cfg["user_agent"] = ""
-        cfg["referer"] = ""
-
-    # 从 [database] 部分读取
-    if config.has_section("database"):
-        database_path_str = config.get("database", "database_path", fallback="").strip()
-        if database_path_str:
-            database_path = Path(database_path_str)
-            if not database_path.is_absolute():
-                # 相对路径需要转换为绝对路径（相对于配置文件所在目录）
-                config_dir = Path(config.get("DEFAULT", "_config_dir", fallback="."))
-                database_path = (config_dir / database_path).resolve()
-            cfg["database_path"] = database_path
-        else:
-            cfg["database_path"] = Path("")
-        cfg["create_if_not_exists"] = config.getboolean("database", "create_if_not_exists", fallback=True)
-        cfg["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
-        cfg["busy_timeout_ms"] = config.getint("database", "busy_timeout_ms", fallback=30000)
-    else:
-        cfg["database_path"] = Path("")
-        cfg["create_if_not_exists"] = True
-        cfg["use_wal_mode"] = True
-        cfg["busy_timeout_ms"] = 30000
-
-    # 从 [drug] 部分读取
-    if config.has_section("drug"):
-        cfg["drug_start_page"] = config.getint("drug", "start_page", fallback=1)
-        cfg["drug_page_size"] = config.getint("drug", "page_size", fallback=100)
-    else:
-        cfg["drug_start_page"] = 1
-        cfg["drug_page_size"] = 100
-
-    # 从 [medical_device] 部分读取
-    if config.has_section("medical_device"):
-        cfg["medical_start_page"] = config.getint("medical_device", "start_page", fallback=1)
-        cfg["medical_page_size"] = config.getint("medical_device", "page_size", fallback=100)
-    else:
-        cfg["medical_start_page"] = 1
-        cfg["medical_page_size"] = 100
-
-    return cfg
+    return scraper_config
 
 
-def load_parser_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """
-    从配置文件中提取解析任务相关配置。
+def load_unregister_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> UnregisterConfig:
+    """从 ConfigParser 加载 [unregister] + [api] 配置。"""
+    name = config.get("unregister", "name", fallback="注销记录检测")
+    log_filename = config.get("unregister", "log_filename", fallback="cfdi_unregister.log")
+    page_size = config.getint("unregister", "page_size", fallback=5000)
+    enabled = config.getboolean("unregister", "enabled", fallback=True)
+    base_url = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
+    timeout = config.getfloat("api", "timeout", fallback=30.0)
+    retry_count = config.getint("api", "retry_count", fallback=3)
+    request_delay = config.getfloat("api", "request_delay", fallback=1.0)
+    user_agent = config.get(
+        "api",
+        "user_agent",
+        fallback="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    )
+    referer = config.get("api", "referer", fallback="https://beian.cfdi.org.cn/")
 
-    Args:
-        config: ConfigParser 对象
-        config_path: 配置文件路径（可选），用于解析相对路径
+    unregister_config = UnregisterConfig(
+        name=name,
+        log_filename=log_filename,
+        page_size=page_size,
+        enabled=enabled,
+        base_url=base_url,
+        timeout=timeout,
+        retry_count=retry_count,
+        request_delay=request_delay,
+        user_agent=user_agent,
+        referer=referer,
+    )
 
-    Returns:
-        dict: 解析配置字典
-    """
-    # 从 [parser] 部分读取解析配置
-    if config.has_section("parser"):
-        cfg_name = config.get("parser", "name", fallback="数据解析")
-        cfg_enabled = config.getboolean("parser", "enabled", fallback=True)
+    if logger:
+        logger.info("  任务名称: %s", unregister_config.name)
+        logger.info("  日志文件名: %s", unregister_config.log_filename)
+        logger.info("  每页数量: %d", unregister_config.page_size)
+        logger.info("  启用状态: %s", unregister_config.enabled)
 
-        # 处理 html_dir（相对路径转换为绝对路径）
-        html_dir_str = config.get("parser", "html_dir", fallback="").strip()
-        if html_dir_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            html_dir = (config_dir / html_dir_str).resolve()
-        else:
-            html_dir = Path("")
-
-        # 处理 ignore_file（相对路径转换为绝对路径）
-        ignore_file_str = config.get("parser", "ignore_file", fallback="").strip()
-        if ignore_file_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            ignore_file = (config_dir / ignore_file_str).resolve()
-        else:
-            ignore_file = None
-
-        # 处理 thread_count
-        thread_count_str = config.get("parser", "thread_count", fallback="").strip()
-        if thread_count_str.lower() in ("none", "null", ""):
-            thread_count = None
-        else:
-            try:
-                thread_count = config.getint("parser", "thread_count")
-            except (ValueError, configparser.NoOptionError):
-                thread_count = None
-    else:
-        cfg_name = "数据解析"
-        cfg_enabled = True
-        html_dir = Path("")
-        ignore_file = None
-        thread_count = None
-
-    # 从 [database] 部分读取数据库配置
-    if config.has_section("database"):
-        # 处理 database_path（相对路径转换为绝对路径）
-        database_path_str = config.get("database", "database_path", fallback="").strip()
-        if database_path_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            database_path = (config_dir / database_path_str).resolve()
-        else:
-            database_path = Path("")
-
-        use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
-        busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
-    else:
-        database_path = Path("")
-        use_wal_mode = True
-        busy_timeout_ms = 30000
-
-    return {
-        "html_dir": html_dir,
-        "database_path": database_path,
-        "ignore_file": ignore_file,
-        "thread_count": thread_count,
-        "use_wal_mode": use_wal_mode,
-        "busy_timeout_ms": busy_timeout_ms,
-    }
+    return unregister_config
 
 
-def load_download_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """
-    从配置文件中提取下载任务相关配置。
+def load_download_config(
+    config: ConfigParser,
+    config_path: Optional[Path] = None,
+    logger: Optional[logging.Logger] = None,
+) -> DownloadConfig:
+    """从 ConfigParser 加载 [download] 配置。"""
+    name = config.get("download", "name", fallback="数据下载")
+    log_filename = config.get("download", "log_filename", fallback="cfdi_download.log")
+    thread_count = config.getint("download", "thread_count", fallback=5)
+    download_path_str = config.get("download", "download_path", fallback="D:\\projects\\spider-trials\\data\\cfdi")
+    max_download_count = config.getint("download", "max_download_count", fallback=500)
+    enabled = config.getboolean("download", "enabled", fallback=True)
+    base_url = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
+    timeout = config.getfloat("download", "timeout", fallback=240.0)
+    retry_count = config.getint("api", "retry_count", fallback=3)
+    request_delay = config.getfloat("api", "request_delay", fallback=1.0)
+    database_path = config.get("database", "database_path", fallback="")
+    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
+    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
 
-    Args:
-        config: ConfigParser 对象
-        config_path: 配置文件路径（可选），用于解析相对路径
+    download_path = Path(download_path_str)
+    if not download_path.is_absolute() and config_path:
+        download_path = (config_path.parent / download_path_str).resolve()
 
-    Returns:
-        dict: 下载任务配置字典
-    """
-    download_config: Dict[str, Any] = {}
+    download_config = DownloadConfig(
+        name=name,
+        log_filename=log_filename,
+        thread_count=thread_count,
+        download_path=download_path,
+        max_download_count=max_download_count,
+        enabled=enabled,
+        base_url=base_url,
+        timeout=timeout,
+        retry_count=retry_count,
+        request_delay=request_delay,
+        database_path=database_path,
+        use_wal_mode=use_wal_mode,
+        busy_timeout_ms=busy_timeout_ms,
+    )
 
-    # 从 [download] 部分读取
-    if config.has_section("download"):
-        download_config["name"] = config.get("download", "name", fallback="数据下载")
-        download_config["enabled"] = config.getboolean("download", "enabled", fallback=True)
-        download_config["thread_count"] = config.getint("download", "thread_count", fallback=10)
-
-        # 处理 download_path（相对路径转换为绝对路径）
-        download_path_str = config.get("download", "download_path", fallback="").strip()
-        if download_path_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            download_path = (config_dir / download_path_str).resolve()
-        else:
-            download_path = Path("")
-        download_config["download_path"] = download_path
-
-        download_config["timeout"] = config.getfloat("download", "timeout", fallback=30.0)
-        download_config["max_download_count"] = config.getint("download", "max_download_count", fallback=500)
-    else:
-        download_config["name"] = "数据下载"
-        download_config["enabled"] = True
-        download_config["thread_count"] = 10
-        download_config["download_path"] = Path("")
-        download_config["timeout"] = 30.0
-        download_config["max_download_count"] = 500
-
-    # 从 [api] 部分读取 API 配置
-    if config.has_section("api"):
-        download_config["base_url"] = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
-        download_config["retry_count"] = config.getint("api", "retry_count", fallback=3)
-        download_config["request_delay"] = config.getfloat("api", "request_delay", fallback=1.0)
-    else:
-        download_config["base_url"] = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do"
-        download_config["retry_count"] = 3
-        download_config["request_delay"] = 1.0
-
-    # 从 [database] 部分读取数据库配置
-    if config.has_section("database"):
-        # 处理 database_path（相对路径转换为绝对路径）
-        database_path_str = config.get("database", "database_path", fallback="").strip()
-        if database_path_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            database_path = (config_dir / database_path_str).resolve()
-        else:
-            database_path = Path("")
-        download_config["database_path"] = database_path
-
-        download_config["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
-        download_config["busy_timeout_ms"] = config.getint("database", "busy_timeout_ms", fallback=30000)
-    else:
-        download_config["database_path"] = Path("")
-        download_config["use_wal_mode"] = True
-        download_config["busy_timeout_ms"] = 30000
+    if logger:
+        logger.info("  任务名称: %s", download_config.name)
+        logger.info("  日志文件名: %s", download_config.log_filename)
+        logger.info("  线程数: %d", download_config.thread_count)
+        logger.info("  下载路径: %s", download_config.download_path)
+        logger.info("  最大下载数: %d", download_config.max_download_count)
+        logger.info("  启用状态: %s", download_config.enabled)
 
     return download_config
 
 
-def load_database_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """
-    从配置文件中提取数据库配置（通用函数）。
+def load_update_config(
+    config: ConfigParser,
+    config_path: Optional[Path] = None,
+    logger: Optional[logging.Logger] = None,
+) -> UpdateConfig:
+    """从 ConfigParser 加载 [update] + [api] 配置。"""
+    name = config.get("update", "name", fallback="数据更新")
+    log_filename = config.get("update", "log_filename", fallback="cfdi_update.log")
+    thread_count = config.getint("update", "thread_count", fallback=5)
+    download_path_str = config.get("update", "download_path", fallback="D:\\projects\\spider-trials\\data\\cfdi")
+    max_page_count = config.getint("update", "max_page_count", fallback=500)
+    enabled = config.getboolean("update", "enabled", fallback=True)
 
-    Args:
-        config: ConfigParser 对象
-        config_path: 配置文件路径（可选），用于解析相对路径
+    # API 配置
+    base_url = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
+    timeout = config.getfloat("update", "timeout", fallback=240.0)
 
-    Returns:
-        dict: 数据库配置字典，包含 database_path, create_if_not_exists, use_wal_mode
-    """
-    database_config: Dict[str, Any] = {}
+    download_path = Path(download_path_str)
+    if not download_path.is_absolute() and config_path:
+        download_path = (config_path.parent / download_path_str).resolve()
 
-    if config.has_section("database"):
-        # 处理 database_path（相对路径转换为绝对路径）
-        database_path_str = config.get("database", "database_path", fallback="").strip()
-        if database_path_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            database_path = (config_dir / database_path_str).resolve()
-        else:
-            database_path = Path("")
-        database_config["database_path"] = database_path
-        database_config["create_if_not_exists"] = config.getboolean("database", "create_if_not_exists", fallback=True)
-        database_config["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
-        database_config["busy_timeout_ms"] = config.getint("database", "busy_timeout_ms", fallback=30000)
-    else:
-        database_config["database_path"] = Path("")
-        database_config["create_if_not_exists"] = True
-        database_config["use_wal_mode"] = True
-        database_config["busy_timeout_ms"] = 30000
+    update_config = UpdateConfig(
+        name=name,
+        log_filename=log_filename,
+        thread_count=thread_count,
+        download_path=download_path,
+        max_page_count=max_page_count,
+        enabled=enabled,
+        base_url=base_url,
+        timeout=timeout,
+    )
 
-    return database_config
-
-
-def load_address_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """
-    从配置文件中提取地址解析任务相关配置（数据库配置 + [address] 的 thread_count）。
-
-    Args:
-        config: ConfigParser 对象
-        config_path: 配置文件路径（可选），用于解析相对路径
-
-    Returns:
-        dict: 数据库配置与 thread_count 的合并结果
-    """
-    database_config = load_database_config(config, config_path)
-    if config.has_section("address"):
-        thread_count = config.getint("address", "thread_count", fallback=1)
-    else:
-        thread_count = 1
-    thread_count = max(1, thread_count)
-    return {**database_config, "thread_count": thread_count}
-
-
-def load_inspection_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """从配置中提取监督检查数据同步相关配置（数据库配置 + [inspection] 的 thread_count）。"""
-    database_config = load_database_config(config, config_path)
-    thread_count = config.getint("inspection", "thread_count", fallback=1) if config.has_section("inspection") else 1
-    return {**database_config, "thread_count": max(1, thread_count)}
-
-
-def load_investigator_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """从配置中提取研究者数据同步相关配置（数据库配置 + [investigator] 的 thread_count）。"""
-    database_config = load_database_config(config, config_path)
-    thread_count = config.getint("investigator", "thread_count", fallback=1) if config.has_section("investigator") else 1
-    return {**database_config, "thread_count": max(1, thread_count)}
-
-
-def load_province_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """从配置中提取省份补全相关配置（数据库配置 + [province] 的 thread_count）。"""
-    database_config = load_database_config(config, config_path)
-    thread_count = config.getint("province", "thread_count", fallback=1) if config.has_section("province") else 1
-    return {**database_config, "thread_count": max(1, thread_count)}
-
-
-def load_update_config(config: configparser.ConfigParser, config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """
-    从配置文件中提取数据更新任务相关配置。
-
-    Args:
-        config: ConfigParser 对象
-        config_path: 配置文件路径（可选），用于解析相对路径
-
-    Returns:
-        dict: 数据更新任务配置字典
-    """
-    update_config: Dict[str, Any] = {}
-
-    # 从 [update] 部分读取
-    if config.has_section("update"):
-        update_config["name"] = config.get("update", "name", fallback="数据更新")
-        update_config["enabled"] = config.getboolean("update", "enabled", fallback=True)
-        update_config["thread_count"] = config.getint("update", "thread_count", fallback=5)
-
-        # 处理 download_path（相对路径转换为绝对路径）
-        download_path_str = config.get("update", "download_path", fallback="").strip()
-        if download_path_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            download_path = (config_dir / download_path_str).resolve()
-        else:
-            download_path = Path("")
-        update_config["download_path"] = download_path
-
-        update_config["timeout"] = config.getfloat("update", "timeout", fallback=240.0)
-        update_config["max_page_count"] = config.getint("update", "max_page_count", fallback=500)
-    else:
-        update_config["name"] = "数据更新"
-        update_config["enabled"] = True
-        update_config["thread_count"] = 5
-        update_config["download_path"] = Path("")
-        update_config["timeout"] = 240.0
-        update_config["max_page_count"] = 500
-
-    # 从 [api] 部分读取 API 配置
-    if config.has_section("api"):
-        update_config["base_url"] = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
-        update_config["retry_count"] = config.getint("api", "retry_count", fallback=3)
-        update_config["request_delay"] = config.getfloat("api", "request_delay", fallback=1.0)
-    else:
-        update_config["base_url"] = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do"
-        update_config["retry_count"] = 3
-        update_config["request_delay"] = 1.0
-
-    # 从 [database] 部分读取数据库配置
-    if config.has_section("database"):
-        # 处理 database_path（相对路径转换为绝对路径）
-        database_path_str = config.get("database", "database_path", fallback="").strip()
-        if database_path_str:
-            if config_path:
-                config_dir = config_path.parent
-            else:
-                config_dir = Path.cwd()
-            database_path = (config_dir / database_path_str).resolve()
-        else:
-            database_path = Path("")
-        update_config["database_path"] = database_path
-
-        update_config["use_wal_mode"] = config.getboolean("database", "use_wal_mode", fallback=True)
-        update_config["busy_timeout_ms"] = config.getint("database", "busy_timeout_ms", fallback=30000)
-    else:
-        update_config["database_path"] = Path("")
-        update_config["use_wal_mode"] = True
-        update_config["busy_timeout_ms"] = 30000
+    if logger:
+        logger.info("  任务名称: %s", update_config.name)
+        logger.info("  日志文件名: %s", update_config.log_filename)
+        logger.info("  线程数: %d", update_config.thread_count)
+        logger.info("  下载路径: %s", update_config.download_path)
+        logger.info("  最大页数: %d", update_config.max_page_count)
+        logger.info("  基础URL: %s", update_config.base_url)
+        logger.info("  超时时间: %.1f 秒", update_config.timeout)
+        logger.info("  启用状态: %s", update_config.enabled)
 
     return update_config
 
 
-def initialize_database_if_needed(
-    logger: logging.Logger,
-    config: configparser.ConfigParser,
-    init_database: bool,
+def load_erratum_config(
+    config: ConfigParser,
     config_path: Optional[Path] = None,
-) -> Optional[str]:
-    """
-    统一的数据库初始化逻辑。
+    logger: Optional[logging.Logger] = None,
+) -> ErratumConfig:
+    """从 ConfigParser 加载 [erratum] 配置。"""
+    name = config.get("erratum", "name", fallback="勘误")
+    log_filename = config.get("erratum", "log_filename", fallback="cfdi_erratum.log")
+    process_dir_str = config.get("erratum", "process_dir", fallback="D:\\projects\\spider-trials\\data\\cfdi")
+    temp_dir_str = config.get("erratum", "temp_dir", fallback="")
+    enabled = config.getboolean("erratum", "enabled", fallback=True)
 
-    Args:
-        logger: 日志对象
-        config: ConfigParser 对象
-        init_database: 是否初始化数据库
-        config_path: 配置文件路径（可选），用于解析相对路径
+    process_dir = Path(process_dir_str)
+    if not process_dir.is_absolute() and config_path:
+        process_dir = (config_path.parent / process_dir_str).resolve()
 
-    Returns:
-        数据库路径字符串，如果初始化失败或路径为空则返回 None
-    """
-    from database.db import initialize_database_and_table
+    if not temp_dir_str:
+        temp_dir = process_dir / ".erratum_tmp"
+    else:
+        temp_dir = Path(temp_dir_str)
+        if not temp_dir.is_absolute():
+            temp_dir = (process_dir / temp_dir_str).resolve()
 
-    database_config = load_database_config(config, config_path)
-    database_path = database_config.get("database_path")
+    erratum_config = ErratumConfig(
+        name=name,
+        log_filename=log_filename,
+        process_dir=process_dir,
+        temp_dir=temp_dir,
+        enabled=enabled,
+    )
 
-    if not database_path or not str(database_path).strip():
-        logger.error("  数据库路径不能为空")
-        return None
+    if logger:
+        logger.info("  任务名称: %s", erratum_config.name)
+        logger.info("  日志文件名: %s", erratum_config.log_filename)
+        logger.info("  处理目录: %s", erratum_config.process_dir)
+        logger.info("  临时目录: %s", erratum_config.temp_dir)
+        logger.info("  启用状态: %s", erratum_config.enabled)
 
-    if not init_database:
-        logger.info("  跳过数据库初始化")
-        return str(database_path)
+    return erratum_config
 
-    try:
-        database_path_str = initialize_database_and_table(
-            logger=logger,
-            database_path=database_path,
-            create_if_not_exists=database_config.get("create_if_not_exists", True),
-            use_wal_mode=database_config.get("use_wal_mode", True),
-            busy_timeout_ms=database_config.get("busy_timeout_ms", 30000),
-        )
-        logger.info("  数据库初始化成功，路径=%s", database_path_str)
-        return database_path_str
-    except RuntimeError as exc:
-        logger.error("  数据库初始化失败: %s", str(exc))
-        return None
+
+def load_parser_config(
+    config: ConfigParser,
+    config_path: Optional[Path] = None,
+    logger: Optional[logging.Logger] = None,
+) -> ParserConfig:
+    """从 ConfigParser 加载 [parser] 配置。"""
+    name = config.get("parser", "name", fallback="数据解析")
+    log_filename = config.get("parser", "log_filename", fallback="cfdi_parser.log")
+    html_dir_str = config.get("parser", "html_dir", fallback="D:\\projects\\spider-trials\\data\\cfdi")
+    ignore_file_str = config.get("parser", "ignore_file", fallback="")
+    thread_count_str = config.get("parser", "thread_count", fallback="None")
+    enabled = config.getboolean("parser", "enabled", fallback=True)
+
+    html_dir = Path(html_dir_str)
+    if not html_dir.is_absolute() and config_path:
+        html_dir = (config_path.parent / html_dir_str).resolve()
+
+    ignore_file = None
+    if ignore_file_str:
+        ignore_file = Path(ignore_file_str)
+        if not ignore_file.is_absolute() and config_path:
+            ignore_file = (config_path.parent / ignore_file_str).resolve()
+
+    if thread_count_str.strip().lower() == "none":
+        import os
+
+        thread_count = os.cpu_count() or 4
+    else:
+        thread_count = max(1, int(thread_count_str))
+
+    parser_config = ParserConfig(
+        name=name,
+        log_filename=log_filename,
+        html_dir=html_dir,
+        ignore_file=ignore_file,
+        thread_count=thread_count,
+        enabled=enabled,
+    )
+
+    if logger:
+        logger.info("  任务名称: %s", parser_config.name)
+        logger.info("  日志文件名: %s", parser_config.log_filename)
+        logger.info("  HTML目录: %s", parser_config.html_dir)
+        logger.info("  忽略文件: %s", parser_config.ignore_file)
+        logger.info("  线程数: %d", parser_config.thread_count)
+        logger.info("  启用状态: %s", parser_config.enabled)
+
+    return parser_config
+
+
+def load_address_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> AddressConfig:
+    """从 ConfigParser 加载 [address] 配置。"""
+    name = config.get("address", "name", fallback="地址解析")
+    log_filename = config.get("address", "log_filename", fallback="cfdi_address.log")
+    thread_count = config.getint("address", "thread_count", fallback=4)
+    enabled = config.getboolean("address", "enabled", fallback=True)
+
+    address_config = AddressConfig(
+        name=name,
+        log_filename=log_filename,
+        thread_count=thread_count,
+        enabled=enabled,
+    )
+
+    if logger:
+        logger.info("  任务名称: %s", address_config.name)
+        logger.info("  日志文件名: %s", address_config.log_filename)
+        logger.info("  线程数: %d", address_config.thread_count)
+        logger.info("  启用状态: %s", address_config.enabled)
+
+    return address_config
+
+
+def load_province_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> ProvinceConfig:
+    """从 ConfigParser 加载 [province] 配置。"""
+    name = config.get("province", "name", fallback="省份补全")
+    log_filename = config.get("province", "log_filename", fallback="cfdi_province.log")
+    thread_count = config.getint("province", "thread_count", fallback=4)
+    enabled = config.getboolean("province", "enabled", fallback=True)
+
+    province_config = ProvinceConfig(
+        name=name,
+        log_filename=log_filename,
+        thread_count=thread_count,
+        enabled=enabled,
+    )
+
+    if logger:
+        logger.info("  任务名称: %s", province_config.name)
+        logger.info("  日志文件名: %s", province_config.log_filename)
+        logger.info("  线程数: %d", province_config.thread_count)
+        logger.info("  启用状态: %s", province_config.enabled)
+
+    return province_config
+
+
+def load_geocoder_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> GeocoderConfig:
+    """从 ConfigParser 加载 [geocoder] 配置。"""
+    name = config.get("geocoder", "name", fallback="地理编码")
+    log_filename = config.get("geocoder", "log_filename", fallback="cfdi_geocoder.log")
+    request_delay = config.getfloat("geocoder", "request_delay", fallback=0.1)
+    enabled = config.getboolean("geocoder", "enabled", fallback=True)
+
+    geocoder_config = GeocoderConfig(
+        name=name,
+        log_filename=log_filename,
+        request_delay=request_delay,
+        enabled=enabled,
+    )
+
+    if logger:
+        logger.info("  任务名称: %s", geocoder_config.name)
+        logger.info("  日志文件名: %s", geocoder_config.log_filename)
+        logger.info("  请求延迟: %.2f 秒", geocoder_config.request_delay)
+        logger.info("  启用状态: %s", geocoder_config.enabled)
+
+    return geocoder_config
+
+
+def load_investigator_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> InvestigatorConfig:
+    """从 ConfigParser 加载 [investigator] 配置。"""
+    name = config.get("investigator", "name", fallback="研究者数据同步")
+    log_filename = config.get("investigator", "log_filename", fallback="cfdi_investigator.log")
+    thread_count = config.getint("investigator", "thread_count", fallback=3)
+    enabled = config.getboolean("investigator", "enabled", fallback=True)
+
+    investigator_config = InvestigatorConfig(
+        name=name,
+        log_filename=log_filename,
+        thread_count=thread_count,
+        enabled=enabled,
+    )
+
+    if logger:
+        logger.info("  任务名称: %s", investigator_config.name)
+        logger.info("  日志文件名: %s", investigator_config.log_filename)
+        logger.info("  线程数: %d", investigator_config.thread_count)
+        logger.info("  启用状态: %s", investigator_config.enabled)
+
+    return investigator_config
+
+
+def load_inspection_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> InspectionConfig:
+    """从 ConfigParser 加载 [inspection] 配置。"""
+    name = config.get("inspection", "name", fallback="监督检查数据同步")
+    log_filename = config.get("inspection", "log_filename", fallback="cfdi_inspection.log")
+    thread_count = config.getint("inspection", "thread_count", fallback=3)
+    enabled = config.getboolean("inspection", "enabled", fallback=True)
+
+    inspection_config = InspectionConfig(
+        name=name,
+        log_filename=log_filename,
+        thread_count=thread_count,
+        enabled=enabled,
+    )
+
+    if logger:
+        logger.info("  任务名称: %s", inspection_config.name)
+        logger.info("  日志文件名: %s", inspection_config.log_filename)
+        logger.info("  线程数: %d", inspection_config.thread_count)
+        logger.info("  启用状态: %s", inspection_config.enabled)
+
+    return inspection_config
+
+
+def load_archive_config(
+    config: ConfigParser,
+    config_path: Optional[Path] = None,
+    logger: Optional[logging.Logger] = None,
+) -> ArchiveConfig:
+    """从 ConfigParser 加载 [archive] 配置。"""
+    name = config.get("archive", "name", fallback="数据归档")
+    log_filename = config.get("archive", "log_filename", fallback="cfdi_archive.log")
+    download_path_str = config.get("archive", "download_path", fallback="D:\\projects\\spider-trials\\data\\cfdi")
+    compare_path_str = config.get("archive", "compare_path", fallback="D:\\药物和医疗器械临床试验机构备案系统")
+    enabled = config.getboolean("archive", "enabled", fallback=True)
+
+    download_path = Path(download_path_str)
+    if not download_path.is_absolute() and config_path:
+        download_path = (config_path.parent / download_path_str).resolve()
+
+    compare_path = Path(compare_path_str)
+    if not compare_path.is_absolute() and config_path:
+        compare_path = (config_path.parent / compare_path_str).resolve()
+
+    archive_config = ArchiveConfig(
+        name=name,
+        log_filename=log_filename,
+        download_path=download_path,
+        compare_path=compare_path,
+        enabled=enabled,
+    )
+
+    if logger:
+        logger.info("  任务名称: %s", archive_config.name)
+        logger.info("  日志文件名: %s", archive_config.log_filename)
+        logger.info("  下载路径: %s", archive_config.download_path)
+        logger.info("  比较路径: %s", archive_config.compare_path)
+        logger.info("  启用状态: %s", archive_config.enabled)
+
+    return archive_config
+
+
+def load_change_config(
+    config: ConfigParser,
+    config_path: Optional[Path] = None,
+    logger: Optional[logging.Logger] = None,
+) -> ChangeConfig:
+    """从 ConfigParser 加载 [change] 配置。"""
+    name = config.get("change", "name", fallback="机构变更比较")
+    log_filename = config.get("change", "log_filename", fallback="cfdi_change.log")
+    compare_dir_str = config.get("change", "compare_dir", fallback="D:\\药物和医疗器械临床试验机构备案系统")
+    compared_file = config.get("change", "compared_file", fallback="history.json")
+    enabled = config.getboolean("change", "enabled", fallback=True)
+
+    compare_dir = Path(compare_dir_str)
+    if not compare_dir.is_absolute() and config_path:
+        compare_dir = (config_path.parent / compare_dir_str).resolve()
+
+    change_config = ChangeConfig(
+        name=name,
+        log_filename=log_filename,
+        compare_dir=compare_dir,
+        compared_file=compared_file,
+        enabled=enabled,
+    )
+
+    if logger:
+        logger.info("  任务名称: %s", change_config.name)
+        logger.info("  日志文件名: %s", change_config.log_filename)
+        logger.info("  比较目录: %s", change_config.compare_dir)
+        logger.info("  已比较记录文件: %s", change_config.compared_file)
+        logger.info("  启用状态: %s", change_config.enabled)
+
+    return change_config
+
+
+def load_merge_config(
+    config: ConfigParser,
+    config_path: Optional[Path] = None,
+    logger: Optional[logging.Logger] = None,
+) -> MergeConfig:
+    """从 ConfigParser 加载 [merge] 配置。"""
+    name = config.get("merge", "name", fallback="文件合并")
+    log_filename = config.get("merge", "log_filename", fallback="cfdi_merge.log")
+    merge_dir_str = config.get("merge", "merge_dir", fallback="D:\\药物和医疗器械临床试验机构备案系统")
+    target_dir_str = config.get("merge", "target_dir", fallback="D:\\药物和医疗器械临床试验机构备案系统-备份")
+    enabled = config.getboolean("merge", "enabled", fallback=True)
+
+    merge_dir = Path(merge_dir_str)
+    if not merge_dir.is_absolute() and config_path:
+        merge_dir = (config_path.parent / merge_dir_str).resolve()
+
+    target_dir = Path(target_dir_str)
+    if not target_dir.is_absolute() and config_path:
+        target_dir = (config_path.parent / target_dir_str).resolve()
+
+    merge_config = MergeConfig(
+        name=name,
+        log_filename=log_filename,
+        merge_dir=merge_dir,
+        target_dir=target_dir,
+        enabled=enabled,
+    )
+
+    if logger:
+        logger.info("  任务名称: %s", merge_config.name)
+        logger.info("  日志文件名: %s", merge_config.log_filename)
+        logger.info("  合并目录: %s", merge_config.merge_dir)
+        logger.info("  目标目录: %s", merge_config.target_dir)
+        logger.info("  启用状态: %s", merge_config.enabled)
+
+    return merge_config

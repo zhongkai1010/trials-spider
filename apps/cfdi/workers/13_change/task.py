@@ -14,10 +14,11 @@ from typing import Any, Dict, Set, Tuple
 
 from tqdm import tqdm
 
+from common.database import DatabaseConfig, SQLiteClient
 from common.file import get_file_content
-from common.sqlite import DatabaseConfig, SQLiteClient
 from database.institution_change import upsert_institution_change
 from utils.page import parse_from_html
+from utils.types import ChangeConfig
 
 # 参与比对的字段（与 parse_from_html 的键及 cfdi_institution_changes 的 _old/_new 列对应）
 _COMPARE_FIELDS = [
@@ -125,12 +126,9 @@ def _build_row(
 
 
 def task(
-    compare_dir: Path,
-    compared_path: Path | None,
-    database_path: str,
-    use_wal_mode: bool,
+    change_config: ChangeConfig,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
-    busy_timeout_ms: int = 30000,
 ) -> Tuple[int, int]:
     """按日期子目录两两比较 HTML，有差异则 upsert 到 cfdi_institution_changes
 
@@ -139,15 +137,16 @@ def task(
     若 compared_path 非空，会跳过已记录在 compared 文件中的目录对，并在每对比较完成后追加记录。
 
     Args:
-        compare_dir: 比较根目录（下含 20260110、20260122 等子目录）
-        compared_path: 已比较记录文件路径；None 表示禁用跳过
-        database_path: 数据库路径
-        use_wal_mode: 是否 WAL
+        change_config: 机构变更比较配置（compare_dir、compared_file 等）
+        database_config: 数据库配置（database_path 应为已解析路径）
         logger: 日志
 
     Returns:
         (写入条数, 失败数)
     """
+    compare_dir = change_config.compare_dir
+    compared_path = (compare_dir / change_config.compared_file.strip()) if change_config.compared_file.strip() else None
+
     if not compare_dir.is_dir():
         logger.error("  比较目录不存在或不是目录: %s", compare_dir)
         return 0, 0
@@ -167,14 +166,9 @@ def task(
 
     written = 0
     errors = 0
-    config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
 
     try:
-        with closing(SQLiteClient(database_path, config)) as db:
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             for i in range(1, len(subdirs)):
                 source_dir = subdirs[i - 1]
                 compare_dir_i = subdirs[i]

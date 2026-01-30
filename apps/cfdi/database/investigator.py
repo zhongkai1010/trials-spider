@@ -7,7 +7,7 @@ import json
 import sqlite3
 from typing import Dict, List, Optional, Tuple
 
-from common.sqlite import SQLiteClient
+from common.database import SQLiteClient
 
 
 def insert_or_update_investigators(

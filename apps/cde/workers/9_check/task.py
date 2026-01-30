@@ -48,7 +48,7 @@ def task(
         unit="个",
         position=position,
     )
-    
+
     checked_count = 0
     deleted_count = 0
     error_count = 0
@@ -69,7 +69,7 @@ def task(
                     except ValueError:
                         # 如果文件不在 compare_dir 下，跳过记录
                         pass
-                
+
                 html_content = get_file_content(str(html_file), encoding="utf-8")
                 if not is_html_complete(html_content):
                     html_file.unlink()
@@ -78,7 +78,7 @@ def task(
                     pbar.set_postfix(文件=html_file.name[:30], 状态="已删除")
                 else:
                     pbar.set_postfix(文件=html_file.name[:30], 状态="完整")
-                
+
                 checked_count += 1
             except Exception as e:
                 error_count += 1

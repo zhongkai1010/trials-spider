@@ -9,7 +9,7 @@ from typing import List
 
 from tqdm import tqdm
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from database.institution import (
     get_area_info_by_district,
     update_institution_province_city_district,
@@ -176,9 +176,7 @@ def _process_single_province(
         district = district_other
 
     if not province or province.strip() == "":
-        result = _try_parse_from_address(
-            institution_name, address, registration_number, logger
-        )
+        result = _try_parse_from_address(institution_name, address, registration_number, logger)
         if result is None:
             raise ValueError("拼接地址为空")
 
@@ -189,28 +187,25 @@ def _process_single_province(
             district = district_addr if (district_addr and district_addr.strip()) else district
 
     if not province or province.strip() == "":
-        province_map, city_map, district_map = _try_query_from_map_areas(
-            address, registration_number, db, logger
-        )
+        province_map, city_map, district_map = _try_query_from_map_areas(address, registration_number, db, logger)
         if province_map:
             province = province_map
             city = city_map
             district = district_map
 
-    update_institution_province_city_district(
-        db, registration_number, province or "", city or "", district or ""
-    )
+    update_institution_province_city_district(db, registration_number, province or "", city or "", district or "")
     logger.debug(
         "  地址补全成功: registration_number=%s, province=%s, city=%s, district=%s",
-        registration_number, province, city, district,
+        registration_number,
+        province,
+        city,
+        district,
     )
 
 
 def task(
     slice: List[dict],
-    database_path: str,
-    use_wal_mode: bool,
-    busy_timeout_ms: int,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
     thread_id: int,
 ) -> tuple[int, int]:
@@ -220,19 +215,13 @@ def task(
 
     Args:
         slice: 本区间记录列表，每项为 dict，含 registration_number, institution_name, address, other_address
-        database_path: 数据库路径
-        use_wal_mode: 是否使用 WAL 模式
-        busy_timeout_ms: 忙等待超时毫秒
+        database_config: 数据库配置（database_path、use_wal_mode、busy_timeout_ms）
         logger: 日志对象
         thread_id: 线程编号
 
     Returns:
         tuple[int, int]: (成功数量, 失败数量)
     """
-    config = DatabaseConfig()
-    config.use_wal_mode = use_wal_mode
-    config.create_if_not_exists = False
-    config.busy_timeout_ms = busy_timeout_ms
     success_count = 0
     error_count = 0
     thread_pbar = tqdm(
@@ -244,7 +233,7 @@ def task(
         leave=True,
     )
     try:
-        with closing(SQLiteClient(database_path, config)) as db:
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             for row in slice:
                 try:
                     _process_single_province(row, db, logger)

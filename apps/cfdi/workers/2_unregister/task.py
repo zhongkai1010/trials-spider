@@ -9,16 +9,14 @@ import sqlite3
 from contextlib import closing
 from typing import Set
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from database.institution import get_all_registration_numbers, mark_institutions_deleted_by_registration_numbers
 
 
 def task(
-    database_path: str,
-    use_wal_mode: bool,
+    database_config: DatabaseConfig,
     api_registration_numbers: Set[str],
     logger: logging.Logger,
-    busy_timeout_ms: int = 30000,
 ) -> tuple[int, int]:
     """检测并标记已注销的机构
 
@@ -26,23 +24,17 @@ def task(
     2. 将不在 api_registration_numbers 中的记录标记为 is_deleted=1
 
     Args:
-        database_path: 数据库路径
-        use_wal_mode: 是否使用 WAL 模式
+        database_config: 数据库配置（database_path、use_wal_mode、busy_timeout_ms）
         api_registration_numbers: API 端全部备案号集合（由 run 提前请求药物、医疗器械接口汇总）
         logger: 日志对象
 
     Returns:
         tuple[int, int]: (标记删除数量, 失败数量)
     """
-    config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
     marked_count = 0
 
     try:
-        with closing(SQLiteClient(database_path, config)) as db:
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             db_list = get_all_registration_numbers(db)
             to_mark = [r for r in db_list if r not in api_registration_numbers]
 

@@ -1,12 +1,12 @@
 """CFDI 数据库基础：初始化及建表。
 
 注意：本模块不使用外键约束，所有表之间通过业务逻辑维护数据一致性。
+表结构初始化由 common.worker.run_with_database 调用 common.database.initialize_database_and_table。
 """
 
 import logging
-from pathlib import Path
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 
 
 def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -230,69 +230,10 @@ def create_cfdi_institution_changes_table(db: SQLiteClient, logger: logging.Logg
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
 
-def initialize_database_and_table(
-    logger: logging.Logger,
-    database_path: Path,
-    create_if_not_exists: bool = True,
-    use_wal_mode: bool = True,
-    busy_timeout_ms: int = 30000,
-) -> str:
-    """初始化数据库和表结构
-
-    Args:
-        logger: 日志对象
-        database_path: 数据库文件路径
-        create_if_not_exists: 如果数据库不存在是否创建
-        use_wal_mode: 是否启用 WAL 模式
-        busy_timeout_ms: 数据库锁定等待超时（毫秒）
-
-    Returns:
-        str: 数据库路径字符串
-
-    Raises:
-        RuntimeError: 如果数据库初始化失败
-    """
-    database_path_str = str(database_path)
-
-    # 确保数据库文件的父目录存在
-    database_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # 检查数据库文件是否已存在
-    database_file_exists = database_path.exists()
-    if database_file_exists:
-        logger.info("  数据库文件已存在: %s", database_path_str)
-    else:
-        logger.info("  数据库文件不存在，将创建: %s", database_path_str)
-
-    # 创建数据库连接并初始化表结构（如果不存在）
-    try:
-        config = DatabaseConfig(
-            use_wal_mode=use_wal_mode,
-            create_if_not_exists=create_if_not_exists,
-            busy_timeout_ms=busy_timeout_ms,
-        )
-        db = SQLiteClient(database_path_str, config)
-        logger.info("  数据库连接初始化成功")
-
-        # 记录 WAL 模式状态
-        if use_wal_mode:
-            logger.info("  WAL 模式已启用")
-        else:
-            logger.info("  WAL 模式未启用")
-
-        # 创建表（如果不存在）
-        logger.info("  开始初始化数据库表结构")
-        create_cfdi_institutions_table(db, logger)
-        create_cfdi_investigators_table(db, logger)
-        create_cfdi_inspections_table(db, logger)
-        create_cfdi_institution_changes_table(db, logger)
-        logger.info("  数据库表结构初始化完成")
-
-        db.close()
-        logger.info("  数据库连接已关闭")
-    except (OSError, ValueError) as e:
-        error_msg = f"数据库初始化失败: {e}"
-        logger.error(error_msg)
-        raise RuntimeError(error_msg) from e
-
-    return database_path_str
+# 供 common.worker.run_with_database 使用的表创建函数列表
+table_creators = [
+    create_cfdi_institutions_table,
+    create_cfdi_investigators_table,
+    create_cfdi_inspections_table,
+    create_cfdi_institution_changes_table,
+]

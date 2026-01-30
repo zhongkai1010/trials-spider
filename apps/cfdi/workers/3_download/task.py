@@ -9,23 +9,21 @@ from typing import Dict
 
 from tqdm import tqdm
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from database.institution import (
     get_cfdi_institutions_undownloaded_data_drug,
     get_cfdi_institutions_undownloaded_data_medical_device,
     update_cfdi_institution_is_download,
 )
 from utils.request import download_and_save_page
+from utils.types import DownloadConfig
 
 
 def task_drug(
     start_index: int,
     limit: int,
     thread_id: int,
-    database_path: str,
-    base_url: str,
-    download_path: Path,
-    download_config: Dict,
+    download_config: DownloadConfig,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """处理指定分页范围的药物机构数据
@@ -36,10 +34,7 @@ def task_drug(
         start_index: 起始索引（从0开始，用于 offset）
         limit: 每页数量限制
         thread_id: 线程ID
-        database_path: 数据库文件路径
-        base_url: 基础URL
-        download_path: 下载保存路径
-        download_config: 下载配置字典
+        download_config: 下载配置（含 database_path、base_url、download_path 等）
         logger: 日志对象
 
     Returns:
@@ -47,14 +42,13 @@ def task_drug(
     """
     logger.info(f"  线程 {thread_id} 开始处理药物数据: start_index={start_index}, limit={limit}")
 
-    download_path_abs = Path(download_path).resolve()
+    download_path_abs = Path(download_config.download_path).resolve()
+    database_path = str(download_config.database_path)
 
-    use_wal_mode = download_config.get("use_wal_mode", True)
-    busy_timeout_ms = download_config.get("busy_timeout_ms", 30000)
     config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
+        use_wal_mode=download_config.use_wal_mode,
         create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
+        busy_timeout_ms=download_config.busy_timeout_ms,
     )
     thread_db = SQLiteClient(database_path, config)
 
@@ -80,9 +74,9 @@ def task_drug(
             leave=True,
         )
 
-        timeout = download_config.get("timeout", 30.0)
-        retry_count = download_config.get("retry_count", 3)
-        request_delay = download_config.get("request_delay", 1.0)
+        timeout = download_config.timeout
+        retry_count = download_config.retry_count
+        request_delay = download_config.request_delay
 
         total_processed = 0
         total_success = 0
@@ -92,7 +86,7 @@ def task_drug(
             success = download_and_save_page(
                 registration_number,
                 company_id,
-                base_url,
+                download_config.base_url,
                 download_path_abs,
                 thread_db,
                 thread_id,
@@ -109,7 +103,9 @@ def task_drug(
                 try:
                     update_cfdi_institution_is_download(thread_db, registration_number, 1)
                 except (ValueError, OSError, RuntimeError) as e:
-                    logger.warning(f"  线程 {thread_id} 更新 is_download 失败: registration_number={registration_number}, error={e}")
+                    logger.warning(
+                        f"  线程 {thread_id} 更新 is_download 失败: registration_number={registration_number}, error={e}"
+                    )
             else:
                 total_error += 1
 
@@ -142,10 +138,7 @@ def task_medical_device(
     start_index: int,
     limit: int,
     thread_id: int,
-    database_path: str,
-    base_url: str,
-    download_path: Path,
-    download_config: Dict,
+    download_config: DownloadConfig,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """处理指定分页范围的医疗器械机构数据
@@ -156,10 +149,7 @@ def task_medical_device(
         start_index: 起始索引（从0开始，用于 offset）
         limit: 每页数量限制
         thread_id: 线程ID
-        database_path: 数据库文件路径
-        base_url: 基础URL
-        download_path: 下载保存路径
-        download_config: 下载配置字典
+        download_config: 下载配置（含 database_path、base_url、download_path 等）
         logger: 日志对象
 
     Returns:
@@ -167,14 +157,13 @@ def task_medical_device(
     """
     logger.info(f"  线程 {thread_id} 开始处理医疗器械数据: start_index={start_index}, limit={limit}")
 
-    download_path_abs = Path(download_path).resolve()
+    download_path_abs = Path(download_config.download_path).resolve()
+    database_path = str(download_config.database_path)
 
-    use_wal_mode = download_config.get("use_wal_mode", True)
-    busy_timeout_ms = download_config.get("busy_timeout_ms", 30000)
     config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
+        use_wal_mode=download_config.use_wal_mode,
         create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
+        busy_timeout_ms=download_config.busy_timeout_ms,
     )
     thread_db = SQLiteClient(database_path, config)
 
@@ -182,7 +171,9 @@ def task_medical_device(
 
     try:
         # 根据分页范围查询数据
-        institutions_list = get_cfdi_institutions_undownloaded_data_medical_device(thread_db, limit=limit, offset=start_index)
+        institutions_list = get_cfdi_institutions_undownloaded_data_medical_device(
+            thread_db, limit=limit, offset=start_index
+        )
         total_count = len(institutions_list)
 
         if total_count == 0:
@@ -200,9 +191,9 @@ def task_medical_device(
             leave=True,
         )
 
-        timeout = download_config.get("timeout", 30.0)
-        retry_count = download_config.get("retry_count", 3)
-        request_delay = download_config.get("request_delay", 1.0)
+        timeout = download_config.timeout
+        retry_count = download_config.retry_count
+        request_delay = download_config.request_delay
 
         total_processed = 0
         total_success = 0
@@ -212,7 +203,7 @@ def task_medical_device(
             success = download_and_save_page(
                 registration_number,
                 company_id,
-                base_url,
+                download_config.base_url,
                 download_path_abs,
                 thread_db,
                 thread_id,
@@ -229,7 +220,9 @@ def task_medical_device(
                 try:
                     update_cfdi_institution_is_download(thread_db, registration_number, 1)
                 except (ValueError, OSError, RuntimeError) as e:
-                    logger.warning(f"  线程 {thread_id} 更新 is_download 失败: registration_number={registration_number}, error={e}")
+                    logger.warning(
+                        f"  线程 {thread_id} 更新 is_download 失败: registration_number={registration_number}, error={e}"
+                    )
             else:
                 total_error += 1
 

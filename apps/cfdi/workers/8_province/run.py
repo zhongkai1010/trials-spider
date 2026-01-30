@@ -1,94 +1,48 @@
 """CFDI 省份补全 run 模块
 
-提供 run 入口及执行逻辑：
+提供 run 入口及执行逻辑（由 common.worker.worker_run 统一调度）：
 1. 加载配置和初始化
-2. 数据库初始化
-3. 读取待解析记录
-4. 分解任务
-5. 并发执行补全任务
-6. 结果汇总和统计
+2. 读取待解析记录
+3. 分解任务
+4. 并发执行补全任务
+5. 结果汇总和统计
 """
 
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from contextlib import closing
-from pathlib import Path
-from typing import Any, Dict
+from dataclasses import replace
+from typing import Any, Dict, Optional
 
-from common.log import remove_console_handlers, restore_handlers_from_config
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient, database_config_from_config
+from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
-from constants import APP_NAME
+from common.worker import worker_run
 from database.institution import get_institutions_without_province
-from utils.config import initialize_database_if_needed, load_province_config
+from utils.config import load_province_config
 
 from .task import task
 
 
-def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
-    """CFDI 省份补全主流程
-
-    执行流程：
-    1. 加载配置和初始化
-    2. 数据库初始化（如果 init_database=True）
-    3. 读取待解析记录
-    4. 分解任务
-    5. 并发执行补全任务
-    6. 结果汇总和统计
-
-    Args:
-        logger: 日志对象
-        config: 配置对象
-        init_database: 是否初始化数据库，默认为 True
-
-    Returns:
-        包含执行结果统计的字典
-    """
-    # 步骤1: 加载配置和初始化
+def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
+    """CFDI 省份补全主流程。数据库可由 main 中 run_with_database 预先初始化。"""
+    # region 步骤1: 加载配置和初始化
     logger.info("步骤1: 加载配置和初始化")
 
-    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    province_config = load_province_config(config, config_path)
-    database_path = province_config.get("database_path")
-    use_wal_mode = province_config.get("use_wal_mode", True)
-    thread_count = province_config.get("thread_count", 1)
-    busy_timeout_ms = province_config.get("busy_timeout_ms", 30000)
-
-    if not database_path or not str(database_path).strip():
-        logger.error("  数据库路径不能为空")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    logger.info("  数据库路径: %s", database_path)
-    logger.info("  启用 WAL 模式: %s", use_wal_mode)
-    logger.info("  并发线程数: %d", thread_count)
+    province_config = load_province_config(config, logger)
+    database_config = database_config_from_config(config)
+    thread_count = province_config.thread_count
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤2: 数据库初始化（如果需要）
-    logger.info("步骤2: 数据库初始化")
-    database_path_resolved = initialize_database_if_needed(
-        logger=logger,
-        config=config,
-        init_database=init_database,
-        config_path=config_path,
-    )
-
-    if database_path_resolved is None:
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("-" * 60)
-
-    # 步骤3: 读取待解析记录
-    logger.info("步骤3: 读取待解析记录")
+    # region 步骤2: 读取待解析记录
+    logger.info("步骤2: 读取待解析记录")
 
     province_success = 0
     province_error = 0
 
-    db_config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
-    with closing(SQLiteClient(str(database_path_resolved), db_config)) as db:
+    with closing(SQLiteClient(database_config.database_path, database_config)) as db:
         rows = get_institutions_without_province(db)
     total_count = len(rows)
 
@@ -97,9 +51,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     else:
         logger.info("  需要补全的地址记录读取完成，总数 = %d", total_count)
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤4: 分解任务
-    logger.info("步骤4: 分解任务")
+    # region 步骤3: 分解任务
+    logger.info("步骤3: 分解任务")
 
     if total_count > 0:
         task_ranges = split_tasks(total_count, thread_count, start_index=0)
@@ -111,9 +66,10 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
     else:
         logger.info("  待处理数=0，跳过分解")
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤5: 并发执行补全任务
-    logger.info("步骤5: 并发执行补全任务")
+    # region 步骤4: 并发执行补全任务
+    logger.info("步骤4: 并发执行补全任务")
 
     try:
         if total_count == 0:
@@ -126,9 +82,7 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
                     executor.submit(
                         task,
                         rows[s : e + 1],
-                        str(database_path_resolved),
-                        use_wal_mode,
-                        busy_timeout_ms,
+                        database_config,
                         logger,
                         i,
                     ): (s, e)
@@ -152,19 +106,17 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
 
     finally:
         # 恢复控制台 / 文件 handler 时，继续使用 province 节点里的 log_filename
-        worker_log_filename = config.get("province", "log_filename", fallback=None)
+        worker_log_filename = (province_config.log_filename or "").strip() or None
+        log_config = get_log_config_from_config(config, section=section)
         if worker_log_filename is not None:
-            worker_log_filename = worker_log_filename.strip() or None
-        restore_handlers_from_config(
-            logger,
-            config,
-            clear_all=False,
-            log_filename_override=worker_log_filename,
-        )
+            log_config = replace(log_config, log_filename=worker_log_filename)
+        log_config = replace(log_config, clear_all=False)
+        restore_handlers_from_config(logger, log_config)
     logger.info("-" * 60)
+    # endregion
 
-    # 步骤6: 结果汇总和统计
-    logger.info("步骤6: 结果汇总和统计")
+    # region 步骤5: 结果汇总和统计
+    logger.info("步骤5: 结果汇总和统计")
 
     total_processed = province_success + province_error
 
@@ -182,19 +134,13 @@ def _run(logger: logging.Logger, config: ConfigParser, init_database: bool = Tru
         "skipped": 0,
         "error": province_error,
     }
+    # endregion
 
 
-def run(logger: logging.Logger, config: ConfigParser, init_database: bool = True) -> Dict[str, Any]:
-    """CFDI 省份补全 run 入口函数"""
-    task_name = config.get("province", "name", fallback="省份补全")
-    app_name = f"{APP_NAME}-{task_name}"
-
-    logger.info(f"[{app_name}] 开始执行")
-    logger.info("-" * 60)
-
-    result = _run(logger, config, init_database)
-
-    logger.info("-" * 60)
-    logger.info(f"[{app_name}] 结束执行")
-
-    return result
+def run(
+    section: str,
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> Dict[str, Any]:
+    """CFDI 省份补全 run 入口，供 worker_mian_run / worker_main 调用。"""
+    return worker_run(section, config, run_func=_run, logger=logger)

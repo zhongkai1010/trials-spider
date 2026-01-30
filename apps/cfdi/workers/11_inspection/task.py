@@ -9,7 +9,7 @@ from typing import List, Tuple
 
 from tqdm import tqdm
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from database.inspection import sync_inspections_from_json
 
 
@@ -41,9 +41,7 @@ def _process_single_inspection(
 
 def task(
     slice: List[Tuple[str, str, str]],
-    database_path: str,
-    use_wal_mode: bool,
-    busy_timeout_ms: int,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
     thread_id: int,
 ) -> tuple[int, int]:
@@ -53,20 +51,13 @@ def task(
 
     Args:
         slice: 本区间记录列表，每项为 (registration_number, institution_name, supervision_inspection_info)
-        database_path: 数据库路径
-        use_wal_mode: 是否使用 WAL 模式
-        busy_timeout_ms: 忙等待超时毫秒
+        database_config: 数据库配置（database_path、use_wal_mode、busy_timeout_ms）
         logger: 日志对象
         thread_id: 线程编号
 
     Returns:
         tuple[int, int]: (成功数量, 失败数量)
     """
-    config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
     success_count = 0
     error_count = 0
     thread_pbar = tqdm(
@@ -78,7 +69,7 @@ def task(
         leave=True,
     )
     try:
-        with closing(SQLiteClient(database_path, config)) as db:
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             for row in slice:
                 registration_number = row[0]
                 institution_name = (row[1] or "").strip() if row[1] else ""

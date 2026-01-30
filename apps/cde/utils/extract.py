@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 
 import orjson
 
-from .common import prefer, val
+from common.str_utils import prefer, val
 
 
 def extract_institutions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -119,21 +119,23 @@ def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
             nm = val(inv.get("name"))
             if not org or not nm:
                 continue
-            out.append({
-                "registration_number": reg,
-                "institution_name": org,
-                "name": nm,
-                "degree": val(inv.get("degree")) or None,
-                "professional_title": val(inv.get("title")) or None,
-                "phone": val(inv.get("phone")) or None,
-                "email": val(inv.get("email")) or None,
-                "postal_address": val(inv.get("postal_address")) or None,
-                "postal_code": val(inv.get("postal_code")) or None,
-                "country_or_region": None,
-                "province": None,
-                "city": None,
-                "is_principal_investigator": 1,
-            })
+            out.append(
+                {
+                    "registration_number": reg,
+                    "institution_name": org,
+                    "name": nm,
+                    "degree": val(inv.get("degree")) or None,
+                    "professional_title": val(inv.get("title")) or None,
+                    "phone": val(inv.get("phone")) or None,
+                    "email": val(inv.get("email")) or None,
+                    "postal_address": val(inv.get("postal_address")) or None,
+                    "postal_code": val(inv.get("postal_code")) or None,
+                    "country_or_region": None,
+                    "province": None,
+                    "city": None,
+                    "is_principal_investigator": 1,
+                }
+            )
 
     # 参与机构研究者：participating_institutions_info，principal 含「、」时拆成多条
     raw = row.get("participating_institutions_info")
@@ -154,10 +156,31 @@ def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
                 continue
             if principal and "、" in principal:
                 for p in [x.strip() for x in principal.split("、") if x.strip()]:
-                    out.append({
+                    out.append(
+                        {
+                            "registration_number": reg,
+                            "institution_name": org,
+                            "name": p,
+                            "degree": None,
+                            "professional_title": None,
+                            "phone": None,
+                            "email": None,
+                            "postal_address": None,
+                            "postal_code": None,
+                            "country_or_region": val(region) or None,
+                            "province": val(province) or None,
+                            "city": val(city) or None,
+                            "is_principal_investigator": 0,
+                        }
+                    )
+            else:
+                if not principal:
+                    continue
+                out.append(
+                    {
                         "registration_number": reg,
                         "institution_name": org,
-                        "name": p,
+                        "name": principal,
                         "degree": None,
                         "professional_title": None,
                         "phone": None,
@@ -168,25 +191,8 @@ def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
                         "province": val(province) or None,
                         "city": val(city) or None,
                         "is_principal_investigator": 0,
-                    })
-            else:
-                if not principal:
-                    continue
-                out.append({
-                    "registration_number": reg,
-                    "institution_name": org,
-                    "name": principal,
-                    "degree": None,
-                    "professional_title": None,
-                    "phone": None,
-                    "email": None,
-                    "postal_address": None,
-                    "postal_code": None,
-                    "country_or_region": val(region) or None,
-                    "province": val(province) or None,
-                    "city": val(city) or None,
-                    "is_principal_investigator": 0,
-                })
+                    }
+                )
 
     return out
 
@@ -218,16 +224,18 @@ def extract_sponsors(row: Dict[str, Any]) -> List[Dict[str, Any]]:
         for name in raw:
             if not isinstance(name, str) or not name.strip():
                 continue
-            out.append({
-                "registration_number": reg,
-                "institution_name": name.strip(),
-                "contact_name": val(contact_name) or None,
-                "contact_landline": val(contact_landline) or None,
-                "contact_mobile": val(contact_mobile) or None,
-                "contact_email": val(contact_email) or None,
-                "contact_postal_address": val(contact_address) or None,
-                "contact_postal_code": val(contact_zip_code) or None,
-            })
+            out.append(
+                {
+                    "registration_number": reg,
+                    "institution_name": name.strip(),
+                    "contact_name": val(contact_name) or None,
+                    "contact_landline": val(contact_landline) or None,
+                    "contact_mobile": val(contact_mobile) or None,
+                    "contact_email": val(contact_email) or None,
+                    "contact_postal_address": val(contact_address) or None,
+                    "contact_postal_code": val(contact_zip_code) or None,
+                }
+            )
     except (orjson.JSONDecodeError, TypeError):
         pass
     return out

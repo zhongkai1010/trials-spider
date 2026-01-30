@@ -43,7 +43,7 @@ def check_html_completeness(html_content: str) -> Dict[str, bool]:
         }
     """
     result: Dict[str, bool] = {}
-    
+
     for full_title, short_name in REQUIRED_SECTIONS:
         # 检查是否包含完整的标题文本
         # 这些标题通常出现在 HTML 标签中，如：
@@ -54,9 +54,9 @@ def check_html_completeness(html_content: str) -> Dict[str, bool]:
         if not exists:
             # 如果完整标题不存在，检查简短名称
             exists = short_name in html_content
-        
+
         result[short_name] = exists
-    
+
     return result
 
 

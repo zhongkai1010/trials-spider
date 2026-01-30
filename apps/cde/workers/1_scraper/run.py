@@ -57,7 +57,7 @@ async def _run_async(
     Returns:
         包含执行结果统计的字典
     """
-    # 步骤1: 加载配置和初始化
+    # region 步骤1: 加载配置和初始化
     logger.info("步骤1: 初始化配置")
     try:
         scraper_config = load_scraper_config(config, logger)
@@ -66,6 +66,7 @@ async def _run_async(
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
+    # endregion
 
     # 步骤2: 获取总页数
     logger.info("步骤2: 初始化浏览器配置，并获取总个数")

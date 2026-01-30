@@ -9,23 +9,22 @@ from typing import Dict
 
 from tqdm import tqdm
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from database.institution import (
     get_cfdi_institutions_unupdated_data_drug,
     get_cfdi_institutions_unupdated_data_medical_device,
     update_cfdi_institution_is_update,
 )
 from utils.request import download_and_save_page
+from utils.types import UpdateConfig
 
 
 def task_drug(
     start_index: int,
     limit: int,
     thread_id: int,
-    database_path: str,
-    base_url: str,
-    download_path: Path,
-    update_config: Dict,
+    update_config: UpdateConfig,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """处理指定分页范围的药物机构数据更新
@@ -36,10 +35,8 @@ def task_drug(
         start_index: 起始索引（从0开始，用于 offset）
         limit: 每页数量限制
         thread_id: 线程ID
-        database_path: 数据库文件路径
-        base_url: 基础URL
-        download_path: 下载保存路径
-        update_config: 更新配置字典
+        update_config: 更新配置（base_url、download_path、timeout 等）
+        database_config: 数据库配置（database_path 应为已解析路径）
         logger: 日志对象
 
     Returns:
@@ -47,16 +44,8 @@ def task_drug(
     """
     logger.info(f"  线程 {thread_id} 开始处理药物数据更新: start_index={start_index}, limit={limit}")
 
-    download_path_abs = Path(download_path).resolve()
-
-    use_wal_mode = update_config.get("use_wal_mode", True)
-    busy_timeout_ms = update_config.get("busy_timeout_ms", 30000)
-    config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
-    thread_db = SQLiteClient(database_path, config)
+    download_path_abs = Path(update_config.download_path).resolve()
+    thread_db = SQLiteClient(database_config.database_path, database_config)
 
     thread_pbar = None
 
@@ -80,10 +69,7 @@ def task_drug(
             leave=True,
         )
 
-        timeout = update_config.get("timeout", 240.0)
-        retry_count = update_config.get("retry_count", 3)
-        request_delay = update_config.get("request_delay", 1.0)
-
+        timeout = update_config.timeout
         total_processed = 0
         total_success = 0
         total_error = 0
@@ -92,14 +78,14 @@ def task_drug(
             success = download_and_save_page(
                 registration_number,
                 company_id,
-                base_url,
+                update_config.base_url,
                 download_path_abs,
                 thread_db,
                 thread_id,
                 logger,
                 timeout=timeout,
-                retry_count=retry_count,
-                request_delay=request_delay,
+                retry_count=3,
+                request_delay=1.0,
             )
 
             logger.info(f"  线程 {thread_id} 处理完成: registration_number={registration_number}, success={success}")
@@ -109,7 +95,9 @@ def task_drug(
                 try:
                     update_cfdi_institution_is_update(thread_db, registration_number, 1)
                 except (ValueError, OSError, RuntimeError) as e:
-                    logger.warning(f"  线程 {thread_id} 更新 is_update 失败: registration_number={registration_number}, error={e}")
+                    logger.warning(
+                        f"  线程 {thread_id} 更新 is_update 失败: registration_number={registration_number}, error={e}"
+                    )
             else:
                 total_error += 1
 
@@ -142,10 +130,8 @@ def task_medical_device(
     start_index: int,
     limit: int,
     thread_id: int,
-    database_path: str,
-    base_url: str,
-    download_path: Path,
-    update_config: Dict,
+    update_config: UpdateConfig,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """处理指定分页范围的医疗器械机构数据更新
@@ -156,10 +142,8 @@ def task_medical_device(
         start_index: 起始索引（从0开始，用于 offset）
         limit: 每页数量限制
         thread_id: 线程ID
-        database_path: 数据库文件路径
-        base_url: 基础URL
-        download_path: 下载保存路径
-        update_config: 更新配置字典
+        update_config: 更新配置（base_url、download_path、timeout 等）
+        database_config: 数据库配置（database_path 应为已解析路径）
         logger: 日志对象
 
     Returns:
@@ -167,22 +151,16 @@ def task_medical_device(
     """
     logger.info(f"  线程 {thread_id} 开始处理医疗器械数据更新: start_index={start_index}, limit={limit}")
 
-    download_path_abs = Path(download_path).resolve()
-
-    use_wal_mode = update_config.get("use_wal_mode", True)
-    busy_timeout_ms = update_config.get("busy_timeout_ms", 30000)
-    config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
-    thread_db = SQLiteClient(database_path, config)
+    download_path_abs = Path(update_config.download_path).resolve()
+    thread_db = SQLiteClient(database_config.database_path, database_config)
 
     thread_pbar = None
 
     try:
         # 根据分页范围查询数据
-        institutions_list = get_cfdi_institutions_unupdated_data_medical_device(thread_db, limit=limit, offset=start_index)
+        institutions_list = get_cfdi_institutions_unupdated_data_medical_device(
+            thread_db, limit=limit, offset=start_index
+        )
         total_count = len(institutions_list)
 
         if total_count == 0:
@@ -200,10 +178,7 @@ def task_medical_device(
             leave=True,
         )
 
-        timeout = update_config.get("timeout", 240.0)
-        retry_count = update_config.get("retry_count", 3)
-        request_delay = update_config.get("request_delay", 1.0)
-
+        timeout = update_config.timeout
         total_processed = 0
         total_success = 0
         total_error = 0
@@ -212,14 +187,14 @@ def task_medical_device(
             success = download_and_save_page(
                 registration_number,
                 company_id,
-                base_url,
+                update_config.base_url,
                 download_path_abs,
                 thread_db,
                 thread_id,
                 logger,
                 timeout=timeout,
-                retry_count=retry_count,
-                request_delay=request_delay,
+                retry_count=3,
+                request_delay=1.0,
             )
 
             logger.info(f"  线程 {thread_id} 处理完成: registration_number={registration_number}, success={success}")
@@ -229,7 +204,9 @@ def task_medical_device(
                 try:
                     update_cfdi_institution_is_update(thread_db, registration_number, 1)
                 except (ValueError, OSError, RuntimeError) as e:
-                    logger.warning(f"  线程 {thread_id} 更新 is_update 失败: registration_number={registration_number}, error={e}")
+                    logger.warning(
+                        f"  线程 {thread_id} 更新 is_update 失败: registration_number={registration_number}, error={e}"
+                    )
             else:
                 total_error += 1
 

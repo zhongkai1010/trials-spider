@@ -12,20 +12,19 @@ from typing import Optional
 import requests
 from tqdm import tqdm
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from database.institution import (
     get_institutions_without_city_or_district,
     update_institution_province_city_district,
 )
+from utils.types import GeocoderConfig
 
 # 腾讯地图 API 配置
 TENCENT_MAP_API_KEY = "2E3BZ-7KDWX-NZ34R-7GXUH-AFPT7-XEBBZ"
 TENCENT_MAP_API_URL = "https://apis.map.qq.com/ws/geocoder/v1/"
 
 
-def _call_geocoder_api(
-    address: str, logger: logging.Logger, timeout: int = 10
-) -> Optional[dict]:
+def _call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10) -> Optional[dict]:
     """调用腾讯地图地理编码 API
 
     Args:
@@ -52,9 +51,7 @@ def _call_geocoder_api(
         # 检查 API 返回状态
         if data.get("status") != 0:
             error_message = data.get("message", "未知错误")
-            logger.warning(
-                f"API 返回错误: status={data.get('status')}, message={error_message}"
-            )
+            logger.warning(f"API 返回错误: status={data.get('status')}, message={error_message}")
             return None
 
         # 返回 result 部分
@@ -76,9 +73,7 @@ def _call_geocoder_api(
         return None
 
 
-def _extract_address_components(
-    result: dict, logger: logging.Logger
-) -> tuple[str | None, str | None, str | None]:
+def _extract_address_components(result: dict, logger: logging.Logger) -> tuple[str | None, str | None, str | None]:
     """从 API 返回结果中提取省市区信息
 
     Args:
@@ -110,11 +105,9 @@ def _extract_address_components(
 
 
 def task(
-    database_path: str,
-    use_wal_mode: bool,
+    geocoder_config: GeocoderConfig,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
-    request_delay: float = 0.1,
-    busy_timeout_ms: int = 30000,
 ) -> tuple[int, int]:
     """通过腾讯地图 API 补全 province、city 或 district 为空字符串的记录的省市区信息
 
@@ -122,26 +115,20 @@ def task(
     并更新省市区信息到数据库。
 
     Args:
-        database_path: 数据库路径
-        use_wal_mode: 是否使用 WAL 模式
+        geocoder_config: 地理编码配置（request_delay 等）
+        database_config: 数据库配置（database_path、use_wal_mode、busy_timeout_ms）
         logger: 日志对象
-        request_delay: 请求延迟（秒），避免请求过于频繁，默认 0.1 秒
 
     Returns:
         tuple[int, int]: (成功数量, 失败数量)
     """
-    # 创建数据库连接
-    config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
+    request_delay = geocoder_config.request_delay
 
     success_count = 0
     error_count = 0
 
     try:
-        with closing(SQLiteClient(database_path, config)) as db:
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             # 查询 province、city 或 district 为空字符串的记录
             rows = get_institutions_without_city_or_district(db)
             total_count = len(rows)
@@ -190,7 +177,9 @@ def task(
                         if not province and not city and not district:
                             error_count += 1
                             logger.debug(
-                                f"无法从 API 结果中提取省市区信息: registration_number={registration_number}, address={address}"
+                                "无法从 API 结果中提取省市区信息: registration_number=%s, address=%s",
+                                registration_number,
+                                address,
                             )
                             pbar.update(1)
                             if request_delay > 0:

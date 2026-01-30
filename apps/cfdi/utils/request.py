@@ -10,12 +10,12 @@ from typing import Optional
 
 import requests
 
+from common.database import SQLiteClient
 from common.file import (
     sanitize_filename,
     validate_filename,
     validate_path_safety,
 )
-from common.sqlite import SQLiteClient
 from utils.page import has_html_tags
 
 
@@ -58,9 +58,7 @@ def download_and_save_page(
             method = "handle04"
         else:
             # 默认使用 handle07
-            logger.warning(
-                f"线程 {thread_id} 备案号前缀未知: {registration_number}，使用默认 method=handle07"
-            )
+            logger.warning(f"线程 {thread_id} 备案号前缀未知: {registration_number}，使用默认 method=handle07")
             method = "handle07"
 
         # 构建请求参数（包含时间戳参数 _）
@@ -105,9 +103,7 @@ def download_and_save_page(
                 )
 
                 # 发送请求
-                response = requests.get(
-                    base_url, params=params, headers=headers, timeout=timeout
-                )
+                response = requests.get(base_url, params=params, headers=headers, timeout=timeout)
                 response.raise_for_status()
 
                 # 获取响应内容
@@ -125,8 +121,7 @@ def download_and_save_page(
                     # 清理文件名
                     safe_filename = sanitize_filename(registration_number)
                     logger.warning(
-                        f"线程 {thread_id} 注册号包含不安全字符，已清理: "
-                        f"{registration_number} -> {safe_filename}"
+                        f"线程 {thread_id} 注册号包含不安全字符，已清理: {registration_number} -> {safe_filename}"
                     )
                     registration_number = safe_filename
 
@@ -187,8 +182,7 @@ def download_and_save_page(
 
     except Exception as e:
         logger.error(
-            f"线程 {thread_id} 下载异常: registration_number={registration_number}, "
-            f"company_id={company_id}, error={e}",
+            f"线程 {thread_id} 下载异常: registration_number={registration_number}, company_id={company_id}, error={e}",
             exc_info=True,
         )
         return False

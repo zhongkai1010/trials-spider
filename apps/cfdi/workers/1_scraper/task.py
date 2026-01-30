@@ -9,89 +9,82 @@ from contextlib import closing
 from datetime import datetime
 from typing import Dict, Tuple
 
+from common.database import DatabaseConfig, SQLiteClient
 from common.http import post_request
-from common.sqlite import DatabaseConfig, SQLiteClient
 from database.institution import batch_insert_cfdi_institutions
+from utils.types import ScraperConfig
+
+
+def _api_headers_from_scraper(scraper_config: ScraperConfig) -> Dict[str, str]:
+    """从 scraper_config 构建 API 请求头。"""
+    headers = {
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        "X-Requested-With": "XMLHttpRequest",
+    }
+    if scraper_config.user_agent:
+        headers["User-Agent"] = scraper_config.user_agent
+    if scraper_config.referer:
+        headers["Referer"] = scraper_config.referer
+    return headers
 
 
 def task_drug(
-    database_path: str,
-    use_wal_mode: bool,
-    start_page: int,
-    page_size: int,
+    scraper_config: ScraperConfig,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
-    url: str,
-    headers: Dict[str, str],
-    timeout: float = 30.0,
-    retry_count: int = 3,
-    request_delay: float = 1.0,
-    busy_timeout_ms: int = 30000,
 ) -> Tuple[int, int]:
     """采集药物临床试验机构备案数据
 
     Args:
-        database_path: 数据库路径
-        use_wal_mode: 是否使用 WAL 模式
-        start_page: 起始页数
-        page_size: 每页数量
+        scraper_config: 抓取配置（URL、分页、超时等）
+        database_config: 数据库配置
         logger: 日志对象
-        url: 请求 URL
-        headers: 请求头
-        timeout: 超时时间（秒）
-        retry_count: 重试次数
-        request_delay: 重试前等待时间（秒）
 
     Returns:
         Tuple[int, int]: (插入数量, 更新数量)
     """
-    # 创建数据库连接
-    config_db = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=True,
-        busy_timeout_ms=busy_timeout_ms,
-    )
+    api_headers = _api_headers_from_scraper(scraper_config)
 
     try:
-        with closing(SQLiteClient(database_path, config_db)) as db:
-            # 发送请求获取数据
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             result = post_request(
-                url=url,
+                url=scraper_config.base_url,
                 logger=logger,
                 data={
-                    "pageSize": page_size,
-                    "curPage": start_page,
+                    "pageSize": scraper_config.drug_page_size,
+                    "curPage": scraper_config.drug_start_page,
                 },
                 params={
                     "method": "handle06",
                     "_dt": datetime.now().strftime("%Y%m%d%H%M%S"),
                 },
-                headers=headers,
-                timeout=timeout,
-                retry_count=retry_count,
-                request_delay=request_delay,
+                headers=api_headers,
+                timeout=scraper_config.timeout,
+                retry_count=scraper_config.retry_count,
+                request_delay=scraper_config.request_delay,
             )
 
             if not isinstance(result, dict) or not result.get("success"):
                 logger.error("  药物数据请求返回格式错误")
                 return 0, 0
 
-            # 处理返回的数据
             data_list = result.get("data", [])
             if not data_list:
                 logger.info(
                     "  药物数据采集完成，起始页 = %d，每页数量 = %d，无数据",
-                    start_page,
-                    page_size,
+                    scraper_config.drug_start_page,
+                    scraper_config.drug_page_size,
                 )
                 return 0, 0
 
-            # 批量插入数据（已存在的记录会跳过）
             insert_count, skip_count = batch_insert_cfdi_institutions(db, data_list)
 
             logger.info(
                 "  药物数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，跳过 = %d",
-                start_page,
-                page_size,
+                scraper_config.drug_start_page,
+                scraper_config.drug_page_size,
                 insert_count,
                 skip_count,
             )
@@ -107,83 +100,60 @@ def task_drug(
 
 
 def task_medical_device(
-    database_path: str,
-    use_wal_mode: bool,
-    start_page: int,
-    page_size: int,
+    scraper_config: ScraperConfig,
+    database_config: DatabaseConfig,
     logger: logging.Logger,
-    url: str,
-    headers: Dict[str, str],
-    timeout: float = 30.0,
-    retry_count: int = 3,
-    request_delay: float = 1.0,
-    busy_timeout_ms: int = 30000,
 ) -> Tuple[int, int]:
     """采集医疗器械临床试验机构备案数据
 
     Args:
-        database_path: 数据库路径
-        use_wal_mode: 是否使用 WAL 模式
-        start_page: 起始页数
-        page_size: 每页数量
+        scraper_config: 抓取配置（URL、分页、超时等）
+        database_config: 数据库配置
         logger: 日志对象
-        url: 请求 URL
-        headers: 请求头
-        timeout: 超时时间（秒）
-        retry_count: 重试次数
-        request_delay: 重试前等待时间（秒）
 
     Returns:
         Tuple[int, int]: (插入数量, 更新数量)
     """
-    # 创建数据库连接
-    config_db = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=True,
-        busy_timeout_ms=busy_timeout_ms,
-    )
+    api_headers = _api_headers_from_scraper(scraper_config)
 
     try:
-        with closing(SQLiteClient(database_path, config_db)) as db:
-            # 发送请求获取数据
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             result = post_request(
-                url=url,
+                url=scraper_config.base_url,
                 logger=logger,
                 data={
-                    "pageSize": page_size,
-                    "curPage": start_page,
+                    "pageSize": scraper_config.medical_page_size,
+                    "curPage": scraper_config.medical_start_page,
                 },
                 params={
                     "method": "handle05",
                     "_dt": datetime.now().strftime("%Y%m%d%H%M%S"),
                 },
-                headers=headers,
-                timeout=timeout,
-                retry_count=retry_count,
-                request_delay=request_delay,
+                headers=api_headers,
+                timeout=scraper_config.timeout,
+                retry_count=scraper_config.retry_count,
+                request_delay=scraper_config.request_delay,
             )
 
             if not isinstance(result, dict) or not result.get("success"):
                 logger.error("  医疗器械数据请求返回格式错误")
                 return 0, 0
 
-            # 处理返回的数据
             data_list = result.get("data", [])
             if not data_list:
                 logger.info(
                     "  医疗器械数据采集完成，起始页 = %d，每页数量 = %d，无数据",
-                    start_page,
-                    page_size,
+                    scraper_config.medical_start_page,
+                    scraper_config.medical_page_size,
                 )
                 return 0, 0
 
-            # 批量插入数据（已存在的记录会跳过）
             insert_count, skip_count = batch_insert_cfdi_institutions(db, data_list)
 
             logger.info(
                 "  医疗器械数据采集完成，起始页 = %d，每页数量 = %d，插入 = %d，跳过 = %d",
-                start_page,
-                page_size,
+                scraper_config.medical_start_page,
+                scraper_config.medical_page_size,
                 insert_count,
                 skip_count,
             )

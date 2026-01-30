@@ -3,7 +3,7 @@
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.sqlite import SQLiteClient
+from common.database import SQLiteClient
 from utils.address import parse_address
 
 
@@ -338,9 +338,7 @@ def update_cfdi_institution_data(db: SQLiteClient, registration_number: str, dat
     db.execute_and_commit(update_sql, tuple(update_values))
 
 
-def mark_institutions_deleted_by_registration_numbers(
-    db: SQLiteClient, registration_numbers: List[str]
-) -> int:
+def mark_institutions_deleted_by_registration_numbers(db: SQLiteClient, registration_numbers: List[str]) -> int:
     """将指定 registration_number 列表中的记录标记为已删除（is_deleted=1）
 
     Args:
@@ -459,7 +457,7 @@ def get_cfdi_institutions_undownloaded_data_drug(
       AND (is_deleted IS NULL OR is_deleted != 1)
     ORDER BY registration_number
     """
-    
+
     if limit is not None:
         query_sql += " LIMIT ? OFFSET ?"
         result = db.execute(query_sql, (limit, offset))
@@ -496,7 +494,7 @@ def get_cfdi_institutions_undownloaded_data_medical_device(
       AND (is_deleted IS NULL OR is_deleted != 1)
     ORDER BY registration_number
     """
-    
+
     if limit is not None:
         query_sql += " LIMIT ? OFFSET ?"
         result = db.execute(query_sql, (limit, offset))
@@ -639,7 +637,7 @@ def get_cfdi_institutions_unupdated_data_drug(
       AND registration_number LIKE '%药临床机构备%'
     ORDER BY registration_number
     """
-    
+
     if limit is not None:
         query_sql += " LIMIT ? OFFSET ?"
         result = db.execute(query_sql, (limit, offset))
@@ -676,7 +674,7 @@ def get_cfdi_institutions_unupdated_data_medical_device(
       AND registration_number LIKE '%械临机构备%'
     ORDER BY registration_number
     """
-    
+
     if limit is not None:
         query_sql += " LIMIT ? OFFSET ?"
         result = db.execute(query_sql, (limit, offset))

@@ -24,9 +24,7 @@ def has_html_tags(content: str) -> bool:
 
     # 使用正则表达式检查是否包含 HTML 标签
     # 匹配常见的 HTML 标签，如 <html>, <body>, <div>, <p>, <span>, <table> 等
-    html_tag_pattern = re.compile(
-        r"<[a-zA-Z][a-zA-Z0-9]*[^>]*>", re.IGNORECASE | re.MULTILINE
-    )
+    html_tag_pattern = re.compile(r"<[a-zA-Z][a-zA-Z0-9]*[^>]*>", re.IGNORECASE | re.MULTILINE)
     return bool(html_tag_pattern.search(content))
 
 
@@ -76,27 +74,15 @@ def parse_drug_from_html(html_content: str) -> Dict[str, str]:
     parsed_data: Dict[str, str] = {}
 
     # 提取各个字段
-    parsed_data["institution_name"] = _get_field_value_by_label(
-        tab_content1, "机构名称："
-    )
-    parsed_data["institution_level"] = _get_field_value_by_label(
-        tab_content1, "机构级别："
-    )
+    parsed_data["institution_name"] = _get_field_value_by_label(tab_content1, "机构名称：")
+    parsed_data["institution_level"] = _get_field_value_by_label(tab_content1, "机构级别：")
     parsed_data["address"] = _get_field_value_by_label(tab_content1, "地址：")
-    parsed_data["other_address"] = _get_field_value_by_label(
-        tab_content1, "其他机构地址："
-    )
+    parsed_data["other_address"] = _get_field_value_by_label(tab_content1, "其他机构地址：")
     parsed_data["contact_person"] = _get_field_value_by_label(tab_content1, "联系人：")
     parsed_data["contact_info"] = _get_field_value_by_label(tab_content1, "联系方式：")
-    parsed_data["first_registration_time"] = _get_field_value_by_label(
-        tab_content1, "备案时间（首次）："
-    )
-    parsed_data["registration_time"] = _get_field_value_by_label(
-        tab_content1, "备案时间："
-    )
-    parsed_data["registration_status"] = _get_field_value_by_label(
-        tab_content1, "备案状态："
-    )
+    parsed_data["first_registration_time"] = _get_field_value_by_label(tab_content1, "备案时间（首次）：")
+    parsed_data["registration_time"] = _get_field_value_by_label(tab_content1, "备案时间：")
+    parsed_data["registration_status"] = _get_field_value_by_label(tab_content1, "备案状态：")
 
     # 解析备案专业和主要研究者信息（在 tabContent2 中）
     tab_content2 = tree.css_first("#tabContent2")
@@ -119,9 +105,7 @@ def parse_drug_from_html(html_content: str) -> Dict[str, str]:
                         specialty_list.append(specialty_item)
 
     # 将备案专业和主要研究者信息转换为 JSON 字符串
-    parsed_data["registered_specialty_and_principal_investigator"] = json.dumps(
-        specialty_list, ensure_ascii=False
-    )
+    parsed_data["registered_specialty_and_principal_investigator"] = json.dumps(specialty_list, ensure_ascii=False)
 
     # 解析监督检查信息（在 tabContent3 中）
     tab_content3 = tree.css_first("#tabContent3")
@@ -144,9 +128,7 @@ def parse_drug_from_html(html_content: str) -> Dict[str, str]:
                         inspection_list.append(inspection_item)
 
     # 将监督检查信息转换为 JSON 字符串
-    parsed_data["supervision_inspection_info"] = json.dumps(
-        inspection_list, ensure_ascii=False
-    )
+    parsed_data["supervision_inspection_info"] = json.dumps(inspection_list, ensure_ascii=False)
 
     return parsed_data
 
@@ -176,12 +158,8 @@ def parse_medical_device_from_html(html_content: str) -> Dict[str, str]:
     parsed_data: Dict[str, str] = {}
 
     # 提取各个字段
-    parsed_data["institution_name"] = _get_field_value_by_label(
-        item_content, "机构名称："
-    )
-    parsed_data["institution_level"] = _get_field_value_by_label(
-        item_content, "机构级别："
-    )
+    parsed_data["institution_name"] = _get_field_value_by_label(item_content, "机构名称：")
+    parsed_data["institution_level"] = _get_field_value_by_label(item_content, "机构级别：")
     parsed_data["address"] = _get_field_value_by_label(item_content, "地址：")
 
     # 提取其他机构地址（可能有多个，需要合并）
@@ -202,12 +180,8 @@ def parse_medical_device_from_html(html_content: str) -> Dict[str, str]:
 
     # 医疗器械没有"备案时间（首次）"字段，只有"备案时间"
     parsed_data["first_registration_time"] = ""  # 医疗器械没有此字段
-    parsed_data["registration_time"] = _get_field_value_by_label(
-        item_content, "备案时间："
-    )
-    parsed_data["registration_status"] = _get_field_value_by_label(
-        item_content, "备案状态："
-    )
+    parsed_data["registration_time"] = _get_field_value_by_label(item_content, "备案时间：")
+    parsed_data["registration_status"] = _get_field_value_by_label(item_content, "备案状态：")
 
     # 解析备案专业和主要研究者信息（在第二个 item 中，如果有的话）
     specialty_list: List[Dict[str, str]] = []
@@ -232,9 +206,7 @@ def parse_medical_device_from_html(html_content: str) -> Dict[str, str]:
                             specialty_list.append(specialty_item)
 
     # 将备案专业和主要研究者信息转换为 JSON 字符串
-    parsed_data["registered_specialty_and_principal_investigator"] = json.dumps(
-        specialty_list, ensure_ascii=False
-    )
+    parsed_data["registered_specialty_and_principal_investigator"] = json.dumps(specialty_list, ensure_ascii=False)
 
     # 医疗器械没有监督检查信息，设置为空 JSON 数组
     parsed_data["supervision_inspection_info"] = json.dumps([], ensure_ascii=False)
@@ -290,6 +262,5 @@ def parse_from_html(html_content: str, registration_number: str) -> Dict[str, st
         return parse_medical_device_from_html(html_content)
     else:
         raise ValueError(
-            f"无法识别备案号类型: {registration_number}。"
-            f"支持的备案号前缀: '药临床机构备字' 或 '械临机构备'"
+            f"无法识别备案号类型: {registration_number}。支持的备案号前缀: '药临床机构备字' 或 '械临机构备'"
         )
