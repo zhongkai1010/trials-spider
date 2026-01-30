@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from common.database import DatabaseConfig
-from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
+from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.worker import worker_run
 from utils.compare import save_compared_pair
 from utils.config import load_compare_config
@@ -166,7 +166,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.info("  数据比较完成，总写入=%d，总失败=%d", total_written, total_errors)
     finally:
         # 恢复控制台 / 文件 handler 时，继续使用当前节点里的 log_filename
-        log_config = get_log_config_from_config(config, section)
+        log_config = load_log_config(config, section)
         log_config.clear_all = False
         worker_log_filename = config.get(section, "log_filename", fallback=None)
         if worker_log_filename is not None:

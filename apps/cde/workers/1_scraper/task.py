@@ -22,7 +22,7 @@ async def task(
     url: str,
     scraper_config: ScraperConfig,
     browser_config: BrowserConfig,
-    save_dir: Path,
+    total_pages: int,
     logger: logging.Logger,
     playwright: Any,
     position: int,
@@ -30,9 +30,10 @@ async def task(
     """处理指定页面范围：独立启动浏览器，建 Context/Page，按页抓取；使用本任务独立进度条。"""
     result: Dict[str, int] = {"processed": 0, "success": 0, "error": 0}
     range_id = f"{start_page}-{end_page}"
-    total_pages = end_page - start_page + 1
+    total_count = end_page - start_page + 1
     browser = None
     context = None
+    save_dir = Path(scraper_config.save_dir)
 
     pbar = create_tqdm(
         total=total_pages,
@@ -53,8 +54,8 @@ async def task(
             )
             if browser is not None:
                 await browser.close()
-            result["error"] = total_pages
-            pbar.update(total_pages)
+            result["error"] = total_count
+            pbar.update(total_count)
             return result
 
         page_timeout = browser_config.page_timeout

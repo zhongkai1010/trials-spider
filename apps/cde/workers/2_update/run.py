@@ -22,7 +22,7 @@ from playwright.async_api import async_playwright
 from common.browser import browser_config_from_config
 from common.file import read_status_value, write_status_value
 from common.log import (
-    get_log_config_from_config,
+    load_log_config,
     remove_console_handlers,
     restore_handlers_from_config,
 )
@@ -217,7 +217,7 @@ async def _run_async(
                     logger.warning("任务 [%d-%d] 返回了未知类型的结果: %s", task_start_page, task_end_page, type(res))
                     total_error += task_end_page - task_start_page + 1
     finally:
-        log_config = get_log_config_from_config(config, section)
+        log_config = load_log_config(config, section)
         log_config.clear_all = False
         if update_config.log_filename:
             log_config.log_filename = update_config.log_filename

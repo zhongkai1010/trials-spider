@@ -1,10 +1,9 @@
-"""
-CTR 中国临床试验注册中心数据采集
+"""CTR 中国临床试验注册中心数据采集.
 
-执行流程：
+执行流程:
 1. 读取配置文件并初始化日志系统
-2. 调用 run 执行数据抓取任务（scraper）
-3. 调用 run 执行数据解析任务（parser）
+2. 初始化数据库表结构(由 run_with_database 统一处理)
+3. 按顺序调用各 worker 执行任务
 """
 
 import os
@@ -12,15 +11,17 @@ import sys
 from pathlib import Path
 
 from common.config import load_config
-from common.log import run_worker_task, setup_logger_from_config
+from common.log import load_log_config, setup_logger_from_config
+from common.worker import run_with_database, worker_mian_run
 from constants import APP_NAME
-from workers.download import run as run_download
-from workers.parser import run as run_parser
-from workers.scraper import run as run_scraper
+from database.db import create_ctr_trials_details_table, create_ctr_trials_table
+from workers.download import run as run_download  # type: ignore
+from workers.parser import run as run_parser  # type: ignore
+from workers.scraper import run as run_scraper  # type: ignore
 
 
 def main():
-    """主函数：程序入口，负责初始化和调用运行逻辑"""
+    """主函数: 程序入口, 负责初始化和调用运行逻辑."""
     config_path = Path(__file__).parent / "config.ini"
 
     try:
@@ -29,34 +30,34 @@ def main():
         print(f"警告: {exc}")
         return
 
-    logger = setup_logger_from_config(config, APP_NAME)
+    log_config = load_log_config(config, name=APP_NAME, log_filename="ctr.log")
+    logger = setup_logger_from_config(log_config)
     logger.info("=" * 60)
     logger.info(f"{APP_NAME} 任务开始执行")
     logger.info("=" * 60)
 
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="scraper",
-        run_func=run_scraper,
-    )
+    table_creators = [
+        create_ctr_trials_table,
+        create_ctr_trials_details_table,
+    ]
+    logger.info("  初始化数据库表结构")
+    run_with_database(config, table_creators, logger)
+    logger.info("  数据库表结构初始化完成")
 
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="parser",
-        run_func=run_parser,
-    )
+    workers = [
+        ("scraper", run_scraper, True),
+        ("download", run_download, True),
+        ("parser", run_parser, True),
+    ]
 
-    run_worker_task(
-        logger=logger,
-        config=config,
-        app_name_value=APP_NAME,
-        section="download",
-        run_func=run_download,
-    )
+    for section, run_func, add_blank_lines in workers:
+        worker_mian_run(
+            section=section,
+            run_func=run_func,
+            logger=logger,
+            config=config,
+            add_blank_lines=add_blank_lines,
+        )
 
     logger.info("=" * 60)
     logger.info(f"{APP_NAME} 任务结束执行")

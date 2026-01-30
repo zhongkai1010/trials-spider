@@ -32,7 +32,7 @@ from utils.constants import (
 if TYPE_CHECKING:
     from playwright.sync_api import Page
 
-    from common.sqlite import SQLiteClient
+    from common.database import SQLiteClient
 
 
 @dataclass

@@ -10,7 +10,7 @@ import logging
 from configparser import ConfigParser
 from typing import Any, Dict, Optional
 
-from common.database import database_config_from_config
+from common.database import load_database_config
 from common.worker import worker_run
 from utils.config import load_scraper_config
 
@@ -22,7 +22,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # region 步骤1: 加载配置
     logger.info("步骤1: 加载配置")
     scraper_config = load_scraper_config(config, logger)
-    database_config = database_config_from_config(config)
+    database_config = load_database_config(config)
     logger.info("-" * 60)
     # endregion
 

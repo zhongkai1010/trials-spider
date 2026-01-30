@@ -220,7 +220,7 @@ def restore_handlers_from_config(
     _add_handlers_from_config(logger, restore_config)
 
 
-def get_log_config_from_config(
+def load_log_config(
     config: ConfigParser,
     section: Optional[str] = None,
     name: Optional[str] = None,
@@ -264,7 +264,7 @@ def get_logger_from_config(
     logger = logging.getLogger(__name__)
 
     try:
-        log_config = get_log_config_from_config(config, section)
+        log_config = load_log_config(config, section)
         logger = setup_logger_from_config(log_config)
     except Exception as exc:
         raise Exception(f"{section}: 获取日志对象失败: {exc}") from exc

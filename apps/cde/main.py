@@ -30,7 +30,7 @@ from apps.cde.database.db import (
     create_cde_trials_table,
 )
 from common.config import load_config
-from common.log import get_log_config_from_config, setup_logger_from_config
+from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
 from workers.archive import run as run_archive  # type: ignore
 from workers.check import run as run_check  # type: ignore
@@ -56,7 +56,7 @@ def main():
     config = load_config(config_path)
 
     # 获取日志配置
-    log_config = get_log_config_from_config(config, name=app_name, log_filename="cde.log")
+    log_config = load_log_config(config, name=app_name, log_filename="cde.log")
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)

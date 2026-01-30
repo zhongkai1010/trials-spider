@@ -12,7 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
+from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.worker import worker_run
 from utils.config import load_merge_config
 
@@ -77,7 +77,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     finally:
         # 恢复控制台 / 文件 handler 时，继续使用 merge 节点里的 log_filename
         worker_log_filename = merge_config.log_filename.strip() or None
-        log_config = get_log_config_from_config(config, section=section)
+        log_config = load_log_config(config, section=section)
         if worker_log_filename is not None:
             log_config = replace(log_config, log_filename=worker_log_filename)
         log_config = replace(log_config, clear_all=False)

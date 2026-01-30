@@ -2,7 +2,7 @@
 
 from typing import List
 
-from common.sqlite import SQLiteClient
+from common.database import SQLiteClient
 
 _CTR_TRIALS_DETAILS_FIELDS: List[str] = [
     "last_refreshed_date",

@@ -1,4 +1,4 @@
-"""CTR 页面下载单任务：浏览器生命周期、拉取未下载数据、打开页面、下载保存、批量更新 is_download。"""
+"""CTR 页面下载单任务: 浏览器生命周期, 拉取未下载数据, 打开页面, 下载保存, 批量更新 is_download."""
 
 import logging
 from pathlib import Path
@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 from common.browser import cleanup_browser_resources
 from common.browser_sync import create_browser_context_from_config
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from database.trials import (
     batch_update_ctr_trials_is_download,
     get_ctr_trials_undownloaded_data,
@@ -40,22 +40,32 @@ def task(
     start_index: int,
     end_index: int,
     thread_id: int,
-    database_path: str,
+    database_config: DatabaseConfig,
     base_url: str,
     download_path: Path,
     download_config: Dict[str, Any],
     logger: logging.Logger,
     trials_pbar: Optional[Any] = None,
 ) -> Dict[str, Any]:
-    """处理 [start_index, end_index) 范围内未下载试验：拉取数据、按批打开页面、下载保存、更新 is_download。
+    """处理 [start_index, end_index) 范围内未下载试验: 拉取数据, 按批打开页面, 下载保存, 更新 is_download.
 
-    end_index 为不包含的上界。
+    Args:
+        start_index: 起始索引(含).
+        end_index: 结束索引(不含).
+        thread_id: 线程编号.
+        database_config: 数据库配置(由 run 通过 database_config_from_config 得到).
+        base_url: 基础 URL.
+        download_path: 下载保存目录.
+        download_config: 下载配置(含 page_size, 超时等).
+        logger: 日志对象.
+        trials_pbar: 进度条, 可选.
+
+    Returns:
+        包含 thread_id, total_processed, success_count, error_count 等键的字典.
     """
     logger.info(format_thread_start(thread_id, start_index, end_index))
     download_path_abs = Path(download_path).resolve()
-    use_wal_mode = download_config.get("use_wal_mode", True)
-    db_config = DatabaseConfig(use_wal_mode=use_wal_mode, create_if_not_exists=False)
-    thread_db = SQLiteClient(database_path, db_config)
+    thread_db = SQLiteClient(database_config.database_path, database_config)
 
     try:
         limit = end_index - start_index

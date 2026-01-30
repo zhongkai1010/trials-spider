@@ -21,7 +21,7 @@ from playwright.async_api import async_playwright
 from common.browser import browser_config_from_config
 from common.file import write_status_value
 from common.log import (
-    get_log_config_from_config,
+    load_log_config,
     remove_console_handlers,
     restore_handlers_from_config,
 )
@@ -119,7 +119,6 @@ async def _run_async(
     # 步骤4: 并发执行抓取任务
     logger.info("步骤4: 并发执行抓取任务")
 
-    save_dir_path = Path(scraper_config.save_dir)
     remove_console_handlers(logger)
     total_processed = 0
     total_success = 0
@@ -136,7 +135,7 @@ async def _run_async(
                     CDE_TARGET_URL,
                     scraper_config,
                     browser_config,
-                    save_dir_path,
+                    total_pages,
                     logger,
                     playwright=playwright,
                     position=i,
@@ -182,7 +181,7 @@ async def _run_async(
         logger.info("-" * 60)
     finally:
         # 恢复控制台 / 文件 handler 时，继续使用 scraper 节点里的 log_filename
-        log_config = get_log_config_from_config(config, section)
+        log_config = load_log_config(config, section)
         log_config.clear_all = False
         if scraper_config.log_filename:
             log_config.log_filename = scraper_config.log_filename

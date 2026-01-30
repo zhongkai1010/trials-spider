@@ -16,7 +16,7 @@ from configparser import ConfigParser
 from typing import Any, Dict, List, Optional, Tuple
 
 from common.database import DatabaseConfig, SQLiteClient
-from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
+from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
 from database.trials import count_parsed_cde_trials
@@ -157,7 +157,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             except Exception:
                 pass
         # 恢复控制台 / 文件 handler 时，继续使用当前节点里的 log_filename
-        log_config = get_log_config_from_config(config, section)
+        log_config = load_log_config(config, section)
         log_config.clear_all = False
         worker_log_filename = config.get(section, "log_filename", fallback=None)
         if worker_log_filename is not None:

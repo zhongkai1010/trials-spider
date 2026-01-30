@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from common.database import SQLiteClient, database_config_from_config
+from common.database import SQLiteClient, load_database_config
 from common.worker import worker_run
 from database.institution import (
     get_cfdi_institutions_unupdated_count,
@@ -32,7 +32,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     archive_config = load_archive_config(config, config_path, logger)
-    database_config = database_config_from_config(config)
+    database_config = load_database_config(config)
     download_path = archive_config.download_path
     compare_path = archive_config.compare_path
 

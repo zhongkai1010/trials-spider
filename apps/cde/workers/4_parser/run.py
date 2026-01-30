@@ -16,9 +16,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.database import database_config_from_config
+from common.database import load_database_config
 from common.file import get_html_files
-from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
+from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
 from utils.config import load_parser_config
@@ -49,7 +49,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("步骤1: 加载配置和初始化")
 
     parser_config = load_parser_config(config, logger)
-    database_config = database_config_from_config(config)
+    database_config = load_database_config(config)
     parser_dir = parser_config.parser_dir
     ignore_file = parser_config.ignore_file
     thread_count = max(1, parser_config.thread_count)
@@ -179,7 +179,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             except Exception:
                 pass
         # 恢复控制台 / 文件 handler 时，继续使用当前节点里的 log_filename
-        log_config = get_log_config_from_config(config, section)
+        log_config = load_log_config(config, section)
         log_config.clear_all = False
         worker_log_filename = config.get(section, "log_filename", fallback=None)
         if worker_log_filename is not None:

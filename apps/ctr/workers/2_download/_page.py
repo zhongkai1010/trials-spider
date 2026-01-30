@@ -24,7 +24,7 @@ from ._log_fmt import format_download_error
 if TYPE_CHECKING:
     from playwright.sync_api import BrowserContext, Page
 
-    from common.sqlite import SQLiteClient
+    from common.database import SQLiteClient
 
 
 def _filter_script_tags(content: str) -> str:

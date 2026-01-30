@@ -202,13 +202,38 @@ def worker_run_async(
     # 记录任务开始日志
     logger.info(f"[{name}] 开始执行")
     logger.info("-" * 60)
-
-    # 执行异步抓取任务
-    result = asyncio.run(run_func(section, config, logger))
-
-    # 记录任务结束日志
-    logger.info("-" * 60)
-    logger.info(f"[{name}] 结束执行")
+    result = {
+        "ok": False,
+        "total": 0,
+        "inserted": 0,
+        "skipped": 0,
+        "error": 0,
+    }
+    try:
+        # 执行异步抓取任务
+        result = asyncio.run(run_func(section, config, logger))
+    except KeyboardInterrupt:
+        logger.warning(f"[{name}] 任务被用户中断")
+        result = {
+            "ok": False,
+            "total": 0,
+            "inserted": 0,
+            "skipped": 0,
+            "error": 1,
+        }
+    except Exception as e:
+        logger.error(f"[{name}] 任务执行失败: {e}", exc_info=True)
+        result = {
+            "ok": False,
+            "total": 0,
+            "inserted": 0,
+            "skipped": 0,
+            "error": 1,
+        }
+    finally:
+        logger.info("-" * 60)
+        logger.info(f"[{name}] 结束执行")
+        logger.info("-" * 60)
 
     return result
 
@@ -239,12 +264,38 @@ def worker_run(
     logger.info(f"[{name}] 开始执行")
     logger.info("-" * 60)
 
+    result = {
+        "ok": False,
+        "total": 0,
+        "inserted": 0,
+        "skipped": 0,
+        "error": 0,
+    }
     # 执行任务
-    result = run_func(section, config, logger)
-
-    # 记录任务结束日志
-    logger.info("-" * 60)
-    logger.info(f"[{name}] 结束执行")
+    try:
+        result = run_func(section, config, logger)
+    except KeyboardInterrupt:
+        logger.warning(f"[{name}] 任务被用户中断")
+        result = {
+            "ok": False,
+            "total": 0,
+            "inserted": 0,
+            "skipped": 0,
+            "error": 1,
+        }
+    except Exception as e:
+        logger.error(f"[{name}] 任务执行失败: {e}", exc_info=True)
+        result = {
+            "ok": False,
+            "total": 0,
+            "inserted": 0,
+            "skipped": 0,
+            "error": 1,
+        }
+    finally:
+        logger.info("-" * 60)
+        logger.info(f"[{name}] 结束执行")
+        logger.info("-" * 60)
 
     return result
 

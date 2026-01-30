@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 from common.config import load_config
-from common.log import get_log_config_from_config, setup_logger_from_config
+from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
 from constants import APP_NAME
 from database.db import table_creators
@@ -50,7 +50,7 @@ def main():
     config = load_config(config_path)
 
     # 获取日志配置并初始化
-    log_config = get_log_config_from_config(config, name=APP_NAME, log_filename="cfdi.log")
+    log_config = load_log_config(config, name=APP_NAME, log_filename="cfdi.log")
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)

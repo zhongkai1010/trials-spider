@@ -15,8 +15,8 @@ from contextlib import closing
 from dataclasses import replace
 from typing import Any, Dict, Optional
 
-from common.database import SQLiteClient, database_config_from_config
-from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
+from common.database import SQLiteClient, load_database_config
+from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
 from database.investigator import get_all_institutions_with_investigators
@@ -31,7 +31,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("步骤1: 加载配置和初始化")
 
     investigator_config = load_investigator_config(config, logger)
-    database_config = database_config_from_config(config)
+    database_config = load_database_config(config)
     thread_count = investigator_config.thread_count
     logger.info("-" * 60)
     # endregion
@@ -106,7 +106,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     finally:
         worker_log_filename = (investigator_config.log_filename or "").strip() or None
-        log_config = get_log_config_from_config(config, section=section)
+        log_config = load_log_config(config, section=section)
         if worker_log_filename is not None:
             log_config = replace(log_config, log_filename=worker_log_filename)
         log_config = replace(log_config, clear_all=False)

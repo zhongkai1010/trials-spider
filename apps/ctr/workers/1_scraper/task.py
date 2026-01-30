@@ -1,4 +1,4 @@
-"""CTR 抓取任务：按页范围多线程处理。"""
+"""CTR 抓取任务: 按页范围多线程处理."""
 
 import contextlib
 import logging
@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 from common.browser import is_browser_connection_error
 from common.browser_sync import create_browser_context_from_config, create_browser_page
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
 from utils.browser import browser_resource_manager
 from utils.constants import (
     RESULT_KEY_END_PAGE,
@@ -59,25 +59,32 @@ def process_pages_range(
     start_page: int,
     end_page: int,
     thread_id: int,
-    database_path: str,
-    base_url: str,
+    database_config: DatabaseConfig,
     scraper_config: Dict[str, Any],
     pages_pbar: Optional[Any],
     logger: logging.Logger,
 ) -> Dict:
-    use_wal_mode = scraper_config.get("use_wal_mode", True)
+    """按页范围执行抓取任务.
+
+    Args:
+        start_page: 起始页(含).
+        end_page: 结束页(含).
+        thread_id: 线程编号.
+        database_config: 数据库配置(由 run 通过 database_config_from_config 得到).
+        scraper_config: 抓取配置(含 base_url, 超时等).
+        pages_pbar: 进度条, 可选.
+        logger: 日志对象.
+
+    Returns:
+        包含 thread_id, total_processed, success_count, error_count 等键的字典.
+    """
     use_batch = scraper_config.get("db_batch_enabled", True)
     page_load_delay = scraper_config.get("sleep_page_load_delay", 1.0)
-    busy_timeout_ms = scraper_config.get("busy_timeout_ms", 30000)
+    base_url = scraper_config.get("base_url", "")
 
     logger.info("  %s", format_page_range_start(thread_id, start_page, end_page))
 
-    db_config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=True,
-        busy_timeout_ms=busy_timeout_ms,
-    )
-    with contextlib.closing(SQLiteClient(database_path, db_config)) as thread_db:
+    with contextlib.closing(SQLiteClient(database_config.database_path, database_config)) as thread_db:
         processed_count = 0
         total_success = 0
         total_error = 0

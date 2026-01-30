@@ -1,4 +1,4 @@
-"""CTR 解析任务：按文件范围多线程处理。"""
+"""CTR 解析任务: 按文件范围多线程处理."""
 
 import logging
 import shutil
@@ -9,8 +9,8 @@ from pathlib import Path
 from queue import Full, Queue
 from typing import Dict, List, Optional, Tuple
 
+from common.database import DatabaseConfig, SQLiteClient
 from common.file import delete_file, get_file_content
-from common.sqlite import DatabaseConfig, SQLiteClient
 from database.trials_details import (
     insert_or_replace_ctr_trials_details,
     update_ctr_trials_details_is_parsed,
@@ -64,7 +64,7 @@ def process_single_file(
                 save_path_obj = Path(options.save_path)
                 save_path_obj.mkdir(parents=True, exist_ok=True)
                 dest = save_path_obj / file.name
-                shutil.copy2(file, dest)
+                shutil.copy2(str(file), str(dest))
             except OSError as e:
                 log.error("  %s", format_file_save_error(options.save_path, str(e)))
 

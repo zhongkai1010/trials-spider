@@ -473,7 +473,7 @@ def initialize_database_and_table(
         raise Exception(f"initialize_database_and_table: 数据库初始化失败: {e}") from e
 
 
-def database_config_from_config(config: ConfigParser) -> DatabaseConfig:
+def load_database_config(config: ConfigParser) -> DatabaseConfig:
     """从配置文件中加载数据库配置"""
     database_config = DatabaseConfig()
     database_config.database_path = config.get(DATABASE_SECTION, DATABASE_PATH, fallback="")

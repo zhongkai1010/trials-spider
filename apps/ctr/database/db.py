@@ -1,13 +1,26 @@
-"""CTR 数据库初始化与表结构创建。"""
+"""CTR 数据库初始化与表结构创建.
 
+供 common.worker.run_with_database 使用的表创建函数在此定义.
+"""
+
+import logging
 import sqlite3
-from pathlib import Path
 
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
+
+
+def create_ctr_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 ctr_trials 表(如果不存在). 供 run_with_database 调用."""
+    _create_ctr_trials_table(db)
+
+
+def create_ctr_trials_details_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 ctr_trials_details 表(如果不存在). 供 run_with_database 调用."""
+    _create_ctr_trials_details_table(db)
 
 
 def _create_ctr_trials_table(db: SQLiteClient) -> None:
-    """创建 ctr_trials 表（如果不存在）。"""
+    """创建 ctr_trials 表(如果不存在)."""
     sql = """
     CREATE TABLE IF NOT EXISTS ctr_trials (
         registration_number TEXT PRIMARY KEY,
@@ -25,7 +38,7 @@ def _create_ctr_trials_table(db: SQLiteClient) -> None:
 
 
 def _create_ctr_trials_details_table(db: SQLiteClient) -> None:
-    """创建 ctr_trials_details 表（如果不存在）。"""
+    """创建 ctr_trials_details 表(如果不存在)."""
     sql = """
     CREATE TABLE IF NOT EXISTS ctr_trials_details (
         registration_number TEXT PRIMARY KEY,
@@ -139,49 +152,3 @@ def _create_ctr_trials_details_table(db: SQLiteClient) -> None:
         )
     except sqlite3.OperationalError:
         pass
-
-
-def initialize_database_and_table(
-    logger,
-    database_path: Path,
-    create_if_not_exists: bool = True,
-    use_wal_mode: bool = True,
-    busy_timeout_ms: int = 30000,
-) -> str:
-    """初始化数据库和表结构（ctr_trials、ctr_trials_details）。
-
-    Args:
-        logger: 日志对象
-        database_path: 数据库文件路径
-        create_if_not_exists: 如果数据库不存在是否创建
-        use_wal_mode: 是否启用 WAL 模式
-        busy_timeout_ms: 数据库锁定等待超时（毫秒）
-
-    Returns:
-        数据库路径字符串
-
-    Raises:
-        RuntimeError: 数据库初始化失败
-    """
-    database_path_str = str(database_path)
-    database_path.parent.mkdir(parents=True, exist_ok=True)
-
-    try:
-        config = DatabaseConfig(
-            use_wal_mode=use_wal_mode,
-            create_if_not_exists=create_if_not_exists,
-            busy_timeout_ms=busy_timeout_ms,
-        )
-        db = SQLiteClient(database_path_str, config)
-        logger.info("  数据库连接初始化完成")
-
-        _create_ctr_trials_table(db)
-        _create_ctr_trials_details_table(db)
-        logger.info("  数据库表结构初始化完成")
-        db.close()
-    except (sqlite3.OperationalError, sqlite3.DatabaseError, OSError) as e:
-        msg = f"数据库初始化失败: {e}"
-        logger.error("  %s", msg)
-        raise RuntimeError(msg) from e
-
-    return database_path_str

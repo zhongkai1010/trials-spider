@@ -12,7 +12,7 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from common.database import database_config_from_config
+from common.database import load_database_config
 from common.worker import worker_run
 from utils.config import load_change_config
 
@@ -26,7 +26,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     change_config = load_change_config(config, config_path, logger)
-    database_config = database_config_from_config(config)
+    database_config = load_database_config(config)
 
     compare_dir = change_config.compare_dir
     logger.info("-" * 60)
