@@ -18,12 +18,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Set
 
-from constants import APP_NAME
-
 from common.database import DatabaseConfig, SQLiteClient
+from constants import APP_NAME
 from database.deletion_log import deletion_log_exists, insert_deletion_log
 from database.trials import fetch_all_registration_numbers
-
 from utils.config import load_unregister_config
 
 _DATE_SUBDIR_PATTERN = re.compile(r"^\d{8}$")
@@ -140,7 +138,7 @@ def _run(logger: logging.Logger, config: ConfigParser) -> Dict[str, Any]:
     error_count = 0
 
     try:
-        with closing(SQLiteClient(str(database_path), db_config)) as db:
+        with closing(SQLiteClient(database_path_str, db_config)) as db:
             for reg_num in unregistered_numbers:
                 try:
                     # 检查是否已存在（避免重复插入）

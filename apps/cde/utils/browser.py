@@ -10,12 +10,10 @@ from typing import Any
 
 from playwright.async_api import async_playwright
 
+from apps.cde.utils.check import is_html_complete
+from apps.cde.utils.file import get_filename_async
 from common.browser import BrowserConfig
 from common.browser_asyn import create_browser, create_context_and_goto
-
-from apps.cde.utils.file import get_filename_async
-
-from apps.cde.utils.check import is_html_complete
 
 
 async def get_trial_total_count_async(browser_config: BrowserConfig, logger: logging.Logger) -> int:

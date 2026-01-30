@@ -4,9 +4,9 @@
 提供统一的日志配置和管理功能，供所有 apps 子程序使用。
 """
 
+import logging
 from configparser import ConfigParser
 from dataclasses import dataclass
-import logging
 from pathlib import Path
 from typing import Optional
 
@@ -222,12 +222,12 @@ def restore_handlers_from_config(
 def get_log_config_from_config(
     config: ConfigParser,
     section: Optional[str] = None,
+    log_filename: Optional[str] = "app.log",
 ) -> LogConfig:
     """
     从配置文件中获取日志配置
     """
     name = __name__
-    log_filename = "app.log"
     if section is not None:
         name = config.get(section, WORKER_NAME)
         log_filename = config.get(section, WORKER_LOG_FILENAME, fallback=f"{section}_log.log")
@@ -239,7 +239,7 @@ def get_log_config_from_config(
             console=config.getboolean(LOG_SECTION, LOG_CONSOLE, fallback=True),
             file=config.getboolean(LOG_SECTION, LOG_FILE, fallback=True),
             log_dir=config.get(LOG_SECTION, LOG_DIR, fallback=""),
-            log_filename=log_filename,
+            log_filename=log_filename if log_filename is not None else "app.log",
             encoding=config.get(LOG_SECTION, LOG_ENCODING, fallback="utf-8"),
             append_mode=config.getboolean(LOG_SECTION, LOG_APPEND_MODE, fallback=False),
             clear_all=config.getboolean(LOG_SECTION, LOG_CLEAR_ALL, fallback=True),

@@ -6,7 +6,6 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 
 from common.sqlite import SQLiteClient
-
 from utils.constants import DEFAULT_EMPTY_STRING, FIELD_REGISTRATION_NUMBER
 
 BATCH_OPERATION_MAX_RETRIES = 3

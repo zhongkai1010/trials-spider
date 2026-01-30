@@ -5,7 +5,6 @@
 
 from typing import Dict
 
-
 # 需要检查的信息部分标题
 REQUIRED_SECTIONS = [
     ("一、题目和背景信息", "题目和背景信息"),

@@ -62,4 +62,6 @@ CDE_TRIALS_CHANGELOG_TRACK_FIELDS: list[str] = [
 ]
 
 # cde_trials_changelog 表：跟踪字段中的整型字段名集合
-CDE_TRIALS_CHANGELOG_INT_FIELDS: frozenset[str] = frozenset({"current_enrollment_domestic", "current_enrollment_foreign"})
+CDE_TRIALS_CHANGELOG_INT_FIELDS: frozenset[str] = frozenset(
+    {"current_enrollment_domestic", "current_enrollment_foreign"}
+)

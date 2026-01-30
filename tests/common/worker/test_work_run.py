@@ -1,11 +1,10 @@
 import logging
 from pathlib import Path
 from typing import Any, Dict, Optional
-from common.worker import worker_run
 
 from common.config import load_config
-
 from common.log import LogConfig, setup_logger_from_config
+from common.worker import worker_run
 
 
 def run_func(section: str, config: Dict[str, Dict[str, Any]], logger: Optional[logging.Logger]) -> Dict[str, Any]:

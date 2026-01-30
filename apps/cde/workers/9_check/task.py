@@ -11,7 +11,6 @@ from tqdm import tqdm
 
 from common.file import get_file_content
 from constants import APP_NAME
-
 from utils.check import is_html_complete
 from utils.types import CheckConfig
 

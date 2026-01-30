@@ -15,7 +15,6 @@ from typing import Any, Dict, Union
 from tqdm import tqdm
 
 from common.sqlite import DatabaseConfig, SQLiteClient
-
 from utils.database import (
     check_name_exists,
     fetch_cfdi_institution_names,

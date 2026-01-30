@@ -13,15 +13,13 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
-from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from common.database import DatabaseConfig, SQLiteClient
+from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
+from common.thread import split_tasks
 from constants import APP_NAME
 from database.trials import count_parsed_cde_trials
-
-from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
-from common.database import DatabaseConfig, SQLiteClient
-from common.thread import split_tasks
 from utils.config import load_investigator_config
 
 from .task import task

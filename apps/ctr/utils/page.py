@@ -2,35 +2,36 @@
 
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Literal, Optional, Tuple, cast
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from common.browser import clean_text, validate_url, validate_page_number, build_safe_url
+from common.browser import build_safe_url, clean_text, validate_page_number, validate_url
 from database.trials import save_page_data
 from utils.constants import (
-    URL_PARAM_PAGE,
-    TABLE_SELECTOR,
+    CELL_SELECTOR,
+    COLUMN_3_INSTITUTION_INDEX,
+    COLUMN_3_SPLIT_SEPARATOR,
+    DEFAULT_EMPTY_STRING,
+    DEFAULT_PAGE_LOAD_STRATEGY,
+    FIELD_ID,
+    FIELD_INSTITUTION,
+    FIELD_REGISTRATION_NUMBER,
+    FIELD_REGISTRATION_TIME,
+    FIELD_RESEARCH_TITLE,
+    FIELD_RESEARCH_TYPE,
     PAGE_LOAD_STATE_DOMCONTENTLOADED,
     PAGE_LOAD_STATE_LOAD,
     PAGE_LOAD_STATE_NETWORKIDLE,
-    DEFAULT_PAGE_LOAD_STRATEGY,
-    CELL_SELECTOR,
+    TABLE_SELECTOR,
+    URL_PARAM_PAGE,
     URL_PARAM_PROJ_PREFIX,
     URL_PARAM_SEPARATOR,
-    COLUMN_3_SPLIT_SEPARATOR,
-    COLUMN_3_INSTITUTION_INDEX,
-    DEFAULT_EMPTY_STRING,
-    FIELD_REGISTRATION_NUMBER,
-    FIELD_RESEARCH_TITLE,
-    FIELD_INSTITUTION,
-    FIELD_ID,
-    FIELD_RESEARCH_TYPE,
-    FIELD_REGISTRATION_TIME,
 )
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
+
     from common.sqlite import SQLiteClient
 
 

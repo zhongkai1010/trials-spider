@@ -19,7 +19,6 @@ from typing import Any, Dict
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.sqlite import DatabaseConfig, SQLiteClient
 from common.thread import split_tasks
-
 from constants import APP_NAME
 from database.investigator import get_all_institutions_with_investigators
 from utils.config import initialize_database_if_needed, load_investigator_config

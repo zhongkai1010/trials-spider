@@ -11,15 +11,13 @@
 
 from typing import Any, Dict, Tuple
 
-
-from playwright.sync_api import BrowserContext, Page, Playwright
-from playwright.sync_api import Browser
+from playwright.sync_api import Browser, BrowserContext, Page, Playwright
 
 from common.browser import (
-    BrowserConfig,
     ANTIDETECT_CDP_SCRIPT,
     ANTIDETECT_INIT_SCRIPT,
     DEFAULT_PAGE_HEADERS,
+    BrowserConfig,
     browser_config_from_dict,
 )
 

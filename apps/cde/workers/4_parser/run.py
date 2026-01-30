@@ -16,9 +16,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from typing import Any, Dict, List, Tuple
 
+from common.database import database_config_from_config
 from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
-from common.database import database_config_from_config
 from constants import APP_NAME
 from utils.config import load_parser_config
 from utils.file import get_html_files

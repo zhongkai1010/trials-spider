@@ -1,4 +1,6 @@
-"""从 cde_trials 单条记录解析出 cde_trials_institutions、cde_trials_investigators、cde_trials_sponsors 的待 upsert 数据。"""
+"""从 cde_trials 单条记录解析出 cde_trials_institutions、cde_trials_investigators、
+cde_trials_sponsors 的待 upsert 数据。
+"""
 
 from typing import Any, Dict, List
 

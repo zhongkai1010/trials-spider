@@ -21,11 +21,11 @@ from utils.log import (
     format_data_insert_success,
     format_data_update_success,
     format_file_process_error,
+    format_file_process_error_simple,
     format_file_process_failed,
     format_file_process_skipped,
     format_file_process_success,
     format_file_save_error,
-    format_file_process_error_simple,
 )
 
 

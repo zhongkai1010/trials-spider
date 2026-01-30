@@ -1,10 +1,9 @@
-from configparser import ConfigParser
-from dataclasses import dataclass
 import logging
-from pathlib import Path
-
 import sqlite3
 import time
+from configparser import ConfigParser
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, TypeVar, Union
 
 from common.constants import (

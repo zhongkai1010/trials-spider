@@ -12,8 +12,8 @@ INSTITUTION_ROOT = PROJECT_ROOT / "apps" / "institution"
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(INSTITUTION_ROOT))
 
-from utils.config import build_config, load_config
 from common.log import setup_logger_from_config
+from utils.config import build_config, load_config
 
 APP_NAME = "临床试验机构名称清理与映射"
 

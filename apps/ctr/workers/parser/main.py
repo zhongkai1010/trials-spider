@@ -6,8 +6,8 @@ from pathlib import Path
 
 from common.config import load_config
 from common.log import log_worker_result, log_worker_start, setup_logger_from_config
-
 from constants import APP_NAME
+
 from .run import run
 
 

@@ -14,8 +14,8 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 
-from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
 from common.database import DatabaseConfig
+from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
 from constants import APP_NAME
 from utils.compare import save_compared_pair
 from utils.config import load_compare_config

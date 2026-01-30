@@ -1,6 +1,7 @@
-from common.config import load_config
 import os
 from pathlib import Path
+
+from common.config import load_config
 
 
 def print_dict(d, prefix=""):

@@ -17,8 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict
 
-from constants import APP_NAME
 from common.sqlite import DatabaseConfig, SQLiteClient
+from constants import APP_NAME
 from database.institution import (
     get_cfdi_institutions_unupdated_count,
     reset_all_institutions_is_update,

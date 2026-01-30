@@ -4,9 +4,9 @@
 提供地址解析功能，提取省市区信息。
 """
 
-import cpca
-
 from typing import Optional, Tuple
+
+import cpca
 
 
 def parse_address(address: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:

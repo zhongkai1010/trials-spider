@@ -1,8 +1,9 @@
 import logging
 import os
-from typing import Any, Dict, Optional
-from common.worker import worker_main
 from pathlib import Path
+from typing import Any, Dict, Optional
+
+from common.worker import worker_main
 
 
 def run_func(section: str, config: Dict[str, Dict[str, Any]], logger: Optional[logging.Logger]) -> Dict[str, Any]:

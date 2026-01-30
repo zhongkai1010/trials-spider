@@ -20,25 +20,62 @@ import os
 import sys
 from pathlib import Path
 
+from apps.cde.database.db import (
+    create_cde_trials_change_logs_table,
+    create_cde_trials_deletion_logs_table,
+    create_cde_trials_indexes,
+    create_cde_trials_institutions_table,
+    create_cde_trials_investigators_table,
+    create_cde_trials_sponsors_table,
+    create_cde_trials_table,
+)
+from common.config import load_config
+from common.database import database_config_from_config, initialize_database_and_table
+from common.log import get_log_config_from_config, setup_logger_from_config
 from common.worker import worker_mian_run
-
-from workers.scraper import run as run_scraper  # type: ignore
-from workers.update import run as run_update  # type: ignore
-from workers.erratum import run as run_erratum  # type: ignore
-from workers.parser import run as run_parser  # type: ignore
-from workers.institution import run as run_institution  # type: ignore
-from workers.investigator import run as run_investigator  # type: ignore
-from workers.sponsor import run as run_sponsor  # type: ignore
 from workers.archive import run as run_archive  # type: ignore
 from workers.check import run as run_check  # type: ignore
 from workers.compare import run as run_compare  # type: ignore
-from workers.unregister import run as run_unregister  # type: ignore
+from workers.erratum import run as run_erratum  # type: ignore
+from workers.institution import run as run_institution  # type: ignore
+from workers.investigator import run as run_investigator  # type: ignore
 from workers.merge import run as run_merge  # type: ignore
+from workers.parser import run as run_parser  # type: ignore
+from workers.scraper import run as run_scraper  # type: ignore
+from workers.sponsor import run as run_sponsor  # type: ignore
+from workers.unregister import run as run_unregister  # type: ignore
+from workers.update import run as run_update  # type: ignore
 
 
 def main():
     """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
+
+    # 加载配置文件
     config_path = Path(__file__).parent / "config.ini"
+    config = load_config(config_path)
+
+    # 获取日志配置
+    log_config = get_log_config_from_config(config)
+    logger = setup_logger_from_config(log_config)
+
+    logger.info("=" * 60)
+    logger.info("药物临床试验登记与公示平台数据采集任务开始执行")
+    logger.info("=" * 60)
+
+    # 获取数据库配置
+    dataabse_config = database_config_from_config(config)
+    table_creators = [
+        create_cde_trials_table,
+        create_cde_trials_change_logs_table,
+        create_cde_trials_deletion_logs_table,
+        create_cde_trials_institutions_table,
+        create_cde_trials_investigators_table,
+        create_cde_trials_sponsors_table,
+        create_cde_trials_indexes,
+    ]
+    logger.info("  初始化数据库表结构")
+    initialize_database_and_table(dataabse_config, table_creators, logger)
+    logger.info("  数据库表结构初始化完成")
 
     workers = [
         ("scraper", run_scraper, True),
@@ -62,6 +99,10 @@ def main():
             config_path=config_path,
             add_blank_lines=add_blank_lines,
         )
+
+    logger.info("=" * 60)
+    logger.info("药物临床试验登记与公示平台数据采集任务结束执行")
+    logger.info("=" * 60)
 
 
 if __name__ == "__main__":

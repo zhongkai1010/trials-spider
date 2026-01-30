@@ -18,8 +18,8 @@ from configparser import ConfigParser
 from datetime import datetime
 from typing import Any, Dict
 
-from constants import APP_NAME
 from common.database import DatabaseConfig, SQLiteClient
+from constants import APP_NAME
 from utils.config import load_archive_config, load_update_config
 from utils.file import get_html_files
 from utils.status import read_status_value

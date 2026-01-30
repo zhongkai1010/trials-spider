@@ -9,10 +9,9 @@ from typing import Any, Dict, List, Tuple
 
 from tqdm import tqdm
 
-from constants import APP_NAME
-
 from common.browser import BrowserConfig
 from common.browser_asyn import create_browser, create_context_and_goto
+from constants import APP_NAME
 from utils.browser import fetch_single_page_once
 from utils.file import flush_file_buffer
 from utils.types import UpdateConfig

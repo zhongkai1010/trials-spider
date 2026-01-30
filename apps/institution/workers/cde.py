@@ -8,8 +8,8 @@ CDE 机构名称写入 map_site_names 的 worker
 - 每个线程使用独立的进度条
 """
 
-import logging
 import json
+import logging
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -18,7 +18,6 @@ from typing import Any, Dict, Union
 from tqdm import tqdm
 
 from common.sqlite import DatabaseConfig, SQLiteClient
-
 from utils.database import (
     check_name_exists,
     count_cde_trials_rows_to_process,

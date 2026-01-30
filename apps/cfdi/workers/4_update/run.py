@@ -24,7 +24,7 @@ from database.institution import (
     get_cfdi_institutions_unupdated_count_drug,
     get_cfdi_institutions_unupdated_count_medical_device,
 )
-from utils.config import initialize_database_if_needed, load_update_config
+from utils.config import load_update_config
 
 from .task import task_drug, task_medical_device
 

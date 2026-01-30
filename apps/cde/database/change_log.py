@@ -15,7 +15,8 @@ def upsert_cde_trials_change_log(db: SQLiteClient, row: Dict[str, Any]) -> None:
 
     Args:
         db: SQLite 客户端对象
-        row: 包含变更日志数据的字典，必须包含 registration_number、source_date、compare_date、source_file_path、compare_file_path
+        row: 变更日志字典，须含 registration_number、source_date、compare_date、
+            source_file_path、compare_file_path
     """
     registration_number = row.get("registration_number")
     source_date = row.get("source_date")

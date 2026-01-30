@@ -1,134 +1,22 @@
 """浏览器操作工具模块（异步）
 
 基于 common.browser 的异步版本，使用 Playwright async_api。
-仅保留 create_browser、create_context_and_goto，参考 async_browser 还原以避免空白页。
+仅保留 create_browser、create_context_and_goto；CDP/init 脚本与请求头复用 common.browser 常量。
 """
 
-from typing import Any, Dict, Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Dict, Tuple
 
 from playwright.async_api import BrowserContext, Page, Playwright
 
-from common.browser import BrowserConfig
+from common.browser import (
+    ANTIDETECT_CDP_SCRIPT,
+    ANTIDETECT_INIT_SCRIPT,
+    DEFAULT_PAGE_HEADERS,
+    BrowserConfig,
+)
 
 if TYPE_CHECKING:
     from playwright.async_api import Browser
-
-# 与参考文件 async_browser 中 create_browser_context 的 CDP 注入一致（精简，避免空白页）
-_CDP_SCRIPT = """
-(function() {
-    Object.defineProperty(navigator, 'webdriver', {
-        get: () => false, configurable: true, enumerable: false
-    });
-    try {
-        delete navigator.__proto__.webdriver;
-        delete navigator.webdriver;
-    } catch(e) {}
-    Object.defineProperty(document, '$cdc_', { get: () => undefined, configurable: true });
-    Object.defineProperty(document, '$chrome_asyncScriptInfo', { get: () => undefined, configurable: true });
-})();
-"""
-
-# 与参考文件一致的 init 脚本
-_ANTIDETECT_INIT_SCRIPT = """
-// ============ WebDriver 反检测脚本 ============
-const webdriverDesc = Object.getOwnPropertyDescriptor(navigator, 'webdriver');
-if (!webdriverDesc || webdriverDesc.get) {
-    Object.defineProperty(navigator, 'webdriver', {
-        get: () => false,
-        configurable: true,
-        enumerable: false
-    });
-}
-try {
-    delete navigator.__proto__.webdriver;
-    delete navigator.webdriver;
-    if (window.navigator) {
-        delete window.navigator.webdriver;
-    }
-} catch (e) {}
-
-Object.defineProperty(Object.prototype, '__webdriver', {
-    get: () => false,
-    configurable: true,
-    enumerable: false
-});
-
-try {
-    Object.keys(window).forEach(key => {
-        if (key.toLowerCase().includes('selenium') ||
-            key.toLowerCase().includes('webdriver') ||
-            key.toLowerCase().includes('driver')) {
-            try { delete window[key]; } catch (e) {}
-        }
-    });
-} catch (e) {}
-
-window.chrome = {
-    runtime: {},
-    loadTimes: function() {
-        return {
-            commitLoadTime: Date.now() / 1000,
-            connectionInfo: 'http/1.1',
-            finishDocumentLoadTime: Date.now() / 1000,
-            finishLoadTime: Date.now() / 1000,
-            firstPaintAfterLoadTime: 0,
-            firstPaintTime: Date.now() / 1000,
-            navigationType: 'Other',
-            npnNegotiatedProtocol: 'unknown',
-            requestTime: Date.now() / 1000,
-            startLoadTime: Date.now() / 1000,
-            wasAlternateProtocolAvailable: false,
-            wasFetchedViaSpdy: false,
-            wasNpnNegotiated: false
-        };
-    },
-    csi: function() {
-        return { startE: Date.now(), onloadT: Date.now(), pageT: Date.now(), tran: 15 };
-    },
-    app: { isInstalled: false }
-};
-
-const originalQuery = window.navigator.permissions.query;
-window.navigator.permissions.query = (parameters) => {
-    if (parameters.name === 'notifications') {
-        if (typeof window.Notification !== 'undefined') {
-            return Promise.resolve({ state: window.Notification.permission || 'default' });
-        }
-        return Promise.resolve({ state: 'default' });
-    }
-    return originalQuery(parameters);
-};
-
-Object.defineProperty(navigator, 'languages', {
-    get: () => ['zh-CN', 'zh', 'en', 'en-US'],
-    configurable: true
-});
-
-Object.defineProperty(document, '$cdc_', { get: () => undefined, configurable: true });
-Object.defineProperty(document, '$chrome_asyncScriptInfo', { get: () => undefined, configurable: true });
-if (window.navigator.driver) {
-    delete window.navigator.driver;
-}
-Object.defineProperty(navigator, 'webdriver', {
-    get: () => false,
-    configurable: true,
-    enumerable: false,
-    writable: false
-});
-"""
-
-# 与参考文件 create_browser_page_async 一致的请求头
-_DEFAULT_PAGE_HEADERS = {
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-    "Accept-Encoding": "gzip, deflate, br",
-    "DNT": "1",
-    "Connection": "keep-alive",
-    "Upgrade-Insecure-Requests": "1",
-    "Sec-Fetch-Dest": "document",
-    "Sec-Fetch-Mode": "navigate",
-    "Sec-Fetch-Site": "none",
-}
 
 
 async def create_browser(playwright: Playwright, browser_config: BrowserConfig) -> "Browser":
@@ -174,27 +62,27 @@ async def create_browser_context(
 
     context = await browser.new_context(**context_options)
 
-    # 与参考文件一致的 CDP 注入（精简脚本）
+    # CDP 注入（与 common.browser 一致）
     try:
         temp_page = await context.new_page()
         cdp_session = getattr(temp_page.context, "_cdp_session", None)
         if cdp_session:
             cdp_session.send(
                 "Page.addScriptToEvaluateOnNewDocument",
-                {"source": _CDP_SCRIPT},
+                {"source": ANTIDETECT_CDP_SCRIPT},
             )
         await temp_page.close()
     except Exception:
         pass
 
-    await context.add_init_script(_ANTIDETECT_INIT_SCRIPT)
+    await context.add_init_script(ANTIDETECT_INIT_SCRIPT)
     return context
 
 
 async def create_browser_page(context: BrowserContext) -> Page:
-    """初始化浏览器页面（异步）。与参考文件 create_browser_page_async 一致的请求头。"""
+    """初始化浏览器页面（异步）。使用 common.browser.DEFAULT_PAGE_HEADERS。"""
     page = await context.new_page()
-    await page.set_extra_http_headers(_DEFAULT_PAGE_HEADERS)
+    await page.set_extra_http_headers(DEFAULT_PAGE_HEADERS)
     return page
 
 
@@ -209,7 +97,7 @@ async def create_context_and_goto(
     context = await create_browser_context(browser, browser_config)
     page = await create_browser_page(context)
     page_timeout = browser_config.page_timeout
-    await page.goto(url, wait_until="load", timeout=page_timeout)
+    await page.goto(url, wait_until="networkidle", timeout=page_timeout)
     return context, page
 
 

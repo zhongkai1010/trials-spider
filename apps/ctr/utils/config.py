@@ -4,7 +4,6 @@ import configparser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, TypedDict
 
-
 # scraper 默认值
 DEFAULT_START_PAGE = 1
 DEFAULT_END_PAGE = 10

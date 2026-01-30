@@ -7,7 +7,7 @@
 
 from typing import Dict, List, Optional
 
-from playwright.sync_api import Playwright, BrowserContext, Browser
+from playwright.sync_api import Browser, BrowserContext, Playwright
 
 
 def _inject_anti_detection_scripts(context: BrowserContext):

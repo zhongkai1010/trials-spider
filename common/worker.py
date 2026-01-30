@@ -1,10 +1,11 @@
-from configparser import ConfigParser
 import configparser
 import logging
 import os
 import sys
+from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Optional
+
 from common.config import get_config_worker_name, load_config
 from common.constants import (
     DATABASE_BUSY_TIMEOUT_MS,
@@ -14,18 +15,16 @@ from common.constants import (
     DATABASE_PATH,
     DATABASE_SECTION,
     DATABASE_USE_WAL_MODE,
-    RESULT_TOTAL,
-    RESULT_INSERTED,
-    RESULT_SKIPPED,
     RESULT_ERROR,
+    RESULT_INSERTED,
     RESULT_OK,
+    RESULT_SKIPPED,
+    RESULT_TOTAL,
     WORKER_ENABLED,
     WORKER_NAME,
 )
-
-from common.log import get_logger_from_config
-
 from common.database import DatabaseConfig, TableCreator, initialize_database_and_table
+from common.log import get_logger_from_config
 
 
 def worker_main(

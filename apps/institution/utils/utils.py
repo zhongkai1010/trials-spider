@@ -6,8 +6,10 @@
 
 import queue
 import re
-import zhconv
 from typing import Any, List, Optional, Tuple
+
+import zhconv
+
 from .address import parse_address
 
 

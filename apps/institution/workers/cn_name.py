@@ -17,12 +17,12 @@ from typing import Any, Dict, List, Optional, Union
 from tqdm import tqdm
 
 from common.sqlite import DatabaseConfig, SQLiteClient
+from utils.address import parse_address
 from utils.database import (
     count_map_site_names_cn_pure_rows_to_process,
     fetch_map_site_names_cn_pure_rows_by_range,
     update_map_site_names_clean_name_and_location,
 )
-from utils.address import parse_address
 from utils.utils import split_tasks
 
 

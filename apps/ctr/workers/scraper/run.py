@@ -1,7 +1,7 @@
 """CTR 数据抓取 run：配置、初始化、多线程执行、汇总。"""
 
 import logging
-from concurrent.futures import CancelledError, FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, CancelledError, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 

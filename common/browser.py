@@ -1,23 +1,21 @@
 # 与 common.browser 中 create_browser_context 的 add_init_script 一致
-import json
 from configparser import ConfigParser
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
-from playwright.sync_api import Browser
-from playwright.sync_api import Page, BrowserContext
+
+from playwright.sync_api import Browser, BrowserContext, Page
 
 from common.constants import (
     BROWSER_HEADLESS,
     BROWSER_LOCALE,
     BROWSER_PAGE_TIMEOUT,
+    BROWSER_PERMISSIONS,
     BROWSER_SECTION,
     BROWSER_SLOW_MO,
     BROWSER_TIMEZONE,
     BROWSER_USER_AGENT,
     BROWSER_VIEWPORT_HEIGHT,
     BROWSER_VIEWPORT_WIDTH,
-    BROWSER_GEOLOCATION,
-    BROWSER_PERMISSIONS,
 )
 
 ANTIDETECT_INIT_SCRIPT = """

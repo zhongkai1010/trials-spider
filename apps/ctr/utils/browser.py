@@ -5,7 +5,6 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Optional
 
 from common.browser import cleanup_browser_resources
-
 from utils.log import format_cleanup_browser_resources_error
 
 if TYPE_CHECKING:

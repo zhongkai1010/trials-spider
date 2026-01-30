@@ -11,20 +11,21 @@
 """
 
 import asyncio
-from configparser import ConfigParser
 import logging
+from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from playwright.async_api import async_playwright
+
+from common.browser import browser_config_from_config
+from common.config import get_config_worker_name
 from common.log import (
     get_log_config_from_config,
     remove_console_handlers,
     restore_handlers_from_config,
 )
 from common.thread import split_tasks
-from common.browser import browser_config_from_config
-from playwright.async_api import async_playwright
-from common.config import get_config_worker_name
 from utils.browser import get_trial_total_count_async
 from utils.config import load_scraper_config
 from utils.status import write_status_value

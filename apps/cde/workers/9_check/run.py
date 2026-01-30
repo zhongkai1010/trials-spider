@@ -22,7 +22,6 @@ from typing import Any, Dict, List, Set, Tuple
 from common.log import get_log_config_from_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from constants import APP_NAME
-
 from utils.config import load_check_config
 
 from .task import task

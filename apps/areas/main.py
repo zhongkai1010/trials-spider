@@ -12,8 +12,7 @@ from pathlib import Path
 
 from common.log import setup_logger_from_config
 from common.sqlite import DatabaseConfig, SQLiteClient
-
-from utils.config import load_config, build_config
+from utils.config import build_config, load_config
 from utils.database import load_areas_from_json, parse_and_insert_areas
 
 APP_NAME = "地区数据导入"

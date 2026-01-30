@@ -4,6 +4,7 @@
 """
 
 import logging
+
 from common.database import SQLiteClient
 
 

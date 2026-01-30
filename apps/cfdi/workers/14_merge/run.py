@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any, Dict
 
 from common.log import remove_console_handlers, restore_handlers_from_config
-
 from constants import APP_NAME
 
 from .task import task

@@ -19,7 +19,6 @@ from typing import Any, Dict
 
 from common.log import remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
-
 from constants import APP_NAME
 from database.db import initialize_database_and_table
 from utils.config import load_parser_config

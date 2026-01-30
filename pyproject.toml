@@ -67,7 +67,6 @@ target-version = "py39"
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]  # pycodestyle errors, pyflakes, isort
-ignore = ["I001"]  # 忽略导入排序检查
 
 [tool.ruff.lint.isort]
 known-first-party = ["apps", "common", "constants", "database", "run", "task", "utils", "workers"]

@@ -6,7 +6,7 @@
 
 import configparser
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict
 
 DEFAULT_DATABASE_CONFIG = {
     "database_path": "",

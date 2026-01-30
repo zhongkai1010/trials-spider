@@ -22,7 +22,8 @@ def upsert_cde_trials_investigator(
     is_principal_investigator: int = 0,
 ) -> None:
     """
-    按 (registration_number, institution_name, name) upsert：有则更新（有值优先；is_principal_investigator 曾为 1 则保持 1），无则新增。
+    按 (registration_number, institution_name, name) upsert：有则更新
+    （有值优先；is_principal_investigator 曾为 1 则保持 1），无则新增。
     """
     rn = (registration_number or "").strip()
     inst = (institution_name or "").strip()
@@ -84,7 +85,9 @@ def upsert_cde_trials_investigator(
                 NULLIF(TRIM(COALESCE(excluded.city, '')), ''),
                 city
             ),
-            is_principal_investigator = CASE WHEN is_principal_investigator = 1 OR excluded.is_principal_investigator = 1 THEN 1 ELSE 0 END,
+            is_principal_investigator = CASE
+                WHEN is_principal_investigator = 1 OR excluded.is_principal_investigator = 1
+                THEN 1 ELSE 0 END,
             updated_at = CURRENT_TIMESTAMP
         """,
         (

@@ -1,4 +1,7 @@
-"""CDE 配置加载：仅加载 config.ini 各节点自身参数，返回对应配置类；返回前可打印配置。公共配置 [database]/[browser]/[log] 由调用方按需读取。"""
+"""CDE 配置加载：仅加载 config.ini 各节点自身参数，返回对应配置类；返回前可打印配置。
+
+公共配置 [database]/[browser]/[log] 由调用方按需读取。
+"""
 
 import logging
 from configparser import ConfigParser

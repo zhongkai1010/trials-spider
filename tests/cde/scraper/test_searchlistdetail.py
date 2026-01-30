@@ -19,8 +19,8 @@ curl "http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml" \
   --data-raw "currentpage=14&sort=asc&sort2=&rule=CTR"
 """
 
-import sys
 import logging
+import sys
 from pathlib import Path
 
 # 项目根目录加入 path，便于导入

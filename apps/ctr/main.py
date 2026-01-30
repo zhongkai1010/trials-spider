@@ -13,11 +13,10 @@ from pathlib import Path
 
 from common.config import load_config
 from common.log import run_worker_task, setup_logger_from_config
+from constants import APP_NAME
 from workers.download import run as run_download
 from workers.parser import run as run_parser
 from workers.scraper import run as run_scraper
-
-from constants import APP_NAME
 
 
 def main():

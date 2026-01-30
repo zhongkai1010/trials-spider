@@ -8,12 +8,11 @@ import logging
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-
 from tqdm import tqdm
 
+from apps.cde.utils.types import ParserConfig
 from common.database import DatabaseConfig, SQLiteClient
 from common.file import read_files_batch_async
-from apps.cde.utils.types import ParserConfig
 from constants import APP_NAME, FILE_ENCODING
 from database.trials import upsert_cde_trials_batch
 from utils.page import parse_from_html

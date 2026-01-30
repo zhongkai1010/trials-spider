@@ -22,6 +22,10 @@ import os
 import sys
 from pathlib import Path
 
+from common.config import load_config
+from common.log import run_worker_task, setup_logger_from_config
+from constants import APP_NAME
+from database.db import initialize_database_and_table
 from workers.address import run as run_address  # type: ignore
 from workers.archive import run as run_archive  # type: ignore
 from workers.change import run as run_change  # type: ignore
@@ -36,11 +40,6 @@ from workers.province import run as run_province  # type: ignore
 from workers.scraper import run as run_scraper  # type: ignore
 from workers.unregister import run as run_unregister  # type: ignore
 from workers.update import run as run_update  # type: ignore
-
-from common.config import load_config
-from common.log import run_worker_task, setup_logger_from_config
-from constants import APP_NAME
-from database.db import initialize_database_and_table
 
 
 def main():
