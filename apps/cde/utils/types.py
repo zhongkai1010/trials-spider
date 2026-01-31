@@ -6,6 +6,16 @@ from typing import Optional
 
 
 @dataclass
+class CDEConfig:
+    """CDE 配置 [cde]"""
+
+    target_url: str
+    download_dir: str
+    save_dir: str
+    status_file: str
+
+
+@dataclass
 class ScraperConfig:
     """抓取任务配置 [scraper]"""
 
@@ -15,8 +25,6 @@ class ScraperConfig:
     thread_count: int
     file_batch_size: int
     max_pages: int
-    save_dir: str
-    status_file: str
 
 
 @dataclass

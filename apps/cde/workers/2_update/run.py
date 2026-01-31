@@ -28,7 +28,7 @@ from common.log import (
 )
 from common.thread import split_tasks
 from common.worker import worker_run_async
-from utils.browser import get_trial_total_count_async
+from utils.browser import get_trial_total_items
 from utils.config import load_update_config
 
 from .task import task
@@ -79,7 +79,7 @@ async def _run_async(
     # 步骤2: 获取总记录数
     logger.info("步骤2: 获取总记录数")
 
-    total_records = await get_trial_total_count_async(browser_config, logger)
+    total_records = await get_trial_total_items(browser_config, logger)
     if total_records <= 0:
         logger.error("  获取总记录数失败，任务终止")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}

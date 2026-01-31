@@ -19,6 +19,39 @@
   - 如果逻辑是某个 worker 或模块独有的，应直接写在对应的文件内，不要过度抽象。
 - **判断标准**：当发现相同或相似的代码逻辑出现在 2 个或更多位置时，必须提取为公共函数。
 
+### 1.5 类型标注规则
+函数参数应尽量使用**明确、具体的类型**，不要使用 `Any`、`object` 等通用类型，除非确实无法用更具体的类型表达。
+
+- **优先具体类型**：参数能对应到库/标准库中的具体类型时，直接使用该类型（如 `Page`、`Logger`、`list[str]`）。
+- **避免 Any**：仅在无法用现有类型描述、或需要兼容无类型第三方接口时，才使用 `Any`，并尽量加注释说明原因。
+- **泛型优于 Any**：能用 `TypeVar`、`Protocol` 或库提供的泛型（如 `Sequence[T]`）表达时，不用 `Any`。
+
+示例（Python）：
+
+```python
+# ❌ 不推荐：使用 Any
+from typing import Any
+
+async def get_filename_async(page: Any) -> str: ...
+
+# ✅ 推荐：使用库提供的具体类型
+from playwright.async_api import Page
+
+async def get_filename_async(page: Page) -> str: ...
+```
+
+```python
+# ❌ 不推荐：logger 用 Any
+def run(task: Any, logger: Any) -> None: ...
+
+# ✅ 推荐：使用 typing 或标准库类型
+import logging
+
+def run(task: TaskConfig, logger: logging.Logger) -> None: ...
+```
+
+**例外**：与无类型标注的第三方 API 对接且无法用 `Protocol` 抽象时，或动态数据结构（如未结构化的 JSON）且确实无法用 `TypedDict`/dataclass 描述时，可使用通用类型或 `Any`，并建议在注释中说明。
+
 ## 2. 日志规范
 
 ### 2.1 tqdm 与 logging 配合使用

@@ -6,9 +6,8 @@ fetch_single_page_once。重复的 launch/context/page 逻辑已移除。
 
 import logging
 import re
-from typing import Any
 
-from playwright.async_api import async_playwright
+from playwright.async_api import Page, async_playwright
 
 from apps.cde.utils.check import is_html_complete
 from common.browser import BrowserConfig
@@ -16,7 +15,7 @@ from common.browser_asyn import create_browser, create_context_and_goto
 from common.file import sanitize_filename
 
 
-async def get_filename_async(page: Any) -> str:
+async def get_registration_number_by_locator(page: Page) -> str:
     """从页面中获取并格式化文件名（异步）。优先从 collapseOne 获取，若无则从 collapseTwo 的 td 遍历。"""
     loc1 = page.locator("#collapseOne > div > table > tbody > tr:nth-child(1) > td:nth-child(2)")
     if await loc1.count() > 0:
@@ -42,7 +41,89 @@ async def get_filename_async(page: Any) -> str:
     return ""
 
 
-async def get_trial_total_count_async(browser_config: BrowserConfig, logger: logging.Logger) -> int:
+async def get_total_items_by_locator(page: Page) -> int:
+    """从页面 toolbar 获取总条数（异步）。与 get_trial_total_items 一致，使用 span:nth-child(2)。"""
+    # 与 get_trial_total_items 一致：CDE 列表页总条数在 toolbar 的第二个 span
+    for selector in (
+        "#toolbar_top > div > span:nth-child(2)",
+        "#toolbar_bottom > div > span:nth-child(2)",
+    ):
+        loc = page.locator(selector)
+        if await loc.count() > 0:
+            text_content = await loc.first.text_content()
+            if text_content:
+                numbers = re.findall(r"\d+", text_content)
+                if numbers:
+                    return int(numbers[-1])
+    return 0
+
+
+async def fetch_single_page_once(
+    page: Page,
+    total_items: int,
+    page_num: int,
+    logger: logging.Logger,
+    range_id: str,
+) -> tuple[bool, str, str]:
+    """单次尝试抓取一页（不包含刷新重试逻辑）。
+
+    Args:
+        page: 页面实例
+        total_pages: 总页数
+        page_num: 页码
+        logger: 日志记录器
+        range_id: 范围 ID
+
+    Returns:
+        tuple[bool, str, str]: 结果
+        - ok: 是否成功
+        - filename: 文件名
+        - html_or_message: 页面 HTML 内容或错误信息
+    """
+
+    # 1. 跳转到指定页
+    if page_num != 1:
+        jump_ok = await jump_to_page_async(page, page_num, logger)
+        if not jump_ok:
+            return False, "", "跳转页面失败"
+    else:
+        await page.wait_for_load_state("networkidle")
+
+    # 2. 获取注册号
+    registration_number = await get_registration_number_by_locator(page)
+    if not registration_number:
+        return False, "", "未获取到注册号"
+
+    page_total_items = await get_total_items_by_locator(page)
+    if total_items == 0:
+        return False, "", "未获取到总记录数"
+
+    # 3. 获取并校验 HTML 内容
+    try:
+        html_content = await page.content()
+    except Exception as e:  # noqa: BLE001
+        logger.debug(
+            "任务 %s: 第 %d 页获取页面内容异常: %s",
+            range_id,
+            page_num,
+            e,
+        )
+        return False, registration_number, "获取页面内容异常"
+
+    if not is_html_complete(html_content):
+        return False, registration_number, "内容不完整"
+
+    # 4. 计算新的页码
+    diff_index = page_total_items - total_items
+    new_page_num = page_num + diff_index
+
+    # 5. 生成文件名
+    filename = f"{total_items}-{new_page_num}-{registration_number}.html"
+
+    return True, filename, html_content
+
+
+async def get_trial_total_items(browser_config: BrowserConfig, logger: logging.Logger) -> int:
     """打开 CDE 临床试验列表页，获取总记录数（异步）。使用 common.browser_asyn。
 
     说明：
@@ -61,8 +142,6 @@ async def get_trial_total_count_async(browser_config: BrowserConfig, logger: log
         async with async_playwright() as p:
             browser = await create_browser(p, browser_config)
             context, page = await create_context_and_goto(browser, browser_config, url)
-            logger.info("打开链接，URL = %s", url)
-            logger.info("链接打开成功")
 
             try:
                 loc = page.locator(selector).first
@@ -72,26 +151,24 @@ async def get_trial_total_count_async(browser_config: BrowserConfig, logger: log
                         numbers = re.findall(r"\d+", text_content)
                         if numbers:
                             total_pages = int(numbers[-1])
-                            logger.info("获取总记录数成功，总记录数 = %d", total_pages)
                         else:
-                            logger.warning("无法从文本中提取数字，文本 = %s", text_content)
+                            logger.warning("get_trial_total_items: 无法从文本中提取数字，文本 = %s", text_content)
                     else:
-                        logger.warning("选择器 '%s' 的文本内容为空", selector)
+                        logger.warning("get_trial_total_items: 选择器 '%s' 的文本内容为空", selector)
                 else:
-                    logger.warning("未找到选择器 '%s' 对应的元素", selector)
+                    logger.warning("get_trial_total_items: 未找到选择器 '%s' 对应的元素", selector)
             except Exception as e:
-                logger.error("获取总记录数失败，错误 = %s", e, exc_info=True)
+                logger.error("get_trial_total_items: 获取总记录数失败，错误 = %s", e, exc_info=True)
 
             await browser.close()
-            logger.info("浏览器已关闭")
 
     except Exception as e:
-        logger.error("获取总记录数过程失败，错误 = %s", e, exc_info=True)
+        logger.error("get_trial_total_items: 获取总记录数过程失败，错误 = %s", e, exc_info=True)
 
     return total_pages
 
 
-async def jump_to_page_async(page: Any, page_num: int, logger: logging.Logger) -> bool:
+async def jump_to_page_async(page: Page, page_num: int, logger: logging.Logger) -> bool:
     """执行页面脚本跳转到指定页码（异步）。CDE 专用，依赖 gotopage。"""
     try:
         # 在执行 evaluate 之前，确保页面已经完全加载且稳定
@@ -148,44 +225,3 @@ async def jump_to_page_async(page: Any, page_num: int, logger: logging.Logger) -
     except Exception as e:
         logger.error("执行 gotopage(%d) 失败，错误 = %s", page_num, e, exc_info=True)
         return False
-
-
-async def fetch_single_page_once(
-    page: Any,
-    page_num: int,
-    logger: logging.Logger,
-    range_id: str,
-) -> tuple[bool, str, str]:
-    """单次尝试抓取一页（不包含刷新重试逻辑）。
-
-    Returns:
-        (ok, filename, html_or_message)
-        - ok=True: filename 为文件名，html_or_message 为页面 HTML 内容
-        - ok=False: filename 可能为空，html_or_message 为错误信息
-    """
-    # 1. 跳转到指定页
-    jump_ok = await jump_to_page_async(page, page_num, logger)
-    if not jump_ok:
-        return False, "", "跳转页面失败"
-
-    # 2. 获取文件名
-    filename = await get_filename_async(page)
-    if not filename:
-        return False, "", "未获取到文件名"
-
-    # 3. 获取并校验 HTML 内容
-    try:
-        html_content = await page.content()
-    except Exception as e:  # noqa: BLE001
-        logger.debug(
-            "任务 %s: 第 %d 页获取页面内容异常: %s",
-            range_id,
-            page_num,
-            e,
-        )
-        return False, filename, "获取页面内容异常"
-
-    if not is_html_complete(html_content):
-        return False, filename, "内容不完整"
-
-    return True, filename, html_content

@@ -22,12 +22,31 @@ async def task(
     url: str,
     scraper_config: ScraperConfig,
     browser_config: BrowserConfig,
-    total_pages: int,
+    total_items: int,
     logger: logging.Logger,
     playwright: Any,
     position: int,
 ) -> Dict[str, int]:
     """处理指定页面范围：独立启动浏览器，建 Context/Page，按页抓取；使用本任务独立进度条。"""
+    """
+    Args:
+        start_page: 开始页码
+        end_page: 结束页码
+        url: 目标 URL
+        scraper_config: 抓取任务配置
+        browser_config: 浏览器配置
+        total_pages: 总页数
+        logger: 日志记录器
+        playwright: Playwright 浏览器实例
+        position: 进度条位置
+    
+    Returns:
+        Dict[str, int]: 处理结果
+        - processed: 处理页数
+        - success: 成功页数
+        - error: 失败页数
+    """
+
     result: Dict[str, int] = {"processed": 0, "success": 0, "error": 0}
     range_id = f"{start_page}-{end_page}"
     total_count = end_page - start_page + 1
@@ -36,7 +55,7 @@ async def task(
     save_dir = Path(scraper_config.save_dir)
 
     pbar = create_tqdm(
-        total=total_pages,
+        total=total_count,
         desc=f"{APP_NAME}[{start_page}-{end_page}]",
         unit="页",
         position=position,
@@ -96,7 +115,8 @@ async def task(
                                 break
 
                         ok, filename, msg = await fetch_single_page_once(
-                            page=page,
+                            page,
+                            total_items,
                             page_num=page_num,
                             logger=logger,
                             range_id=range_id,

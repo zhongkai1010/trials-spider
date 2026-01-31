@@ -27,7 +27,7 @@ from common.log import (
 )
 from common.thread import split_tasks
 from common.worker import worker_run_async
-from utils.browser import get_trial_total_count_async
+from utils.browser import get_trial_total_items
 from utils.config import load_scraper_config
 
 from .task import task
@@ -85,18 +85,20 @@ async def _run_async(
         logger.info("    user_agent: %s", ua[:80] + "..." if len(ua) > 80 else ua)
         logger.info("    geolocation: %s", browser_config.geolocation)
 
-        if scraper_config.max_pages == -1:
-            logger.info("  动态获取总个数...")
-            total_pages = await get_trial_total_count_async(browser_config, logger)
-        else:
-            logger.info("  使用配置的最大页数: %d", scraper_config.max_pages)
-            total_pages = scraper_config.max_pages
+        logger.info("  正在获取总记录数...")
+        total_items = await get_trial_total_items(browser_config, logger)
+        logger.info("  总记录数获取成功: %d", total_items)
 
-        if total_pages <= 0:
+        handle_total_items = scraper_config.max_pages
+        if scraper_config.max_pages == -1:
+            handle_total_items = total_items
+            logger.info("  配置为动态获取总记录数，使用总记录数: %d", handle_total_items)
+        else:
+            logger.info("  使用配置的最大页数: %d", handle_total_items)
+
+        if handle_total_items <= 0:
             logger.error("  获取总页数失败，任务终止")
             return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-        logger.info("  总页数获取成功: %d", total_pages)
 
     except Exception as e:
         logger.error("  初始化浏览器配置，并获取总个数失败: %s", e)
@@ -107,9 +109,9 @@ async def _run_async(
     # 步骤3: 任务分配
     logger.info("步骤3: 任务分配")
 
-    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, scraper_config.thread_count, start_index=1)
+    task_ranges: List[Tuple[int, int]] = split_tasks(handle_total_items, scraper_config.thread_count, start_index=1)
     logger.info("  并发数: %d", scraper_config.thread_count)
-    logger.info("  总页数: %d", total_pages)
+    logger.info("  处理总个数: %d", handle_total_items)
     logger.info("  任务数: %d", len(task_ranges))
     logger.info("  任务分配:")
     for i, (start_page, end_page) in enumerate(task_ranges, 1):
@@ -135,7 +137,7 @@ async def _run_async(
                     CDE_TARGET_URL,
                     scraper_config,
                     browser_config,
-                    total_pages,
+                    total_items,
                     logger,
                     playwright=playwright,
                     position=i,
@@ -222,7 +224,7 @@ async def _run_async(
 
     return {
         "ok": True,
-        "total": total_pages,
+        "total": handle_total_items,
         "inserted": total_success,
         "skipped": 0,
         "error": total_error,

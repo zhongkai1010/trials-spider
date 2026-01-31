@@ -6,10 +6,11 @@
 import logging
 from configparser import ConfigParser
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from .types import (
     ArchiveConfig,
+    CDEConfig,
     CheckConfig,
     CompareConfig,
     ErratumConfig,
@@ -24,31 +25,33 @@ from .types import (
 )
 
 
-def extract_browser_config(config: ConfigParser) -> Dict[str, Any]:
-    """从 ConfigParser 中提取 [browser] 配置并转换为字典（公共配置，非节点专属）。"""
-    browser_config: Dict[str, Any] = {}
-    if config.has_section("browser"):
-        browser_config["headless"] = config.getboolean("browser", "headless", fallback=True)
-        browser_config["slow_mo"] = config.getint("browser", "slow_mo", fallback=500)
-        browser_config["viewport_width"] = config.getint("browser", "viewport_width", fallback=1920)
-        browser_config["viewport_height"] = config.getint("browser", "viewport_height", fallback=1080)
-        browser_config["locale"] = config.get("browser", "locale", fallback="zh-CN")
-        browser_config["timezone"] = config.get("browser", "timezone", fallback="Asia/Shanghai")
-        permissions_str = config.get("browser", "permissions", fallback="").strip()
-        browser_config["permissions"] = (
-            [p.strip() for p in permissions_str.split(",") if p.strip()] if permissions_str else ["geolocation"]
-        )
-        browser_config["page_timeout"] = config.getint("browser", "page_timeout", fallback=60) * 1000
-    else:
-        browser_config["headless"] = True
-        browser_config["slow_mo"] = 500
-        browser_config["viewport_width"] = 1920
-        browser_config["viewport_height"] = 1080
-        browser_config["locale"] = "zh-CN"
-        browser_config["timezone"] = "Asia/Shanghai"
-        browser_config["permissions"] = ["geolocation"]
-        browser_config["page_timeout"] = 60000
-    return browser_config
+def load_cde_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CDEConfig:
+    """从 ConfigParser 加载 [cde] 配置。"""
+    target_url = config.get(
+        "cde", "target_url", fallback="http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml"
+    )
+    download_dir = config.get("cde", "download_dir", fallback="D:/projects/spider-trials/data/cde")
+    save_dir = config.get("cde", "save_dir", fallback="D:/药物临床试验登记与信息公示平台")
+    status_file = config.get(
+        "cde",
+        "status_file",
+        fallback="D:/projects/spider-trials/data/cde/update_status.json",
+    )
+    cde_config = CDEConfig(
+        target_url=target_url,
+        download_dir=download_dir,
+        save_dir=save_dir,
+        status_file=status_file,
+    )
+    if logger:
+        logger.info("  目标网址: %s", cde_config.target_url)
+        logger.info("  下载目录: %s", cde_config.download_dir)
+        logger.info("  保存目录: %s", cde_config.save_dir)
+        logger.info("  状态文件: %s", cde_config.status_file)
+    return cde_config
 
 
 def load_scraper_config(
@@ -60,23 +63,15 @@ def load_scraper_config(
     log_filename = config.get("scraper", "log_filename", fallback="cde_scraper.log")
     max_refresh_retries = config.getint("scraper", "max_refresh_retries", fallback=5)
     thread_count = config.getint("scraper", "thread_count", fallback=10)
-    save_dir = config.get("scraper", "save_dir", fallback="D:/projects/spider-trials/data/cde")
     file_batch_size = max(1, config.getint("scraper", "file_batch_size", fallback=100))
     max_pages = config.getint("scraper", "max_pages", fallback=-1)
-    status_file = config.get(
-        "scraper",
-        "status_file",
-        fallback="D:/projects/spider-trials/data/cde/update_status.json",
-    )
     scraper_config = ScraperConfig(
         name=name,
         log_filename=log_filename,
         max_refresh_retries=max_refresh_retries,
         thread_count=thread_count,
-        save_dir=save_dir,
         max_pages=max_pages,
         file_batch_size=file_batch_size,
-        status_file=status_file,
     )
     if logger:
         logger.info("  任务名称: %s", scraper_config.name)
@@ -84,9 +79,8 @@ def load_scraper_config(
         logger.info("  最大刷新重试次数: %d", scraper_config.max_refresh_retries)
         logger.info("  并发数: %d", scraper_config.thread_count)
         logger.info("  文件批量保存条数: %d", scraper_config.file_batch_size)
-        logger.info("  保存目录: %s", scraper_config.save_dir)
         logger.info("  处理最大页数: %d（-1 表示动态获取）", scraper_config.max_pages)
-        logger.info("  状态文件: %s", scraper_config.status_file)
+
     return scraper_config
 
 
