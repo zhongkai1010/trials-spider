@@ -226,7 +226,6 @@ def restore_handlers_form_section(
     section: str,
 ) -> None:
     log_config = load_log_config(config, section)
-    section = config.get(section, WORKER_NAME)
     filename = config.get(section, WORKER_LOG_FILENAME, fallback=f"{section}_log.log")
     log_config.log_filename = filename
     log_config.clear_all = False

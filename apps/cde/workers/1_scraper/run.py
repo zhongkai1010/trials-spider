@@ -28,6 +28,7 @@ from common.file import read_status_value
 from common.log import (
     load_log_config,
     remove_console_handlers,
+    restore_handlers_form_section,
     restore_handlers_from_config,
 )
 from common.thread import split_tasks
@@ -83,7 +84,9 @@ async def _run_async(
     logger.info("步骤2: 获取当前最新总记录数")
     logger.info("  浏览器配置:")
     browser_config = load_browser_config(config, logger)
-    total_items = await get_trial_total_items(cde_config.target_url, browser_config, logger)
+    total_items = await get_trial_total_items(
+        cde_config.target_url, browser_config, logger, max_refresh_retries=scraper_config.max_refresh_retries
+    )
     logger.info("  总记录数获取成功: %d", total_items)
     logger.info("-" * 60)
 
@@ -207,7 +210,7 @@ async def _run_async(
         log_config.clear_all = False
         if scraper_config.log_filename:
             log_config.log_filename = scraper_config.log_filename
-        restore_handlers_from_config(logger, log_config)
+        restore_handlers_form_section(logger, config, section)
     logger.info("-" * 60)
 
     # endregion

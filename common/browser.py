@@ -1,7 +1,7 @@
 # 与 common.browser 中 create_browser_context 的 add_init_script 一致
+import logging
 from configparser import ConfigParser
 from dataclasses import dataclass, field
-import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 

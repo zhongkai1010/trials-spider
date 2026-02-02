@@ -46,8 +46,8 @@ async def get_total_items_by_locator(page: Page) -> int:
     """从页面 toolbar 获取总条数（异步）。与 get_trial_total_items 一致，使用 span:nth-child(2)。"""
     # 与 get_trial_total_items 一致：CDE 列表页总条数在 toolbar 的第二个 span
     for selector in (
-        "#toolbar_top > div > span:nth-child(2)",
-        "#toolbar_bottom > div > span:nth-child(2)",
+        "#toolbar_top > div > span:nth-child(3)",
+        "#toolbar_bottom > div > span:nth-child(3)",
     ):
         loc = page.locator(selector)
         if await loc.count() > 0:
@@ -59,7 +59,7 @@ async def get_total_items_by_locator(page: Page) -> int:
     return 0
 
 
-async def get_current_total_items_by_locator(page: Page) -> int:
+async def get_current_number_by_locator(page: Page) -> int:
     # 与 get_trial_total_items 一致：CDE 列表页总条数在 toolbar 的第二个 span
     for selector in (
         "#toolbar_top > div > span:nth-child(2)",
@@ -115,8 +115,8 @@ async def fetch_single_page_once(
     if page_total_items == 0:
         return False, "", "未获取到总记录数"
 
-    current_total_items = await get_current_total_items_by_locator(page)
-    if current_total_items == 0:
+    current_number_items = await get_current_number_by_locator(page)
+    if current_number_items == 0:
         return False, "", "未获取到当前总记录数"
 
     # 3. 获取并校验 HTML 内容
@@ -139,48 +139,92 @@ async def fetch_single_page_once(
         filename = f"{registration_number}.html"
     else:
         diff_total_items = page_total_items - total_items
-        new_page_num = current_total_items - diff_total_items
+        new_page_num = current_number_items - diff_total_items
         filename = f"{total_items}-{new_page_num}-{registration_number}.html"
 
     return True, filename, html_content
 
 
-async def get_trial_total_items(url: str, browser_config: BrowserConfig, logger: logging.Logger) -> int:
+async def get_trial_total_items(
+    url: str,
+    browser_config: BrowserConfig,
+    logger: logging.Logger,
+    max_refresh_retries: int = 2,
+) -> int:
     """打开 CDE 临床试验列表页，获取总记录数（异步）。使用 common.browser_asyn。
 
     说明：
     - URL 固定为：http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml
     - CDE 的 gotopage(n) 对应第 n 条记录详情，因此这里的"总页数"即"总记录数"
+    - 若获取元素失败，按 max_refresh_retries 次数刷新页面后重试
+
+    Args:
+        url: 列表页 URL
+        browser_config: 浏览器配置
+        logger: 日志
+        max_refresh_retries: 获取失败时刷新重试次数（默认 2，即最多共 3 次尝试）
 
     Returns:
         总记录数（失败返回 0）
     """
-    # CDE 临床试验列表页 URL（固定值）
     total_pages = 0
     selector = "#toolbar_top > div > span:nth-child(2)"
+    page_timeout = getattr(browser_config, "page_timeout", 30000)
 
     try:
         async with async_playwright() as p:
             browser = await create_browser(p, browser_config)
-            context, page, response = await create_context_and_goto(browser, browser_config, url)
+            context, page, _response = await create_context_and_goto(browser, browser_config, url)
             try:
-                loc = page.locator(selector).first
-                if await loc.count() > 0:
-                    text_content = await loc.text_content()
-                    if text_content:
-                        numbers = re.findall(r"\d+", text_content)
-                        if numbers:
-                            total_pages = int(numbers[-1])
-                        else:
-                            logger.warning("get_trial_total_items: 无法从文本中提取数字，文本 = %s", text_content)
-                    else:
-                        logger.warning("get_trial_total_items: 选择器 '%s' 的文本内容为空", selector)
-                else:
-                    logger.warning("get_trial_total_items: 未找到选择器 '%s' 对应的元素", selector)
-            except Exception as e:
-                logger.error("get_trial_total_items: 获取总记录数失败，错误 = %s", e, exc_info=True)
+                for attempt in range(max_refresh_retries + 1):
+                    if attempt > 0:
+                        logger.debug(
+                            "get_trial_total_items: 第 %d 次获取失败，刷新页面重试（%d/%d）",
+                            attempt,
+                            attempt,
+                            max_refresh_retries,
+                        )
+                        try:
+                            await page.reload(wait_until="networkidle", timeout=page_timeout)
+                        except Exception as e:  # noqa: BLE001
+                            logger.debug("get_trial_total_items: 刷新页面异常: %s", e)
+                            if attempt < max_refresh_retries:
+                                continue
+                            break
 
-            await browser.close()
+                    try:
+                        loc = page.locator(selector).first
+                        if await loc.count() > 0:
+                            text_content = await loc.text_content()
+                            if text_content:
+                                numbers = re.findall(r"\d+", text_content)
+                                if numbers:
+                                    total_pages = int(numbers[-1])
+                                    break
+                                logger.warning(
+                                    "get_trial_total_items: 无法从文本中提取数字，文本 = %s",
+                                    text_content,
+                                )
+                            else:
+                                logger.warning(
+                                    "get_trial_total_items: 选择器 '%s' 的文本内容为空",
+                                    selector,
+                                )
+                        else:
+                            logger.warning(
+                                "get_trial_total_items: 未找到选择器 '%s' 对应的元素",
+                                selector,
+                            )
+                    except Exception as e:
+                        logger.error(
+                            "get_trial_total_items: 获取总记录数失败，错误 = %s",
+                            e,
+                            exc_info=True,
+                        )
+                        if attempt >= max_refresh_retries:
+                            break
+            finally:
+                await browser.close()
 
     except Exception as e:
         logger.error("get_trial_total_items: 获取总记录数过程失败，错误 = %s", e, exc_info=True)
@@ -207,13 +251,13 @@ async def jump_to_page_async(page: Page, page_num: int, logger: logging.Logger) 
             # 捕获导航相关的异常（如 Execution context was destroyed）
             error_msg = str(nav_error)
             if "Execution context was destroyed" in error_msg or "navigation" in error_msg.lower():
-                logger.warning("执行 gotopage(%d) 时页面正在导航，等待页面稳定后重试", page_num)
+                logger.warning("gotopage(%d) 执行时页面正在导航，等待页面稳定后重试", page_num)
                 # 等待页面稳定后重试一次
                 try:
                     await page.wait_for_load_state("networkidle", timeout=10000)
                     has_gotopage = await page.evaluate("typeof gotopage !== 'undefined'")
                 except Exception as retry_error:
-                    logger.error("重试检查 gotopage 函数失败，错误 = %s", retry_error, exc_info=True)
+                    logger.error("重试检查 gotopage(%d) 函数失败，错误 = %s", page_num, retry_error, exc_info=True)
                     return False
             else:
                 # 其他异常直接抛出
@@ -240,7 +284,7 @@ async def jump_to_page_async(page: Page, page_num: int, logger: logging.Logger) 
                 else:
                     raise
         else:
-            logger.warning("gotopage 函数不存在，跳过页面跳转")
+            logger.warning("gotopage(%d) 函数不存在，跳过页面跳转", page_num)
             return False
     except Exception as e:
         logger.error("执行 gotopage(%d) 失败，错误 = %s", page_num, e, exc_info=True)
