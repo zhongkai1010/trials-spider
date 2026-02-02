@@ -1,12 +1,15 @@
 """CDE 数据抓取 run 模块
 
 提供 run 入口及 asyncio.gather 并发逻辑：
-1. 加载配置和初始化
-2. 获取总页数
-3. 任务分配
-4. 并发执行抓取任务
-5. 结果汇总和统计
 
+执行流程：
+1. 初始化配置
+2. 获取当前最新总记录数
+3. 获取历史总记录数
+4. 计算需要处理的记录范围
+5. 任务分配
+6. 并发执行抓取任务
+7. 结果汇总和统计
 该模块负责协调整个数据抓取流程，包括配置加载、任务分配和结果统计。
 """
 
@@ -18,8 +21,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from playwright.async_api import async_playwright
 
-from common.browser import browser_config_from_config
-from common.file import write_status_value
+from apps.cde.constants import TOTAL_ITEMS_KEY
+from common.browser import load_browser_config
+from common.database import load_database_config
+from common.file import read_status_value
 from common.log import (
     load_log_config,
     remove_console_handlers,
@@ -28,12 +33,9 @@ from common.log import (
 from common.thread import split_tasks
 from common.worker import worker_run_async
 from utils.browser import get_trial_total_items
-from utils.config import load_scraper_config
+from utils.config import load_cde_config, load_scraper_config
 
 from .task import task
-
-# CDE 临床试验数据查询入口 URL（固定值）
-CDE_TARGET_URL = "http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml"
 
 
 async def _run_async(
@@ -44,11 +46,13 @@ async def _run_async(
     """CDE 数据抓取异步主流程
 
     执行流程：
-    1. 加载配置和初始化
-    2. 获取总页数
-    3. 任务分配
-    4. 并发执行抓取任务
-    5. 结果汇总和统计
+    1. 初始化配置
+    2. 获取当前最新总记录数
+    3. 获取历史总记录数
+    4. 计算需要处理的记录范围
+    5. 任务分配
+    6. 并发执行抓取任务
+    7. 结果汇总和统计
 
     Args:
         logger: 日志对象
@@ -61,53 +65,66 @@ async def _run_async(
     logger.info("步骤1: 初始化配置")
     try:
         scraper_config = load_scraper_config(config, logger)
+        cde_config = load_cde_config(config, logger)
+        database_config = load_database_config(config)
     except Exception as e:
         logger.error("  初始化配置失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    if not (database_config.database_path or "").strip():
+        logger.error("  数据库路径未配置")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
     # endregion
 
-    # 步骤2: 获取总页数
-    logger.info("步骤2: 初始化浏览器配置，并获取总个数")
+    # region 步骤2 获取当前最新总记录数
 
-    try:
-        browser_config = browser_config_from_config(config)
-        logger.info("  浏览器配置:")
-        logger.info("    headless: %s", browser_config.headless)
-        logger.info("    slow_mo: %d", browser_config.slow_mo)
-        logger.info("    page_timeout: %d ms", browser_config.page_timeout)
-        logger.info("    viewport: %d x %d", browser_config.viewport_width, browser_config.viewport_height)
-        logger.info("    locale: %s", browser_config.locale)
-        logger.info("    timezone: %s", browser_config.timezone)
-        logger.info("    permissions: %s", browser_config.permissions)
-        ua = browser_config.user_agent or ""
-        logger.info("    user_agent: %s", ua[:80] + "..." if len(ua) > 80 else ua)
-        logger.info("    geolocation: %s", browser_config.geolocation)
+    logger.info("步骤2: 获取当前最新总记录数")
+    logger.info("  浏览器配置:")
+    browser_config = load_browser_config(config, logger)
+    total_items = await get_trial_total_items(cde_config.target_url, browser_config, logger)
+    logger.info("  总记录数获取成功: %d", total_items)
+    logger.info("-" * 60)
 
-        logger.info("  正在获取总记录数...")
-        total_items = await get_trial_total_items(browser_config, logger)
-        logger.info("  总记录数获取成功: %d", total_items)
+    # endregion
 
-        handle_total_items = scraper_config.max_pages
-        if scraper_config.max_pages == -1:
+    # region 步骤3 获取历史总记录数
+    logger.info("步骤3: 获取历史总记录数")
+    status_file_path = Path(cde_config.status_file)
+    history_total_items = read_status_value(status_file_path, TOTAL_ITEMS_KEY, logger, "历史总记录数")
+    if history_total_items is None:
+        history_total_items = total_items
+        logger.info("  历史总记录数为空，默认使用当前最新总记录数: %d", history_total_items)
+    else:
+        logger.info("  历史总记录数: %d", history_total_items)
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤4: 计算需要处理的记录范围
+
+    logger.info("步骤4: 计算需要处理的记录范围")
+
+    handle_total_items = scraper_config.max_quantity
+
+    if history_total_items is not None:
+        handle_total_items = total_items - history_total_items
+        logger.info("  需要处理的记录范围: %d", handle_total_items)
+    else:
+        if scraper_config.max_quantity == -1:
             handle_total_items = total_items
-            logger.info("  配置为动态获取总记录数，使用总记录数: %d", handle_total_items)
+            logger.info("  配置为动态获取总记录数，使用当前最新总记录数: %d", total_items)
         else:
+            handle_total_items = scraper_config.max_quantity
             logger.info("  使用配置的最大页数: %d", handle_total_items)
-
-        if handle_total_items <= 0:
-            logger.error("  获取总页数失败，任务终止")
-            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    except Exception as e:
-        logger.error("  初始化浏览器配置，并获取总个数失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
 
-    # 步骤3: 任务分配
-    logger.info("步骤3: 任务分配")
+    # endregion
+
+    # region 步骤5: 任务分配
+    logger.info("步骤5: 任务分配")
 
     task_ranges: List[Tuple[int, int]] = split_tasks(handle_total_items, scraper_config.thread_count, start_index=1)
     logger.info("  并发数: %d", scraper_config.thread_count)
@@ -118,8 +135,11 @@ async def _run_async(
         logger.info("    任务 %d: start_page=%d, end_page=%d", i, start_page, end_page)
     logger.info("-" * 60)
 
-    # 步骤4: 并发执行抓取任务
-    logger.info("步骤4: 并发执行抓取任务")
+    # endregion
+
+    # region 步骤6: 并发执行抓取任务
+
+    logger.info("步骤6: 并发执行抓取任务")
 
     remove_console_handlers(logger)
     total_processed = 0
@@ -134,10 +154,10 @@ async def _run_async(
                 task(
                     start_page,
                     end_page,
-                    CDE_TARGET_URL,
-                    scraper_config,
+                    cde_config,
                     browser_config,
-                    total_items,
+                    scraper_config,
+                    database_config,
                     logger,
                     playwright=playwright,
                     position=i,
@@ -188,31 +208,13 @@ async def _run_async(
         if scraper_config.log_filename:
             log_config.log_filename = scraper_config.log_filename
         restore_handlers_from_config(logger, log_config)
-
-    # 步骤5: 重置滚动更新状态统计（仅在全量抓取模式下）
-    logger.info("步骤5: 重置滚动更新状态统计")
-
-    if scraper_config.max_pages == -1:
-        status_file_path = (
-            Path(scraper_config.status_file)
-            if scraper_config.status_file
-            else Path("D:/projects/spider-trials/data/cde/update_status.json")
-        )
-        logger.info("  使用状态文件: %s", status_file_path)
-        write_status_value(
-            status_file=status_file_path,
-            key="last_updated_count",
-            value=0,
-            logger=logger,
-            desc="最后更新的个数",
-        )
-    else:
-        logger.info("  当前为限制页数模式(max_pages=%d)，跳过状态重置", scraper_config.max_pages)
-
     logger.info("-" * 60)
 
-    # 步骤6: 结果汇总和统计
-    logger.info("步骤6: 结果汇总和统计")
+    # endregion
+
+    # region 步骤7: 结果汇总和统计
+
+    logger.info("步骤7: 结果汇总和统计")
 
     logger.info("  总处理页数: %d", total_processed)
     logger.info("  成功页数: %d", total_success)
@@ -229,6 +231,8 @@ async def _run_async(
         "skipped": 0,
         "error": total_error,
     }
+
+    # endregion
 
 
 def run(

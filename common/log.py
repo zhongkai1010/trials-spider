@@ -220,6 +220,19 @@ def restore_handlers_from_config(
     _add_handlers_from_config(logger, restore_config)
 
 
+def restore_handlers_form_section(
+    logger: logging.Logger,
+    config: ConfigParser,
+    section: str,
+) -> None:
+    log_config = load_log_config(config, section)
+    section = config.get(section, WORKER_NAME)
+    filename = config.get(section, WORKER_LOG_FILENAME, fallback=f"{section}_log.log")
+    log_config.log_filename = filename
+    log_config.clear_all = False
+    restore_handlers_from_config(logger, log_config)
+
+
 def load_log_config(
     config: ConfigParser,
     section: Optional[str] = None,

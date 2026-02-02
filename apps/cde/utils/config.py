@@ -63,23 +63,23 @@ def load_scraper_config(
     log_filename = config.get("scraper", "log_filename", fallback="cde_scraper.log")
     max_refresh_retries = config.getint("scraper", "max_refresh_retries", fallback=5)
     thread_count = config.getint("scraper", "thread_count", fallback=10)
-    file_batch_size = max(1, config.getint("scraper", "file_batch_size", fallback=100))
-    max_pages = config.getint("scraper", "max_pages", fallback=-1)
+    db_batch_size = max(1, config.getint("scraper", "db_batch_size", fallback=100))
+    max_quantity = config.getint("scraper", "max_quantity", fallback=-1)
     scraper_config = ScraperConfig(
         name=name,
         log_filename=log_filename,
         max_refresh_retries=max_refresh_retries,
         thread_count=thread_count,
-        max_pages=max_pages,
-        file_batch_size=file_batch_size,
+        max_quantity=max_quantity,
+        db_batch_size=db_batch_size,
     )
     if logger:
         logger.info("  任务名称: %s", scraper_config.name)
         logger.info("  日志文件名: %s", scraper_config.log_filename)
         logger.info("  最大刷新重试次数: %d", scraper_config.max_refresh_retries)
         logger.info("  并发数: %d", scraper_config.thread_count)
-        logger.info("  文件批量保存条数: %d", scraper_config.file_batch_size)
-        logger.info("  处理最大页数: %d（-1 表示动态获取）", scraper_config.max_pages)
+        logger.info("  数据库批量提交条数: %d", scraper_config.db_batch_size)
+        logger.info("  处理最大页数: %d（-1 表示动态获取）", scraper_config.max_quantity)
 
     return scraper_config
 
@@ -91,36 +91,24 @@ def load_update_config(
     """从 ConfigParser 加载 [update] 配置。"""
     name = config.get("update", "name", fallback="滚动更新")
     log_filename = config.get("update", "log_filename", fallback="cde_update.log")
-    max_count = config.getint("update", "max_count", fallback=8000)
+    max_quantity = config.getint("update", "max_quantity", fallback=8000)
     thread_count = max(1, config.getint("update", "thread_count", fallback=1))
-    save_dir = config.get("update", "save_dir", fallback="D:/projects/spider-trials/data/cde")
-    status_file = config.get(
-        "update",
-        "status_file",
-        fallback="D:/projects/spider-trials/data/cde/update_status.json",
-    )
-    growth_factor = config.getfloat("update", "growth_factor", fallback=1.2)
+
     file_batch_size = max(1, config.getint("update", "file_batch_size", fallback=100))
     max_refresh_retries = config.getint("update", "max_refresh_retries", fallback=2)
     update_config = UpdateConfig(
         name=name,
         log_filename=log_filename,
-        max_count=max_count,
+        max_quantity=max_quantity,
         thread_count=thread_count,
-        save_dir=Path(save_dir),
-        status_file=Path(status_file),
-        growth_factor=growth_factor,
         file_batch_size=file_batch_size,
         max_refresh_retries=max_refresh_retries,
     )
     if logger:
         logger.info("  任务名称: %s", update_config.name)
         logger.info("  日志文件名: %s", update_config.log_filename)
-        logger.info("  最大记录数: %d", update_config.max_count)
+        logger.info("  最大记录数: %d", update_config.max_quantity)
         logger.info("  并发数: %d", update_config.thread_count)
-        logger.info("  保存目录: %s", update_config.save_dir)
-        logger.info("  状态文件: %s", update_config.status_file)
-        logger.info("  增长系数: %.2f", update_config.growth_factor)
         logger.info("  文件批量保存条数: %d", update_config.file_batch_size)
         logger.info("  最大刷新重试次数: %d", update_config.max_refresh_retries)
     return update_config

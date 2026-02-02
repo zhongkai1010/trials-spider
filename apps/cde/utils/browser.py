@@ -6,6 +6,7 @@ fetch_single_page_once。重复的 launch/context/page 逻辑已移除。
 
 import logging
 import re
+from typing import Optional
 
 from playwright.async_api import Page, async_playwright
 
@@ -58,12 +59,28 @@ async def get_total_items_by_locator(page: Page) -> int:
     return 0
 
 
+async def get_current_total_items_by_locator(page: Page) -> int:
+    # 与 get_trial_total_items 一致：CDE 列表页总条数在 toolbar 的第二个 span
+    for selector in (
+        "#toolbar_top > div > span:nth-child(2)",
+        "#toolbar_bottom > div > span:nth-child(2)",
+    ):
+        loc = page.locator(selector)
+        if await loc.count() > 0:
+            text_content = await loc.first.text_content()
+            if text_content:
+                numbers = re.findall(r"\d+", text_content)
+                if numbers:
+                    return int(numbers[-1])
+    return 0
+
+
 async def fetch_single_page_once(
     page: Page,
-    total_items: int,
     page_num: int,
     logger: logging.Logger,
     range_id: str,
+    total_items: Optional[int] = None,
 ) -> tuple[bool, str, str]:
     """单次尝试抓取一页（不包含刷新重试逻辑）。
 
@@ -95,13 +112,17 @@ async def fetch_single_page_once(
         return False, "", "未获取到注册号"
 
     page_total_items = await get_total_items_by_locator(page)
-    if total_items == 0:
+    if page_total_items == 0:
         return False, "", "未获取到总记录数"
+
+    current_total_items = await get_current_total_items_by_locator(page)
+    if current_total_items == 0:
+        return False, "", "未获取到当前总记录数"
 
     # 3. 获取并校验 HTML 内容
     try:
         html_content = await page.content()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         logger.debug(
             "任务 %s: 第 %d 页获取页面内容异常: %s",
             range_id,
@@ -113,17 +134,18 @@ async def fetch_single_page_once(
     if not is_html_complete(html_content):
         return False, registration_number, "内容不完整"
 
-    # 4. 计算新的页码
-    diff_index = page_total_items - total_items
-    new_page_num = page_num + diff_index
-
     # 5. 生成文件名
-    filename = f"{total_items}-{new_page_num}-{registration_number}.html"
+    if total_items is None:
+        filename = f"{registration_number}.html"
+    else:
+        diff_total_items = page_total_items - total_items
+        new_page_num = current_total_items - diff_total_items
+        filename = f"{total_items}-{new_page_num}-{registration_number}.html"
 
     return True, filename, html_content
 
 
-async def get_trial_total_items(browser_config: BrowserConfig, logger: logging.Logger) -> int:
+async def get_trial_total_items(url: str, browser_config: BrowserConfig, logger: logging.Logger) -> int:
     """打开 CDE 临床试验列表页，获取总记录数（异步）。使用 common.browser_asyn。
 
     说明：
@@ -134,15 +156,13 @@ async def get_trial_total_items(browser_config: BrowserConfig, logger: logging.L
         总记录数（失败返回 0）
     """
     # CDE 临床试验列表页 URL（固定值）
-    url = "http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml"
     total_pages = 0
     selector = "#toolbar_top > div > span:nth-child(2)"
 
     try:
         async with async_playwright() as p:
             browser = await create_browser(p, browser_config)
-            context, page = await create_context_and_goto(browser, browser_config, url)
-
+            context, page, response = await create_context_and_goto(browser, browser_config, url)
             try:
                 loc = page.locator(selector).first
                 if await loc.count() > 0:

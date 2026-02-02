@@ -83,3 +83,9 @@ CDE_TRIALS_INT_FIELDS: frozenset[str] = frozenset(
         "total_actual_enrollment_foreign",
     }
 )
+
+# 状态文件中总记录数的关键字
+TOTAL_ITEMS_KEY: str = "total_items"
+
+# 状态文件中最后更新的记录个数的关键字
+LAST_UPDATED_COUNT_KEY: str = "last_updated_count"

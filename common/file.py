@@ -195,7 +195,7 @@ def read_status_value(
     """
     try:
         if not status_file.exists():
-            logger.info("  状态文件不存在: %s", status_file)
+            logger.warning("  状态文件不存在: %s", status_file)
             return None
 
         with open(status_file, "r", encoding="utf-8") as f:
@@ -203,7 +203,6 @@ def read_status_value(
 
         value = data.get(key)
         if value is not None:
-            logger.info("  读取状态文件成功，%s: %d", desc, value)
             return int(value)
 
         logger.warning("  状态文件中缺少 %s 字段(%s)", desc, key)

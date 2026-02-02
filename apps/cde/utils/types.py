@@ -23,8 +23,8 @@ class ScraperConfig:
     log_filename: str
     max_refresh_retries: int
     thread_count: int
-    file_batch_size: int
-    max_pages: int
+    db_batch_size: int
+    max_quantity: int
 
 
 @dataclass
@@ -33,11 +33,8 @@ class UpdateConfig:
 
     name: str
     log_filename: str
-    max_count: int
+    max_quantity: int
     thread_count: int
-    save_dir: Path
-    status_file: Path
-    growth_factor: float
     file_batch_size: int
     max_refresh_retries: int
 

@@ -6,7 +6,7 @@
 
 from typing import TYPE_CHECKING, Any, Dict, Tuple
 
-from playwright.async_api import BrowserContext, Page, Playwright
+from playwright.async_api import BrowserContext, Page, Playwright, Response
 
 from common.browser import (
     ANTIDETECT_CDP_SCRIPT,
@@ -90,15 +90,15 @@ async def create_context_and_goto(
     browser: Any,
     browser_config: BrowserConfig,
     url: str,
-) -> Tuple[BrowserContext, Page]:
+) -> Tuple[BrowserContext, Page, Response | None]:
     """从已有浏览器创建 Context 与 Page，打开 URL（异步）。返回 (context, page)。
     与参考文件一致：先 new_page 再 goto，使用 load 等待避免空白页。
     """
     context = await create_browser_context(browser, browser_config)
     page = await create_browser_page(context)
     page_timeout = browser_config.page_timeout
-    await page.goto(url, wait_until="networkidle", timeout=page_timeout)
-    return context, page
+    result = await page.goto(url, wait_until="networkidle", timeout=page_timeout)
+    return context, page, result
 
 
 __all__ = [

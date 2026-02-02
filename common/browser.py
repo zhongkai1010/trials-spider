@@ -1,6 +1,7 @@
 # 与 common.browser 中 create_browser_context 的 add_init_script 一致
 from configparser import ConfigParser
 from dataclasses import dataclass, field
+import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -280,7 +281,7 @@ def browser_config_from_dict(config: Dict[str, Any]) -> BrowserConfig:
     )
 
 
-def browser_config_from_config(config: ConfigParser) -> BrowserConfig:
+def load_browser_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> BrowserConfig:
     """从 ConfigParser 构建 BrowserConfig，用于兼容传入 ConfigParser 的调用方。"""
     browser_config = BrowserConfig()
     browser_config.headless = config.getboolean(BROWSER_SECTION, BROWSER_HEADLESS, fallback=True)
@@ -308,6 +309,17 @@ def browser_config_from_config(config: ConfigParser) -> BrowserConfig:
     #         browser_config.geolocation = None
     # else:
     #     browser_config.geolocation = None
+    if logger:
+        logger.info("    headless: %s", browser_config.headless)
+        logger.info("    slow_mo: %d", browser_config.slow_mo)
+        logger.info("    page_timeout: %d ms", browser_config.page_timeout)
+        logger.info("    viewport: %d x %d", browser_config.viewport_width, browser_config.viewport_height)
+        logger.info("    locale: %s", browser_config.locale)
+        logger.info("    timezone: %s", browser_config.timezone)
+        logger.info("    permissions: %s", browser_config.permissions)
+        ua = browser_config.user_agent or ""
+        logger.info("    user_agent: %s", ua[:80] + "..." if len(ua) > 80 else ua)
+        logger.info("    geolocation: %s", browser_config.geolocation)
 
     return browser_config
 

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
-from common.browser import browser_config_from_config
+from common.browser import load_browser_config
 from common.browser_asyn import create_browser, create_browser_context, create_browser_page
 from common.config import load_config
 
@@ -11,7 +11,7 @@ from common.config import load_config
 async def main():
     config_path = Path(__file__).parent.parent / "config.ini"
     config = load_config(config_path)
-    browser_config = browser_config_from_config(config)
+    browser_config = load_browser_config(config)
 
     async with async_playwright() as playwright:
         browser = await create_browser(playwright, browser_config)
