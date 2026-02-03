@@ -7,13 +7,15 @@
 
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import closing
 from pathlib import Path
-from typing import Set, Tuple
+from typing import List, Set, Tuple
 
 from tqdm import tqdm
 
-from common.database import DatabaseConfig
-from utils.compare import compare_single_file
+from common.database import DatabaseConfig, SQLiteClient
+from database.change_log import upsert_cde_trials_change_log_batch
+from utils.compare import compare_single_file_to_row
 from utils.file import stem_to_reg_no
 from utils.types import CompareConfig
 
@@ -55,6 +57,7 @@ def task(
 
     written = 0
     errors = 0
+    rows_to_write: List[dict] = []
 
     logger.info("  开始比较目录对: %s vs %s", source_time, compare_time)
     logger.info("    源目录: %s", source_dir)
@@ -71,7 +74,7 @@ def task(
         with ThreadPoolExecutor(max_workers=compare_config.thread_count) as executor:
             future_to_reg = {
                 executor.submit(
-                    compare_single_file,
+                    compare_single_file_to_row,
                     reg_no,
                     source_reg_to_stem[reg_no],
                     compare_reg_to_stem[reg_no],
@@ -79,7 +82,6 @@ def task(
                     compare_dir,
                     source_time,
                     compare_time,
-                    database_config,
                     logger,
                 ): reg_no
                 for reg_no in common
@@ -88,9 +90,10 @@ def task(
             for future in as_completed(future_to_reg):
                 reg_no = future_to_reg[future]
                 try:
-                    success, has_written, error_msg = future.result()
+                    success, row, error_msg = future.result()
                     if success:
-                        if has_written:
+                        if row is not None:
+                            rows_to_write.append(row)
                             written += 1
                     else:
                         errors += 1
@@ -101,6 +104,12 @@ def task(
                 finally:
                     pbar.update(1)
                     pbar.set_postfix(注册号=reg_no[:20] if reg_no else "")
+
+    # 统一使用一个连接批量写入并一次性 commit，避免每条记录建连/提交
+    if rows_to_write:
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
+            upsert_cde_trials_change_log_batch(db, rows_to_write)
+        logger.info("    批量写入变更日志: %d 条", len(rows_to_write))
 
     logger.info("  比较完成: %s vs %s, 写入: %d, 失败: %d", source_time, compare_time, written, errors)
     return written, errors

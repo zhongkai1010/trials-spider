@@ -8,7 +8,7 @@ import logging
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from common.database import DatabaseConfig, SQLiteClient
 from database.change_log import upsert_cde_trials_change_log
@@ -205,7 +205,7 @@ def build_change_log_row(
     return row
 
 
-def compare_single_file(
+def compare_single_file_to_row(
     reg_no: str,
     source_stem: str,
     compare_stem: str,
@@ -213,13 +213,12 @@ def compare_single_file(
     compare_dir: Path,
     source_time: str,
     compare_time: str,
-    database_config: DatabaseConfig,
     logger: logging.Logger,
-) -> Tuple[bool, bool, str]:
-    """比较单个文件，返回 (是否成功, 是否写入, 错误信息)。
+) -> Tuple[bool, Optional[Dict[str, Any]], str]:
+    """比较单个文件，仅返回有差异时的行数据，不写入数据库。
 
     Returns:
-        (是否成功, 是否写入数据库, 错误信息)
+        (是否成功, 有差异时的行数据（否则为 None）, 错误信息)
     """
     source_file_path = source_dir / f"{source_stem}.html"
     compare_file_path = compare_dir / f"{compare_stem}.html"
@@ -233,11 +232,11 @@ def compare_single_file(
         new_data = parse_dir_html(compare_dir, reg_no, compare_stem)
         if old_data is None or new_data is None:
             logger.warning("    解析失败: %s", reg_no)
-            return False, False, "解析失败"
+            return False, None, "解析失败"
 
         if not has_diff(old_data, new_data):
             logger.debug("    无差异: %s", reg_no)
-            return True, False, ""
+            return True, None, ""
 
         logger.info("    发现差异: %s", reg_no)
 
@@ -264,11 +263,52 @@ def compare_single_file(
             compare_stem=compare_stem,
         )
 
+        return True, row, ""
+    except (OSError, ValueError) as e:
+        logger.error("    比较异常: %s, 错误: %s", reg_no, str(e))
+        return False, None, str(e)
+
+
+def compare_single_file(
+    reg_no: str,
+    source_stem: str,
+    compare_stem: str,
+    source_dir: Path,
+    compare_dir: Path,
+    source_time: str,
+    compare_time: str,
+    database_config: DatabaseConfig,
+    logger: logging.Logger,
+) -> Tuple[bool, bool, str]:
+    """比较单个文件，返回 (是否成功, 是否写入, 错误信息)。
+
+    仅用于需要“单次调用直接写库”的场景；批量场景应优先使用 compare_single_file_to_row
+    收集所有行后统一批量写入，以减少连接创建和 commit 次数。
+
+    Returns:
+        (是否成功, 是否写入数据库, 错误信息)
+    """
+    ok, row, msg = compare_single_file_to_row(
+        reg_no,
+        source_stem,
+        compare_stem,
+        source_dir,
+        compare_dir,
+        source_time,
+        compare_time,
+        logger,
+    )
+    if not ok:
+        return False, False, msg
+    if row is None:
+        # 无差异
+        return True, False, ""
+
+    try:
         with closing(SQLiteClient(database_config.database_path, database_config)) as db:
             upsert_cde_trials_change_log(db, row)
-
         logger.info("    已写入变更日志: %s", reg_no)
         return True, True, ""
-    except (sqlite3.Error, OSError, ValueError) as e:
-        logger.error("    比较异常: %s, 错误: %s", reg_no, str(e))
+    except sqlite3.Error as e:
+        logger.error("    写入变更日志异常: %s, 错误: %s", reg_no, str(e))
         return False, False, str(e)
