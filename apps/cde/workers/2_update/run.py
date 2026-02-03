@@ -20,7 +20,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from playwright.async_api import async_playwright
 
 from apps.cde.constants import LAST_UPDATED_COUNT_KEY, TOTAL_ITEMS_KEY
-from common.browser import load_browser_config
 from common.file import read_status_value, write_status_value
 from common.log import (
     remove_console_handlers,
@@ -29,7 +28,7 @@ from common.log import (
 from common.thread import split_tasks
 from common.worker import worker_run_async
 from utils.browser import get_trial_total_items
-from utils.config import load_cde_config, load_update_config
+from utils.config import load_update_config
 
 from .task import task
 
@@ -61,29 +60,30 @@ async def _run_async(
         包含执行结果统计的字典
     """
     # region 步骤1: 加载配置和初始化
+
     logger.info("步骤1: 初始化配置")
     try:
-        update_config = load_update_config(config, logger)
-        browser_config = load_browser_config(config)
-        cde_config = load_cde_config(config, logger)
+        cfg = load_update_config(config, logger)
     except Exception as e:
         logger.error("  初始化配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤2: 获取总记录数
+
     logger.info("步骤2: 获取总记录数")
 
-    total_items = await get_trial_total_items(cde_config.target_url, browser_config, logger)
+    total_items = await get_trial_total_items(cfg.target_url, cfg, logger)
     if total_items <= 0:
         logger.error("  获取当前总记录数失败,任务终止")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
     logger.info("  当前总记录数获取成功: %d", total_items)
 
     raw_total_items = read_status_value(
-        Path(cde_config.status_file),
+        Path(cfg.status_file),
         TOTAL_ITEMS_KEY,
         logger,
         "获取历史总记录数据",
@@ -109,7 +109,7 @@ async def _run_async(
     logger.info("步骤3: 获取最后更新记录个数")
 
     raw_last_updated_count = read_status_value(
-        Path(cde_config.status_file),
+        Path(cfg.status_file),
         LAST_UPDATED_COUNT_KEY,
         logger,
         "最后更新的记录个数",
@@ -135,7 +135,7 @@ async def _run_async(
     # region 步骤4 计算需要处理的个数
 
     logger.info("步骤4: 计算需要处理的个数")
-    handle_count = update_config.max_quantity
+    handle_count = cfg.max_quantity
     logger.info("  配置需要处理的个数: %d", handle_count)
     if handle_count == -1:
         handle_count = raw_total_items + diff_items
@@ -152,7 +152,7 @@ async def _run_async(
 
     # 范围：从当前总记录数往前数 handle_count 条
     end_count = raw_last_updated_count
-    start_count = end_count - handle_count + 1
+    start_count = end_count - handle_count + diff_items + 1
     if start_count < 1:
         start_count = 1
         logger.info("  起始个数 < 1,调整为 1,结束个数 = %d", end_count)
@@ -172,7 +172,7 @@ async def _run_async(
     logger.info("步骤7: 开始分配任务")
     # 步骤5.1：计算线程处理范围（按 thread_count 对“记录/页码范围”切分）
     total_pages = end_count - start_count + 1
-    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, update_config.thread_count, start_index=start_count)
+    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, cfg.thread_count, start_index=start_count)
     logger.info("  本轮处理记录数: %d", total_pages)
     logger.info("  线程任务数: %d", len(task_ranges))
     logger.info("  线程任务分配:")
@@ -183,6 +183,7 @@ async def _run_async(
     # endregion
 
     # region 步骤8: 开始执行下载任务
+
     logger.info("步骤7: 开始执行下载任务")
     remove_console_handlers(logger)
     total_processed = 0
@@ -195,9 +196,7 @@ async def _run_async(
                 task(
                     task_start_page,
                     task_end_page,
-                    cde_config,
-                    update_config,
-                    browser_config,
+                    cfg,
                     logger,
                     playwright=playwright,
                     position=i,
@@ -240,6 +239,7 @@ async def _run_async(
         restore_handlers_form_section(logger, config, section)
 
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤8: 更新状态文件
@@ -248,7 +248,7 @@ async def _run_async(
 
     # 仅当本轮有处理时更新 last_updated_count 为本次范围终点（当前总记录数）
     write_status_value(
-        Path(cde_config.status_file),
+        Path(cfg.status_file),
         LAST_UPDATED_COUNT_KEY,
         start_count - 1,
         logger,
@@ -256,7 +256,7 @@ async def _run_async(
     )
 
     write_status_value(
-        Path(cde_config.status_file),
+        Path(cfg.status_file),
         TOTAL_ITEMS_KEY,
         total_items,
         logger,
@@ -268,6 +268,7 @@ async def _run_async(
     # endregion
 
     # region 步骤10: 结果汇总和统计
+
     logger.info("步骤9: 结果汇总和统计")
     logger.info("  总处理页数: %d", total_processed)
     logger.info("  成功页数: %d", total_success)
@@ -275,6 +276,7 @@ async def _run_async(
     if total_processed > 0:
         success_rate = (total_success / total_processed) * 100
         logger.info("  成功率: %.2f%%", success_rate)
+
     # endregion
 
     return {

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 from apps.cde.utils.types import ParserConfig
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from common.file import read_files_batch_async
 from common.tqdm import create_tqdm
 from constants import APP_NAME, FILE_ENCODING
@@ -23,8 +23,7 @@ def task(
     end_index: int,
     position: int,
     process_id: int,
-    parser_config: ParserConfig,
-    database_config: DatabaseConfig,
+    config: ParserConfig,
     logger: logging.Logger,
 ) -> Tuple[Dict[str, int], List[str]]:
     """处理指定范围内的文件列表：读取、解析、入库；本任务独立进度条。
@@ -44,12 +43,7 @@ def task(
     success_count = 0
     error_count = 0
     successful_files = []
-    config = DatabaseConfig(
-        use_wal_mode=database_config.use_wal_mode,
-        create_if_not_exists=True,
-        busy_timeout_ms=database_config.busy_timeout_ms,
-    )
-    db = SQLiteClient(database_config.database_path, config)
+    db = SQLiteClient(config.database_path, config)
 
     # 批量提交缓冲区（数据库）
     batch_buffer: List[Dict] = []
@@ -58,7 +52,7 @@ def task(
         current = start_index
         while current <= end_index and current < len(file_list_paths):
             # 依据 file_batch_size 计算本次要处理的文件范围
-            file_batch_end = min(current + parser_config.file_batch_size - 1, end_index, len(file_list_paths) - 1)
+            file_batch_end = min(current + config.file_batch_size - 1, end_index, len(file_list_paths) - 1)
             file_batch_paths = [file_list_paths[i] for i in range(current, file_batch_end + 1)]
 
             # 异步批量读取本批次文件
@@ -95,9 +89,9 @@ def task(
                     successful_files.append(file.name)
 
                     # 当缓冲区达到批量大小时，执行批量提交
-                    if len(batch_buffer) >= parser_config.db_batch_size:
+                    if len(batch_buffer) >= config.db_batch_size:
                         upsert_cde_trials_batch(db, batch_buffer)
-                        logger.debug("线程 %d: 批量提交 %d 条记录", process_id, parser_config.db_batch_size)
+                        logger.debug("线程 %d: 批量提交 %d 条记录", process_id, config.db_batch_size)
                         batch_buffer.clear()
 
                     pbar.set_postfix(文件=file.name)

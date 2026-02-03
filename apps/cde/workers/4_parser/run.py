@@ -16,7 +16,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.database import load_database_config
 from common.file import get_html_files
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
@@ -45,18 +44,21 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     Returns:
         包含执行结果统计的字典
     """
-    # 步骤1: 加载配置和初始化
+    # region 步骤1: 加载配置和初始化
+
     logger.info("步骤1: 加载配置和初始化")
 
     parser_config = load_parser_config(config, logger)
-    database_config = load_database_config(config)
     parser_dir = parser_config.parser_dir
     ignore_file = parser_config.ignore_file
     thread_count = max(1, parser_config.thread_count)
 
     logger.info("-" * 60)
 
-    # 步骤2: 读取待解析文件
+    # endregion
+
+    # region 步骤2: 读取待解析文件
+
     logger.info("步骤2: 读取待解析文件")
 
     # 读取已解析文件列表（从 .ignore 文件）
@@ -95,7 +97,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.info("  HTML 文件读取完成，待处理数量 = %d", total_count)
     logger.info("-" * 60)
 
-    # 步骤3: 任务分配
+    # endregion
+
+    # region 步骤3: 任务分配
+
     logger.info("步骤3: 任务分配")
 
     file_list_str = [str(f) for f in html_files]
@@ -111,7 +116,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.info("  待处理数=0，跳过分解")
     logger.info("-" * 60)
 
-    # 步骤4: 并发执行解析任务
+    # endregion
+
+    # region 步骤4: 并发执行解析任务
+
     logger.info("步骤4: 并发执行解析任务")
 
     # 初始化成功解析的文件列表
@@ -136,7 +144,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                     i,
                     i + 1,
                     parser_config,
-                    database_config,
                     logger,
                 )
                 for i, (start, end) in enumerate(tasks_ranges)
@@ -190,7 +197,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("  解析任务完成，成功=%d，失败=%d", total_success, total_error)
     logger.info("-" * 60)
 
-    # 步骤5: 将所有成功解析的文件名写入 .ignore 文件
+    # endregion
+
+    # region 步骤5: 将所有成功解析的文件名写入 .ignore 文件
+
     logger.info("步骤5: 将所有成功解析的文件名写入 .ignore 文件")
 
     if ignore_file and successful_files:
@@ -219,7 +229,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.info("  忽略文件未配置，跳过写入")
     logger.info("-" * 60)
 
-    # 步骤6: 结果汇总和统计
+    # endregion
+
+    # region 步骤6: 结果汇总和统计
+
     logger.info("步骤6: 结果汇总和统计")
 
     total_processed = total_success + total_error
@@ -230,6 +243,8 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         "  总成功率: %.2f%%",
         (total_success / total_processed * 100) if total_processed > 0 else 0,
     )
+
+    # endregion
 
     return {
         "ok": True,

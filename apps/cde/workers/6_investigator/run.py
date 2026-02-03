@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
@@ -48,28 +48,19 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     investigator_config = load_investigator_config(config, logger)
     thread_count = max(1, investigator_config.thread_count)
-    database_path_str = config.get("database", "database_path", fallback="").strip()
-    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
-    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
+    database_path_str = (investigator_config.database_path or "").strip()
 
     # 验证配置
     if not database_path_str:
         logger.error("  数据库路径不能为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    database_config = DatabaseConfig(
-        database_path=database_path_str,
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
-
     logger.info("-" * 60)
 
     # 步骤2: 统计所有记录
     logger.info("步骤2: 统计所有记录")
 
-    db = SQLiteClient(database_config.database_path, database_config)
+    db = SQLiteClient(database_path_str, investigator_config)
     try:
         total_count = count_parsed_cde_trials(db)
     finally:
@@ -87,8 +78,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     task_ranges = split_tasks(total_count, thread_count, start_index=0)
     task_args: List[Tuple] = [
-        (start, end, i + 1, investigator_config, database_config, logger, i)
-        for i, (start, end) in enumerate(task_ranges)
+        (start, end, i + 1, investigator_config, logger, i) for i, (start, end) in enumerate(task_ranges)
     ]
 
     logger.info("  线程数: %d", thread_count)

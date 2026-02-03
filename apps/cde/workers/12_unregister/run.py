@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Set
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from common.worker import worker_run
 from database.deletion_log import deletion_log_exists, insert_deletion_log
 from database.trials import fetch_all_registration_numbers
@@ -49,9 +49,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     unregister_config = load_unregister_config(config, logger)
     compare_dir_str = (unregister_config.compare_dir or "").strip()
-    database_path_str = config.get("database", "database_path", fallback="").strip()
-    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
-    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
+    database_path_str = (unregister_config.database_path or "").strip()
 
     if not compare_dir_str:
         logger.error("  [unregister] 比较目录 compare_dir 未配置")
@@ -74,14 +72,9 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # 步骤2: 获取数据库中的注册号
     logger.info("步骤2: 获取数据库中的注册号")
 
-    db_config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
     db_registration_numbers: Set[str] = set()
     try:
-        with closing(SQLiteClient(database_path_str, db_config)) as db:
+        with closing(SQLiteClient(database_path_str, unregister_config)) as db:
             registration_numbers_list = fetch_all_registration_numbers(db)
             db_registration_numbers = set(registration_numbers_list)
         logger.info("  数据库中的注册号总数: %d", len(db_registration_numbers))
@@ -138,7 +131,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     error_count = 0
 
     try:
-        with closing(SQLiteClient(database_path_str, db_config)) as db:
+        with closing(SQLiteClient(database_path_str, unregister_config)) as db:
             for reg_num in unregistered_numbers:
                 try:
                     # 检查是否已存在（避免重复插入）

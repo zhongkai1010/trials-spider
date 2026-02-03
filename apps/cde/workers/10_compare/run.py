@@ -14,7 +14,6 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from common.database import DatabaseConfig
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.worker import worker_run
 from utils.compare import save_compared_pair
@@ -53,9 +52,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     compare_config = load_compare_config(config, logger)
     compare_dir_str = (compare_config.compare_dir or "").strip()
-    database_path_str = config.get("database", "database_path", fallback="").strip()
-    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
-    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
+    database_path_str = (compare_config.database_path or "").strip()
 
     if not compare_dir_str:
         logger.error("  [compare] 比较目录 compare_dir 未配置")
@@ -72,13 +69,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     if not database_path_str:
         logger.error("  数据库路径不能为空")
         return {"ok": False, "total": 0, "written": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    database_config = DatabaseConfig(
-        database_path=database_path_str,
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
 
     logger.info("-" * 60)
 
@@ -151,7 +141,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                 source_time=source_time,
                 compare_time=compare_time,
                 compare_config=compare_config,
-                database_config=database_config,
+                database_config=compare_config,
                 logger=logger,
             )
             total_written += written

@@ -7,7 +7,7 @@
 import logging
 from typing import Dict
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from common.str_utils import val
 from common.tqdm import create_tqdm
 from constants import APP_NAME
@@ -22,7 +22,6 @@ def task(
     end_index: int,
     process_id: int,
     institution_config: InstitutionConfig,
-    database_config: DatabaseConfig,
     logger: logging.Logger,
     position: int = 0,
 ) -> Dict[str, int]:
@@ -35,8 +34,7 @@ def task(
         start_index: 起始索引（含）
         end_index: 结束索引（含）
         process_id: 线程/进程标识，用于日志
-        institution_config: 机构提取配置
-        database_config: 数据库配置
+        institution_config: 机构提取配置（含数据库配置）
         logger: 日志对象
         position: tqdm 进度条纵向位置
 
@@ -53,7 +51,7 @@ def task(
     )
     success_count = 0
     error_count = 0
-    db = SQLiteClient(database_config.database_path, database_config)
+    db = SQLiteClient(institution_config.database_path, institution_config)
 
     try:
         offset = start_index

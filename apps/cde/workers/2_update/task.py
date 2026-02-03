@@ -7,20 +7,18 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from common.browser import BrowserConfig
+from common.browser import fetch_with_refresh_retry
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.file import flush_file_buffer
 from common.tqdm import create_tqdm
 from utils.browser import fetch_single_page_once
-from utils.types import CDEConfig, UpdateConfig
+from utils.types import UpdateConfig
 
 
 async def task(
     start_page: int,
     end_page: int,
-    cde_config: CDEConfig,
-    update_config: UpdateConfig,
-    browser_config: BrowserConfig,
+    config: UpdateConfig,
     logger: logging.Logger,
     playwright: Any,
     position: int,
@@ -33,19 +31,19 @@ async def task(
     browser = None
     context = None
 
-    download_dir = Path(cde_config.download_dir)
+    download_dir = Path(config.download_dir)
     download_dir.mkdir(parents=True, exist_ok=True)
 
     pbar = create_tqdm(
         total=total_pages,
-        desc=f"{update_config.name}[{start_page}-{end_page}]",
+        desc=f"{config.name}[{start_page}-{end_page}]",
         unit="页",
         position=position,
     )
     try:
-        browser = await create_browser(playwright, browser_config)
+        browser = await create_browser(playwright, config)
         try:
-            context, page, response = await create_context_and_goto(browser, browser_config, cde_config.target_url)
+            context, page, response = await create_context_and_goto(browser, config, config.target_url)
         except Exception as e:
             logger.error(
                 "任务 %s: 创建上下文并打开页面失败，错误 = %s",
@@ -59,9 +57,9 @@ async def task(
             pbar.update(total_pages)
             return result
 
-        page_timeout = browser_config.page_timeout
-        max_refresh_retries = update_config.max_refresh_retries
-        file_batch_size = update_config.file_batch_size
+        page_timeout = config.page_timeout
+        max_refresh_retries = config.max_refresh_retries
+        file_batch_size = config.file_batch_size
 
         # 文件内容缓冲区 (filename, html_content)
         file_buffer: List[Tuple[str, str]] = []
@@ -69,52 +67,21 @@ async def task(
         try:
             for page_num in range(start_page, end_page + 1):
                 try:
-                    pass
-                    ok = False
-                    msg = ""
-                    filename = ""
+                    ok, filename, msg = await fetch_with_refresh_retry(
+                        page,
+                        page_num=page_num,
+                        page_timeout=page_timeout,
+                        max_retries=max_refresh_retries,
+                        logger=logger,
+                        range_id=range_id,
+                        fetch_fn=fetch_single_page_once,
+                        total_items=total_items,
+                    )
 
-                    for refresh_attempt in range(max_refresh_retries + 1):
-                        if refresh_attempt > 0:
-                            logger.debug(
-                                "任务 %s: 第 %d 页跳转或获取文件名失败，刷新页面重试（%d/%d）",
-                                range_id,
-                                page_num,
-                                refresh_attempt,
-                                max_refresh_retries,
-                            )
-                            try:
-                                await page.reload(wait_until="networkidle", timeout=page_timeout)
-                            except Exception as e:
-                                logger.debug(
-                                    "任务 %s: 第 %d 页刷新页面异常: %s",
-                                    range_id,
-                                    page_num,
-                                    e,
-                                )
-                                if refresh_attempt < max_refresh_retries:
-                                    continue
-                                ok, msg = False, "刷新页面失败"
-                                break
-
-                        ok, filename, msg = await fetch_single_page_once(
-                            page=page,
-                            page_num=page_num,
-                            logger=logger,
-                            range_id=range_id,
-                            total_items=total_items,
-                        )
+                    if ok:
                         logger.info("任务 %s: 第 %d 页获取页面内容成功: %s", range_id, page_num, filename)
-
-                        if ok:
-                            # 成功则将内容加入缓冲区，稍后批量写入磁盘
-                            file_buffer.append((filename, msg))  # msg 此时为 html_content
-                            break
-
-                        # 失败但还有重试机会，则继续循环；否则退出
-                        if refresh_attempt < max_refresh_retries:
-                            continue
-                        break
+                        # 成功则将内容加入缓冲区，稍后批量写入磁盘
+                        file_buffer.append((filename, msg))  # msg 此时为 html_content
 
                     result["processed"] += 1
                     if ok:
@@ -122,10 +89,8 @@ async def task(
                     else:
                         result["error"] += 1
                         logger.error(
-                            "任务 %s 范围 [%d-%d]: 第 %d 页失败，%s",
+                            "任务 %s: 第 %d 页获取页面内容失败: %s",
                             range_id,
-                            start_page,
-                            end_page,
                             page_num,
                             msg,
                         )

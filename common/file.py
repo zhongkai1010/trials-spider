@@ -663,7 +663,7 @@ async def flush_file_buffer(
     save_dir.mkdir(parents=True, exist_ok=True)
 
     async def _write_one(name: str, content: str) -> None:
-        filepath = save_dir / f"{name}.html"
+        filepath = save_dir / name
         try:
             async with aiofiles.open(filepath, "w", encoding="utf-8") as f:
                 await f.write(content)

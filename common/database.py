@@ -473,7 +473,7 @@ def initialize_database_and_table(
         raise Exception(f"initialize_database_and_table: 数据库初始化失败: {e}") from e
 
 
-def load_database_config(config: ConfigParser) -> DatabaseConfig:
+def load_database_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> DatabaseConfig:
     """从配置文件中加载数据库配置"""
     database_config = DatabaseConfig()
     database_config.database_path = config.get(DATABASE_SECTION, DATABASE_PATH, fallback="")
@@ -484,4 +484,11 @@ def load_database_config(config: ConfigParser) -> DatabaseConfig:
     database_config.busy_timeout_ms = config.getint(DATABASE_SECTION, DATABASE_BUSY_TIMEOUT_MS, fallback=30000)
     database_config.db_max_retries = config.getint(DATABASE_SECTION, DATABASE_DB_MAX_RETRIES, fallback=5)
     database_config.db_retry_delay = config.getfloat(DATABASE_SECTION, DATABASE_DB_RETRY_DELAY, fallback=0.3)
+    if logger:
+        logger.info("  数据库文件路径: %s", database_config.database_path)
+        logger.info("  数据库不存在时是否自动创建: %s", database_config.create_if_not_exists)
+        logger.info("  是否启用 WAL 模式: %s", database_config.use_wal_mode)
+        logger.info("  数据库锁定等待超时（毫秒）: %s", database_config.busy_timeout_ms)
+        logger.info("  遇到 database is locked / busy 时的重试次数: %s", database_config.db_max_retries)
+        logger.info("  遇到 database is locked / busy 时的重试间隔（秒）: %s", database_config.db_retry_delay)
     return database_config

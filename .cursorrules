@@ -272,13 +272,21 @@ def run(task: TaskConfig, logger: logging.Logger) -> None: ...
   - `def run(section, config, logger=None): return worker_run_async(section, config, run_func=_run_async, logger=logger)`
   - 或 `def run(section, config, logger=None): return worker_run(section, config, run_func=_run, logger=logger)`
 - **参数**：`run` 与内部实际执行函数（`_run` 或 `_run_async`）的参数均为三个：`section`、`config`、`logger`（其中 `logger` 可为可选，由 `worker_run_async`/`worker_run` 内部创建时可为 None）。
-- **#region / #endregion**：`run.py` 中每个步骤块前后必须使用 `#region`、`# endregion` 注解包裹，便于折叠与导航，例如：
+- **#region / #endregion**：`run.py` 中每个步骤块前后必须使用 `#region`、`# endregion` 注解包裹，便于折叠与导航。格式要求：
+  - 在 `# region` 行**下方**预留**一个空行**（即 region 与步骤内容之间空一行）。
+  - 在 `# endregion` 行**上方**预留**一个空行**（即步骤内容与 endregion 之间空一行）。
   ```python
-  #region 步骤1: 加载配置和初始化
+  # region 步骤1: 加载配置和初始化
+
   logger.info("步骤1: 初始化配置")
   ...
+  logger.info("-" * 60)
+
   # endregion
-  #region 步骤2: 获取总页数
+
+  # region 步骤2: 获取总页数
+
+  logger.info("步骤2: 获取总页数")
   ...
   # endregion
   ```

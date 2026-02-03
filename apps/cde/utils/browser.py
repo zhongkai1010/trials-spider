@@ -43,15 +43,21 @@ async def get_registration_number_by_locator(page: Page) -> str:
 
 
 async def get_total_items_by_locator(page: Page) -> int:
-    """从页面 toolbar 获取总条数（异步）。与 get_trial_total_items 一致，使用 span:nth-child(2)。"""
-    # 与 get_trial_total_items 一致：CDE 列表页总条数在 toolbar 的第二个 span
+    """从页面 toolbar 获取总条数（异步）。
+
+    CDE 详情页显示「目前是第 X 个试验/共 Y 个试验」，两个数字在 span.f00 中。
+    第一页无「上一个」按钮时，div.row 子元素为 [span, span, a]，span:nth-child(3) 不存在；
+    非第一页为 [a, span, span, a]。因此用 span.f00 取最后一个（始终为总数）更稳健。
+    """
     for selector in (
-        "#toolbar_top > div > span:nth-child(3)",
-        "#toolbar_bottom > div > span:nth-child(3)",
+        "#toolbar_top span.f00",
+        "#toolbar_bottom span.f00",
     ):
         loc = page.locator(selector)
-        if await loc.count() > 0:
-            text_content = await loc.first.text_content()
+        count = await loc.count()
+        if count > 0:
+            # 最后一个 span.f00 始终是「共 Y 个试验」中的总数
+            text_content = await loc.nth(count - 1).text_content()
             if text_content:
                 numbers = re.findall(r"\d+", text_content)
                 if numbers:
@@ -60,10 +66,10 @@ async def get_total_items_by_locator(page: Page) -> int:
 
 
 async def get_current_number_by_locator(page: Page) -> int:
-    # 与 get_trial_total_items 一致：CDE 列表页总条数在 toolbar 的第二个 span
+    """从页面 toolbar 获取当前条号（异步）。span.f00 的第一个为「第 X 个试验」中的当前号。"""
     for selector in (
-        "#toolbar_top > div > span:nth-child(2)",
-        "#toolbar_bottom > div > span:nth-child(2)",
+        "#toolbar_top span.f00",
+        "#toolbar_bottom span.f00",
     ):
         loc = page.locator(selector)
         if await loc.count() > 0:
@@ -73,6 +79,53 @@ async def get_current_number_by_locator(page: Page) -> int:
                 if numbers:
                     return int(numbers[-1])
     return 0
+
+
+async def fetch_single_page_content(
+    page: Page,
+    page_num: int,
+    logger: logging.Logger,
+) -> tuple[str, int, int, str]:
+    """
+    单次尝试抓取一页（不包含刷新重试逻辑）。
+
+    Args:
+        page: 页面实例
+        page_num: 页码
+        logger: 日志记录器
+
+    Returns:
+        tuple[str, int, int, str]: 结果
+        - registration_number: 注册号
+        - new_total_items: 新总记录数
+        - new_number_items: 新当前条号
+        - html_content: 页面 HTML 内容
+    """
+
+    if page_num != 1:
+        jump_ok = await jump_to_page_async(page, page_num, logger)
+        if not jump_ok:
+            raise RuntimeError("跳转页面失败")
+        else:
+            await page.wait_for_load_state("networkidle")
+    # 2. 获取注册号
+    registration_number = await get_registration_number_by_locator(page)
+    if not registration_number:
+        raise RuntimeError("未获取到注册号")
+
+    new_total_items = await get_total_items_by_locator(page)
+    if new_total_items == 0:
+        raise RuntimeError("未获取到总记录数")
+
+    new_number_items = await get_current_number_by_locator(page)
+    if new_number_items == 0:
+        raise RuntimeError("未获取到当前条号")
+
+    html_content = await page.content()
+    if not is_html_complete(html_content):
+        raise RuntimeError("内容不完整")
+
+    return registration_number, new_total_items, new_number_items, html_content
 
 
 async def fetch_single_page_once(
@@ -111,13 +164,13 @@ async def fetch_single_page_once(
     if not registration_number:
         return False, "", "未获取到注册号"
 
-    page_total_items = await get_total_items_by_locator(page)
-    if page_total_items == 0:
+    new_total_items = await get_total_items_by_locator(page)
+    if new_total_items == 0:
         return False, "", "未获取到总记录数"
 
-    current_number_items = await get_current_number_by_locator(page)
-    if current_number_items == 0:
-        return False, "", "未获取到当前总记录数"
+    new_number_items = await get_current_number_by_locator(page)
+    if new_number_items == 0:
+        return False, "", "未获取到当前条号"
 
     # 3. 获取并校验 HTML 内容
     try:
@@ -138,9 +191,9 @@ async def fetch_single_page_once(
     if total_items is None:
         filename = f"{registration_number}.html"
     else:
-        diff_total_items = page_total_items - total_items
-        new_page_num = current_number_items - diff_total_items
-        filename = f"{total_items}-{new_page_num}-{registration_number}.html"
+        diff_total_items = new_total_items - total_items
+        old_number_items = new_number_items - diff_total_items
+        filename = f"{total_items}-{old_number_items}-{registration_number}.html"
 
     return True, filename, html_content
 
@@ -168,7 +221,7 @@ async def get_trial_total_items(
         总记录数（失败返回 0）
     """
     total_pages = 0
-    selector = "#toolbar_top > div > span:nth-child(2)"
+    selector = "#toolbar_top span.f00"  # 最后一个 span.f00 为总数，与 get_total_items_by_locator 一致
     page_timeout = getattr(browser_config, "page_timeout", 30000)
 
     try:
@@ -186,16 +239,17 @@ async def get_trial_total_items(
                         )
                         try:
                             await page.reload(wait_until="networkidle", timeout=page_timeout)
-                        except Exception as e:  # noqa: BLE001
+                        except Exception as e:
                             logger.debug("get_trial_total_items: 刷新页面异常: %s", e)
                             if attempt < max_refresh_retries:
                                 continue
                             break
 
                     try:
-                        loc = page.locator(selector).first
-                        if await loc.count() > 0:
-                            text_content = await loc.text_content()
+                        loc = page.locator(selector)
+                        loc_count = await loc.count()
+                        if loc_count > 0:
+                            text_content = await loc.nth(loc_count - 1).text_content()
                             if text_content:
                                 numbers = re.findall(r"\d+", text_content)
                                 if numbers:
@@ -284,7 +338,7 @@ async def jump_to_page_async(page: Page, page_num: int, logger: logging.Logger) 
                 else:
                     raise
         else:
-            logger.warning("gotopage(%d) 函数不存在，跳过页面跳转", page_num)
+            logger.debug("gotopage(%d) 函数不存在，跳过页面跳转", page_num)
             return False
     except Exception as e:
         logger.error("执行 gotopage(%d) 失败，错误 = %s", page_num, e, exc_info=True)

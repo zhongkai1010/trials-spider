@@ -18,7 +18,7 @@ from configparser import ConfigParser
 from datetime import datetime
 from typing import Any, Dict, Optional
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from common.file import get_html_files, read_status_value
 from common.worker import worker_run
 from utils.config import load_archive_config, load_update_config
@@ -51,9 +51,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     compare_path = archive_config.compare_path
     update_config = load_update_config(config)
     update_status_file = update_config.status_file
-    database_path_str = config.get("database", "database_path", fallback="").strip()
-    use_wal_mode = config.getboolean("database", "use_wal_mode", fallback=True)
-    busy_timeout_ms = config.getint("database", "busy_timeout_ms", fallback=30000)
+    database_path_str = (archive_config.database_path or "").strip()
 
     # 验证配置
     if download_path is None or compare_path is None:
@@ -73,12 +71,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # 步骤2: 重置解析状态
     logger.info("步骤2: 重置解析状态")
 
-    db_config = DatabaseConfig(
-        use_wal_mode=use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=busy_timeout_ms,
-    )
-    db = SQLiteClient(database_path_str, db_config)
+    db = SQLiteClient(database_path_str, archive_config)
     reset_count = 0
 
     try:
