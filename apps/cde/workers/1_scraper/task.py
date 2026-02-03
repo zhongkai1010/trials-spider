@@ -8,13 +8,12 @@ import logging
 from typing import Any, Dict, List
 
 from apps.cde.utils.page import parse_from_html
-from common.browser import fetch_with_refresh_retry
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 from constants import APP_NAME
 from database.trials import upsert_cde_trials_batch
-from utils.browser import fetch_single_page_once
+from utils.browser import fetch_single_page_content
 from utils.types import ScraperConfig
 
 
@@ -80,41 +79,44 @@ async def task(
         try:
             for page_num in range(start_page, end_page + 1):
                 try:
-                    ok, filename, msg = await fetch_with_refresh_retry(
+                    (
+                        registration_number,
+                        _new_total_items,
+                        _new_number_items,
+                        html_content,
+                    ) = await fetch_single_page_content(
                         page,
                         page_num=page_num,
+                        logger=logger,
                         page_timeout=page_timeout,
                         max_retries=max_refresh_retries,
-                        logger=logger,
-                        range_id=range_id,
-                        fetch_fn=fetch_single_page_once,
                     )
 
-                    if ok:
-                        parsed_data = parse_from_html(msg)
-                        parsed_data["is_parsed"] = 1
-                        data_buffer.append(parsed_data)
+                    parsed_data = parse_from_html(html_content)
+                    parsed_data["is_parsed"] = 1
+                    data_buffer.append(parsed_data)
 
                     result["processed"] += 1
-                    if ok:
-                        result["success"] += 1
-                    else:
-                        result["error"] += 1
-                        logger.error(
-                            "  任务 %s 范围 [%d-%d]: 第 %d 页失败，%s",
-                            range_id,
-                            start_page,
-                            end_page,
-                            page_num,
-                            msg,
-                        )
+                    result["success"] += 1
 
                     # 当缓冲区达到批量大小时，批量提交到数据库
                     if len(data_buffer) >= db_batch_size:
                         upsert_cde_trials_batch(db, data_buffer)
                         data_buffer.clear()
 
-                    pbar.set_postfix(页=page_num, 文件=filename if ok else msg or "失败")
+                    pbar.set_postfix(页=page_num, 文件=registration_number)
+                except RuntimeError as e:
+                    result["processed"] += 1
+                    result["error"] += 1
+                    logger.error(
+                        "  任务 %s 范围 [%d-%d]: 第 %d 页失败，%s",
+                        range_id,
+                        start_page,
+                        end_page,
+                        page_num,
+                        str(e),
+                    )
+                    pbar.set_postfix(页=page_num, 文件=str(e) or "失败")
                 except Exception as e:
                     result["processed"] += 1
                     result["error"] += 1

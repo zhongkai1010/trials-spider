@@ -26,7 +26,8 @@ def create_cde_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
 
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS cde_trials (
-        registration_number TEXT PRIMARY KEY,
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_number TEXT UNIQUE NOT NULL,
         first_public_info_date TEXT,
         related_registration_number TEXT,
         drug_name TEXT,
@@ -296,6 +297,25 @@ def create_cde_trials_institutions_table(db: SQLiteClient, logger: logging.Logge
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_institutions_registration_number "
+            "ON cde_trials_institutions(registration_number)",
+            "idx_cde_trials_institutions_registration_number",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_institutions_institution_name "
+            "ON cde_trials_institutions(institution_name)",
+            "idx_cde_trials_institutions_institution_name",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
 
 def create_cde_trials_investigators_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 cde_trials_investigators 数据表（如果不存在）
@@ -351,6 +371,29 @@ def create_cde_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_registration_number "
+            "ON cde_trials_investigators(registration_number)",
+            "idx_cde_trials_investigators_registration_number",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_institution_name "
+            "ON cde_trials_investigators(institution_name)",
+            "idx_cde_trials_investigators_institution_name",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_name ON cde_trials_investigators(name)",
+            "idx_cde_trials_investigators_name",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
 
 def create_cde_trials_sponsors_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 cde_trials_sponsors 数据表（如果不存在）
@@ -401,66 +444,21 @@ def create_cde_trials_sponsors_table(db: SQLiteClient, logger: logging.Logger) -
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-
-def create_cde_trials_indexes(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建 CDE 相关表的索引
-
-    Args:
-        db: SQLite 客户端对象
-        logger: 日志对象
-    """
-    logger.info("  开始创建索引")
-
-    # cde_trials_institutions 表的索引
-    index_institutions_registration_number_sql = """
-    CREATE INDEX IF NOT EXISTS idx_cde_trials_institutions_registration_number 
-    ON cde_trials_institutions(registration_number)
-    """
-    db.execute_and_commit(index_institutions_registration_number_sql)
-    logger.info("  索引 idx_cde_trials_institutions_registration_number 创建成功")
-
-    index_institutions_institution_name_sql = """
-    CREATE INDEX IF NOT EXISTS idx_cde_trials_institutions_institution_name 
-    ON cde_trials_institutions(institution_name)
-    """
-    db.execute_and_commit(index_institutions_institution_name_sql)
-    logger.info("  索引 idx_cde_trials_institutions_institution_name 创建成功")
-
-    # cde_trials_investigators 表的索引
-    index_investigators_registration_number_sql = """
-    CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_registration_number 
-    ON cde_trials_investigators(registration_number)
-    """
-    db.execute_and_commit(index_investigators_registration_number_sql)
-    logger.info("  索引 idx_cde_trials_investigators_registration_number 创建成功")
-
-    index_investigators_institution_name_sql = """
-    CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_institution_name 
-    ON cde_trials_investigators(institution_name)
-    """
-    db.execute_and_commit(index_investigators_institution_name_sql)
-    logger.info("  索引 idx_cde_trials_investigators_institution_name 创建成功")
-
-    index_investigators_name_sql = """
-    CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_name 
-    ON cde_trials_investigators(name)
-    """
-    db.execute_and_commit(index_investigators_name_sql)
-    logger.info("  索引 idx_cde_trials_investigators_name 创建成功")
-
-    # cde_trials_sponsors 表的索引
-    index_sponsors_registration_number_sql = """
-    CREATE INDEX IF NOT EXISTS idx_cde_trials_sponsors_registration_number 
-    ON cde_trials_sponsors(registration_number)
-    """
-    db.execute_and_commit(index_sponsors_registration_number_sql)
-    logger.info("  索引 idx_cde_trials_sponsors_registration_number 创建成功")
-
-    index_sponsors_institution_name_sql = """
-    CREATE INDEX IF NOT EXISTS idx_cde_trials_sponsors_institution_name 
-    ON cde_trials_sponsors(institution_name)
-    """
-    db.execute_and_commit(index_sponsors_institution_name_sql)
-    logger.info("  索引 idx_cde_trials_sponsors_institution_name 创建成功")
-
-    logger.info("  索引创建完成")
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_sponsors_registration_number "
+            "ON cde_trials_sponsors(registration_number)",
+            "idx_cde_trials_sponsors_registration_number",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_sponsors_institution_name "
+            "ON cde_trials_sponsors(institution_name)",
+            "idx_cde_trials_sponsors_institution_name",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)

@@ -43,24 +43,26 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     Returns:
         包含执行结果统计的字典
     """
-    # 步骤1: 加载配置和初始化
+    # region 步骤1: 加载配置和初始化
+
     logger.info("步骤1: 加载配置和初始化")
 
-    institution_config = load_institution_config(config, logger)
-    thread_count = max(1, institution_config.thread_count)
-    database_path_str = (institution_config.database_path or "").strip()
+    try:
+        institution_config = load_institution_config(config, logger)
 
-    # 验证配置
-    if not database_path_str:
-        logger.error("  数据库路径不能为空")
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
 
-    # 步骤2: 统计所有记录
+    # endregion
+
+    # region 步骤2: 统计所有记录
+
     logger.info("步骤2: 统计所有记录")
 
-    db = SQLiteClient(database_path_str, institution_config)
+    db = SQLiteClient(institution_config.database_path, institution_config)
     try:
         total_count = count_parsed_cde_trials(db)
     finally:
@@ -73,22 +75,28 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("  记录总数: %d", total_count)
     logger.info("-" * 60)
 
-    # 步骤3: 任务分配
+    # endregion
+
+    # region 步骤3: 任务分配
+
     logger.info("步骤3: 任务分配")
 
-    task_ranges = split_tasks(total_count, thread_count, start_index=0)
+    task_ranges = split_tasks(total_count, institution_config.thread_count, start_index=0)
     task_args: List[Tuple] = [
         (start, end, i + 1, institution_config, logger, i) for i, (start, end) in enumerate(task_ranges)
     ]
 
-    logger.info("  线程数: %d", thread_count)
+    logger.info("  线程数: %d", institution_config.thread_count)
     logger.info("  任务数: %d", len(task_ranges))
     logger.info("  任务分配:")
     for i, (start, end) in enumerate(task_ranges, 1):
         logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
     logger.info("-" * 60)
 
-    # 步骤4: 并发执行机构提取任务
+    # endregion
+
+    # region 步骤4: 并发执行机构提取任务
+
     logger.info("步骤4: 并发执行机构提取任务")
     logger.info("-" * 60)
 
@@ -98,7 +106,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     total_error = 0
 
     try:
-        executor = ThreadPoolExecutor(max_workers=thread_count)
+        executor = ThreadPoolExecutor(max_workers=institution_config.thread_count)
         future_to_args = {executor.submit(task, *args): args for args in task_args}
         logger.info("  开始执行机构提取任务...")
         logger.info("  启动 %d 个并发任务", len(future_to_args))
@@ -157,7 +165,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         restore_handlers_from_config(logger, log_config)
     logger.info("-" * 60)
 
-    # 步骤5: 结果汇总和统计
+    # endregion
+
+    # region 步骤5: 结果汇总和统计
+
     logger.info("步骤5: 结果汇总和统计")
 
     success_rate = (total_success / total_count * 100) if total_count > 0 else 0
@@ -165,6 +176,8 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("  成功提取: %d", total_success)
     logger.info("  提取失败: %d", total_error)
     logger.info("  提取成功率: %.2f%%", success_rate)
+
+    # endregion
 
     return {
         "ok": True,

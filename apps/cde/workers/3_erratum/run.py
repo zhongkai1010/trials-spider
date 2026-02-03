@@ -2,10 +2,11 @@
 
 提供 run 入口及主流程逻辑：
 1. 加载配置和初始化
-2. 获取下载目录状态文件
-3. 解析 download_dir、计算缺失页码并打印
-4. 并发执行任务，按缺失页码下载到 download_dir
-5. 结果汇总和统计
+2. 获取总记录数
+3. 获取下载目录状态文件
+4. 解析 download_dir、计算缺失页码并打印
+5. 并发执行任务，按缺失页码下载到 download_dir
+6. 结果汇总和统计
 """
 
 import logging
@@ -16,6 +17,7 @@ from typing import Any, Dict, Optional
 from playwright.async_api import async_playwright
 
 from apps.cde.constants import LAST_UPDATED_COUNT_KEY, TOTAL_ITEMS_KEY
+from apps.cde.utils.browser import get_trial_total_items
 from common.file import read_status_value
 from common.log import (
     remove_console_handlers,
@@ -48,13 +50,28 @@ async def _run_async(
 
     # endregion
 
-    # region 步骤2: 获取下载目录状态文件
+    # region 步骤2: 获取总记录数
 
-    logger.info("步骤2: 获取下载目录状态文件")
+    logger.info("步骤2: 获取总记录数")
 
-    status_file = Path(erratum_config.status_file)
+    total_items = await get_trial_total_items(erratum_config.target_url, erratum_config, logger)
+    if total_items <= 0:
+        logger.error("  获取当前总记录数失败,任务终止")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    logger.info("  当前总记录数获取成功: %d", total_items)
+
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤3: 获取下载目录状态文件
+
+    logger.info("步骤3: 获取下载目录状态文件")
+
+    status_file_path = Path(erratum_config.download_dir) / erratum_config.status_file
+
     last_updated_count = read_status_value(
-        status_file,
+        status_file_path,
         LAST_UPDATED_COUNT_KEY,
         logger,
         "最后更新的记录个数",
@@ -77,7 +94,7 @@ async def _run_async(
         logger.info("  最后更新记录个数: %d", last_updated_count)
 
     last_total_items = read_status_value(
-        status_file,
+        status_file_path,
         TOTAL_ITEMS_KEY,
         logger,
         "历史总记录数",
@@ -93,13 +110,19 @@ async def _run_async(
         }
     logger.info("  历史总记录数: %d", last_total_items)
 
+    diff_items = total_items - last_total_items
+    if diff_items > 0:
+        logger.info("  总记录数增加了 %d 条", diff_items)
+    else:
+        logger.info("  总记录数减少了 %d 条", diff_items)
+
     logger.info("-" * 60)
 
     # endregion
 
-    # region 步骤3: 解析 download_dir、计算缺失页码并下载
+    # region 步骤4: 解析 download_dir、计算缺失页码并下载
 
-    logger.info("步骤3: 按缺失页码下载到下载目录")
+    logger.info("步骤4: 按总记录数计算缺失页码")
 
     download_dir = Path(erratum_config.download_dir)
     by_total = parse_download_dir_files(download_dir)
@@ -108,20 +131,21 @@ async def _run_async(
 
     logger.info("  缺失页数: %d", len(to_download))
     if to_download:
-        page_preview = (
-            to_download
-            if len(to_download) <= 20
-            else f"{to_download[:10]} ... {to_download[-5:]}（共 {len(to_download)} 页）"
-        )
-        logger.info("  缺失页码: %s", page_preview)
+        logger.info("  缺失页码: %s", to_download)
+
+    missing_pages = []
+    for page_num in to_download:
+        if page_num + diff_items > 0:
+            missing_pages.append(page_num + diff_items)
+    logger.info("  需要下载的页码: %s", missing_pages)
 
     logger.info("-" * 60)
 
     # endregion
 
-    # region 步骤4: 按缺失页码下载到 download_dir
+    # region 步骤5: 并发执行任务，按缺失页码下载到 download_dir
 
-    logger.info("步骤4: 按缺失页码下载到下载目录")
+    logger.info("步骤5: 并发执行任务，按缺失页码下载到 download_dir")
 
     remove_console_handlers(logger)
     total_processed = 0
@@ -132,17 +156,17 @@ async def _run_async(
         logger.info("-" * 60)
     else:
         try:
-            # async with async_playwright() as playwright:
-            #     res = await task(
-            #         to_download,
-            #         last_total_items,
-            #         erratum_config,
-            #         logger,
-            #         playwright,
-            #     )
-            #     total_processed = res.get("processed", 0)
-            #     total_success = res.get("success", 0)
-            #     total_error = res.get("error", 0)
+            async with async_playwright() as playwright:
+                res = await task(
+                    missing_pages,
+                    last_total_items,
+                    erratum_config,
+                    logger,
+                    playwright,
+                )
+                total_processed = res.get("processed", 0)
+                total_success = res.get("success", 0)
+                total_error = res.get("error", 0)
             pass
         finally:
             restore_handlers_form_section(logger, config, section)
@@ -151,9 +175,9 @@ async def _run_async(
 
     # endregion
 
-    # region 步骤5: 结果汇总和统计
+    # region 步骤6: 结果汇总和统计
 
-    logger.info("步骤5: 结果汇总和统计")
+    logger.info("步骤6: 结果汇总和统计")
 
     logger.info("  处理总数: %d", total_processed)
     logger.info("  成功数: %d", total_success)

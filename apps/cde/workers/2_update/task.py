@@ -7,11 +7,10 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from common.browser import fetch_with_refresh_retry
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.file import flush_file_buffer
 from common.tqdm import create_tqdm
-from utils.browser import fetch_single_page_once
+from utils.browser import fetch_single_page_content
 from utils.types import UpdateConfig
 
 
@@ -67,40 +66,46 @@ async def task(
         try:
             for page_num in range(start_page, end_page + 1):
                 try:
-                    ok, filename, msg = await fetch_with_refresh_retry(
+                    (
+                        registration_number,
+                        new_total_items,
+                        new_number_items,
+                        html_content,
+                    ) = await fetch_single_page_content(
                         page,
                         page_num=page_num,
+                        logger=logger,
                         page_timeout=page_timeout,
                         max_retries=max_refresh_retries,
-                        logger=logger,
-                        range_id=range_id,
-                        fetch_fn=fetch_single_page_once,
-                        total_items=total_items,
                     )
 
-                    if ok:
-                        logger.info("任务 %s: 第 %d 页获取页面内容成功: %s", range_id, page_num, filename)
-                        # 成功则将内容加入缓冲区，稍后批量写入磁盘
-                        file_buffer.append((filename, msg))  # msg 此时为 html_content
+                    # 文件名：total_items-当前条号-注册号.html（与历史 total 一致便于勘误）
+                    diff_total_items = new_total_items - total_items
+                    old_number_items = new_number_items - diff_total_items
+                    filename = f"{total_items}-{old_number_items}-{registration_number}.html"
+
+                    logger.info("任务 %s: 第 %d 页获取页面内容成功: %s", range_id, page_num, filename)
+                    file_buffer.append((filename, html_content))
 
                     result["processed"] += 1
-                    if ok:
-                        result["success"] += 1
-                    else:
-                        result["error"] += 1
-                        logger.error(
-                            "任务 %s: 第 %d 页获取页面内容失败: %s",
-                            range_id,
-                            page_num,
-                            msg,
-                        )
+                    result["success"] += 1
 
                     # 当缓冲区达到批量大小时，执行批量写入
                     if len(file_buffer) >= file_batch_size:
                         await flush_file_buffer(file_buffer, download_dir, logger, range_id)
                         file_buffer.clear()
 
-                    pbar.set_postfix(页=page_num, 文件=filename if ok else msg or "失败")
+                    pbar.set_postfix(页=page_num, 文件=filename)
+                except RuntimeError as e:
+                    result["processed"] += 1
+                    result["error"] += 1
+                    logger.error(
+                        "任务 %s: 第 %d 页获取页面内容失败: %s",
+                        range_id,
+                        page_num,
+                        str(e),
+                    )
+                    pbar.set_postfix(页=page_num, 文件=str(e) or "失败")
                 except Exception as e:
                     result["processed"] += 1
                     result["error"] += 1

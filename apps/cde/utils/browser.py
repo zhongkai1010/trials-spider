@@ -81,34 +81,18 @@ async def get_current_number_by_locator(page: Page) -> int:
     return 0
 
 
-async def fetch_single_page_content(
+async def _fetch_single_page_content_once(
     page: Page,
     page_num: int,
     logger: logging.Logger,
 ) -> tuple[str, int, int, str]:
-    """
-    单次尝试抓取一页（不包含刷新重试逻辑）。
-
-    Args:
-        page: 页面实例
-        page_num: 页码
-        logger: 日志记录器
-
-    Returns:
-        tuple[str, int, int, str]: 结果
-        - registration_number: 注册号
-        - new_total_items: 新总记录数
-        - new_number_items: 新当前条号
-        - html_content: 页面 HTML 内容
-    """
-
+    """单次尝试抓取一页（无重试）。失败时抛出 RuntimeError。"""
     if page_num != 1:
         jump_ok = await jump_to_page_async(page, page_num, logger)
         if not jump_ok:
             raise RuntimeError("跳转页面失败")
-        else:
-            await page.wait_for_load_state("networkidle")
-    # 2. 获取注册号
+        await page.wait_for_load_state("networkidle")
+
     registration_number = await get_registration_number_by_locator(page)
     if not registration_number:
         raise RuntimeError("未获取到注册号")
@@ -126,6 +110,56 @@ async def fetch_single_page_content(
         raise RuntimeError("内容不完整")
 
     return registration_number, new_total_items, new_number_items, html_content
+
+
+async def fetch_single_page_content(
+    page: Page,
+    page_num: int,
+    logger: logging.Logger,
+    page_timeout: int,
+    max_retries: int,
+) -> tuple[str, int, int, str]:
+    """抓取一页内容，失败时刷新页面后重试，最多重试 max_retries 次（共 max_retries+1 次尝试）。
+
+    Args:
+        page: 页面实例
+        page_num: 页码
+        logger: 日志记录器
+        page_timeout: 页面超时（毫秒）
+        max_retries: 最大重试次数（0 表示不重试，仅尝试 1 次）
+
+    Returns:
+        tuple[str, int, int, str]: 注册号、新总记录数、新当前条号、页面 HTML 内容
+
+    Raises:
+        RuntimeError: 所有尝试均失败时抛出最后一次的异常
+    """
+    last_error: Exception = RuntimeError("未知错误")
+    for attempt in range(max_retries + 1):
+        if attempt > 0:
+            logger.debug(
+                "第 %d 页获取失败，刷新页面重试（%d/%d）",
+                page_num,
+                attempt,
+                max_retries,
+            )
+            try:
+                await page.reload(wait_until="networkidle", timeout=page_timeout)
+            except Exception as e:  # noqa: BLE001
+                logger.debug("第 %d 页刷新页面异常: %s", page_num, e)
+                last_error = e
+                if attempt < max_retries:
+                    continue
+                raise RuntimeError("刷新页面失败") from e
+
+        try:
+            return await _fetch_single_page_content_once(page, page_num, logger)
+        except RuntimeError as e:
+            last_error = e
+            if attempt < max_retries:
+                continue
+            raise
+    raise last_error
 
 
 async def fetch_single_page_once(

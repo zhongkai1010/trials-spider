@@ -51,10 +51,6 @@ def fetch_parsed_cde_trials_range(
     return [dict(r) for r in rows] if rows else []
 
 
-def _cde_trials_exists(db: SQLiteClient, registration_number: str) -> bool:
-    r = db.execute("SELECT 1 FROM cde_trials WHERE registration_number = ? LIMIT 1", (registration_number,))
-    return r.fetchone() is not None
-
 
 def _get_cde_trials_field_params(data: Dict) -> Tuple:
     """按 CDE_TRIALS_DATA_FIELDS 顺序从 data 提取 cde_trials 插入/更新参数。"""

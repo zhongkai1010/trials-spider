@@ -1,11 +1,27 @@
 {
   "mcpServers": {
-    "mcp-sqlite-main": {
+    "mcp-sqlite-spider-cde": {
       "command": "uvx",
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\data\\database.db"
+        "D:\\projects\\spider-trials\\data\\spider-cde.db"
+      ]
+    },
+    "mcp-sqlite-spider-ctr": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-ctr.db"
+      ]
+    },
+    "mcp-sqlite-spider-cfdi": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-cfdi.db"
       ]
     }
   }

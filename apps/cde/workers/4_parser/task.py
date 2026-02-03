@@ -69,9 +69,7 @@ def task(
                 html_content = read_result[file]
                 try:
                     parsed_data = parse_from_html(html_content)
-                    registration_number = (parsed_data.get("registration_number") or "").strip() or (
-                        file.stem if (file.suffix or "").lower() == ".html" else ""
-                    )
+                    registration_number = (parsed_data.get("registration_number") or "").strip()
                     if not registration_number:
                         error_count += 1
                         logger.warning("线程 %d: 文件 %s 跳过，原因: 缺少注册号", process_id, file)

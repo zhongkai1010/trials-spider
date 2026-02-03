@@ -14,6 +14,7 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from common.file import get_html_files
@@ -48,10 +49,12 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     logger.info("步骤1: 加载配置和初始化")
 
-    parser_config = load_parser_config(config, logger)
-    parser_dir = parser_config.parser_dir
-    ignore_file = parser_config.ignore_file
-    thread_count = max(1, parser_config.thread_count)
+    try:
+        parser_config = load_parser_config(config, logger)
+
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
 
@@ -60,6 +63,9 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # region 步骤2: 读取待解析文件
 
     logger.info("步骤2: 读取待解析文件")
+
+    parser_dir = Path(parser_config.download_dir)
+    ignore_file = parser_dir / parser_config.ignore_file if parser_config.ignore_file else None
 
     # 读取已解析文件列表（从 .ignore 文件）
     ignored_files = set()
@@ -102,7 +108,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # region 步骤3: 任务分配
 
     logger.info("步骤3: 任务分配")
-
+    thread_count = parser_config.thread_count
     file_list_str = [str(f) for f in html_files]
     tasks_ranges = []
     if total_count > 0:

@@ -38,11 +38,7 @@ def load_cde_config(
     )
     download_dir = config.get("cde", "download_dir", fallback="D:/projects/spider-trials/data/cde")
     save_dir = config.get("cde", "save_dir", fallback="D:/药物临床试验登记与信息公示平台")
-    status_file = config.get(
-        "cde",
-        "status_file",
-        fallback="D:/projects/spider-trials/data/cde/update_status.json",
-    )
+    status_file = config.get("cde", "status_file", fallback="status.json")
     cde_config = CDEConfig(
         target_url=target_url,
         download_dir=download_dir,
@@ -163,23 +159,70 @@ def load_update_config(
     return cfg
 
 
+def load_erratum_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> ErratumConfig:
+    """从 ConfigParser 加载 [erratum] 配置，并聚合 [cde]/[browser]，返回一份完整 ErratumConfig。"""
+    cde_config = load_cde_config(config, logger=None)
+    browser_config = load_browser_config(config, logger=None)
+
+    name = config.get("erratum", "name", fallback="勘误处理")
+    log_filename = config.get("erratum", "log_filename", fallback="cde_erratum.log")
+    enabled = config.getboolean("erratum", "enabled", fallback=False)
+    max_refresh_retries = config.getint("erratum", "max_refresh_retries", fallback=2)
+
+    cfg = ErratumConfig(
+        target_url=cde_config.target_url,
+        download_dir=cde_config.download_dir,
+        save_dir=cde_config.save_dir,
+        status_file=cde_config.status_file,
+        headless=browser_config.headless,
+        slow_mo=browser_config.slow_mo,
+        page_timeout=browser_config.page_timeout,
+        viewport_width=browser_config.viewport_width,
+        viewport_height=browser_config.viewport_height,
+        locale=browser_config.locale,
+        timezone=browser_config.timezone,
+        permissions=browser_config.permissions,
+        os_platform=browser_config.os_platform,
+        browser_version=browser_config.browser_version,
+        user_agent=browser_config.user_agent,
+        geolocation=browser_config.geolocation,
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        max_refresh_retries=max_refresh_retries,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cfg.name)
+        logger.info("  日志文件名: %s", cfg.log_filename)
+        logger.info("  是否启用: %s", cfg.enabled)
+    return cfg
+
+
 def load_parser_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> ParserConfig:
-    """从 ConfigParser 加载 [parser] 配置，并聚合 [database]，返回一份完整 ParserConfig。"""
+    """从 ConfigParser 加载 [parser] 配置，并聚合 [cde]/[database]。
+
+    解析目录为 [cde] download_dir，忽略文件为 download_dir / ignore_file。
+    """
+    cde_config = load_cde_config(config, logger=None)
     database_config = load_database_config(config)
 
     name = config.get("parser", "name", fallback="数据解析")
-    parser_dir_str = config.get("parser", "parser_dir", fallback="D:\\projects\\spider-trials\\data\\cde")
-    ignore_file_str = config.get("parser", "ignore_file", fallback="D:\\projects\\spider-trials\\data\\cde\\.ignore")
+    ignore_file_str = config.get("parser", "ignore_file", fallback=".ignore")
     thread_count = max(1, config.getint("parser", "thread_count", fallback=20))
     db_batch_size = max(1, config.getint("parser", "db_batch_size", fallback=100))
     file_batch_size = max(1, config.getint("parser", "file_batch_size", fallback=100))
-    parser_dir = Path(parser_dir_str)
-    ignore_file = Path(ignore_file_str)
 
     cfg = ParserConfig(
+        target_url=cde_config.target_url,
+        download_dir=cde_config.download_dir,
+        save_dir=cde_config.save_dir,
+        status_file=cde_config.status_file,
         database_path=database_config.database_path,
         create_if_not_exists=database_config.create_if_not_exists,
         use_wal_mode=database_config.use_wal_mode,
@@ -187,15 +230,14 @@ def load_parser_config(
         db_max_retries=database_config.db_max_retries,
         db_retry_delay=database_config.db_retry_delay,
         name=name,
-        parser_dir=parser_dir,
-        ignore_file=ignore_file,
+        ignore_file=ignore_file_str,
         thread_count=thread_count,
         db_batch_size=db_batch_size,
         file_batch_size=file_batch_size,
     )
     if logger:
-        logger.info("  解析目录: %s", cfg.parser_dir)
-        logger.info("  忽略文件路径: %s", cfg.ignore_file)
+        logger.info("  解析目录: %s", cfg.download_dir)
+        logger.info("  忽略文件: %s", Path(cfg.download_dir) / cfg.ignore_file)
         logger.info("  并发线程数: %d", cfg.thread_count)
         logger.info("  数据库批量提交条数: %d", cfg.db_batch_size)
         logger.info("  文件批量处理条数: %d", cfg.file_batch_size)
@@ -275,24 +317,22 @@ def load_check_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> CheckConfig:
-    """从 ConfigParser 加载 [check] 配置。"""
+    """从 ConfigParser 加载 [check] 配置，并聚合 [cde]。检查目录与记录文件使用 [cde] 的 save_dir、status_file。"""
+    cde_config = load_cde_config(config, logger)
     name = config.get("check", "name", fallback="文件完整性检查")
     thread_count = max(1, config.getint("check", "thread_count", fallback=10))
-    compare_dir = config.get("check", "compare_dir", fallback="")
-    check_record_file = config.get("check", "check_record_file", fallback="check_record.json").strip()
-    max_file_size = config.getint("check", "max_file_size", fallback=-1)
     check_config = CheckConfig(
+        target_url=cde_config.target_url,
+        download_dir=cde_config.download_dir,
+        save_dir=cde_config.save_dir,
+        status_file=cde_config.status_file,
         name=name,
         thread_count=thread_count,
-        compare_dir=compare_dir,
-        check_record_file=check_record_file,
-        max_file_size=max_file_size,
     )
     if logger:
-        logger.info("  比较目录: %s", check_config.compare_dir)
+        logger.info("  检查目录: %s", check_config.save_dir)
         logger.info("  并发线程数: %d", check_config.thread_count)
-        logger.info("  检查记录文件: %s", check_config.check_record_file)
-        logger.info("  最大文件大小: %d（-1 表示不限制）", check_config.max_file_size)
+        logger.info("  检查记录文件: %s", check_config.status_file)
     return check_config
 
 
@@ -300,13 +340,16 @@ def load_compare_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> CompareConfig:
-    """从 ConfigParser 加载 [compare] 配置，并聚合 [database]，返回一份完整 CompareConfig。"""
+    """从 ConfigParser 加载 [compare] 配置，并聚合 [cde]/[database]。比较目录与已比较记录文件使用 [cde] 的 save_dir、status_file。"""
+    cde_config = load_cde_config(config, logger=None)
     database_config = load_database_config(config, logger)
     name = config.get("compare", "name", fallback="数据对比")
     thread_count = max(1, config.getint("compare", "thread_count", fallback=1))
-    compare_dir = config.get("compare", "compare_dir", fallback="")
-    compared_file = config.get("compare", "compared_file", fallback="history.json")
     cfg = CompareConfig(
+        target_url=cde_config.target_url,
+        download_dir=cde_config.download_dir,
+        save_dir=cde_config.save_dir,
+        status_file=cde_config.status_file,
         database_path=database_config.database_path,
         create_if_not_exists=False,
         use_wal_mode=database_config.use_wal_mode,
@@ -315,13 +358,11 @@ def load_compare_config(
         db_retry_delay=database_config.db_retry_delay,
         name=name,
         thread_count=thread_count,
-        compare_dir=compare_dir,
-        compared_file=compared_file,
     )
     if logger:
-        logger.info("  比较目录: %s", cfg.compare_dir)
+        logger.info("  比较目录: %s", cfg.save_dir)
         logger.info("  并发线程数: %d", cfg.thread_count)
-        logger.info("  已比较记录文件: %s", cfg.compared_file)
+        logger.info("  已比较记录文件: %s", cfg.status_file)
     return cfg
 
 
@@ -329,21 +370,15 @@ def load_archive_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> ArchiveConfig:
-    """从 ConfigParser 加载 [archive] 配置，并聚合 [database]，返回一份完整 ArchiveConfig。"""
+    """从 ConfigParser 加载 [archive] 配置，并聚合 [cde]/[database]。下载/归档目录与状态文件使用 [cde]。"""
+    cde_config = load_cde_config(config, logger=None)
     database_config = load_database_config(config, logger)
     name = config.get("archive", "name", fallback="数据归档")
-    download_path = config.get("archive", "download_path", fallback="D:/projects/spider-trials/data/cde")
-    compare_path = config.get(
-        "archive",
-        "compare_path",
-        fallback="D:/projects/spider-trials/data/cde_compare",
-    )
-    status_file = config.get(
-        "archive",
-        "status_file",
-        fallback="D:/projects/spider-trials/data/cde/archive_status.json",
-    )
     cfg = ArchiveConfig(
+        target_url=cde_config.target_url,
+        download_dir=cde_config.download_dir,
+        save_dir=cde_config.save_dir,
+        status_file=cde_config.status_file,
         database_path=database_config.database_path,
         create_if_not_exists=False,
         use_wal_mode=database_config.use_wal_mode,
@@ -351,13 +386,10 @@ def load_archive_config(
         db_max_retries=database_config.db_max_retries,
         db_retry_delay=database_config.db_retry_delay,
         name=name,
-        download_path=Path(download_path),
-        compare_path=Path(compare_path),
-        status_file=Path(status_file),
     )
     if logger:
-        logger.info("  下载目录: %s", cfg.download_path)
-        logger.info("  比较目录: %s", cfg.compare_path)
+        logger.info("  下载目录: %s", cfg.download_dir)
+        logger.info("  归档目录: %s", cfg.save_dir)
         logger.info("  状态文件: %s", cfg.status_file)
     return cfg
 
@@ -366,12 +398,15 @@ def load_unregister_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> UnregisterConfig:
-    """从 ConfigParser 加载 [unregister] 配置，并聚合 [database]，返回一份完整 UnregisterConfig。"""
+    """从 ConfigParser 加载 [unregister] 配置，并聚合 [cde]/[database]。比较目录使用 [cde] 的 save_dir。"""
+    cde_config = load_cde_config(config, logger=None)
     database_config = load_database_config(config, logger)
     name = config.get("unregister", "name", fallback="注销记录检测")
-    compare_dir = config.get("unregister", "compare_dir", fallback="")
-
     cfg = UnregisterConfig(
+        target_url=cde_config.target_url,
+        download_dir=cde_config.download_dir,
+        save_dir=cde_config.save_dir,
+        status_file=cde_config.status_file,
         database_path=database_config.database_path,
         create_if_not_exists=False,
         use_wal_mode=database_config.use_wal_mode,
@@ -379,10 +414,9 @@ def load_unregister_config(
         db_max_retries=database_config.db_max_retries,
         db_retry_delay=database_config.db_retry_delay,
         name=name,
-        compare_dir=compare_dir,
     )
     if logger:
-        logger.info("  比较目录: %s", cfg.compare_dir)
+        logger.info("  比较目录: %s", cfg.save_dir)
     return cfg
 
 
@@ -390,58 +424,20 @@ def load_merge_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> MergeConfig:
-    """从 ConfigParser 加载 [merge] 配置。"""
-    name = config.get("merge", "name", fallback="文件合并")
-    merge_dir = config.get("merge", "merge_dir", fallback="")
-    target_dir = config.get("merge", "target_dir", fallback="")
-    merge_config = MergeConfig(
-        name=name,
-        merge_dir=Path(merge_dir) if merge_dir else None,
-        target_dir=Path(target_dir) if target_dir else None,
-    )
-    if logger:
-        logger.info("  合并目录: %s", merge_config.merge_dir)
-        logger.info("  目标目录: %s", merge_config.target_dir)
-    return merge_config
-
-
-def load_erratum_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> ErratumConfig:
-    """从 ConfigParser 加载 [erratum] 配置，并聚合 [cde]/[browser]，返回一份完整 ErratumConfig。"""
+    """从 ConfigParser 加载 [merge] 配置，并聚合 [cde]。合并目录使用 [cde] 的 save_dir。"""
     cde_config = load_cde_config(config, logger=None)
-    browser_config = load_browser_config(config, logger=None)
-
-    name = config.get("erratum", "name", fallback="勘误处理")
-    log_filename = config.get("erratum", "log_filename", fallback="cde_erratum.log")
-    enabled = config.getboolean("erratum", "enabled", fallback=False)
-    max_refresh_retries = config.getint("erratum", "max_refresh_retries", fallback=2)
-
-    cfg = ErratumConfig(
+    name = config.get("merge", "name", fallback="文件合并")
+    target_dir_str = config.get("merge", "target_dir", fallback="")
+    target_dir = Path(target_dir_str) if target_dir_str else None
+    merge_config = MergeConfig(
         target_url=cde_config.target_url,
         download_dir=cde_config.download_dir,
         save_dir=cde_config.save_dir,
         status_file=cde_config.status_file,
-        headless=browser_config.headless,
-        slow_mo=browser_config.slow_mo,
-        page_timeout=browser_config.page_timeout,
-        viewport_width=browser_config.viewport_width,
-        viewport_height=browser_config.viewport_height,
-        locale=browser_config.locale,
-        timezone=browser_config.timezone,
-        permissions=browser_config.permissions,
-        os_platform=browser_config.os_platform,
-        browser_version=browser_config.browser_version,
-        user_agent=browser_config.user_agent,
-        geolocation=browser_config.geolocation,
         name=name,
-        log_filename=log_filename,
-        enabled=enabled,
-        max_refresh_retries=max_refresh_retries,
+        target_dir=target_dir,
     )
     if logger:
-        logger.info("  任务名称: %s", cfg.name)
-        logger.info("  日志文件名: %s", cfg.log_filename)
-        logger.info("  是否启用: %s", cfg.enabled)
-    return cfg
+        logger.info("  合并目录: %s", merge_config.save_dir)
+        logger.info("  目标目录: %s", merge_config.target_dir)
+    return merge_config

@@ -1,14 +1,18 @@
 """CDE 数据比较辅助函数
 
-提供数据比较相关的辅助函数，包括值标准化、差异检测、数据解析和行构建等功能。
+提供数据比较相关的辅助函数，包括值标准化、差异检测、数据解析、行构建及单文件/目录对比较等。
 """
 
 import json
+import logging
+import sqlite3
+from contextlib import closing
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
-from common.file import get_file_content
-from utils.page import parse_from_html
+from common.database import DatabaseConfig, SQLiteClient
+from database.change_log import upsert_cde_trials_change_log
+from utils.file import parse_dir_html
 
 # 参与比对的字段（与 parse_from_html 的键及 cde_trials_change_logs 的 _old/_new 列对应）
 # 注意：funding_source 字段在数据库中存在，但 parse_from_html 可能不返回，需要根据实际情况调整
@@ -103,27 +107,6 @@ def has_diff(old_data: Dict[str, Any], new_data: Dict[str, Any]) -> bool:
     return False
 
 
-def parse_dir_html(dir_path: Path, registration_number: str) -> Dict[str, Any] | None:
-    """解析子目录下 {registration_number}.html，失败返回 None。
-
-    Args:
-        dir_path: 目录路径
-        registration_number: 注册号
-
-    Returns:
-        解析后的数据字典，失败返回 None
-    """
-    p = dir_path / f"{registration_number}.html"
-    if not p.is_file():
-        print(f"文件不存在，文件路径：{p}")
-        return None
-    try:
-        html = get_file_content(str(p), encoding="utf-8")
-        return parse_from_html(html)
-    except (ValueError, OSError):
-        return None
-
-
 def build_change_log_row(
     registration_number: str,
     source_dir: Path,
@@ -132,13 +115,15 @@ def build_change_log_row(
     compare_time: str,
     old_data: Dict[str, Any],
     new_data: Dict[str, Any],
+    source_stem: str | None = None,
+    compare_stem: str | None = None,
 ) -> Dict[str, Any]:
     """构建变更日志行数据。
 
     注意：
     - source_dir/source_time：原目录（较早的日期，例如 20260121）
     - compare_dir/compare_time：比较目录（较晚的日期，例如 20260123）
-    - 例如：20260123 比较 20260121，则 source_date=20260121，compare_date=20260123
+    - source_stem/compare_stem：实际文件名 stem，缺省时用 registration_number
 
     Args:
         registration_number: 注册号
@@ -148,12 +133,16 @@ def build_change_log_row(
         compare_time: 比较目录时间（YYYYMMDD）
         old_data: 旧数据字典
         new_data: 新数据字典
+        source_stem: 源文件 stem（如 33454-33454-CTR20130001）
+        compare_stem: 比较文件 stem
 
     Returns:
         变更日志行数据字典
     """
-    source_file_path = str(source_dir / f"{registration_number}.html")
-    compare_file_path = str(compare_dir / f"{registration_number}.html")
+    src_name = source_stem or registration_number
+    cmp_name = compare_stem or registration_number
+    source_file_path = str(source_dir / f"{src_name}.html")
+    compare_file_path = str(compare_dir / f"{cmp_name}.html")
 
     row: Dict[str, Any] = {
         "registration_number": registration_number,
@@ -216,31 +205,70 @@ def build_change_log_row(
     return row
 
 
-def save_compared_pair(path: Path, compared_set: set[tuple[str, str]]) -> None:
-    """将已比较集合写回 JSON 文件，保留原有其他字段。
+def compare_single_file(
+    reg_no: str,
+    source_stem: str,
+    compare_stem: str,
+    source_dir: Path,
+    compare_dir: Path,
+    source_time: str,
+    compare_time: str,
+    database_config: DatabaseConfig,
+    logger: logging.Logger,
+) -> Tuple[bool, bool, str]:
+    """比较单个文件，返回 (是否成功, 是否写入, 错误信息)。
 
-    Args:
-        path: JSON 文件路径
-        compared_set: 已比较的 (source_time, compare_time) 集合
+    Returns:
+        (是否成功, 是否写入数据库, 错误信息)
     """
-    # 先读取原有数据（如果存在），保留其他字段
-    existing_data = {}
-    if path.exists():
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                existing_data = json.load(f)
-        except (OSError, json.JSONDecodeError):
-            # 如果读取失败，使用空字典
-            existing_data = {}
+    source_file_path = source_dir / f"{source_stem}.html"
+    compare_file_path = compare_dir / f"{compare_stem}.html"
 
-    # 更新 pairs 字段，保留其他字段
-    existing_data["pairs"] = [list(p) for p in sorted(compared_set)]
+    try:
+        logger.info("  比较文件: %s", reg_no)
+        logger.info("    源文件路径: %s", source_file_path)
+        logger.info("    比较文件路径: %s", compare_file_path)
 
-    # 写回文件
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(
-            existing_data,
-            f,
-            ensure_ascii=False,
-            indent=2,
+        old_data = parse_dir_html(source_dir, reg_no, source_stem)
+        new_data = parse_dir_html(compare_dir, reg_no, compare_stem)
+        if old_data is None or new_data is None:
+            logger.warning("    解析失败: %s", reg_no)
+            return False, False, "解析失败"
+
+        if not has_diff(old_data, new_data):
+            logger.debug("    无差异: %s", reg_no)
+            return True, False, ""
+
+        logger.info("    发现差异: %s", reg_no)
+
+        diff_fields = []
+        for k in COMPARE_FIELDS:
+            old_val = old_data.get(k)
+            new_val = new_data.get(k)
+            old_norm = normalize_value(old_val)
+            new_norm = normalize_value(new_val)
+            if old_norm != new_norm:
+                diff_fields.append(f"{k}: {repr(old_val)} -> {repr(new_val)}")
+        if diff_fields:
+            logger.debug("    差异字段: %s", "; ".join(diff_fields))
+
+        row = build_change_log_row(
+            reg_no,
+            source_dir,
+            compare_dir,
+            source_time,
+            compare_time,
+            old_data,
+            new_data,
+            source_stem=source_stem,
+            compare_stem=compare_stem,
         )
+
+        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
+            upsert_cde_trials_change_log(db, row)
+
+        logger.info("    已写入变更日志: %s", reg_no)
+        return True, True, ""
+    except (sqlite3.Error, OSError, ValueError) as e:
+        logger.error("    比较异常: %s, 错误: %s", reg_no, str(e))
+        return False, False, str(e)

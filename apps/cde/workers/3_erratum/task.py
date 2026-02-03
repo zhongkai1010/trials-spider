@@ -1,7 +1,6 @@
 """CDE 勘误单任务逻辑
 
-根据传入的缺失页码列表，循环调用 fetch_with_refresh_retry（内部用 fetch_single_page_once）
-下载到 download_dir，带进度条。
+根据传入的缺失页码列表，循环调用 fetch_single_page_content 下载到 download_dir，带进度条。
 """
 
 import logging
@@ -10,10 +9,9 @@ from typing import Any, Dict, List
 
 import aiofiles
 
-from common.browser import fetch_with_refresh_retry
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.tqdm import create_tqdm
-from utils.browser import fetch_single_page_once
+from utils.browser import fetch_single_page_content
 from utils.types import ErratumConfig
 
 
@@ -43,7 +41,6 @@ async def task(
     download_dir = Path(config.download_dir)
     total_count = len(missing_pages)
     download_dir.mkdir(parents=True, exist_ok=True)
-    range_id = "erratum"
     page_timeout = config.page_timeout
     max_refresh_retries = config.max_refresh_retries
 
@@ -71,30 +68,41 @@ async def task(
             return result
 
         for page_num in missing_pages:
-            ok, filename, html_or_message = await fetch_with_refresh_retry(
-                page,
-                page_num=page_num,
-                page_timeout=page_timeout,
-                max_retries=max_refresh_retries,
-                logger=logger,
-                range_id=range_id,
-                fetch_fn=fetch_single_page_once,
-                total_items=total_items,
-            )
-            result["processed"] += 1
-            if ok:
+            try:
+                (
+                    registration_number,
+                    new_total_items,
+                    new_number_items,
+                    html_content,
+                ) = await fetch_single_page_content(
+                    page,
+                    page_num=page_num,
+                    logger=logger,
+                    page_timeout=page_timeout,
+                    max_retries=max_refresh_retries,
+                )
+
+                # 文件名：total_items-当前条号-注册号.html（与 update 一致便于勘误）
+                diff_total_items = new_total_items - total_items
+                old_number_items = new_number_items - diff_total_items
+                filename = f"{total_items}-{old_number_items}-{registration_number}.html"
+
+                result["processed"] += 1
                 result["success"] += 1
                 out_path = download_dir / filename
                 try:
                     async with aiofiles.open(out_path, "w", encoding="utf-8") as f:
-                        await f.write(html_or_message)
+                        await f.write(html_content)
+                    logger.info("  第 %d 页下载成功: %s", page_num, filename)
                 except Exception as e:  # noqa: BLE001
                     logger.error("  写入文件失败: %s，错误: %s", out_path, e)
                     result["error"] += 1
-            else:
+                pbar.set_postfix(页=page_num, 文件=filename)
+            except RuntimeError as e:
+                result["processed"] += 1
                 result["error"] += 1
-                logger.error("  第 %d 页下载失败: %s", page_num, html_or_message)
-            pbar.set_postfix(页=page_num, 文件=filename if ok else "失败")
+                logger.error("  第 %d 页下载失败: %s", page_num, str(e))
+                pbar.set_postfix(页=page_num, 文件="失败")
             pbar.update(1)
     finally:
         try:

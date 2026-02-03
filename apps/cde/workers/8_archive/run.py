@@ -5,9 +5,8 @@
 2. 重置解析状态
 3. 检查更新状态
 4. 创建日期子文件夹
-5. 迁移文件
-6. 清理下载文件目录
-7. 结果汇总和统计
+5. 将 download_path 下所有文件迁移到日期子目录（迁移后源目录清空）
+6. 结果汇总和统计
 
 该模块负责协调整个数据归档流程，包括配置加载、文件迁移和状态重置。
 """
@@ -16,12 +15,14 @@ import logging
 import shutil
 from configparser import ConfigParser
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, Optional
 
+from apps.cde.constants import LAST_UPDATED_COUNT_KEY
 from common.database import SQLiteClient
-from common.file import get_html_files, read_status_value
+from common.file import read_status_value
 from common.worker import worker_run
-from utils.config import load_archive_config, load_update_config
+from utils.config import load_archive_config
 
 
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
@@ -32,46 +33,36 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     2. 重置解析状态
     3. 检查更新状态
     4. 创建日期子文件夹
-    5. 迁移文件
-    6. 清理下载文件目录
-    7. 结果汇总和统计
+    5. 将 download_path 下所有文件迁移到日期子目录（迁移后源目录清空）
+    6. 结果汇总和统计
 
     Args:
-        logger: 日志对象
+        section: 配置节点名称
         config: 配置对象
+        logger: 日志对象
 
     Returns:
         包含执行结果统计的字典
     """
-    # 步骤1: 加载配置和初始化
+    # region 步骤1: 加载配置和初始化
+
     logger.info("步骤1: 加载配置和初始化")
 
-    archive_config = load_archive_config(config, logger)
-    download_path = archive_config.download_path
-    compare_path = archive_config.compare_path
-    update_config = load_update_config(config)
-    update_status_file = update_config.status_file
-    database_path_str = (archive_config.database_path or "").strip()
-
-    # 验证配置
-    if download_path is None or compare_path is None:
-        logger.error("  下载文件目录或比较目录不能为空")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    if update_status_file is None:
-        logger.error("  更新状态文件路径不能为空")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    if not database_path_str:
-        logger.error("  数据库路径不能为空")
+    try:
+        archive_config = load_archive_config(config, logger)
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
 
-    # 步骤2: 重置解析状态
+    # endregion
+
+    # region 步骤2: 重置解析状态
+
     logger.info("步骤2: 重置解析状态")
 
-    db = SQLiteClient(database_path_str, archive_config)
+    db = SQLiteClient(archive_config.database_path, archive_config)
     reset_count = 0
 
     try:
@@ -88,13 +79,17 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     logger.info("-" * 60)
 
-    # 步骤3: 检查更新状态
+    # endregion
+
+    # region 步骤3: 检查更新状态
+
     logger.info("步骤3: 检查更新状态")
 
-    # 检查 update_status.json 中的 last_updated_count
+    update_status_file = Path(archive_config.download_dir) / archive_config.status_file
+
     last_updated_count = read_status_value(
         update_status_file,
-        "last_updated_count",
+        LAST_UPDATED_COUNT_KEY,
         logger,
         "最后更新的记录个数",
     )
@@ -115,12 +110,14 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("  最后更新的个数 = 0，所有文件已处理，开始执行归档")
     logger.info("-" * 60)
 
-    # 步骤4: 创建日期子文件夹
+    # endregion
+
+    # region 步骤4: 创建日期子文件夹
+
     logger.info("步骤4: 创建日期子文件夹")
 
-    # 创建 YYYYMMDD 格式的日期子文件夹
     date_str = datetime.now().strftime("%Y%m%d")
-    date_subdir = compare_path / date_str
+    date_subdir = Path(archive_config.save_dir) / date_str
 
     try:
         date_subdir.mkdir(parents=True, exist_ok=True)
@@ -128,65 +125,50 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     except OSError as e:
         logger.error("  创建日期子文件夹失败: %s", e, exc_info=True)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
     logger.info("-" * 60)
 
-    # 步骤5: 迁移文件
-    logger.info("步骤5: 迁移文件")
+    # endregion
 
-    # 获取下载文件目录中的所有 HTML 文件
-    html_files_result = get_html_files(download_path)
-    if html_files_result is None:
-        logger.warning("  下载文件目录不存在或无法访问: %s", download_path)
-        html_files = []
-    else:
-        html_files = list(html_files_result)
+    # region 步骤5: 将 download_path 下所有文件迁移到日期子目录
+
+    logger.info("步骤5: 将下载目录下所有文件迁移到归档日期子目录")
 
     archived_count = 0
     error_count = 0
 
-    # 迁移 HTML 文件到日期子目录
-    for html_file in html_files:
-        try:
-            dest_file = date_subdir / html_file.name
-            if dest_file.exists():
-                logger.warning("  目标文件已存在，跳过: %s", dest_file)
-                continue
-            shutil.copy2(html_file, dest_file)
-            archived_count += 1
-            logger.debug("  文件已迁移: %s -> %s", html_file.name, dest_file)
-        except OSError as e:
-            error_count += 1
-            logger.error("  迁移文件失败: %s, 错误: %s", html_file.name, e, exc_info=True)
-
-    logger.info("  HTML 文件迁移完成，成功=%d，失败=%d", archived_count, error_count)
-    logger.info("-" * 60)
-
-    # 步骤6: 清理下载文件目录
-    logger.info("步骤6: 清理下载文件目录")
-
-    deleted_count = 0
     try:
-        all_files = list(download_path.iterdir())
-        for file_path in all_files:
-            if file_path.is_file():
-                try:
-                    file_path.unlink()
-                    deleted_count += 1
-                except OSError as e:
-                    logger.warning("  删除文件失败: %s, 错误: %s", file_path.name, e)
-        logger.info("  清理下载文件目录完成，删除文件数=%d", deleted_count)
+        for file_path in Path(archive_config.download_dir).iterdir():
+            if not file_path.is_file():
+                continue
+            dest_file = date_subdir / file_path.name
+            try:
+                if dest_file.exists():
+                    logger.warning("  目标文件已存在，跳过: %s", dest_file.name)
+                    continue
+                shutil.move(str(file_path), str(dest_file))
+                archived_count += 1
+                logger.debug("  已迁移: %s -> %s", file_path.name, dest_file)
+            except OSError as e:
+                error_count += 1
+                logger.error("  迁移失败: %s, 错误: %s", file_path.name, e, exc_info=True)
+        logger.info("  迁移完成，成功=%d，失败=%d", archived_count, error_count)
     except OSError as e:
-        logger.warning("  清理下载文件目录失败: %s", e)
-        logger.error("  清理下载文件目录异常: %s", e, exc_info=True)
+        logger.error("  遍历或迁移下载目录失败: %s", e, exc_info=True)
 
     logger.info("-" * 60)
 
-    # 步骤7: 结果汇总和统计
-    logger.info("步骤7: 结果汇总和统计")
+    # endregion
+
+    # region 步骤6: 结果汇总和统计
+
+    logger.info("步骤6: 结果汇总和统计")
 
     logger.info("  归档文件数: %d", archived_count)
     logger.info("  重置记录数: %d", reset_count)
     logger.info("  归档失败数: %d", error_count)
+
+    # endregion
 
     return {
         "ok": error_count == 0,

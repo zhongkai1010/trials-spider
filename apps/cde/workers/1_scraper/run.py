@@ -24,7 +24,6 @@ from playwright.async_api import async_playwright
 from apps.cde.constants import TOTAL_ITEMS_KEY
 from common.file import read_status_value
 from common.log import (
-    load_log_config,
     remove_console_handlers,
     restore_handlers_form_section,
 )
@@ -63,12 +62,9 @@ async def _run_async(
     logger.info("步骤1: 初始化配置")
     try:
         scraper_config = load_scraper_config(config, logger)
+
     except Exception as e:
         logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    if not (scraper_config.database_path or "").strip():
-        logger.error("  数据库路径未配置")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("-" * 60)
@@ -87,7 +83,8 @@ async def _run_async(
 
     # region 步骤3 获取历史总记录数
     logger.info("步骤3: 获取历史总记录数")
-    status_file_path = Path(scraper_config.status_file)
+
+    status_file_path = Path(scraper_config.download_dir) / scraper_config.status_file
     history_total_items = read_status_value(status_file_path, TOTAL_ITEMS_KEY, logger, "历史总记录数")
     if history_total_items is None:
         history_total_items = total_items
@@ -196,10 +193,6 @@ async def _run_async(
         logger.info("-" * 60)
     finally:
         # 恢复控制台 / 文件 handler 时，继续使用 scraper 节点里的 log_filename
-        log_config = load_log_config(config, section)
-        log_config.clear_all = False
-        if scraper_config.log_filename:
-            log_config.log_filename = scraper_config.log_filename
         restore_handlers_form_section(logger, config, section)
     logger.info("-" * 60)
 

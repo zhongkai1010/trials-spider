@@ -17,7 +17,7 @@ import os
 import re
 import shutil
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import aiofiles
 
@@ -250,6 +250,166 @@ def write_status_value(
         with open(status_file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         logger.info("  写入状态文件成功，%s: %d", desc, value)
+        return True
+    except (OSError, ValueError) as e:
+        logger.error("  写入状态文件失败: %s", e, exc_info=True)
+        return False
+
+
+def read_status_list(
+    status_file: Path,
+    key: str,
+    logger: logging.Logger,
+    desc: str,
+) -> List[str]:
+    """从 JSON 状态文件中读取指定键的字符串列表。
+
+    Args:
+        status_file: 状态文件路径。
+        key: 要读取的键名。
+        logger: 日志对象。
+        desc: 字段描述（用于日志）。
+
+    Returns:
+        读取到的字符串列表，文件不存在或键缺失或出错时返回空列表。
+    """
+    try:
+        if not status_file.exists():
+            return []
+
+        with open(status_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        value = data.get(key)
+        if value is not None and isinstance(value, list):
+            return [str(x) for x in value]
+
+        return []
+    except (json.JSONDecodeError, OSError) as e:
+        logger.warning("  读取状态文件 %s 失败: %s", desc, e)
+        return []
+
+
+def write_status_list(
+    status_file: Path,
+    key: str,
+    value: List[str],
+    logger: logging.Logger,
+    desc: str,
+) -> bool:
+    """向 JSON 状态文件写入指定键的字符串列表，保留其他键。
+
+    Args:
+        status_file: 状态文件路径。
+        key: 要写入的键名。
+        value: 要写入的字符串列表（写入前会排序）。
+        logger: 日志对象。
+        desc: 字段描述（用于日志）。
+
+    Returns:
+        是否写入成功。
+    """
+    try:
+        status_file.parent.mkdir(parents=True, exist_ok=True)
+
+        data: Dict = {}
+        if status_file.exists():
+            try:
+                with open(status_file, "r", encoding="utf-8") as f:
+                    data = json.load(f) or {}
+                if not isinstance(data, dict):
+                    data = {}
+            except (json.JSONDecodeError, ValueError, OSError) as e:
+                logger.warning("  读取现有状态文件失败，将重写文件: %s", e)
+                data = {}
+
+        data[key] = sorted(value) if isinstance(value, list) else []
+
+        with open(status_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        logger.info("  写入状态文件成功，%s: %d 项", desc, len(data[key]))
+        return True
+    except (OSError, ValueError) as e:
+        logger.error("  写入状态文件失败: %s", e, exc_info=True)
+        return False
+
+
+def read_status_pairs(
+    status_file: Path,
+    key: str,
+    logger: logging.Logger,
+    desc: str,
+) -> Set[Tuple[str, str]]:
+    """从 JSON 状态文件中读取指定键的 (str, str) 对集合（如 pairs: [[a,b], ...]）。
+
+    Args:
+        status_file: 状态文件路径。
+        key: 要读取的键名。
+        logger: 日志对象。
+        desc: 字段描述（用于日志）。
+
+    Returns:
+        读取到的 (str, str) 对集合，文件不存在或键缺失或出错时返回空集合。
+    """
+    try:
+        if not status_file.exists():
+            return set()
+
+        with open(status_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        value = data.get(key)
+        if value is not None and isinstance(value, list):
+            out: Set[Tuple[str, str]] = set()
+            for item in value:
+                if isinstance(item, (list, tuple)) and len(item) >= 2:
+                    out.add((str(item[0]), str(item[1])))
+            return out
+
+        return set()
+    except (json.JSONDecodeError, OSError) as e:
+        logger.warning("  读取状态文件 %s 失败: %s", desc, e)
+        return set()
+
+
+def write_status_pairs(
+    status_file: Path,
+    key: str,
+    value: Set[Tuple[str, str]],
+    logger: logging.Logger,
+    desc: str,
+) -> bool:
+    """向 JSON 状态文件写入指定键的 (str, str) 对列表，保留其他键。
+
+    Args:
+        status_file: 状态文件路径。
+        key: 要写入的键名。
+        value: 要写入的 (str, str) 对集合（写入前会排序）。
+        logger: 日志对象。
+        desc: 字段描述（用于日志）。
+
+    Returns:
+        是否写入成功。
+    """
+    try:
+        status_file.parent.mkdir(parents=True, exist_ok=True)
+
+        data: Dict = {}
+        if status_file.exists():
+            try:
+                with open(status_file, "r", encoding="utf-8") as f:
+                    data = json.load(f) or {}
+                if not isinstance(data, dict):
+                    data = {}
+            except (json.JSONDecodeError, ValueError, OSError) as e:
+                logger.warning("  读取现有状态文件失败，将重写文件: %s", e)
+                data = {}
+
+        data[key] = [list(p) for p in sorted(value)]
+
+        with open(status_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        logger.info("  写入状态文件成功，%s: %d 对", desc, len(data[key]))
         return True
     except (OSError, ValueError) as e:
         logger.error("  写入状态文件失败: %s", e, exc_info=True)

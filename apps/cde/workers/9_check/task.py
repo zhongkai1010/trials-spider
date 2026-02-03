@@ -22,7 +22,7 @@ def task(
     check_config: CheckConfig,
     logger: logging.Logger,
     position: int = 0,
-    compare_dir: Path | None = None,
+    save_dir_path: Path | None = None,
 ) -> Dict[str, int | Set[str]]:
     """处理指定范围内的文件列表：检查并删除不完整的文件；本任务独立进度条。
 
@@ -34,7 +34,7 @@ def task(
         check_config: 检查任务配置
         logger: 日志对象
         position: 进度条位置（用于多线程时区分不同进度条）
-        compare_dir: 比较目录（已解析的 Path，用于计算相对路径）
+        save_dir_path: 检查目录（已解析的 Path，用于计算相对路径）
 
     Returns:
         结果统计字典，包含 checked, deleted, error, checked_files
@@ -61,13 +61,13 @@ def task(
             html_file = file_list[i]
             try:
                 # 先记录文件路径（在删除之前）
-                if compare_dir:
+                if save_dir_path:
                     try:
-                        rel_path = html_file.relative_to(compare_dir)
+                        rel_path = html_file.relative_to(save_dir_path)
                         rel_path_str = str(rel_path).replace("\\", "/")  # 统一使用正斜杠
                         checked_files.add(rel_path_str)
                     except ValueError:
-                        # 如果文件不在 compare_dir 下，跳过记录
+                        # 如果文件不在 save_dir_path 下，跳过记录
                         pass
 
                 html_content = get_file_content(str(html_file), encoding="utf-8")

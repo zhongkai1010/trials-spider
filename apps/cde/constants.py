@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 # 应用名称
 APP_NAME: str = "药物临床试验公示信息平台"
 
@@ -89,3 +91,16 @@ TOTAL_ITEMS_KEY: str = "total_items"
 
 # 状态文件中最后更新的记录个数的关键字
 LAST_UPDATED_COUNT_KEY: str = "last_updated_count"
+
+
+# 检查记录文件中已检查子目录的关键字
+CHECK_KEY: str = "check"
+
+# 比较记录文件中已比较的目录对的关键字（JSON 中 pairs 键）
+PAIRS_KEY: str = "pairs"
+
+# 合并记录文件中已合并子目录的关键字
+MERGED_KEY: str = "merged"
+
+# 日期子目录名格式（8 位数字 YYYYMMDD），用于 check/compare/unregister 等
+DATE_SUBDIR_PATTERN: re.Pattern[str] = re.compile(r"^\d{8}$")

@@ -62,8 +62,9 @@ async def _run_async(
     # region 步骤1: 加载配置和初始化
 
     logger.info("步骤1: 初始化配置")
+
     try:
-        cfg = load_update_config(config, logger)
+        update_config = load_update_config(config, logger)
     except Exception as e:
         logger.error("  初始化配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
@@ -76,14 +77,14 @@ async def _run_async(
 
     logger.info("步骤2: 获取总记录数")
 
-    total_items = await get_trial_total_items(cfg.target_url, cfg, logger)
+    total_items = await get_trial_total_items(update_config.target_url, update_config, logger)
     if total_items <= 0:
         logger.error("  获取当前总记录数失败,任务终止")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
     logger.info("  当前总记录数获取成功: %d", total_items)
 
     raw_total_items = read_status_value(
-        Path(cfg.status_file),
+        Path(update_config.download_dir) / update_config.status_file,
         TOTAL_ITEMS_KEY,
         logger,
         "获取历史总记录数据",
@@ -108,8 +109,10 @@ async def _run_async(
 
     logger.info("步骤3: 获取最后更新记录个数")
 
+    status_file_path = Path(update_config.download_dir) / update_config.status_file
+
     raw_last_updated_count = read_status_value(
-        Path(cfg.status_file),
+        status_file_path,
         LAST_UPDATED_COUNT_KEY,
         logger,
         "最后更新的记录个数",
@@ -135,7 +138,7 @@ async def _run_async(
     # region 步骤4 计算需要处理的个数
 
     logger.info("步骤4: 计算需要处理的个数")
-    handle_count = cfg.max_quantity
+    handle_count = update_config.max_quantity
     logger.info("  配置需要处理的个数: %d", handle_count)
     if handle_count == -1:
         handle_count = raw_total_items + diff_items
@@ -172,7 +175,7 @@ async def _run_async(
     logger.info("步骤7: 开始分配任务")
     # 步骤5.1：计算线程处理范围（按 thread_count 对“记录/页码范围”切分）
     total_pages = end_count - start_count + 1
-    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, cfg.thread_count, start_index=start_count)
+    task_ranges: List[Tuple[int, int]] = split_tasks(total_pages, update_config.thread_count, start_index=start_count)
     logger.info("  本轮处理记录数: %d", total_pages)
     logger.info("  线程任务数: %d", len(task_ranges))
     logger.info("  线程任务分配:")
@@ -196,7 +199,7 @@ async def _run_async(
                 task(
                     task_start_page,
                     task_end_page,
-                    cfg,
+                    update_config,
                     logger,
                     playwright=playwright,
                     position=i,
@@ -248,7 +251,7 @@ async def _run_async(
 
     # 仅当本轮有处理时更新 last_updated_count 为本次范围终点（当前总记录数）
     write_status_value(
-        Path(cfg.status_file),
+        status_file_path,
         LAST_UPDATED_COUNT_KEY,
         start_count - 1,
         logger,
@@ -256,7 +259,7 @@ async def _run_async(
     )
 
     write_status_value(
-        Path(cfg.status_file),
+        Path(update_config.download_dir) / update_config.status_file,
         TOTAL_ITEMS_KEY,
         total_items,
         logger,

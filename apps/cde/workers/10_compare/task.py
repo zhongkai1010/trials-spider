@@ -6,91 +6,16 @@
 """
 
 import logging
-import sqlite3
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import closing
 from pathlib import Path
 from typing import Set, Tuple
 
 from tqdm import tqdm
 
-from common.database import DatabaseConfig, SQLiteClient
-from database.change_log import upsert_cde_trials_change_log
-from utils.compare import (
-    COMPARE_FIELDS,
-    build_change_log_row,
-    has_diff,
-    normalize_value,
-    parse_dir_html,
-)
+from common.database import DatabaseConfig
+from utils.compare import compare_single_file
+from utils.file import stem_to_reg_no
 from utils.types import CompareConfig
-
-
-def _compare_single_file(
-    reg_no: str,
-    source_dir: Path,
-    compare_dir: Path,
-    source_time: str,
-    compare_time: str,
-    database_config: DatabaseConfig,
-    logger: logging.Logger,
-) -> Tuple[bool, bool, str]:
-    """比较单个文件，返回 (是否成功, 是否写入, 错误信息)
-
-    Returns:
-        (是否成功, 是否写入数据库, 错误信息)
-    """
-    source_file_path = source_dir / f"{reg_no}.html"
-    compare_file_path = compare_dir / f"{reg_no}.html"
-
-    try:
-        logger.info("  比较文件: %s", reg_no)
-        logger.info("    源文件路径: %s", source_file_path)
-        logger.info("    比较文件路径: %s", compare_file_path)
-
-        old_data = parse_dir_html(source_dir, reg_no)
-        new_data = parse_dir_html(compare_dir, reg_no)
-        if old_data is None or new_data is None:
-            logger.warning("    解析失败: %s", reg_no)
-            return False, False, "解析失败"
-
-        if not has_diff(old_data, new_data):
-            logger.debug("    无差异: %s", reg_no)
-            return True, False, ""  # 无差异，成功但不需要写入
-
-        logger.info("    发现差异: %s", reg_no)
-
-        # 记录差异详情（仅记录有差异的字段）
-        diff_fields = []
-        for k in COMPARE_FIELDS:
-            old_val = old_data.get(k)
-            new_val = new_data.get(k)
-            old_norm = normalize_value(old_val)
-            new_norm = normalize_value(new_val)
-            if old_norm != new_norm:
-                diff_fields.append(f"{k}: {repr(old_val)} -> {repr(new_val)}")
-        if diff_fields:
-            logger.debug("    差异字段: %s", "; ".join(diff_fields))
-
-        row = build_change_log_row(
-            reg_no,
-            source_dir,
-            compare_dir,
-            source_time,
-            compare_time,
-            old_data,
-            new_data,
-        )
-
-        # 每个线程使用独立的数据库连接
-        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
-            upsert_cde_trials_change_log(db, row)
-
-        logger.info("    已写入变更日志: %s", reg_no)
-        return True, True, ""  # 成功且已写入
-    except (sqlite3.Error, OSError, ValueError) as e:
-        logger.error("    比较异常: %s, 错误: %s", reg_no, str(e))
-        return False, False, str(e)
 
 
 def task(
@@ -118,10 +43,11 @@ def task(
     Returns:
         (写入条数, 失败数)
     """
-    # 获取两个目录中共同的注册号
     source_stems: Set[str] = {f.stem for f in source_dir.glob("*.html") if f.is_file()}
     compare_stems: Set[str] = {f.stem for f in compare_dir.glob("*.html") if f.is_file()}
-    common = sorted(source_stems & compare_stems)
+    source_reg_to_stem: dict[str, str] = {stem_to_reg_no(s): s for s in source_stems}
+    compare_reg_to_stem: dict[str, str] = {stem_to_reg_no(s): s for s in compare_stems}
+    common = sorted(source_reg_to_stem.keys() & compare_reg_to_stem.keys())
 
     if not common:
         logger.info("    无共同文件，跳过")
@@ -135,7 +61,6 @@ def task(
     logger.info("    比较目录: %s", compare_dir)
     logger.info("    共同文件数: %d", len(common))
 
-    # 使用进度条显示进度
     with tqdm(
         total=len(common),
         desc=f"    {source_time} vs {compare_time}",
@@ -143,13 +68,13 @@ def task(
         ncols=120,
         leave=True,
     ) as pbar:
-        # 使用线程池并发处理
         with ThreadPoolExecutor(max_workers=compare_config.thread_count) as executor:
-            # 提交所有任务
             future_to_reg = {
                 executor.submit(
-                    _compare_single_file,
+                    compare_single_file,
                     reg_no,
+                    source_reg_to_stem[reg_no],
+                    compare_reg_to_stem[reg_no],
                     source_dir,
                     compare_dir,
                     source_time,
@@ -160,7 +85,6 @@ def task(
                 for reg_no in common
             }
 
-            # 收集结果
             for future in as_completed(future_to_reg):
                 reg_no = future_to_reg[future]
                 try:
