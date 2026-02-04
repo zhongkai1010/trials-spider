@@ -4,7 +4,7 @@ from typing import Any, Optional
 from tqdm import tqdm
 
 
-def create_tqdm(total: int, desc: str, unit: str, ncols: int = 180, leave: bool = True, position: int = 0) -> tqdm:
+def create_tqdm(total: int, desc: str, unit: str, ncols: int = 140, leave: bool = True, position: int = 0) -> tqdm:
     """创建 tqdm 进度条。
 
     Args:

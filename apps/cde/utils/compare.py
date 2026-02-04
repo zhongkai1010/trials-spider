@@ -139,17 +139,10 @@ def build_change_log_row(
     Returns:
         变更日志行数据字典
     """
-    src_name = source_stem or registration_number
-    cmp_name = compare_stem or registration_number
-    source_file_path = str(source_dir / f"{src_name}.html")
-    compare_file_path = str(compare_dir / f"{cmp_name}.html")
-
     row: Dict[str, Any] = {
         "registration_number": registration_number,
         "source_date": source_time,  # 原日期（较早的日期，例如 20260121）
         "compare_date": compare_time,  # 比较日期（较晚的日期，例如 20260123）
-        "source_file_path": source_file_path,  # 原文件路径
-        "compare_file_path": compare_file_path,  # 比较文件路径
     }
     # 各比较字段：使用标准化值比较是否相等
     # 有差异时：新值和旧值都要写入（无论是否为空）
@@ -200,6 +193,57 @@ def build_change_log_row(
                 row[f"{k}_new"] = cleaned if cleaned else None
             else:
                 # 其他类型：转换为字符串并去除空白
+                stripped = str(new_raw).strip()
+                row[f"{k}_new"] = stripped if stripped else None
+    return row
+
+
+def build_change_log_row_db_compare(
+    registration_number: str,
+    source_date: str,
+    compare_date: str,
+    old_data: Dict[str, Any],
+    new_data: Dict[str, Any],
+) -> Dict[str, Any]:
+    """构建变更日志行（HTML 与 DB 比对用）。
+
+    source_date 一般为 cde_trials.updated_at，compare_date 为当前比较时间。
+    """
+    row: Dict[str, Any] = {
+        "registration_number": registration_number,
+        "source_date": source_date,
+        "compare_date": compare_date,
+    }
+    for k in COMPARE_FIELDS:
+        old_raw = old_data.get(k)
+        new_raw = new_data.get(k)
+        old_normalized = normalize_value(old_raw)
+        new_normalized = normalize_value(new_raw)
+        if old_normalized == new_normalized:
+            row[f"{k}_old"] = None
+            row[f"{k}_new"] = None
+        else:
+            if old_raw is None:
+                row[f"{k}_old"] = None
+            elif isinstance(old_raw, str):
+                cleaned = old_raw.replace("\n", " ").replace("\r", " ").strip()
+                row[f"{k}_old"] = cleaned if cleaned else None
+            elif isinstance(old_raw, (list, dict)):
+                cleaned = old_normalized.replace("\\n", " ").replace("\n", " ") if old_normalized else ""
+                row[f"{k}_old"] = cleaned if cleaned else None
+            else:
+                stripped = str(old_raw).strip()
+                row[f"{k}_old"] = stripped if stripped else None
+
+            if new_raw is None:
+                row[f"{k}_new"] = None
+            elif isinstance(new_raw, str):
+                cleaned = new_raw.replace("\n", " ").replace("\r", " ").strip()
+                row[f"{k}_new"] = cleaned if cleaned else None
+            elif isinstance(new_raw, (list, dict)):
+                cleaned = new_normalized.replace("\\n", " ").replace("\n", " ") if new_normalized else ""
+                row[f"{k}_new"] = cleaned if cleaned else None
+            else:
                 stripped = str(new_raw).strip()
                 row[f"{k}_new"] = stripped if stripped else None
     return row

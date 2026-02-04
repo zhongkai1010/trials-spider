@@ -9,11 +9,9 @@ CDE 临床试验数据采集
 5. institution - 机构提取
 6. investigator - 研究者提取
 7. sponsor - 申办方提取
-8. archive - 数据归档
-9. check - 文件完整性检查
-10. compare - 数据比较
-11. unregister - 注销记录检测
-12. merge - 文件合并
+8. compare - 数据比较
+9. archive - 数据归档
+10. unregister - 注销记录检测
 """
 
 import os
@@ -22,7 +20,6 @@ from pathlib import Path
 
 from apps.cde.database.db import (
     create_cde_trials_change_logs_table,
-    create_cde_trials_deletion_logs_table,
     create_cde_trials_institutions_table,
     create_cde_trials_investigators_table,
     create_cde_trials_sponsors_table,
@@ -32,12 +29,10 @@ from common.config import load_config
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
 from workers.archive import run as run_archive  # type: ignore
-from workers.check import run as run_check  # type: ignore
 from workers.compare import run as run_compare  # type: ignore
 from workers.erratum import run as run_erratum  # type: ignore
 from workers.institution import run as run_institution  # type: ignore
 from workers.investigator import run as run_investigator  # type: ignore
-from workers.merge import run as run_merge  # type: ignore
 from workers.parser import run as run_parser  # type: ignore
 from workers.scraper import run as run_scraper  # type: ignore
 from workers.sponsor import run as run_sponsor  # type: ignore
@@ -66,7 +61,6 @@ def main():
     table_creators = [
         create_cde_trials_table,
         create_cde_trials_change_logs_table,
-        create_cde_trials_deletion_logs_table,
         create_cde_trials_institutions_table,
         create_cde_trials_investigators_table,
         create_cde_trials_sponsors_table,
@@ -79,15 +73,13 @@ def main():
         ("scraper", run_scraper, True),
         ("update", run_update, True),
         ("erratum", run_erratum, True),
+        ("compare", run_compare, False),
         ("parser", run_parser, True),
         ("institution", run_institution, True),
         ("investigator", run_investigator, True),
         ("sponsor", run_sponsor, True),
         ("archive", run_archive, True),
-        ("check", run_check, True),
-        ("compare", run_compare, False),
         ("unregister", run_unregister, True),
-        ("merge", run_merge, False),
     ]
 
     for section, run_func, add_blank_lines in workers:

@@ -87,8 +87,7 @@ async def _run_async(
     status_file_path = Path(scraper_config.download_dir) / scraper_config.status_file
     history_total_items = read_status_value(status_file_path, TOTAL_ITEMS_KEY, logger, "历史总记录数")
     if history_total_items is None:
-        history_total_items = total_items
-        logger.info("  历史总记录数为空，默认使用当前最新总记录数: %d", history_total_items)
+        logger.info("  历史总记录数为空，使用处理最大页数: %d", scraper_config.max_quantity)
     else:
         logger.info("  历史总记录数: %d", history_total_items)
     logger.info("-" * 60)
@@ -99,18 +98,16 @@ async def _run_async(
 
     logger.info("步骤4: 计算需要处理的页数")
 
-    handle_total_items = scraper_config.max_quantity
-
-    if history_total_items is not None:
-        handle_total_items = total_items - history_total_items
+    if history_total_items is None:
+        handle_total_items = scraper_config.max_quantity
         logger.info("  需要处理的页数: %d", handle_total_items)
     else:
-        if scraper_config.max_quantity == -1:
-            handle_total_items = total_items
-            logger.info("  配置为动态获取页数，使用当前最新总记录数: %d", total_items)
-        else:
-            handle_total_items = scraper_config.max_quantity
-            logger.info("  使用配置的页数: %d", handle_total_items)
+        handle_total_items = total_items - history_total_items
+        logger.info("  需要处理的页数: %d", handle_total_items)
+
+    if handle_total_items == -1:
+        handle_total_items = total_items
+        logger.info("  需要处理的页数为 -1，使用当前最新总记录数: %d", handle_total_items)
 
     logger.info("-" * 60)
 

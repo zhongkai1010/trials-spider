@@ -8,15 +8,13 @@
 1. scraper（数据抓取）
 2. update（滚动更新）
 3. erratum（勘误 / 错误处理，占位）
-4. parser（数据解析）
-5. institution（机构数据提取）
-6. investigator（研究者数据提取）
-7. sponsor（申办方数据提取）
-8. archive（数据归档）
-9. check（文件完整性检查）
-10. compare（数据比较）
-11. merge（文件合并）
-12. unregister（注销记录检测）
+4 compare（数据比较）
+5 parser（数据解析）
+6. institution（机构数据提取）
+7. investigator（研究者数据提取）
+8. sponsor（申办方数据提取）
+9. archive（数据归档）
+10. unregister（注销记录检测）
 """
 
 import sys
@@ -28,15 +26,13 @@ _WORKER_MAP = {
     "scraper": "1_scraper",
     "update": "2_update",
     "erratum": "3_erratum",
-    "parser": "4_parser",
-    "institution": "5_institution",
-    "investigator": "6_investigator",
-    "sponsor": "7_sponsor",
-    "archive": "8_archive",
-    "check": "9_check",
-    "compare": "10_compare",
-    "merge": "11_merge",
-    "unregister": "12_unregister",
+    "compare": "4_compare",
+    "parser": "5_parser",
+    "institution": "6_institution",
+    "investigator": "7_investigator",
+    "sponsor": "8_sponsor",
+    "archive": "9_archive",
+    "unregister": "10_unregister",
 }
 
 
@@ -80,32 +76,26 @@ update, update_run = _import_worker("update", "2_update")
 # 3. erratum（勘误 / 错误处理，占位）
 erratum, erratum_run = _import_worker("erratum", "3_erratum")
 
-# 4. parser（数据解析）
-parser, parser_run = _import_worker("parser", "4_parser")
+# 4. compare（数据比较）
+compare, compare_run = _import_worker("compare", "4_compare")
 
-# 5. institution（机构数据提取）
-institution, institution_run = _import_worker("institution", "5_institution")
+# 5. parser（数据解析）
+parser, parser_run = _import_worker("parser", "5_parser")
 
-# 6. investigator（研究者数据提取）
-investigator, investigator_run = _import_worker("investigator", "6_investigator")
+# 6. institution（机构数据提取）
+institution, institution_run = _import_worker("institution", "6_institution")
 
-# 7. sponsor（申办方数据提取）
-sponsor, sponsor_run = _import_worker("sponsor", "7_sponsor")
+# 7. investigator（研究者数据提取）
+investigator, investigator_run = _import_worker("investigator", "7_investigator")
 
-# 8. archive（数据归档）
-archive, archive_run = _import_worker("archive", "8_archive")
+# 8. sponsor（申办方数据提取）
+sponsor, sponsor_run = _import_worker("sponsor", "8_sponsor")
 
-# 9. check（文件完整性检查）
-check, check_run = _import_worker("check", "9_check")
+# 9. archive（数据归档）
+archive, archive_run = _import_worker("archive", "9_archive")
 
-# 10. compare（数据比较）
-compare, compare_run = _import_worker("compare", "10_compare")
-
-# 11. merge（文件合并）
-merge, merge_run = _import_worker("merge", "11_merge")
-
-# 12. unregister（注销记录检测）
-unregister, unregister_run = _import_worker("unregister", "12_unregister")
+# 10. unregister（注销记录检测）
+unregister, unregister_run = _import_worker("unregister", "10_unregister")
 
 __all__ = [
     "scraper",
@@ -116,9 +106,7 @@ __all__ = [
     "investigator",
     "sponsor",
     "archive",
-    "check",
     "compare",
-    "merge",
     "unregister",
     "scraper_run",
     "update_run",
@@ -128,8 +116,6 @@ __all__ = [
     "investigator_run",
     "sponsor_run",
     "archive_run",
-    "check_run",
     "compare_run",
-    "merge_run",
     "unregister_run",
 ]

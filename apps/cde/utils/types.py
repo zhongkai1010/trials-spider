@@ -43,6 +43,16 @@ class UpdateConfig(CDEConfig, BrowserConfig):
 
 
 @dataclass
+class CompareConfig(CDEConfig, DatabaseConfig):
+    """数据对比配置 [compare]，聚合 [cde] 与数据库配置。比较目录与已比较记录文件使用 [cde] 的 save_dir、status_file。"""
+
+    name: str = ""
+    thread_count: int = 1
+    db_batch_size: int = 1000
+    file_batch_size: int = 50
+
+
+@dataclass
 class ParserConfig(CDEConfig, DatabaseConfig):
     """数据解析配置 [parser]，聚合 [cde] 与数据库配置。
 
@@ -50,7 +60,6 @@ class ParserConfig(CDEConfig, DatabaseConfig):
     """
 
     name: str = ""
-    ignore_file: str = ".ignore"
     thread_count: int = 1
     db_batch_size: int = 100
     file_batch_size: int = 100
@@ -89,14 +98,6 @@ class CheckConfig(CDEConfig):
 
 
 @dataclass
-class CompareConfig(CDEConfig, DatabaseConfig):
-    """数据对比配置 [compare]，聚合 [cde] 与数据库配置。比较目录与已比较记录文件使用 [cde] 的 save_dir、status_file。"""
-
-    name: str = ""
-    thread_count: int = 1
-
-
-@dataclass
 class ArchiveConfig(CDEConfig, DatabaseConfig):
     """数据归档配置 [archive]，聚合 [cde] 与数据库配置。
 
@@ -107,10 +108,12 @@ class ArchiveConfig(CDEConfig, DatabaseConfig):
 
 
 @dataclass
-class UnregisterConfig(CDEConfig, DatabaseConfig):
-    """注销记录检测配置 [unregister]，聚合 [cde] 与数据库配置。比较目录使用 [cde] 的 save_dir。"""
+class UnregisterConfig(CDEConfig, DatabaseConfig, BrowserConfig):
+    """注销记录检测配置 [unregister]，聚合 [cde] / 数据库 / 浏览器配置。"""
 
     name: str = ""
+    thread_count: int = 20
+    batch_tab_count: int = 10
 
 
 @dataclass

@@ -88,10 +88,13 @@ def create_cde_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
         completion_date_foreign TEXT,
         clinical_trial_results_summary TEXT,
         is_parsed INTEGER DEFAULT 0,
+        delete_status INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     """
+    # delete_status: 0=未确认, 1=存在, 2=已删除。已有表可通过 MCP 或手动执行：
+    # ALTER TABLE cde_trials ADD COLUMN delete_status INTEGER DEFAULT 0;
     table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
 
     # 记录表创建结果
@@ -111,7 +114,10 @@ def create_cde_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
 def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 cde_trials_change_logs 数据表（如果不存在）
 
-    用于存储试验数据变更记录。
+    用于存储试验数据变更记录。表内不含 source_file_path、compare_file_path 列。
+    若库中已存在旧表且含该两列，可通过 MCP 或手动执行（SQLite 3.35+）：
+    ALTER TABLE cde_trials_change_logs DROP COLUMN source_file_path;
+    ALTER TABLE cde_trials_change_logs DROP COLUMN compare_file_path;
 
     Args:
         db: SQLite 客户端对象
@@ -132,8 +138,6 @@ def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger
         registration_number TEXT NOT NULL,
         source_date TEXT NOT NULL,
         compare_date TEXT NOT NULL,
-        source_file_path TEXT NOT NULL,
-        compare_file_path TEXT NOT NULL,
         related_registration_number_old TEXT,
         related_registration_number_new TEXT,
         former_name_old TEXT,
@@ -198,48 +202,6 @@ def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger
     except Exception as e:
         # 如果索引已存在或其他错误，记录但不中断
         logger.debug("  创建唯一索引时出现异常（可能已存在）: %s", e)
-
-    # 验证表是否存在
-    table_exists_after = db.table_exists(table_name)
-    if table_exists_after:
-        logger.info("  表 %s 验证成功，已存在", table_name)
-    else:
-        logger.error("  表 %s 验证失败，表不存在", table_name)
-
-
-def create_cde_trials_deletion_logs_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建 cde_trials_deletion_logs 数据表（如果不存在）
-
-    用于存储试验注销记录。
-
-    Args:
-        db: SQLite 客户端对象
-        logger: 日志对象
-    """
-    table_name = "cde_trials_deletion_logs"
-
-    # 检查表是否已存在
-    table_exists_before = db.table_exists(table_name)
-    if table_exists_before:
-        logger.info("  表 %s 已存在", table_name)
-    else:
-        logger.info("  表 %s 不存在，将创建", table_name)
-
-    create_table_sql = """
-    CREATE TABLE IF NOT EXISTS cde_trials_deletion_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        registration_number TEXT NOT NULL,
-        collect_time TEXT NOT NULL,
-        created_at TEXT DEFAULT (datetime('now','localtime'))
-    )
-    """
-    table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
-
-    # 记录表创建结果
-    if table_created:
-        logger.info("  表 %s 创建成功", table_name)
-    else:
-        logger.info("  表 %s 已存在，跳过创建", table_name)
 
     # 验证表是否存在
     table_exists_after = db.table_exists(table_name)

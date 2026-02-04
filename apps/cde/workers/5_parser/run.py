@@ -2,11 +2,10 @@
 
 提供 run 入口及 ThreadPoolExecutor 并发逻辑：
 1. 加载配置和初始化
-2. 读取待解析文件（过滤已解析文件）
+2. 当 last_updated_count=0 时，解析 download_dir 下所有 HTML 文件
 3. 任务分配
 4. 并发执行解析任务
-5. 将所有成功解析的文件名写入 .ignore 文件
-6. 结果汇总和统计
+5. 结果汇总和统计
 
 该模块负责协调整个数据解析流程，包括配置加载、任务分配和结果统计。
 """
@@ -17,7 +16,8 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.file import get_html_files
+from apps.cde.constants import LAST_UPDATED_COUNT_KEY
+from common.file import get_html_files, read_status_value
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
@@ -31,11 +31,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     执行流程：
     1. 加载配置和初始化
-    2. 读取待解析文件（过滤已解析文件）
+    2. 当 last_updated_count=0 时，解析 download_dir 下所有 HTML 文件
     3. 任务分配
     4. 并发执行解析任务
-    5. 将所有成功解析的文件名写入 .ignore 文件
-    6. 结果汇总和统计
+    5. 结果汇总和统计
 
     Args:
         logger: 日志对象
@@ -60,47 +59,28 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     # endregion
 
-    # region 步骤2: 读取待解析文件
+    # region 步骤2: 仅当 last_updated_count=0 时解析 download_dir 下所有 HTML
 
-    logger.info("步骤2: 读取待解析文件")
+    logger.info("步骤2: 读取下载目录状态，仅当 last_updated_count=0 时解析")
 
-    parser_dir = Path(parser_config.download_dir)
-    ignore_file = parser_dir / parser_config.ignore_file if parser_config.ignore_file else None
+    status_file_path = Path(parser_config.download_dir) / parser_config.status_file
+    last_updated_count = read_status_value(
+        status_file_path,
+        LAST_UPDATED_COUNT_KEY,
+        logger,
+        "最后更新的记录个数",
+    )
 
-    # 读取已解析文件列表（从 .ignore 文件）
-    ignored_files = set()
-    if ignore_file and ignore_file.exists():
-        try:
-            with open(ignore_file, "r", encoding="utf-8") as f:
-                ignored_files = {line.strip() for line in f if line.strip()}
-        except OSError as e:
-            logger.warning("  读取忽略文件失败: %s", e)
-    elif ignore_file:
-        logger.info("  忽略文件不存在，将创建: %s", ignore_file)
+    if last_updated_count is None:
+        logger.info("  last_updated_count 缺失，跳过本 worker")
+        logger.info("-" * 60)
+        return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    if last_updated_count != 0:
+        logger.info("  last_updated_count = %s（仅当 = 0 时执行解析），跳过本 worker", last_updated_count)
+        logger.info("-" * 60)
+        return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    # 获取所有 HTML 文件并过滤已解析的文件
-    html_files_result = get_html_files(parser_dir)
-    if html_files_result is None:
-        logger.error("  文件清单获取失败")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    all_html_files = list(html_files_result)
-    html_files = [f for f in all_html_files if f.name not in ignored_files]
-    total_files_all = len(all_html_files)
-    total_count = len(html_files)
-
-    # 先打印目录下总文件数，再打印忽略数据
-    logger.info("  目录下 HTML 文件总数: %d", total_files_all)
-    if ignored_files:
-        logger.info("  忽略列表(.ignore) 中记录的已解析文件数: %d", len(ignored_files))
-
-    skipped_count = total_files_all - total_count
-    if skipped_count > 0:
-        logger.info("  实际跳过的已解析文件: %d 个", skipped_count)
-
-    if total_count == 0:
-        logger.info("  没有需要处理的 HTML 文件")
-    else:
-        logger.info("  HTML 文件读取完成，待处理数量 = %d", total_count)
+    logger.info("  last_updated_count = 0，将解析 download_dir 下全部 HTML 文件")
     logger.info("-" * 60)
 
     # endregion
@@ -108,6 +88,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # region 步骤3: 任务分配
 
     logger.info("步骤3: 任务分配")
+
+    html_files = get_html_files(Path(parser_config.download_dir)) or []
+    total_count = len(html_files)
+
     thread_count = parser_config.thread_count
     file_list_str = [str(f) for f in html_files]
     tasks_ranges = []
@@ -127,9 +111,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # region 步骤4: 并发执行解析任务
 
     logger.info("步骤4: 并发执行解析任务")
-
-    # 初始化成功解析的文件列表
-    successful_files = []
 
     remove_console_handlers(logger)
     executor = None
@@ -160,14 +141,13 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
             for future in as_completed(future_to_args):
                 try:
-                    res, files = future.result()
+                    res, _ = future.result()
                     processed = res.get("processed", 0)
                     success = res.get("success", 0)
                     error = res.get("error", 0)
                     total_processed += processed
                     total_success += success
                     total_error += error
-                    successful_files.extend(files)
                     logger.info(
                         "  任务执行完成: 处理=%d, 成功=%d, 失败=%d",
                         processed,
@@ -205,44 +185,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     # endregion
 
-    # region 步骤5: 将所有成功解析的文件名写入 .ignore 文件
+    # region 步骤5: 结果汇总和统计
 
-    logger.info("步骤5: 将所有成功解析的文件名写入 .ignore 文件")
-
-    if ignore_file and successful_files:
-        try:
-            # 读取现有的忽略文件内容（避免重复）
-            existing_ignored = set()
-            if ignore_file.exists():
-                with open(ignore_file, "r", encoding="utf-8") as f:
-                    existing_ignored = {line.strip() for line in f if line.strip()}
-
-            # 合并新的成功文件
-            existing_ignored.update(successful_files)
-
-            # 写入忽略文件
-            ignore_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(ignore_file, "w", encoding="utf-8") as f:
-                for filename in sorted(existing_ignored):
-                    f.write(f"{filename}\n")
-
-            logger.info("  已更新忽略文件，新增 %d 个文件", len(successful_files))
-        except OSError as e:
-            logger.warning("  写入忽略文件失败: %s", e)
-    elif ignore_file:
-        logger.info("  没有成功解析的文件，跳过写入忽略文件")
-    else:
-        logger.info("  忽略文件未配置，跳过写入")
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤6: 结果汇总和统计
-
-    logger.info("步骤6: 结果汇总和统计")
+    logger.info("步骤5: 结果汇总和统计")
 
     total_processed = total_success + total_error
-
     logger.info("  解析任务: 成功=%d，失败=%d", total_success, total_error)
     logger.info("  总处理数: %d", total_processed)
     logger.info(
@@ -256,7 +203,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         "ok": True,
         "total": total_processed,
         "inserted": total_success,
-        "skipped": skipped_count,
+        "skipped": 0,
         "error": total_error,
     }
 

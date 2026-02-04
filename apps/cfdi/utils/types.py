@@ -4,183 +4,188 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+from common.database import DatabaseConfig
+
 
 @dataclass
-class ScraperConfig:
+class CFDIConfig:
+    """CFDI 公共配置 [cfdi]"""
+
+    # 最大下载数
+    """
+    最大下载数
+    """
+    max_download_count: int = 500
+
+    # 下载目录
+    """
+    下载目录
+    支持的路径格式：
+    - 绝对路径：D:\\projects\\spider-trials\\data\\cfdi
+    - 相对路径：./data/cfdi（相对于 apps/cfdi 目录）
+    注意：确保路径有写入权限，空间足够大
+    推荐设置：使用绝对路径，与 download 模块的 download_path 保持一致
+    """
+    download_dir: str = ""
+
+    # 保存目录
+    """
+    保存目录
+    支持的路径格式：
+    - 绝对路径：D:\\药物和医疗器械临床试验机构备案系统
+    - 相对路径：./data/cfdi_save（相对于 apps/cfdi 目录）
+    注意：确保路径有写入权限，空间足够大
+    推荐设置：使用绝对路径，与 download 模块的 save_path 保持一致
+    """
+    save_dir: str = ""
+
+    # 状态文件
+    """
+    状态文件
+    支持的路径格式：
+    - 绝对路径：D:\\projects\\spider-trials\\data\\cfdi\\status.json
+    - 相对路径：./data/cfdi/status.json（相对于 apps/cfdi 目录）
+    注意：确保路径有写入权限，空间足够大
+    推荐设置：使用绝对路径，与 download 模块的 status_file 保持一致
+    """
+    status_file: str = ""
+
+
+@dataclass
+class APIConfig:
+    """API 配置 [api]"""
+
+    base_url: str = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do"
+    retry_count: int = 3
+    timeout: float = 30.0
+    user_agent: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    referer: str = "https://beian.cfdi.org.cn/"
+    request_delay: float = 1.0
+
+
+@dataclass
+class ScraperConfig(CFDIConfig, APIConfig, DatabaseConfig):
     """抓取任务配置 [scraper] + [api] + [drug] + [medical_device]"""
 
-    name: str
-    log_filename: str
-    enabled: bool
-    # API 配置
-    base_url: str
-    retry_count: int
-    timeout: float
-    user_agent: str
-    referer: str
-    request_delay: float
-    # 药物配置
-    drug_start_page: int
-    drug_page_size: int
-    # 医疗器械配置
-    medical_start_page: int
-    medical_page_size: int
+    name: str = "数据抓取"
+    log_filename: str = "cfdi_scraper.log"
+    enabled: bool = True
 
 
 @dataclass
-class UnregisterConfig:
+class UnregisterConfig(CFDIConfig, APIConfig, DatabaseConfig):
     """注销记录检测配置 [unregister] + [api]"""
 
-    name: str
-    log_filename: str
-    page_size: int
-    enabled: bool
-    # API 配置
-    base_url: str
-    timeout: float
-    retry_count: int
-    request_delay: float
-    user_agent: str
-    referer: str
+    name: str = "注销记录检测"
+    log_filename: str = "cfdi_unregister.log"
+    enabled: bool = True
 
 
 @dataclass
-class DownloadConfig:
+class DownloadConfig(CFDIConfig, APIConfig, DatabaseConfig):
     """数据下载配置 [download] + [api] + [database]（task 所需）"""
 
-    name: str
-    log_filename: str
-    thread_count: int
-    download_path: Path
-    max_download_count: int
-    enabled: bool
-    # API 配置
-    base_url: str
-    timeout: float
-    retry_count: int = 3
-    request_delay: float = 1.0
-    # 数据库（供 task 内建连接用）
-    database_path: str = ""
-    use_wal_mode: bool = True
-    busy_timeout_ms: int = 30000
+    name: str = "数据下载"
+    log_filename: str = "cfdi_download.log"
+    thread_count: int = 5
+    enabled: bool = True
 
 
 @dataclass
-class UpdateConfig:
+class UpdateConfig(CFDIConfig, APIConfig, DatabaseConfig):
     """数据更新配置 [update] + [api]"""
 
-    name: str
-    log_filename: str
-    thread_count: int
-    download_path: Path
-    max_page_count: int
-    enabled: bool
-    # API 配置
-    base_url: str
-    timeout: float
+    name: str = "数据更新"
+    log_filename: str = "cfdi_update.log"
+    thread_count: int = 5
+    update_count: int = 500
+    enabled: bool = True
 
 
 @dataclass
-class ErratumConfig:
+class ErratumConfig(CFDIConfig):
     """勘误配置 [erratum]"""
 
-    name: str
-    log_filename: str
-    process_dir: Path
-    temp_dir: Path
-    enabled: bool
+    name: str = "勘误"
+    log_filename: str = "cfdi_erratum.log"
+    temp_file: str = ".temp"
+    enabled: bool = True
 
 
 @dataclass
-class ParserConfig:
+class ParserConfig(CFDIConfig, DatabaseConfig):
     """数据解析配置 [parser]"""
 
-    name: str
-    log_filename: str
-    html_dir: Path
-    ignore_file: Optional[Path]
-    thread_count: int
-    enabled: bool
+    name: str = "数据解析"
+    log_filename: str = "cfdi_parser.log"
+    enabled: bool = True
+    ignore_file: Optional[Path] = None
+    thread_count: int = 5
 
 
 @dataclass
-class AddressConfig:
+class AddressConfig(CFDIConfig, DatabaseConfig):
     """地址解析配置 [address]"""
 
-    name: str
-    log_filename: str
-    thread_count: int
-    enabled: bool
+    name: str = "地址解析"
+    log_filename: str = "cfdi_address.log"
+    thread_count: int = 5
+    enabled: bool = True
 
 
 @dataclass
-class ProvinceConfig:
+class ProvinceConfig(CFDIConfig, DatabaseConfig):
     """省份补全配置 [province]"""
 
-    name: str
-    log_filename: str
-    thread_count: int
-    enabled: bool
+    name: str = "省份补全"
+    log_filename: str = "cfdi_province.log"
+    thread_count: int = 5
+    enabled: bool = True
 
 
 @dataclass
-class GeocoderConfig:
+class GeocoderConfig(CFDIConfig, DatabaseConfig):
     """地理编码配置 [geocoder]"""
 
-    name: str
-    log_filename: str
-    request_delay: float
-    enabled: bool
+    name: str = "地理编码"
+    log_filename: str = "cfdi_geocoder.log"
+    request_delay: float = 1.0
+    enabled: bool = True
 
 
 @dataclass
-class InvestigatorConfig:
+class InvestigatorConfig(CFDIConfig, DatabaseConfig):
     """研究者数据同步配置 [investigator]"""
 
-    name: str
-    log_filename: str
-    thread_count: int
-    enabled: bool
+    name: str = "研究者数据同步"
+    log_filename: str = "cfdi_investigator.log"
+    thread_count: int = 5
+    enabled: bool = True
 
 
 @dataclass
-class InspectionConfig:
+class InspectionConfig(CFDIConfig, DatabaseConfig):
     """监督检查数据同步配置 [inspection]"""
 
-    name: str
-    log_filename: str
-    thread_count: int
-    enabled: bool
+    name: str = "监督检查数据同步"
+    log_filename: str = "cfdi_inspection.log"
+    thread_count: int = 5
+    enabled: bool = True
+
+
+@dataclass
+class ChangeConfig(CFDIConfig, DatabaseConfig):
+    """机构变更比较配置 [change]"""
+
+    name: str = "机构变更比较"
+    log_filename: str = "cfdi_change.log"
+    enabled: bool = True
 
 
 @dataclass
 class ArchiveConfig:
     """数据归档配置 [archive]"""
 
-    name: str
-    log_filename: str
-    download_path: Path
-    compare_path: Path
-    enabled: bool
-
-
-@dataclass
-class ChangeConfig:
-    """机构变更比较配置 [change]"""
-
-    name: str
-    log_filename: str
-    compare_dir: Path
-    compared_file: str
-    enabled: bool
-
-
-@dataclass
-class MergeConfig:
-    """文件合并配置 [merge]"""
-
-    name: str
-    log_filename: str
-    merge_dir: Path
-    target_dir: Path
-    enabled: bool
+    name: str = "数据归档"
+    log_filename: str = "cfdi_archive.log"
+    enabled: bool = True

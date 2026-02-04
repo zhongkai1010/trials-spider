@@ -7,13 +7,11 @@ from typing import Any, Dict, Iterable, List
 
 from common.database import SQLiteClient
 
-# 变更日志所有字段顺序（与表结构及 SQL 中字段顺序保持一致）
+# 变更日志所有字段顺序（与表结构及 SQL 中字段顺序保持一致，已移除 source_file_path、compare_file_path）
 _CHANGE_LOG_FIELDS: List[str] = [
     "registration_number",
     "source_date",
     "compare_date",
-    "source_file_path",
-    "compare_file_path",
     "related_registration_number_old",
     "related_registration_number_new",
     "former_name_old",
@@ -64,13 +62,9 @@ def _execute_upsert_one(db: SQLiteClient, row: Dict[str, Any]) -> None:
     registration_number = row.get("registration_number")
     source_date = row.get("source_date")
     compare_date = row.get("compare_date")
-    source_file_path = row.get("source_file_path")
-    compare_file_path = row.get("compare_file_path")
 
-    if not registration_number or not source_date or not compare_date or not source_file_path or not compare_file_path:
-        raise ValueError(
-            "registration_number、source_date、compare_date、source_file_path 和 compare_file_path 不能为空"
-        )
+    if not registration_number or not source_date or not compare_date:
+        raise ValueError("registration_number、source_date、compare_date 不能为空")
 
     placeholders = ", ".join(["?" for _ in _CHANGE_LOG_FIELDS])
     values = [row.get(field) for field in _CHANGE_LOG_FIELDS]
