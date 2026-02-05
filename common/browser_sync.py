@@ -12,6 +12,7 @@
 from typing import Any, Dict, Tuple
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright
+from playwright_stealth import Stealth
 
 from common.browser import (
     ANTIDETECT_CDP_SCRIPT,
@@ -71,8 +72,12 @@ def create_browser_context(
     return context
 
 
+_stealth_sync = Stealth()
+
+
 def create_browser_page(context: BrowserContext) -> Page:
-    """初始化浏览器页面。设置与 common.browser_asyn 相同的请求头。"""
+    """初始化浏览器页面。导航前应用 stealth, 再设置与 common.browser_asyn 相同的请求头。"""
     page = context.new_page()
+    _stealth_sync.apply_stealth_sync(page)
     page.set_extra_http_headers(DEFAULT_PAGE_HEADERS)
     return page

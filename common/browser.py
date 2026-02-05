@@ -114,6 +114,13 @@ Object.defineProperty(navigator, 'languages', {
     configurable: true
 });
 
+// 9a. 修改 navigator.plugins
+Object.defineProperty(navigator, 'plugins', {
+    get: () => [1, 2, 3, 4, 5],
+    configurable: true,
+    enumerable: true
+});
+
 // 10. 防止通过 document.$cdc_ 或 document.$chrome_asyncScriptInfo 检测
 Object.defineProperty(document, '$cdc_', { get: () => undefined, configurable: true });
 Object.defineProperty(document, '$chrome_asyncScriptInfo', { get: () => undefined, configurable: true });

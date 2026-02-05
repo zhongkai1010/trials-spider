@@ -7,6 +7,7 @@
 from typing import TYPE_CHECKING, Any, Dict, Tuple
 
 from playwright.async_api import BrowserContext, Page, Playwright, Response
+from playwright_stealth import Stealth
 
 from common.browser import (
     ANTIDETECT_CDP_SCRIPT,
@@ -79,9 +80,13 @@ async def create_browser_context(
     return context
 
 
+_stealth_async = Stealth()
+
+
 async def create_browser_page(context: BrowserContext) -> Page:
-    """初始化浏览器页面（异步）。使用 common.browser.DEFAULT_PAGE_HEADERS。"""
+    """初始化浏览器页面（异步）。导航前应用 stealth, 再使用 common.browser.DEFAULT_PAGE_HEADERS。"""
     page = await context.new_page()
+    await _stealth_async.apply_stealth_async(page)
     await page.set_extra_http_headers(DEFAULT_PAGE_HEADERS)
     return page
 
