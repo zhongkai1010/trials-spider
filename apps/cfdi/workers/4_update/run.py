@@ -2,8 +2,8 @@
 
 提供 run 入口及 ThreadPoolExecutor 并发逻辑（由 common.worker.worker_run 统一调度）：
 1. 加载配置和初始化
-2. 准备下载目录
-3. 执行药物/医疗器械数据更新（按 registration_number 升序，限制最大页数）
+2. 执行药物数据更新（按 registration_number 升序，限制 update_count）
+3. 执行医疗器械数据更新（按 registration_number 升序，限制 update_count）
 4. 结果汇总和统计
 """
 
@@ -47,9 +47,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     logger.info("步骤2: 执行药物数据更新")
 
-    # region 步骤2.1: 获取药物数据总数
-
-    logger.info("  步骤2.1: 获取药物数据总数")
+    logger.info("  获取药物数据总数")
 
     with closing(SQLiteClient(update_config.database_path, update_config)) as db:
         drug_total_count = get_cfdi_institutions_unupdated_count_drug(db)
@@ -59,7 +57,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         drug_success = 0
         drug_error = 0
     else:
-        # 步骤3.2: 任务分配（使用 split_tasks 计算分页范围）
         thread_count = update_config.thread_count
         if drug_total_count > update_config.update_count:
             drug_total_count = update_config.update_count
@@ -72,7 +69,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         for i, (start, end) in enumerate(task_ranges, 1):
             logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
 
-        # 步骤3.3: 构建线程参数
         task_args: List[Tuple] = [
             (
                 start,
@@ -84,7 +80,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             for i, (start, end) in enumerate(task_ranges)
         ]
 
-        # 步骤3.4: 并发执行下载任务
         logger.info("-" * 60)
 
         executor = None
@@ -138,13 +133,14 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.info("  药物数据更新完成，成功=%d，失败=%d", drug_success, drug_error)
 
     logger.info("-" * 60)
+
     # endregion
 
-    # region 步骤2.2: 执行医疗器械数据更新
+    # region 步骤3: 执行医疗器械数据更新
 
-    logger.info("步骤2.2: 执行医疗器械数据更新")
+    logger.info("步骤3: 执行医疗器械数据更新")
 
-    # region 步骤2.2.1: 获取医疗器械数据总数
+    logger.info("  获取医疗器械数据总数")
     with closing(SQLiteClient(update_config.database_path, update_config)) as db:
         medical_total_count = get_cfdi_institutions_unupdated_count_medical_device(db)
 
@@ -158,7 +154,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         else:
             medical_total_count = medical_total_count
 
-        # 步骤2.2.2: 任务分配（使用 split_tasks 计算分页范围）
         thread_count = update_config.thread_count
         task_ranges = split_tasks(medical_total_count, thread_count, start_index=0)
 
@@ -168,7 +163,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         for i, (start, end) in enumerate(task_ranges, 1):
             logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
 
-        # 步骤4.3: 构建线程参数
         task_args = [
             (
                 start,
@@ -180,7 +174,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             for i, (start, end) in enumerate(task_ranges)
         ]
 
-        # 步骤4.4: 并发执行下载任务
         logger.info("-" * 60)
         remove_console_handlers(logger)
         executor = None
@@ -233,8 +226,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     logger.info("-" * 60)
 
-    # 步骤5: 结果汇总和统计
-    logger.info("步骤5: 结果汇总和统计")
+    # endregion
+
+    # region 步骤4: 结果汇总和统计
+
+    logger.info("步骤4: 结果汇总和统计")
 
     total_success = drug_success + medical_success
     total_error = drug_error + medical_error
@@ -257,6 +253,8 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         "skipped": 0,
         "error": total_error,
     }
+
+    # endregion
 
 
 def run(

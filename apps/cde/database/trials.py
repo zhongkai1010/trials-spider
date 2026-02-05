@@ -184,21 +184,28 @@ def upsert_cde_trials(db: SQLiteClient, data: Dict) -> None:
     fp = _get_cde_trials_field_params(data)
 
     def _op() -> None:
-        """使用 INSERT OR REPLACE 简化插入/更新逻辑。
+        """使用 INSERT ... ON CONFLICT 简化插入/更新逻辑。
 
-        - registration_number 作为主键/唯一键时，OR REPLACE 会在冲突时用新行替换旧行
-        - is_parsed 始终写入 1
-        - created_at / updated_at 由数据库使用 CURRENT_TIMESTAMP 填充
+        - registration_number 作为唯一键/主键时, ON CONFLICT(registration_number) 触发更新
+        - 新增时依赖表默认值将 delete_status 设置为 0
+        - 更新时不修改 delete_status, 仅更新数据字段和 is_parsed, 并刷新 updated_at
         """
-        cols = ", ".join(
-            ["registration_number"]
-            + CDE_TRIALS_DATA_FIELDS
-            + ["is_parsed", "delete_status", "created_at", "updated_at"]
+        cols = ["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_parsed"]
+        cols_str = ", ".join(cols)
+        # 占位符：registration_number(1) + DATA_FIELDS(N) + is_parsed(1)
+        ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS) + 1))
+        params = (rn,) + fp + (1,)
+
+        set_clauses = [f"{f} = excluded.{f}" for f in CDE_TRIALS_DATA_FIELDS]
+        set_clauses.append("is_parsed = excluded.is_parsed")
+        set_clauses.append("updated_at = CURRENT_TIMESTAMP")
+        set_clause_str = ", ".join(set_clauses)
+
+        sql = (
+            f"INSERT INTO cde_trials ({cols_str}) VALUES ({ph}) "
+            f"ON CONFLICT(registration_number) DO UPDATE SET {set_clause_str}"
         )
-        # 占位符：registration_number(1) + DATA_FIELDS(N) + is_parsed(1) + delete_status(1) + created_at/updated_at
-        ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS) + 2)) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
-        params = (rn,) + fp + (1, 0)
-        db.execute_and_commit(f"INSERT OR REPLACE INTO cde_trials ({cols}) VALUES ({ph})", params)
+        db.execute_and_commit(sql, params)
 
     retry_on_database_lock(_op, "插入或更新 cde_trials")
 
@@ -225,32 +232,32 @@ def upsert_cde_trials_batch(db: SQLiteClient, data_list: List[Dict]) -> None:
         return
 
     def _op() -> None:
-        """使用 INSERT OR REPLACE 批量插入/更新。
+        """使用 INSERT ... ON CONFLICT 批量插入/更新。
 
-        - registration_number 作为主键/唯一键时，OR REPLACE 会在冲突时用新行替换旧行
-        - is_parsed 始终写入 1
-        - created_at / updated_at 由数据库使用 CURRENT_TIMESTAMP 填充
+        - registration_number 作为唯一键/主键时, ON CONFLICT(registration_number) 触发更新
+        - 新增时依赖表默认值将 delete_status 设置为 0
+        - 更新时不修改 delete_status, 仅更新数据字段和 is_parsed, 并刷新 updated_at
         """
-        cols = ", ".join(
-            ["registration_number"]
-            + CDE_TRIALS_DATA_FIELDS
-            + ["is_parsed", "delete_status", "created_at", "updated_at"]
-        )
-        # 占位符：registration_number(1) + DATA_FIELDS(N) + is_parsed(1) + delete_status(1) + created_at/updated_at
-        ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS) + 2)) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
+        cols = ["registration_number"] + CDE_TRIALS_DATA_FIELDS + ["is_parsed"]
+        cols_str = ", ".join(cols)
+        ph = ", ".join(["?"] * (1 + len(CDE_TRIALS_DATA_FIELDS) + 1))
 
-        # 准备批量参数（delete_status 默认 0=未确认）
+        set_clauses = [f"{f} = excluded.{f}" for f in CDE_TRIALS_DATA_FIELDS]
+        set_clauses.append("is_parsed = excluded.is_parsed")
+        set_clauses.append("updated_at = CURRENT_TIMESTAMP")
+        set_clause_str = ", ".join(set_clauses)
+
         params_list = []
         for data in valid_data:
             rn = (data.get("registration_number") or "").strip()
             fp = _get_cde_trials_field_params(data)
-            params_list.append((rn,) + fp + (1, 0))
+            params_list.append((rn,) + fp + (1,))
 
-        # 执行批量插入
-        db.executemany(
-            f"INSERT OR REPLACE INTO cde_trials ({cols}) VALUES ({ph})",
-            params_list,
+        sql = (
+            f"INSERT INTO cde_trials ({cols_str}) VALUES ({ph}) "
+            f"ON CONFLICT(registration_number) DO UPDATE SET {set_clause_str}"
         )
+        db.executemany(sql, params_list)
         db.commit()
 
     retry_on_database_lock(_op, "批量插入或更新 cde_trials")

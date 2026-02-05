@@ -7,7 +7,6 @@
 import logging
 from configparser import ConfigParser
 from dataclasses import asdict
-from pathlib import Path
 from typing import Optional
 
 from common.database import load_database_config

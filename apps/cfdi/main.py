@@ -34,7 +34,6 @@ from workers.erratum import run as run_erratum  # type: ignore
 from workers.geocoder import run as run_geocoder  # type: ignore
 from workers.inspection import run as run_inspection  # type: ignore
 from workers.investigator import run as run_investigator  # type: ignore
-from workers.merge import run as run_merge  # type: ignore
 from workers.parser import run as run_parser  # type: ignore
 from workers.province import run as run_province  # type: ignore
 from workers.scraper import run as run_scraper  # type: ignore

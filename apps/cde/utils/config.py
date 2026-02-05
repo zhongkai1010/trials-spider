@@ -173,7 +173,6 @@ def load_compare_config(
     cfg = CompareConfig(
         **asdict(cde_cfg),
         **asdict(db_cfg),
-        create_if_not_exists=False,
         name=name,
         thread_count=thread_count,
         db_batch_size=db_batch_size,
@@ -231,7 +230,6 @@ def load_institution_config(
 
     cfg = InstitutionConfig(
         **asdict(db_cfg),
-        create_if_not_exists=False,
         name=name,
         thread_count=thread_count,
     )
@@ -250,9 +248,9 @@ def load_investigator_config(
     name = config.get("investigator", "name", fallback="研究者提取")
     thread_count = max(1, config.getint("investigator", "thread_count", fallback=1))
 
+
     cfg = InvestigatorConfig(
         **asdict(db_cfg),
-        create_if_not_exists=False,
         name=name,
         thread_count=thread_count,
     )
@@ -273,7 +271,6 @@ def load_sponsor_config(
 
     cfg = SponsorConfig(
         **asdict(db_cfg),
-        create_if_not_exists=False,
         name=name,
         thread_count=thread_count,
     )
@@ -317,7 +314,6 @@ def load_archive_config(
     cfg = ArchiveConfig(
         **asdict(cde_cfg),
         **asdict(db_cfg),
-        create_if_not_exists=False,
         name=name,
     )
     if logger:
@@ -344,7 +340,6 @@ def load_unregister_config(
         **asdict(cde_cfg),
         **asdict(db_cfg),
         **asdict(browser_cfg),
-        create_if_not_exists=False,
         name=name,
         thread_count=thread_count,
         batch_tab_count=batch_tab_count,

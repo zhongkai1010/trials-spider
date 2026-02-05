@@ -18,7 +18,6 @@ from common.browser import (
     ANTIDETECT_INIT_SCRIPT,
     DEFAULT_PAGE_HEADERS,
     BrowserConfig,
-    browser_config_from_dict,
 )
 
 
@@ -77,14 +76,3 @@ def create_browser_page(context: BrowserContext) -> Page:
     page = context.new_page()
     page.set_extra_http_headers(DEFAULT_PAGE_HEADERS)
     return page
-
-
-def create_browser_context_from_config(
-    playwright: Playwright,
-    config: Dict[str, Any],
-) -> Tuple["Browser", BrowserContext]:
-    """从配置字典创建浏览器与上下文（兼容旧调用方）。返回 (browser, context)。"""
-    browser_config = browser_config_from_dict(config)
-    browser = create_browser(playwright, browser_config)
-    context = create_browser_context(browser, browser_config)
-    return browser, context
