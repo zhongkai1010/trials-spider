@@ -2,7 +2,7 @@
 import logging
 from configparser import ConfigParser
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from playwright.sync_api import Browser, BrowserContext, Page
 

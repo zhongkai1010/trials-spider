@@ -12,11 +12,10 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from contextlib import closing
-from dataclasses import replace
 from typing import Any, Dict, Optional
 
-from common.database import SQLiteClient, load_database_config
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
+from common.database import SQLiteClient
+from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
 from database.investigator import get_all_institutions_with_investigators
@@ -27,22 +26,28 @@ from .task import task
 
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """CFDI 研究者数据同步主流程。数据库可由 main 中 run_with_database 预先初始化。"""
-    # region 步骤1: 加载配置和初始化
-    logger.info("步骤1: 加载配置和初始化")
 
-    investigator_config = load_investigator_config(config, logger)
-    database_config = load_database_config(config)
-    thread_count = investigator_config.thread_count
-    logger.info("-" * 60)
+    # region 步骤1: 加载配置和初始化
+
+    logger.info("步骤1: 加载配置和初始化")
+    try:
+        investigator_config = load_investigator_config(config, logger)
+        thread_count = investigator_config.thread_count
+        logger.info("-" * 60)
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
     # endregion
 
     # region 步骤2: 读取待解析记录
+
     logger.info("步骤2: 读取待解析记录")
 
     investigator_success = 0
     investigator_error = 0
 
-    with closing(SQLiteClient(database_config.database_path, database_config)) as db:
+    with closing(SQLiteClient(investigator_config.database_path, investigator_config)) as db:
         rows = get_all_institutions_with_investigators(db)
     total_count = len(rows)
 
@@ -51,9 +56,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     else:
         logger.info("  研究者数据记录读取完成，总数 = %d", total_count)
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤3: 分解任务
+
     logger.info("步骤3: 分解任务")
 
     if total_count > 0:
@@ -66,9 +73,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     else:
         logger.info("  待处理数=0，跳过分解")
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤4: 并发执行同步任务
+
     logger.info("步骤4: 并发执行同步任务")
 
     try:
@@ -82,7 +91,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                     executor.submit(
                         task,
                         rows[s : e + 1],
-                        database_config,
+                        investigator_config,
                         logger,
                         i,
                     ): (s, e)
@@ -105,16 +114,13 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.error("  研究者数据同步任务失败: %s", e, exc_info=True)
 
     finally:
-        worker_log_filename = (investigator_config.log_filename or "").strip() or None
-        log_config = load_log_config(config, section=section)
-        if worker_log_filename is not None:
-            log_config = replace(log_config, log_filename=worker_log_filename)
-        log_config = replace(log_config, clear_all=False)
-        restore_handlers_from_config(logger, log_config)
+        restore_handlers_form_section(logger, config, section)
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤5: 结果汇总和统计
+
     logger.info("步骤5: 结果汇总和统计")
 
     total_processed = investigator_success + investigator_error
@@ -133,6 +139,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         "skipped": 0,
         "error": investigator_error,
     }
+
     # endregion
 
 

@@ -9,12 +9,13 @@ from typing import List
 
 from tqdm import tqdm
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from database.institution import (
     get_area_info_by_district,
     update_institution_province_city_district,
 )
 from utils.address import parse_address
+from utils.types import ProvinceConfig
 
 
 def _try_parse_from_other_address(
@@ -205,7 +206,7 @@ def _process_single_province(
 
 def task(
     slice: List[dict],
-    database_config: DatabaseConfig,
+    province_config: ProvinceConfig,
     logger: logging.Logger,
     thread_id: int,
 ) -> tuple[int, int]:
@@ -215,7 +216,7 @@ def task(
 
     Args:
         slice: 本区间记录列表，每项为 dict，含 registration_number, institution_name, address, other_address
-        database_config: 数据库配置（database_path、use_wal_mode、busy_timeout_ms）
+        province_config: 省份补全配置（含数据库等）
         logger: 日志对象
         thread_id: 线程编号
 
@@ -233,7 +234,7 @@ def task(
         leave=True,
     )
     try:
-        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
+        with closing(SQLiteClient(province_config.database_path, province_config)) as db:
             for row in slice:
                 try:
                     _process_single_province(row, db, logger)

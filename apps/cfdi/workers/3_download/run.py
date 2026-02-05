@@ -13,12 +13,10 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from contextlib import closing
-from dataclasses import replace
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.database import DatabaseConfig, SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
+from common.database import SQLiteClient
+from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
 from database.institution import (
@@ -32,46 +30,34 @@ from .task import task_drug, task_medical_device
 
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """CFDI 数据下载主流程。数据库由 main 中 run_with_database 初始化。"""
+
     # region 步骤1: 加载配置
+
     logger.info("步骤1: 加载配置")
-    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    download_config = load_download_config(config, config_path, logger)
-    logger.info("-" * 60)
-    # endregion
 
-    # region 步骤2: 准备下载目录
-    logger.info("步骤2: 准备下载目录")
-
-    download_path = download_config.download_path
     try:
-        download_path.mkdir(parents=True, exist_ok=True)
-        logger.info("  下载目录准备完成: %s", download_path)
-    except (ValueError, OSError, RuntimeError) as e:
-        logger.error("  下载目录创建失败: %s", e)
+        download_config = load_download_config(config, logger)
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
     logger.info("-" * 60)
+
     # endregion
 
-    # region 步骤3: 执行药物数据下载
-    logger.info("步骤3: 执行药物数据下载")
+    # region 步骤2: 执行药物数据下载
 
-    config_db = DatabaseConfig(
-        use_wal_mode=download_config.use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=download_config.busy_timeout_ms,
-    )
-    database_path_str = str(download_config.database_path)
+    logger.info("步骤2: 执行药物数据下载")
 
-    with closing(SQLiteClient(database_path_str, config_db)) as db:
+    with closing(SQLiteClient(download_config.database_path, download_config)) as db:
         drug_total_count = get_cfdi_institutions_undownloaded_count_drug(db)
-        drug_total_count = min(drug_total_count, download_config.max_download_count)
 
     if drug_total_count == 0:
         logger.info("  没有需要下载的药物数据")
         drug_success = 0
         drug_error = 0
     else:
-        logger.info("  药物数据总数: %d（最大下载数: %d）", drug_total_count, download_config.max_download_count)
+        logger.info("  药物需要下载的数据总数: %d", drug_total_count)
 
         # 步骤4.2: 任务分配（使用 split_tasks 计算分页范围）
         thread_count = download_config.thread_count
@@ -142,12 +128,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                 executor.shutdown(wait=False)
             raise
         finally:
-            worker_log_filename = download_config.log_filename.strip() or None
-            log_config = load_log_config(config, section=section)
-            if worker_log_filename is not None:
-                log_config = replace(log_config, log_filename=worker_log_filename)
-            log_config = replace(log_config, clear_all=False)
-            restore_handlers_from_config(logger, log_config)
+            restore_handlers_form_section(logger, config, section)
             if executor:
                 executor.shutdown(wait=True)
 
@@ -155,21 +136,20 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     logger.info("-" * 60)
 
-    # 步骤5: 执行医疗器械数据下载
-    logger.info("步骤5: 执行医疗器械数据下载")
+    # 步骤3: 执行医疗器械数据下载
+
+    logger.info("步骤3: 执行医疗器械数据下载")
 
     # 步骤5.1: 获取医疗器械数据总数
-    with closing(SQLiteClient(database_path_str, config_db)) as db:
+    with closing(SQLiteClient(download_config.database_path, download_config)) as db:
         medical_total_count = get_cfdi_institutions_undownloaded_count_medical_device(db)
-        # 限制最大下载数
-        medical_total_count = min(medical_total_count, download_config.max_download_count)
 
     if medical_total_count == 0:
         logger.info("  没有需要下载的医疗器械数据")
         medical_success = 0
         medical_error = 0
     else:
-        logger.info("  医疗器械数据总数: %d（最大下载数: %d）", medical_total_count, download_config.max_download_count)
+        logger.info("  医疗器械需要下载的数据总数: %d", medical_total_count)
 
         # 步骤5.2: 任务分配（使用 split_tasks 计算分页范围）
         thread_count = download_config.thread_count
@@ -238,12 +218,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                 executor.shutdown(wait=False)
             raise
         finally:
-            worker_log_filename = download_config.log_filename.strip() or None
-            log_config = load_log_config(config, section=section)
-            if worker_log_filename is not None:
-                log_config = replace(log_config, log_filename=worker_log_filename)
-            log_config = replace(log_config, clear_all=False)
-            restore_handlers_from_config(logger, log_config)
+            restore_handlers_form_section(logger, config, section)
             if executor:
                 executor.shutdown(wait=True)
 

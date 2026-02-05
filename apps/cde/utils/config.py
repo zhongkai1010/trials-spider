@@ -1,10 +1,12 @@
 """CDE 配置加载：仅加载 config.ini 各节点自身参数，返回对应配置类；返回前可打印配置。
 
-公共配置 [database]/[browser]/[log] 由调用方按需读取。
+复用本模块 load_cde_config；[database] 复用 common.database.load_database_config；
+[browser] 复用 common.browser.load_browser_config。合并基类配置时使用 asdict 展开，与 CFDI 一致。
 """
 
 import logging
 from configparser import ConfigParser
+from dataclasses import asdict
 from pathlib import Path
 from typing import Optional
 
@@ -58,9 +60,9 @@ def load_scraper_config(
     logger: Optional[logging.Logger] = None,
 ) -> ScraperConfig:
     """从 ConfigParser 加载 [scraper] 配置，并聚合 [cde]/[database]/[browser]，返回一份完整 ScraperConfig。"""
-    cde_config = load_cde_config(config, logger)
-    database_config = load_database_config(config, logger)
-    browser_config = load_browser_config(config, logger)
+    cde_cfg = load_cde_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
 
     name = config.get("scraper", "name", fallback="数据抓取")
     log_filename = config.get("scraper", "log_filename", fallback="cde_scraper.log")
@@ -70,28 +72,9 @@ def load_scraper_config(
     max_quantity = config.getint("scraper", "max_quantity", fallback=-1)
 
     cfg = ScraperConfig(
-        target_url=cde_config.target_url,
-        download_dir=cde_config.download_dir,
-        save_dir=cde_config.save_dir,
-        status_file=cde_config.status_file,
-        database_path=database_config.database_path,
-        create_if_not_exists=database_config.create_if_not_exists,
-        use_wal_mode=database_config.use_wal_mode,
-        busy_timeout_ms=database_config.busy_timeout_ms,
-        db_max_retries=database_config.db_max_retries,
-        db_retry_delay=database_config.db_retry_delay,
-        headless=browser_config.headless,
-        slow_mo=browser_config.slow_mo,
-        page_timeout=browser_config.page_timeout,
-        viewport_width=browser_config.viewport_width,
-        viewport_height=browser_config.viewport_height,
-        locale=browser_config.locale,
-        timezone=browser_config.timezone,
-        permissions=browser_config.permissions,
-        os_platform=browser_config.os_platform,
-        browser_version=browser_config.browser_version,
-        user_agent=browser_config.user_agent,
-        geolocation=browser_config.geolocation,
+        **asdict(cde_cfg),
+        **asdict(db_cfg),
+        **asdict(browser_cfg),
         name=name,
         log_filename=log_filename,
         max_refresh_retries=max_refresh_retries,
@@ -115,8 +98,8 @@ def load_update_config(
     logger: Optional[logging.Logger] = None,
 ) -> UpdateConfig:
     """从 ConfigParser 加载 [update] 配置，并聚合 [cde]/[browser]，返回一份完整 UpdateConfig。"""
-    cde_config = load_cde_config(config, logger)
-    browser_config = load_browser_config(config, logger)
+    cde_cfg = load_cde_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
 
     name = config.get("update", "name", fallback="滚动更新")
     log_filename = config.get("update", "log_filename", fallback="cde_update.log")
@@ -126,22 +109,8 @@ def load_update_config(
     max_refresh_retries = config.getint("update", "max_refresh_retries", fallback=2)
 
     cfg = UpdateConfig(
-        target_url=cde_config.target_url,
-        download_dir=cde_config.download_dir,
-        save_dir=cde_config.save_dir,
-        status_file=cde_config.status_file,
-        headless=browser_config.headless,
-        slow_mo=browser_config.slow_mo,
-        page_timeout=browser_config.page_timeout,
-        viewport_width=browser_config.viewport_width,
-        viewport_height=browser_config.viewport_height,
-        locale=browser_config.locale,
-        timezone=browser_config.timezone,
-        permissions=browser_config.permissions,
-        os_platform=browser_config.os_platform,
-        browser_version=browser_config.browser_version,
-        user_agent=browser_config.user_agent,
-        geolocation=browser_config.geolocation,
+        **asdict(cde_cfg),
+        **asdict(browser_cfg),
         name=name,
         log_filename=log_filename,
         max_quantity=max_quantity,
@@ -164,8 +133,8 @@ def load_erratum_config(
     logger: Optional[logging.Logger] = None,
 ) -> ErratumConfig:
     """从 ConfigParser 加载 [erratum] 配置，并聚合 [cde]/[browser]，返回一份完整 ErratumConfig。"""
-    cde_config = load_cde_config(config, logger)
-    browser_config = load_browser_config(config, logger)
+    cde_cfg = load_cde_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
 
     name = config.get("erratum", "name", fallback="勘误处理")
     log_filename = config.get("erratum", "log_filename", fallback="cde_erratum.log")
@@ -173,22 +142,8 @@ def load_erratum_config(
     max_refresh_retries = config.getint("erratum", "max_refresh_retries", fallback=2)
 
     cfg = ErratumConfig(
-        target_url=cde_config.target_url,
-        download_dir=cde_config.download_dir,
-        save_dir=cde_config.save_dir,
-        status_file=cde_config.status_file,
-        headless=browser_config.headless,
-        slow_mo=browser_config.slow_mo,
-        page_timeout=browser_config.page_timeout,
-        viewport_width=browser_config.viewport_width,
-        viewport_height=browser_config.viewport_height,
-        locale=browser_config.locale,
-        timezone=browser_config.timezone,
-        permissions=browser_config.permissions,
-        os_platform=browser_config.os_platform,
-        browser_version=browser_config.browser_version,
-        user_agent=browser_config.user_agent,
-        geolocation=browser_config.geolocation,
+        **asdict(cde_cfg),
+        **asdict(browser_cfg),
         name=name,
         log_filename=log_filename,
         enabled=enabled,
@@ -207,23 +162,18 @@ def load_compare_config(
 ) -> CompareConfig:
     """从 ConfigParser 加载 [compare] 配置，并聚合 [cde]/[database]。
     比较目录与已比较记录文件使用 [cde] 的 save_dir、status_file。"""
-    cde_config = load_cde_config(config, logger)
-    database_config = load_database_config(config, logger)
+    cde_cfg = load_cde_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
     name = config.get("compare", "name", fallback="数据对比")
     thread_count = max(1, config.getint("compare", "thread_count", fallback=1))
     db_batch_size = max(1, config.getint("compare", "db_batch_size", fallback=1000))
     file_batch_size = max(1, config.getint("compare", "file_batch_size", fallback=50))
+
     cfg = CompareConfig(
-        target_url=cde_config.target_url,
-        download_dir=cde_config.download_dir,
-        save_dir=cde_config.save_dir,
-        status_file=cde_config.status_file,
-        database_path=database_config.database_path,
+        **asdict(cde_cfg),
+        **asdict(db_cfg),
         create_if_not_exists=False,
-        use_wal_mode=database_config.use_wal_mode,
-        busy_timeout_ms=database_config.busy_timeout_ms,
-        db_max_retries=database_config.db_max_retries,
-        db_retry_delay=database_config.db_retry_delay,
         name=name,
         thread_count=thread_count,
         db_batch_size=db_batch_size,
@@ -245,8 +195,8 @@ def load_parser_config(
 
     解析目录为 [cde] download_dir，忽略文件为 download_dir / ignore_file。
     """
-    cde_config = load_cde_config(config, logger)
-    database_config = load_database_config(config)
+    cde_cfg = load_cde_config(config, logger)
+    db_cfg = load_database_config(config, logger)
 
     name = config.get("parser", "name", fallback="数据解析")
     thread_count = max(1, config.getint("parser", "thread_count", fallback=20))
@@ -254,16 +204,8 @@ def load_parser_config(
     file_batch_size = max(1, config.getint("parser", "file_batch_size", fallback=100))
 
     cfg = ParserConfig(
-        target_url=cde_config.target_url,
-        download_dir=cde_config.download_dir,
-        save_dir=cde_config.save_dir,
-        status_file=cde_config.status_file,
-        database_path=database_config.database_path,
-        create_if_not_exists=database_config.create_if_not_exists,
-        use_wal_mode=database_config.use_wal_mode,
-        busy_timeout_ms=database_config.busy_timeout_ms,
-        db_max_retries=database_config.db_max_retries,
-        db_retry_delay=database_config.db_retry_delay,
+        **asdict(cde_cfg),
+        **asdict(db_cfg),
         name=name,
         thread_count=thread_count,
         db_batch_size=db_batch_size,
@@ -282,16 +224,14 @@ def load_institution_config(
     logger: Optional[logging.Logger] = None,
 ) -> InstitutionConfig:
     """从 ConfigParser 加载 [institution] 配置，并聚合 [database]，返回一份完整 InstitutionConfig。"""
-    database_config = load_database_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
     name = config.get("institution", "name", fallback="机构提取")
     thread_count = max(1, config.getint("institution", "thread_count", fallback=1))
+
     cfg = InstitutionConfig(
-        database_path=database_config.database_path,
+        **asdict(db_cfg),
         create_if_not_exists=False,
-        use_wal_mode=database_config.use_wal_mode,
-        busy_timeout_ms=database_config.busy_timeout_ms,
-        db_max_retries=database_config.db_max_retries,
-        db_retry_delay=database_config.db_retry_delay,
         name=name,
         thread_count=thread_count,
     )
@@ -305,16 +245,14 @@ def load_investigator_config(
     logger: Optional[logging.Logger] = None,
 ) -> InvestigatorConfig:
     """从 ConfigParser 加载 [investigator] 配置，并聚合 [database]，返回一份完整 InvestigatorConfig。"""
-    database_config = load_database_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
     name = config.get("investigator", "name", fallback="研究者提取")
     thread_count = max(1, config.getint("investigator", "thread_count", fallback=1))
+
     cfg = InvestigatorConfig(
-        database_path=database_config.database_path,
+        **asdict(db_cfg),
         create_if_not_exists=False,
-        use_wal_mode=database_config.use_wal_mode,
-        busy_timeout_ms=database_config.busy_timeout_ms,
-        db_max_retries=database_config.db_max_retries,
-        db_retry_delay=database_config.db_retry_delay,
         name=name,
         thread_count=thread_count,
     )
@@ -328,16 +266,14 @@ def load_sponsor_config(
     logger: Optional[logging.Logger] = None,
 ) -> SponsorConfig:
     """从 ConfigParser 加载 [sponsor] 配置，并聚合 [database]，返回一份完整 SponsorConfig。"""
-    database_config = load_database_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
     name = config.get("sponsor", "name", fallback="申办方提取")
     thread_count = max(1, config.getint("sponsor", "thread_count", fallback=1))
+
     cfg = SponsorConfig(
-        database_path=database_config.database_path,
+        **asdict(db_cfg),
         create_if_not_exists=False,
-        use_wal_mode=database_config.use_wal_mode,
-        busy_timeout_ms=database_config.busy_timeout_ms,
-        db_max_retries=database_config.db_max_retries,
-        db_retry_delay=database_config.db_retry_delay,
         name=name,
         thread_count=thread_count,
     )
@@ -351,14 +287,13 @@ def load_check_config(
     logger: Optional[logging.Logger] = None,
 ) -> CheckConfig:
     """从 ConfigParser 加载 [check] 配置，并聚合 [cde]。检查目录与记录文件使用 [cde] 的 save_dir、status_file。"""
-    cde_config = load_cde_config(config, logger)
+    cde_cfg = load_cde_config(config, logger)
+
     name = config.get("check", "name", fallback="文件完整性检查")
     thread_count = max(1, config.getint("check", "thread_count", fallback=10))
+
     check_config = CheckConfig(
-        target_url=cde_config.target_url,
-        download_dir=cde_config.download_dir,
-        save_dir=cde_config.save_dir,
-        status_file=cde_config.status_file,
+        **asdict(cde_cfg),
         name=name,
         thread_count=thread_count,
     )
@@ -374,20 +309,15 @@ def load_archive_config(
     logger: Optional[logging.Logger] = None,
 ) -> ArchiveConfig:
     """从 ConfigParser 加载 [archive] 配置，并聚合 [cde]/[database]。下载/归档目录与状态文件使用 [cde]。"""
-    cde_config = load_cde_config(config, logger)
-    database_config = load_database_config(config, logger)
+    cde_cfg = load_cde_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
     name = config.get("archive", "name", fallback="数据归档")
+
     cfg = ArchiveConfig(
-        target_url=cde_config.target_url,
-        download_dir=cde_config.download_dir,
-        save_dir=cde_config.save_dir,
-        status_file=cde_config.status_file,
-        database_path=database_config.database_path,
+        **asdict(cde_cfg),
+        **asdict(db_cfg),
         create_if_not_exists=False,
-        use_wal_mode=database_config.use_wal_mode,
-        busy_timeout_ms=database_config.busy_timeout_ms,
-        db_max_retries=database_config.db_max_retries,
-        db_retry_delay=database_config.db_retry_delay,
         name=name,
     )
     if logger:
@@ -402,35 +332,19 @@ def load_unregister_config(
     logger: Optional[logging.Logger] = None,
 ) -> UnregisterConfig:
     """从 ConfigParser 加载 [unregister] 配置，并聚合 [cde]/[database]/[browser]。"""
-    cde_config = load_cde_config(config, logger=None)
-    database_config = load_database_config(config, logger)
-    browser_config = load_browser_config(config, logger=None)
+    cde_cfg = load_cde_config(config, logger=None)
+    db_cfg = load_database_config(config, logger)
+    browser_cfg = load_browser_config(config, logger=None)
+
     name = config.get("unregister", "name", fallback="注销记录检测")
     thread_count = max(1, config.getint("unregister", "thread_count", fallback=20))
     batch_tab_count = max(1, config.getint("unregister", "batch_tab_count", fallback=10))
+
     cfg = UnregisterConfig(
-        target_url=cde_config.target_url,
-        download_dir=cde_config.download_dir,
-        save_dir=cde_config.save_dir,
-        status_file=cde_config.status_file,
-        database_path=database_config.database_path,
+        **asdict(cde_cfg),
+        **asdict(db_cfg),
+        **asdict(browser_cfg),
         create_if_not_exists=False,
-        use_wal_mode=database_config.use_wal_mode,
-        busy_timeout_ms=database_config.busy_timeout_ms,
-        db_max_retries=database_config.db_max_retries,
-        db_retry_delay=database_config.db_retry_delay,
-        headless=browser_config.headless,
-        slow_mo=browser_config.slow_mo,
-        page_timeout=browser_config.page_timeout,
-        viewport_width=browser_config.viewport_width,
-        viewport_height=browser_config.viewport_height,
-        locale=browser_config.locale,
-        timezone=browser_config.timezone,
-        permissions=browser_config.permissions,
-        os_platform=browser_config.os_platform,
-        browser_version=browser_config.browser_version,
-        user_agent=browser_config.user_agent,
-        geolocation=browser_config.geolocation,
         name=name,
         thread_count=thread_count,
         batch_tab_count=batch_tab_count,
@@ -447,15 +361,14 @@ def load_merge_config(
     logger: Optional[logging.Logger] = None,
 ) -> MergeConfig:
     """从 ConfigParser 加载 [merge] 配置，并聚合 [cde]。合并目录使用 [cde] 的 save_dir。"""
-    cde_config = load_cde_config(config, logger)
+    cde_cfg = load_cde_config(config, logger)
+
     name = config.get("merge", "name", fallback="文件合并")
     target_dir_str = config.get("merge", "target_dir", fallback="")
     target_dir = Path(target_dir_str) if target_dir_str else None
+
     merge_config = MergeConfig(
-        target_url=cde_config.target_url,
-        download_dir=cde_config.download_dir,
-        save_dir=cde_config.save_dir,
-        status_file=cde_config.status_file,
+        **asdict(cde_cfg),
         name=name,
         target_dir=target_dir,
     )

@@ -9,7 +9,7 @@ from typing import Dict
 
 from tqdm import tqdm
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from database.institution import (
     get_cfdi_institutions_unupdated_data_drug,
     get_cfdi_institutions_unupdated_data_medical_device,
@@ -24,7 +24,6 @@ def task_drug(
     limit: int,
     thread_id: int,
     update_config: UpdateConfig,
-    database_config: DatabaseConfig,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """处理指定分页范围的药物机构数据更新
@@ -35,8 +34,7 @@ def task_drug(
         start_index: 起始索引（从0开始，用于 offset）
         limit: 每页数量限制
         thread_id: 线程ID
-        update_config: 更新配置（base_url、download_path、timeout 等）
-        database_config: 数据库配置（database_path 应为已解析路径）
+        update_config: 更新配置（含 base_url、download_path、timeout、数据库等）
         logger: 日志对象
 
     Returns:
@@ -44,8 +42,8 @@ def task_drug(
     """
     logger.info(f"  线程 {thread_id} 开始处理药物数据更新: start_index={start_index}, limit={limit}")
 
-    download_path_abs = Path(update_config.download_path).resolve()
-    thread_db = SQLiteClient(database_config.database_path, database_config)
+    download_path_abs = Path(update_config.save_dir).resolve()
+    thread_db = SQLiteClient(update_config.database_path, update_config)
 
     thread_pbar = None
 
@@ -131,7 +129,6 @@ def task_medical_device(
     limit: int,
     thread_id: int,
     update_config: UpdateConfig,
-    database_config: DatabaseConfig,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """处理指定分页范围的医疗器械机构数据更新
@@ -142,8 +139,7 @@ def task_medical_device(
         start_index: 起始索引（从0开始，用于 offset）
         limit: 每页数量限制
         thread_id: 线程ID
-        update_config: 更新配置（base_url、download_path、timeout 等）
-        database_config: 数据库配置（database_path 应为已解析路径）
+        update_config: 更新配置（含 base_url、download_path、timeout、数据库等）
         logger: 日志对象
 
     Returns:
@@ -151,8 +147,8 @@ def task_medical_device(
     """
     logger.info(f"  线程 {thread_id} 开始处理医疗器械数据更新: start_index={start_index}, limit={limit}")
 
-    download_path_abs = Path(update_config.download_path).resolve()
-    thread_db = SQLiteClient(database_config.database_path, database_config)
+    download_path_abs = Path(update_config.save_dir).resolve()
+    thread_db = SQLiteClient(update_config.database_path, update_config)
 
     thread_pbar = None
 

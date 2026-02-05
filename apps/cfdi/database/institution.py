@@ -614,6 +614,55 @@ def get_cfdi_institutions_unupdated_count_medical_device(db: SQLiteClient) -> in
     return row[0] if row else 0
 
 
+def get_cfdi_institutions_updated_not_deleted_count(db: SQLiteClient) -> int:
+    """获取 cfdi_institutions 表中已更新且未删除的数据总数（is_update = 1 且 is_deleted = 0）
+
+    Args:
+        db: SQLite 客户端对象
+
+    Returns:
+        int: 已更新且未删除的数据总数
+    """
+    query_sql = """
+    SELECT COUNT(*)
+    FROM cfdi_institutions
+    WHERE is_update = 1
+      AND (is_deleted IS NULL OR is_deleted = 0)
+    """
+    result = db.execute(query_sql)
+    row = result.fetchone()
+    return row[0] if row else 0
+
+
+def get_institution_for_change_compare(
+    db: SQLiteClient, registration_number: str
+) -> Optional[dict]:
+    """按 registration_number 查询机构，返回变更比较所需字段及 updated_at。
+
+    用于与解析出的 HTML 数据比对，有差异时写入 cfdi_institution_changes。
+    source_time 取本记录的 updated_at（仅日期），compare_time 取当前日期。
+
+    Args:
+        db: SQLite 客户端对象
+        registration_number: 备案号
+
+    Returns:
+        包含 institution_name、institution_level、address 等及 updated_at 的字典，不存在则 None
+    """
+    query_sql = """
+    SELECT
+        institution_name, institution_level, address, other_address,
+        contact_person, contact_info, first_registration_time, registration_time,
+        registration_status, registered_specialty_and_principal_investigator,
+        supervision_inspection_info, updated_at
+    FROM cfdi_institutions
+    WHERE registration_number = ?
+    LIMIT 1
+    """
+    rows = db.query(query_sql, (registration_number,))
+    return rows[0] if rows else None
+
+
 def get_cfdi_institutions_unupdated_data_drug(
     db: SQLiteClient, limit: Optional[int] = None, offset: int = 0
 ) -> List[Tuple[str, str]]:

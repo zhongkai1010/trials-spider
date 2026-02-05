@@ -73,13 +73,13 @@ def main():
         ("scraper", run_scraper, True),
         ("update", run_update, True),
         ("erratum", run_erratum, True),
-        ("compare", run_compare, False),
+        ("compare", run_compare, True),
         ("parser", run_parser, True),
         ("institution", run_institution, True),
         ("investigator", run_investigator, True),
         ("sponsor", run_sponsor, True),
         ("archive", run_archive, True),
-        ("unregister", run_unregister, True),
+        ("unregister", run_unregister, False),
     ]
 
     for section, run_func, add_blank_lines in workers:

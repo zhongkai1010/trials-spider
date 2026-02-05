@@ -12,11 +12,10 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from contextlib import closing
-from dataclasses import replace
 from typing import Any, Dict, Optional
 
-from common.database import SQLiteClient, load_database_config
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
+from common.database import SQLiteClient
+from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
 from database.institution import get_all_institutions_with_address
@@ -27,22 +26,29 @@ from .task import task
 
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """CFDI 地址解析主流程。数据库可由 main 中 run_with_database 预先初始化。"""
+
     # region 步骤1: 加载配置和初始化
+
     logger.info("步骤1: 加载配置和初始化")
 
-    address_config = load_address_config(config, logger)
-    database_config = load_database_config(config)
-    thread_count = address_config.thread_count
-    logger.info("-" * 60)
+    try:
+        address_config = load_address_config(config, logger)
+        thread_count = address_config.thread_count
+        logger.info("-" * 60)
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
     # endregion
 
     # region 步骤2: 读取待解析记录
+
     logger.info("步骤2: 读取待解析记录")
 
     address_success = 0
     address_error = 0
 
-    with closing(SQLiteClient(database_config.database_path, database_config)) as db:
+    with closing(SQLiteClient(address_config.database_path, address_config)) as db:
         rows = get_all_institutions_with_address(db)
     total_count = len(rows)
 
@@ -51,9 +57,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     else:
         logger.info("  地址记录读取完成，总数 = %d", total_count)
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤3: 分解任务
+
     logger.info("步骤3: 分解任务")
 
     if total_count > 0:
@@ -66,9 +74,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     else:
         logger.info("  待处理数=0，跳过分解")
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤4: 并发执行解析任务
+
     logger.info("步骤4: 并发执行解析任务")
 
     try:
@@ -82,7 +92,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                     executor.submit(
                         task,
                         rows[s : e + 1],
-                        database_config,
+                        address_config,
                         logger,
                         i,
                     ): (s, e)
@@ -105,17 +115,14 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.error("  地址解析任务失败: %s", e, exc_info=True)
 
     finally:
-        # 恢复控制台 / 文件 handler 时，继续使用 address 节点里的 log_filename
-        worker_log_filename = (address_config.log_filename or "").strip() or None
-        log_config = load_log_config(config, section=section)
-        if worker_log_filename is not None:
-            log_config = replace(log_config, log_filename=worker_log_filename)
-        log_config = replace(log_config, clear_all=False)
-        restore_handlers_from_config(logger, log_config)
+        # 恢复控制台 / 文件 handler 时，使用 address 节点对应 section 的日志配置
+        restore_handlers_form_section(logger, config, section)
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤5: 结果汇总和统计
+
     logger.info("步骤5: 结果汇总和统计")
 
     total_processed = address_success + address_error
@@ -134,6 +141,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         "skipped": 0,
         "error": address_error,
     }
+
     # endregion
 
 

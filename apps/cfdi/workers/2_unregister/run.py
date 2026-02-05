@@ -9,13 +9,11 @@
 
 import logging
 from configparser import ConfigParser
-from dataclasses import replace
 from datetime import datetime
 from typing import Any, Dict, Optional, Set
 
-from common.database import load_database_config
 from common.http import post_request
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
+from common.log import remove_console_handlers, restore_handlers_form_section
 from common.worker import worker_run
 from utils.config import load_unregister_config
 
@@ -86,9 +84,16 @@ def _fetch_registration_numbers_from_api(
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """CFDI 注销记录检测主流程。数据库由 main 中 run_with_database 初始化。"""
     # region 步骤1: 加载配置
-    logger.info("步骤1: 加载配置")
-    unregister_config = load_unregister_config(config, logger)
-    database_config = load_database_config(config)
+
+    logger.info("步骤1: 初始化配置")
+
+    try:
+        unregister_config = load_unregister_config(config, logger)
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    logger.info("-" * 60)
 
     api_headers = {
         "Accept": "application/json, text/javascript, */*; q=0.01",
@@ -140,22 +145,17 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     try:
         unregister_marked, unregister_error = task(
-            database_config=database_config,
-            api_registration_numbers=api_registration_numbers,
-            logger=logger,
+            unregister_config,
+            api_registration_numbers,
+            logger,
         )
         logger.info("  注销记录检测任务完成，标记删除=%d，失败=%d", unregister_marked, unregister_error)
     except Exception as e:
         logger.error("  注销记录检测任务失败: %s", e, exc_info=True)
 
     finally:
-        # 恢复控制台 / 文件 handler 时，继续使用 unregister 节点里的 log_filename
-        worker_log_filename = unregister_config.log_filename.strip() or None
-        log_config = load_log_config(config, section=section)
-        if worker_log_filename is not None:
-            log_config = replace(log_config, log_filename=worker_log_filename)
-        log_config = replace(log_config, clear_all=False)
-        restore_handlers_from_config(logger, log_config)
+        # 恢复控制台 / 文件 handler 时，使用 unregister 节点对应 section 的日志配置
+        restore_handlers_form_section(logger, config, section)
     logger.info("-" * 60)
     # endregion
 

@@ -10,15 +10,16 @@
 3. download（数据下载）
 4. update（数据更新）
 5. erratum（文件名勘误）
-6. parser（数据解析）
-7. address（地址解析）
-8. province（省份补全）
-9. geocoder（地理编码补全）
-10. investigator（研究者数据同步）
-11. inspection（监督检查数据同步）
-12. archive（数据归档）
-13. change（机构变更比较）
-14. merge（文件合并）
+6. change（机构变更比较）
+7 parser（数据解析）
+8. address（地址解析）
+9. province（省份补全）
+10. geocoder（地理编码补全）
+11. investigator（研究者数据同步）
+12. inspection（监督检查数据同步）
+13. archive（数据归档）
+
+
 """
 
 import sys
@@ -32,15 +33,14 @@ _WORKER_MAP = {
     "download": "3_download",
     "update": "4_update",
     "erratum": "5_erratum",
-    "parser": "6_parser",
-    "address": "7_address",
-    "province": "8_province",
-    "geocoder": "9_geocoder",
-    "investigator": "10_investigator",
-    "inspection": "11_inspection",
-    "archive": "12_archive",
-    "change": "13_change",
-    "merge": "14_merge",
+    "change": "6_change",
+    "parser": "7_parser",
+    "address": "8_address",
+    "province": "9_province",
+    "geocoder": "10_geocoder",
+    "investigator": "11_investigator",
+    "inspection": "12_inspection",
+    "archive": "13_archive",
 }
 
 
@@ -90,32 +90,30 @@ update, update_run = _import_worker("update", "4_update")
 # 5. erratum（文件名勘误）
 erratum, erratum_run = _import_worker("erratum", "5_erratum")
 
-# 6. parser（数据解析）
-parser, parser_run = _import_worker("parser", "6_parser")
+# 6. change（机构变更比较）
+change, change_run = _import_worker("change", "6_change")
 
-# 7. address（地址解析）
-address, address_run = _import_worker("address", "7_address")
+# 7. parser（数据解析）
+parser, parser_run = _import_worker("parser", "7_parser")
 
-# 8. province（省份补全）
-province, province_run = _import_worker("province", "8_province")
+# 8. address（地址解析）
+address, address_run = _import_worker("address", "8_address")
 
-# 9. geocoder（地理编码补全）
-geocoder, geocoder_run = _import_worker("geocoder", "9_geocoder")
+# 9. province（省份补全）
+province, province_run = _import_worker("province", "9_province")
 
-# 10. investigator（研究者数据同步）
-investigator, investigator_run = _import_worker("investigator", "10_investigator")
+# 10. geocoder（地理编码补全）
+geocoder, geocoder_run = _import_worker("geocoder", "10_geocoder")
 
-# 11. inspection（监督检查数据同步）
-inspection, inspection_run = _import_worker("inspection", "11_inspection")
+# 11. investigator（研究者数据同步）
+investigator, investigator_run = _import_worker("investigator", "11_investigator")
 
-# 12. archive（数据归档）
-archive, archive_run = _import_worker("archive", "12_archive")
+# 12. inspection（监督检查数据同步）
+inspection, inspection_run = _import_worker("inspection", "12_inspection")
 
-# 13. change（机构变更比较）
-change, change_run = _import_worker("change", "13_change")
+# 13. archive（数据归档）
+archive, archive_run = _import_worker("archive", "13_archive")
 
-# 14. merge（文件合并）
-merge, merge_run = _import_worker("merge", "14_merge")
 
 __all__ = [
     "scraper",
@@ -131,7 +129,6 @@ __all__ = [
     "inspection",
     "archive",
     "change",
-    "merge",
     "scraper_run",
     "unregister_run",
     "download_run",
@@ -145,5 +142,4 @@ __all__ = [
     "inspection_run",
     "archive_run",
     "change_run",
-    "merge_run",
 ]

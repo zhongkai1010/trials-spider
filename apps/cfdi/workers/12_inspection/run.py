@@ -1,10 +1,10 @@
-"""CFDI 省份补全 run 模块
+"""CFDI 监督检查数据同步 run 模块
 
 提供 run 入口及执行逻辑（由 common.worker.worker_run 统一调度）：
 1. 加载配置和初始化
 2. 读取待解析记录
 3. 分解任务
-4. 并发执行补全任务
+4. 并发执行同步任务
 5. 结果汇总和统计
 """
 
@@ -12,48 +12,55 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from contextlib import closing
-from dataclasses import replace
 from typing import Any, Dict, Optional
 
-from common.database import SQLiteClient, load_database_config
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
+from common.database import SQLiteClient
+from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.institution import get_institutions_without_province
-from utils.config import load_province_config
+from database.inspection import get_all_institutions_with_inspections
+from utils.config import load_inspection_config
 
 from .task import task
 
 
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """CFDI 省份补全主流程。数据库可由 main 中 run_with_database 预先初始化。"""
-    # region 步骤1: 加载配置和初始化
-    logger.info("步骤1: 加载配置和初始化")
+    """CFDI 监督检查数据同步主流程。数据库可由 main 中 run_with_database 预先初始化。"""
 
-    province_config = load_province_config(config, logger)
-    database_config = load_database_config(config)
-    thread_count = province_config.thread_count
-    logger.info("-" * 60)
+    # region 步骤1: 加载配置和初始化
+
+    logger.info("步骤1: 加载配置和初始化")
+    try:
+        inspection_config = load_inspection_config(config, logger)
+        thread_count = inspection_config.thread_count
+        logger.info("-" * 60)
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
     # endregion
 
     # region 步骤2: 读取待解析记录
+
     logger.info("步骤2: 读取待解析记录")
 
-    province_success = 0
-    province_error = 0
+    inspection_success = 0
+    inspection_error = 0
 
-    with closing(SQLiteClient(database_config.database_path, database_config)) as db:
-        rows = get_institutions_without_province(db)
+    with closing(SQLiteClient(inspection_config.database_path, inspection_config)) as db:
+        rows = get_all_institutions_with_inspections(db)
     total_count = len(rows)
 
     if total_count == 0:
-        logger.info("  没有需要补全的地址记录")
+        logger.info("  没有需要处理的监督检查数据")
     else:
-        logger.info("  需要补全的地址记录读取完成，总数 = %d", total_count)
+        logger.info("  监督检查数据记录读取完成，总数 = %d", total_count)
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤3: 分解任务
+
     logger.info("步骤3: 分解任务")
 
     if total_count > 0:
@@ -66,10 +73,12 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     else:
         logger.info("  待处理数=0，跳过分解")
     logger.info("-" * 60)
+
     # endregion
 
-    # region 步骤4: 并发执行补全任务
-    logger.info("步骤4: 并发执行补全任务")
+    # region 步骤4: 并发执行同步任务
+
+    logger.info("步骤4: 并发执行同步任务")
 
     try:
         if total_count == 0:
@@ -82,7 +91,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                     executor.submit(
                         task,
                         rows[s : e + 1],
-                        database_config,
+                        inspection_config,
                         logger,
                         i,
                     ): (s, e)
@@ -90,9 +99,13 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                 }
                 for future in as_completed(futures):
                     su, err = future.result()
-                    province_success += su
-                    province_error += err
-                logger.info("  省份补全任务完成，成功=%d，失败=%d", province_success, province_error)
+                    inspection_success += su
+                    inspection_error += err
+                logger.info(
+                    "  监督检查数据同步任务完成，成功=%d，失败=%d",
+                    inspection_success,
+                    inspection_error,
+                )
             except KeyboardInterrupt:
                 logger.warning("\n" + "-" * 60)
                 logger.warning("  收到中断信号（Ctrl+C）")
@@ -102,38 +115,39 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             finally:
                 executor.shutdown(wait=True)
     except Exception as e:
-        logger.error("  省份补全任务失败: %s", e, exc_info=True)
+        logger.error("  监督检查数据同步任务失败: %s", e, exc_info=True)
 
     finally:
-        # 恢复控制台 / 文件 handler 时，继续使用 province 节点里的 log_filename
-        worker_log_filename = (province_config.log_filename or "").strip() or None
-        log_config = load_log_config(config, section=section)
-        if worker_log_filename is not None:
-            log_config = replace(log_config, log_filename=worker_log_filename)
-        log_config = replace(log_config, clear_all=False)
-        restore_handlers_from_config(logger, log_config)
+        restore_handlers_form_section(logger, config, section)
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤5: 结果汇总和统计
+
     logger.info("步骤5: 结果汇总和统计")
 
-    total_processed = province_success + province_error
+    total_processed = inspection_success + inspection_error
 
-    logger.info("  省份补全任务: 成功=%d，失败=%d", province_success, province_error)
+    logger.info(
+        "  监督检查数据同步任务: 成功=%d，失败=%d",
+        inspection_success,
+        inspection_error,
+    )
     logger.info("  总处理数: %d", total_processed)
     logger.info(
         "  总成功率: %.2f%%",
-        (province_success / total_processed * 100) if total_processed > 0 else 0,
+        (inspection_success / total_processed * 100) if total_processed > 0 else 0,
     )
 
     return {
         "ok": True,
         "total": total_processed,
-        "inserted": province_success,
+        "inserted": inspection_success,
         "skipped": 0,
-        "error": province_error,
+        "error": inspection_error,
     }
+
     # endregion
 
 
@@ -142,5 +156,5 @@ def run(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> Dict[str, Any]:
-    """CFDI 省份补全 run 入口，供 worker_mian_run / worker_main 调用。"""
+    """CFDI 监督检查数据同步 run 入口，供 worker_mian_run / worker_main 调用。"""
     return worker_run(section, config, run_func=_run, logger=logger)

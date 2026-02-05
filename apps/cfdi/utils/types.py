@@ -1,8 +1,7 @@
 """CFDI 模块类型定义：仅包含 config.ini 各节点自身参数，不含 [database]/[browser]/[log] 等公共配置。"""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 from common.database import DatabaseConfig
 
@@ -70,6 +69,10 @@ class ScraperConfig(CFDIConfig, APIConfig, DatabaseConfig):
     name: str = "数据抓取"
     log_filename: str = "cfdi_scraper.log"
     enabled: bool = True
+    drug_start_page: int = 1
+    drug_page_size: int = 4000
+    medical_start_page: int = 1
+    medical_page_size: int = 4000
 
 
 @dataclass
@@ -79,6 +82,7 @@ class UnregisterConfig(CFDIConfig, APIConfig, DatabaseConfig):
     name: str = "注销记录检测"
     log_filename: str = "cfdi_unregister.log"
     enabled: bool = True
+    page_size: int = 5000
 
 
 @dataclass
@@ -108,7 +112,15 @@ class ErratumConfig(CFDIConfig):
 
     name: str = "勘误"
     log_filename: str = "cfdi_erratum.log"
-    temp_file: str = ".temp"
+    enabled: bool = True
+
+
+@dataclass
+class ChangeConfig(CFDIConfig, DatabaseConfig):
+    """机构变更比较配置 [change]"""
+
+    name: str = "机构变更比较"
+    log_filename: str = "cfdi_change.log"
     enabled: bool = True
 
 
@@ -119,7 +131,6 @@ class ParserConfig(CFDIConfig, DatabaseConfig):
     name: str = "数据解析"
     log_filename: str = "cfdi_parser.log"
     enabled: bool = True
-    ignore_file: Optional[Path] = None
     thread_count: int = 5
 
 
@@ -174,17 +185,8 @@ class InspectionConfig(CFDIConfig, DatabaseConfig):
 
 
 @dataclass
-class ChangeConfig(CFDIConfig, DatabaseConfig):
-    """机构变更比较配置 [change]"""
-
-    name: str = "机构变更比较"
-    log_filename: str = "cfdi_change.log"
-    enabled: bool = True
-
-
-@dataclass
-class ArchiveConfig:
-    """数据归档配置 [archive]"""
+class ArchiveConfig(CFDIConfig, DatabaseConfig):
+    """数据归档配置 [archive] + [cfdi] + [database]，使用 download_dir、save_dir、database_path。"""
 
     name: str = "数据归档"
     log_filename: str = "cfdi_archive.log"

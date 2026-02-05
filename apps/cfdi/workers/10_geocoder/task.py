@@ -12,7 +12,7 @@ from typing import Optional
 import requests
 from tqdm import tqdm
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from database.institution import (
     get_institutions_without_city_or_district,
     update_institution_province_city_district,
@@ -106,7 +106,6 @@ def _extract_address_components(result: dict, logger: logging.Logger) -> tuple[s
 
 def task(
     geocoder_config: GeocoderConfig,
-    database_config: DatabaseConfig,
     logger: logging.Logger,
 ) -> tuple[int, int]:
     """通过腾讯地图 API 补全 province、city 或 district 为空字符串的记录的省市区信息
@@ -115,8 +114,7 @@ def task(
     并更新省市区信息到数据库。
 
     Args:
-        geocoder_config: 地理编码配置（request_delay 等）
-        database_config: 数据库配置（database_path、use_wal_mode、busy_timeout_ms）
+        geocoder_config: 地理编码配置（request_delay、数据库等）
         logger: 日志对象
 
     Returns:
@@ -128,7 +126,7 @@ def task(
     error_count = 0
 
     try:
-        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
+        with closing(SQLiteClient(geocoder_config.database_path, geocoder_config)) as db:
             # 查询 province、city 或 district 为空字符串的记录
             rows = get_institutions_without_city_or_district(db)
             total_count = len(rows)
@@ -169,9 +167,7 @@ def task(
                             continue
 
                         # 提取省市区信息
-                        province, city, district = _extract_address_components(
-                            result, logger
-                        )
+                        province, city, district = _extract_address_components(result, logger)
 
                         # 如果提取失败，记录错误
                         if not province and not city and not district:

@@ -10,7 +10,6 @@ import logging
 from configparser import ConfigParser
 from typing import Any, Dict, Optional
 
-from common.database import load_database_config
 from common.worker import worker_run
 from utils.config import load_scraper_config
 
@@ -19,22 +18,31 @@ from .task import task_drug, task_medical_device
 
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """CFDI 数据抓取主流程。数据库由 main 中 run_with_database 初始化。"""
+
     # region 步骤1: 加载配置
-    logger.info("步骤1: 加载配置")
-    scraper_config = load_scraper_config(config, logger)
-    database_config = load_database_config(config)
+
+    logger.info("步骤1: 初始化配置")
+
+    try:
+        scraper_config = load_scraper_config(config, logger)
+    except Exception as e:
+        logger.error("  初始化配置失败: %s", e)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤2: 执行药物数据抓取
+
     logger.info("步骤2: 执行药物数据抓取")
+
     drug_insert_count = 0
     drug_update_count = 0
 
     try:
         drug_insert_count, drug_update_count = task_drug(
             scraper_config=scraper_config,
-            database_config=database_config,
             logger=logger,
         )
         logger.info("  药物数据抓取完成，插入=%d，更新=%d", drug_insert_count, drug_update_count)
@@ -50,7 +58,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     try:
         medical_insert_count, medical_update_count = task_medical_device(
             scraper_config=scraper_config,
-            database_config=database_config,
             logger=logger,
         )
         logger.info(

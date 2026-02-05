@@ -7,15 +7,14 @@ CFDI 临床试验机构备案数据采集
 3. download - 数据下载
 4. update - 数据更新
 5. erratum - 勘误
-6. parser - 数据解析
-7. address - 地址解析
-8. province - 省份补全
-9. geocoder - 地理编码
-10. investigator - 研究者数据同步
-11. inspection - 监督检查数据同步
-12. archive - 数据归档
-13. change - 机构变更比较
-14. merge - 文件合并
+6. change - 机构变更比较
+7. parser - 数据解析
+8. address - 地址解析
+9. province - 省份补全
+10. geocoder - 地理编码
+11. investigator - 研究者数据同步
+12. inspection - 监督检查数据同步
+13. archive - 数据归档
 """
 
 import os
@@ -68,15 +67,14 @@ def main():
         ("download", run_download, True),
         ("update", run_update, True),
         ("erratum", run_erratum, True),
+        ("change", run_change, True),
         ("parser", run_parser, True),
         ("address", run_address, True),
         ("province", run_province, True),
         ("geocoder", run_geocoder, True),
         ("investigator", run_investigator, True),
         ("inspection", run_inspection, True),
-        ("archive", run_archive, True),
-        ("change", run_change, False),
-        ("merge", run_merge, False),
+        ("archive", run_archive, False),
     ]
 
     for section, run_func, add_blank_lines in workers:

@@ -8,18 +8,20 @@
 import logging
 import shutil
 from pathlib import Path
-from typing import Tuple
+from typing import List, Tuple
 
 from tqdm import tqdm
 
 from common.file import get_file_content
 from utils.page import get_registration_number_from_html
+from utils.types import ErratumConfig
 
 
 def task(
-    process_dir: Path,
+    erratum_config: ErratumConfig,
+    total_files: int,
+    html_files: List[Path],
     logger: logging.Logger,
-    temp_dir: Path,
 ) -> Tuple[int, int]:
     """遍历目录下的 HTML，按解析出的备案号重命名与备案号不一致的文件
 
@@ -27,25 +29,16 @@ def task(
     全部处理完后将临时目录文件剪切回原目录 → 删除临时目录。
 
     Args:
-        process_dir: 处理目录
+        erratum_config: 勘误配置（download_dir 为处理目录）
         logger: 日志
-        temp_dir: 临时目录（由配置读取，任务结束后删除）
 
     Returns:
         (重命名数, 失败数)
     """
-    if not process_dir.is_dir():
-        logger.error("  处理目录不存在或不是目录: %s", process_dir)
-        return 0, 0
 
-    html_files = [f for f in process_dir.glob("*.html") if f.is_file()]
-    if not html_files:
-        logger.info("  未找到 HTML 文件: %s", process_dir)
-        return 0, 0
-
-    if temp_dir.exists():
-        shutil.rmtree(temp_dir)
-    temp_dir.mkdir(parents=True)
+    process_dir = Path(erratum_config.download_dir)
+    temp_dir = process_dir / ".temp"
+    temp_dir.mkdir(parents=True, exist_ok=True)
 
     renamed = 0
     errors = 0

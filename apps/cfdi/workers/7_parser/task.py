@@ -11,10 +11,11 @@ from typing import List, Tuple
 
 from tqdm import tqdm
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from common.file import get_file_content
 from database.institution import update_cfdi_institution_data
 from utils.page import parse_from_html
+from utils.types import ParserConfig
 
 
 def _process_single_institution(
@@ -91,8 +92,7 @@ def _process_single_institution(
 
 def task(
     slice: List[str],
-    html_dir: Path,
-    database_config: DatabaseConfig,
+    parser_config: ParserConfig,
     logger: logging.Logger,
     thread_id: int,
 ) -> Tuple[int, int, List[str]]:
@@ -103,6 +103,7 @@ def task(
     Returns:
         Tuple[int, int, List[str]]: (成功数, 失败数, 成功解析的文件名列表)
     """
+    html_dir = Path(parser_config.download_dir)
     success_count = 0
     error_count = 0
     successful_files = []
@@ -115,7 +116,7 @@ def task(
         leave=True,
     )
     try:
-        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
+        with closing(SQLiteClient(parser_config.database_path, parser_config)) as db:
             for rn in slice:
                 try:
                     success, skipped = _process_single_institution(rn, html_dir, db, logger)

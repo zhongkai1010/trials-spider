@@ -9,7 +9,7 @@ from contextlib import closing
 from datetime import datetime
 from typing import Dict, Tuple
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from common.http import post_request
 from database.institution import batch_insert_cfdi_institutions
 from utils.types import ScraperConfig
@@ -32,7 +32,6 @@ def _api_headers_from_scraper(scraper_config: ScraperConfig) -> Dict[str, str]:
 
 def task_drug(
     scraper_config: ScraperConfig,
-    database_config: DatabaseConfig,
     logger: logging.Logger,
 ) -> Tuple[int, int]:
     """采集药物临床试验机构备案数据
@@ -48,7 +47,7 @@ def task_drug(
     api_headers = _api_headers_from_scraper(scraper_config)
 
     try:
-        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
+        with closing(SQLiteClient(scraper_config.database_path, scraper_config)) as db:
             result = post_request(
                 url=scraper_config.base_url,
                 logger=logger,
@@ -101,14 +100,12 @@ def task_drug(
 
 def task_medical_device(
     scraper_config: ScraperConfig,
-    database_config: DatabaseConfig,
     logger: logging.Logger,
 ) -> Tuple[int, int]:
     """采集医疗器械临床试验机构备案数据
 
     Args:
-        scraper_config: 抓取配置（URL、分页、超时等）
-        database_config: 数据库配置
+        scraper_config: 抓取配置（URL、分页、超时等，已含数据库配置）
         logger: 日志对象
 
     Returns:
@@ -117,7 +114,7 @@ def task_medical_device(
     api_headers = _api_headers_from_scraper(scraper_config)
 
     try:
-        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
+        with closing(SQLiteClient(scraper_config.database_path, scraper_config)) as db:
             result = post_request(
                 url=scraper_config.base_url,
                 logger=logger,

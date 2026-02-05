@@ -9,7 +9,7 @@ from typing import Dict
 
 from tqdm import tqdm
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import SQLiteClient
 from database.institution import (
     get_cfdi_institutions_undownloaded_data_drug,
     get_cfdi_institutions_undownloaded_data_medical_device,
@@ -42,15 +42,10 @@ def task_drug(
     """
     logger.info(f"  线程 {thread_id} 开始处理药物数据: start_index={start_index}, limit={limit}")
 
-    download_path_abs = Path(download_config.download_path).resolve()
+    download_path_abs = Path(download_config.download_dir).resolve()
     database_path = str(download_config.database_path)
 
-    config = DatabaseConfig(
-        use_wal_mode=download_config.use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=download_config.busy_timeout_ms,
-    )
-    thread_db = SQLiteClient(database_path, config)
+    thread_db = SQLiteClient(database_path, download_config)
 
     thread_pbar = None
 
@@ -157,15 +152,8 @@ def task_medical_device(
     """
     logger.info(f"  线程 {thread_id} 开始处理医疗器械数据: start_index={start_index}, limit={limit}")
 
-    download_path_abs = Path(download_config.download_path).resolve()
-    database_path = str(download_config.database_path)
-
-    config = DatabaseConfig(
-        use_wal_mode=download_config.use_wal_mode,
-        create_if_not_exists=False,
-        busy_timeout_ms=download_config.busy_timeout_ms,
-    )
-    thread_db = SQLiteClient(database_path, config)
+    download_path_abs = Path(download_config.download_dir).resolve()
+    thread_db = SQLiteClient(download_config.database_path, download_config)
 
     thread_pbar = None
 
