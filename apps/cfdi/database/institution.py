@@ -3,8 +3,8 @@
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
+from common.address import parse_address
 from common.database import SQLiteClient
-from utils.address import parse_address
 
 
 def parse_address_from_db(address: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
@@ -634,9 +634,7 @@ def get_cfdi_institutions_updated_not_deleted_count(db: SQLiteClient) -> int:
     return row[0] if row else 0
 
 
-def get_institution_for_change_compare(
-    db: SQLiteClient, registration_number: str
-) -> Optional[dict]:
+def get_institution_for_change_compare(db: SQLiteClient, registration_number: str) -> Optional[dict]:
     """按 registration_number 查询机构，返回变更比较所需字段及 updated_at。
 
     用于与解析出的 HTML 数据比对，有差异时写入 cfdi_institution_changes。

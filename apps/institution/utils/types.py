@@ -1,0 +1,45 @@
+"""机构名称清理与映射模块类型定义: 仅包含 config.ini 各节点自身参数, 不含 [log] 等公共配置.
+
+[database] 通过 run 中 database_config_from_config 获取后传入 task; 各 worker 配置类
+若需数据库则继承 DatabaseConfig, 由 config 加载时合并.
+"""
+
+from dataclasses import dataclass
+
+from common.database import DatabaseConfig
+
+
+@dataclass
+class InstitutionConfig:
+    """机构名称清理与映射公共配置 [institution]."""
+
+    cde_db_path: str = ""
+    cfdi_db_path: str = ""
+    ctr_db_path: str = ""
+
+
+@dataclass
+class CDEConfig(InstitutionConfig, DatabaseConfig):
+    """CDE数据机构名称清理与映射配置 [cde] + [institution] + [database]."""
+
+    name: str = "CDE数据机构名称清理与映射"
+    log_filename: str = "chictr_scraper.log"
+    enabled: bool = True
+
+
+@dataclass
+class CTRConfig(InstitutionConfig, DatabaseConfig):
+    """CTR数据机构名称清理与映射配置 [ctr] + [institution] + [database]."""
+
+    name: str = "CTR数据机构名称清理与映射"
+    log_filename: str = "ctr.log"
+    enabled: bool = True
+
+
+@dataclass
+class CIDFConfig(InstitutionConfig, DatabaseConfig):
+    """CIDF数据机构名称清理与映射配置 [cidf] + [institution] + [database]."""
+
+    name: str = "CIDF数据机构名称清理与映射"
+    log_filename: str = "cidf.log"
+    enabled: bool = True

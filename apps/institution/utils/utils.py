@@ -10,7 +10,7 @@ from typing import Any, List, Optional, Tuple
 
 import zhconv
 
-from .address import parse_address
+from common.address import parse_address
 
 
 def _fullwidth_to_halfwidth(text: str) -> str:
@@ -273,9 +273,7 @@ def parse_address_for_site(
     return parse_address(cleaned)
 
 
-def split_tasks(
-    total_count: int, num_workers: int, start_index: int = 0
-) -> List[Tuple[int, int]]:
+def split_tasks(total_count: int, num_workers: int, start_index: int = 0) -> List[Tuple[int, int]]:
     """
     按总数量和并发数智能分配任务区间。
 

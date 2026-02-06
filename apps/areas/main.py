@@ -10,8 +10,8 @@
 
 from pathlib import Path
 
-from common.log import setup_logger_from_config
-from common.sqlite import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig, SQLiteClient
+from common.log import load_log_config, setup_logger_from_config
 from utils.config import build_config, load_config
 from utils.database import load_areas_from_json, parse_and_insert_areas
 
@@ -29,7 +29,8 @@ def main():
         print(f"警告: {exc}")
         return
 
-    logger = setup_logger_from_config(app_config, APP_NAME)
+    log_config = load_log_config(app_config, name="地区数据导入", log_filename="areas.log")
+    logger = setup_logger_from_config(log_config)
     logger.info("-" * 60)
     logger.info(f"{APP_NAME} 任务开始执行")
     logger.info("-" * 60)

@@ -16,8 +16,8 @@ from typing import Any, Dict, List, Optional, Union
 
 from tqdm import tqdm
 
-from common.sqlite import DatabaseConfig, SQLiteClient
-from utils.address import parse_address
+from common.address import parse_address
+from common.database import DatabaseConfig, SQLiteClient
 from utils.database import (
     count_map_site_names_cn_pure_rows_to_process,
     fetch_map_site_names_cn_pure_rows_by_range,

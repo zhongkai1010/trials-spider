@@ -5,8 +5,8 @@ from typing import Dict
 
 from apps.chictr.database.trials_details import fetch_parsed_details_investigator
 from apps.chictr.database.trials_investigators import insert_ctr_trial_investigator
-from apps.chictr.utils.address import parse_address
 from apps.chictr.utils.types import InvestigatorConfig
+from common.address import parse_address
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 

@@ -9,12 +9,12 @@ from typing import List
 
 from tqdm import tqdm
 
+from common.address import parse_address
 from common.database import SQLiteClient
 from database.institution import (
     get_area_info_by_district,
     update_institution_province_city_district,
 )
-from utils.address import parse_address
 from utils.types import ProvinceConfig
 
 

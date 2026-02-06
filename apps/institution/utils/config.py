@@ -1,82 +1,107 @@
+"""机构名称清理与映射配置加载: 仅加载 config.ini 各节点自身参数, 返回对应配置类.
+
+[database] 复用 common.database.load_database_config; 各 worker 使用 load_xxx_config 加载
+本 section + [institution] + [database] 等, 返回前可打印配置.
 """
-配置加载模块（机构名称清理与映射版）
 
-提供配置文件读取和解析功能。
-"""
+import logging
+from configparser import ConfigParser
+from dataclasses import asdict
+from typing import Optional
 
-import configparser
-from pathlib import Path
-from typing import Any, Dict
+from common.database import load_database_config
 
-DEFAULT_DATABASE_CONFIG = {
-    "database_path": "",
-    "use_wal_mode": True,
-}
-
-DEFAULT_PROCESS_CONFIG = {
-    "max_workers": 4,
-}
+from .types import CDEConfig, CIDFConfig, CTRConfig, InstitutionConfig
 
 
-def load_config(config_path: Path) -> configparser.ConfigParser:
-    """加载配置文件
-
-    Args:
-        config_path: 配置文件路径
-
-    Returns:
-        configparser.ConfigParser: 配置解析器对象
-
-    Raises:
-        FileNotFoundError: 如果配置文件不存在
-        configparser.Error: 如果配置文件格式错误
-    """
-    if not config_path.exists():
-        raise FileNotFoundError(f"配置文件不存在: {config_path}")
-
-    config = configparser.ConfigParser(interpolation=None)
-    config.read(config_path, encoding="utf-8")
-    return config
+def load_institution_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> InstitutionConfig:
+    """从 ConfigParser 加载 [institution] 配置."""
+    cde_db_path = config.get("institution", "cde_db_path", fallback="")
+    cfdi_db_path = config.get("institution", "cfdi_db_path", fallback="")
+    ctr_db_path = config.get("institution", "ctr_db_path", fallback="")
+    if logger:
+        logger.info("  CDE数据库路径: %s", cde_db_path)
+        logger.info("  CFDI数据库路径: %s", cfdi_db_path)
+        logger.info("  CTR数据库路径: %s", ctr_db_path)
+    return InstitutionConfig(cde_db_path=cde_db_path, cfdi_db_path=cfdi_db_path, ctr_db_path=ctr_db_path)
 
 
-def build_config(
-    config: configparser.ConfigParser, config_path: Path
-) -> Dict[str, Any]:
-    """构建配置字典
+def load_cde_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CDEConfig:
+    """从 ConfigParser 加载 [cde] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
 
-    Args:
-        config: 配置解析器对象
-        config_path: 配置文件路径（用于解析相对路径）
+    name = config.get("cde", "name", fallback="CDE数据机构名称清理与映射")
+    log_filename = config.get("cde", "log_filename", fallback="chictr_scraper.log")
+    enabled = config.getboolean("cde", "enabled", fallback=True)
 
-    Returns:
-        Dict[str, Any]: 配置字典
-    """
-    database_config = DEFAULT_DATABASE_CONFIG.copy()
+    cde_config = CDEConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cde_config.name)
+        logger.info("  日志文件名: %s", cde_config.log_filename)
+        logger.info("  启用状态: %s", cde_config.enabled)
+    return cde_config
 
-    # 从 [database] 部分读取数据库配置
-    if config.has_section("database"):
-        # 处理 database_path（相对路径转换为绝对路径）
-        database_path_str = config.get("database", "database_path", fallback="").strip()
-        if database_path_str:
-            config_dir = config_path.parent
-            database_path = (config_dir / database_path_str).resolve()
-        else:
-            database_path = Path("")
-        database_config["database_path"] = database_path
 
-        database_config["use_wal_mode"] = config.getboolean(
-            "database", "use_wal_mode", fallback=True
-        )
-    else:
-        database_config["database_path"] = Path("")
-        database_config["use_wal_mode"] = True
+def load_ctr_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CTRConfig:
+    """从 ConfigParser 加载 [ctr] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
 
-    # 从 [database] 部分读取进程配置
-    process_config = DEFAULT_PROCESS_CONFIG.copy()
-    if config.has_section("database"):
-        process_config["max_workers"] = config.getint(
-            "database", "max_workers", fallback=4
-        )
+    name = config.get("ctr", "name", fallback="CTR数据机构名称清理与映射")
+    log_filename = config.get("ctr", "log_filename", fallback="ctr.log")
+    enabled = config.getboolean("ctr", "enabled", fallback=True)
 
-    result = {"database": database_config, "process": process_config}
-    return result
+    ctr_config = CTRConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+    )
+    if logger:
+        logger.info("  任务名称: %s", ctr_config.name)
+        logger.info("  日志文件名: %s", ctr_config.log_filename)
+        logger.info("  启用状态: %s", ctr_config.enabled)
+    return ctr_config
+
+
+def load_cidf_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CIDFConfig:
+    """从 ConfigParser 加载 [cidf] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("cidf", "name", fallback="CIDF数据机构名称清理与映射")
+    log_filename = config.get("cidf", "log_filename", fallback="cidf.log")
+    enabled = config.getboolean("cidf", "enabled", fallback=True)
+
+    cidf_config = CIDFConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cidf_config.name)
+        logger.info("  日志文件名: %s", cidf_config.log_filename)
+        logger.info("  启用状态: %s", cidf_config.enabled)
+    return cidf_config
