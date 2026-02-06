@@ -192,6 +192,7 @@ def create_ctr_trials_institutions_table(db: SQLiteClient, logger: logging.Logge
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS ctr_trials_institutions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_number TEXT NOT NULL,
         institution_name TEXT NOT NULL,
         organization_level TEXT,
         country TEXT,
@@ -199,9 +200,10 @@ def create_ctr_trials_institutions_table(db: SQLiteClient, logger: logging.Logge
         city TEXT,
         district TEXT,
         address TEXT,
+        is_lead_unit INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE (institution_name)
+        UNIQUE (registration_number, institution_name)
     )
     """
     table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
@@ -217,7 +219,7 @@ def create_ctr_trials_institutions_table(db: SQLiteClient, logger: logging.Logge
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 创建机构名称索引, 便于按名称查询和验证唯一约束.
+    # 创建机构名称索引, 便于按名称查询.
     index_sql = """
     CREATE INDEX IF NOT EXISTS idx_ctr_trials_institutions_institution_name
     ON ctr_trials_institutions(institution_name)
@@ -228,6 +230,18 @@ def create_ctr_trials_institutions_table(db: SQLiteClient, logger: logging.Logge
         logger.info("  索引 %s 创建成功", index_name)
     except Exception as e:  # noqa: BLE001
         logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
+    # 创建唯一索引: (registration_number, institution_name), 确保同一试验下机构不重复.
+    unique_index_sql = """
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ctr_trials_institutions_unique
+    ON ctr_trials_institutions (registration_number, institution_name)
+    """
+    unique_index_name = "idx_ctr_trials_institutions_unique"
+    try:
+        db.execute_and_commit(unique_index_sql)
+        logger.info("  唯一索引 %s 创建成功", unique_index_name)
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  唯一索引 %s 已存在或创建跳过: %s", unique_index_name, e)
 
 
 def create_ctr_trials_investigators_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -243,6 +257,7 @@ def create_ctr_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS ctr_trials_investigators (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_number TEXT NOT NULL,
         institution_name TEXT,
         investigator_name TEXT,
         phone TEXT,
@@ -254,7 +269,8 @@ def create_ctr_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
         district TEXT,
         address TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (registration_number, institution_name, investigator_name)
     )
     """
     table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
@@ -270,10 +286,10 @@ def create_ctr_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 创建唯一索引: (institution_name, investigator_name), 确保同一机构下研究者唯一.
+    # 创建唯一索引: (registration_number, institution_name, investigator_name), 确保同一试验下机构+研究者唯一.
     unique_index_sql = """
     CREATE UNIQUE INDEX IF NOT EXISTS idx_ctr_trials_investigators_unique
-    ON ctr_trials_investigators (institution_name, investigator_name)
+    ON ctr_trials_investigators (registration_number, institution_name, investigator_name)
     """
     unique_index_name = "idx_ctr_trials_investigators_unique"
     try:
@@ -317,6 +333,16 @@ def create_ctr_trials_changes_table(db: SQLiteClient, logger: logging.Logger) ->
         logger.info("  表 %s 验证成功，已存在", table_name)
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
+
+    unique_index_sql = """
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ctr_trials_changes_unique
+    ON ctr_trials_changes (registration_number, version_time)
+    """
+    try:
+        db.execute_and_commit(unique_index_sql)
+        logger.info("  唯一索引 idx_ctr_trials_changes_unique 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  唯一索引已存在或创建跳过: %s", e)
 
 
 table_creators = [

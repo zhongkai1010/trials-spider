@@ -1,6 +1,6 @@
 """ctr_trials 表: 按登记号查询、插入、更新. 供 scraper 等 worker 使用."""
 
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from common.database import SQLiteClient, retry_on_database_lock
 
@@ -94,3 +94,157 @@ def update_trial_by_registration_number(
         db.commit()
 
     retry_on_database_lock(_op, "更新 ctr_trials")
+
+
+def get_undownloaded_trials(
+    db: SQLiteClient,
+    limit: int,
+    offset: int = 0,
+) -> List[Dict[str, object]]:
+    """按范围获取 is_download=0 的试验（trial_id 非空），用于详情页下载。
+
+    Returns:
+        每行为 dict，至少含 trial_id、registration_number 等字段。
+    """
+    rows = db.query(
+        """
+        SELECT id, registration_number, trial_id, registration_time
+        FROM ctr_trials
+        WHERE is_download = 0 AND trial_id IS NOT NULL AND trial_id != ''
+        ORDER BY id
+        LIMIT ? OFFSET ?
+        """,
+        (limit, offset),
+    )
+    return rows
+
+
+def batch_update_is_download_by_trial_id(
+    db: SQLiteClient,
+    trial_ids: List[str],
+    is_download: int = 1,
+) -> int:
+    """按 trial_id 批量更新 ctr_trials 的 is_download。返回更新行数。"""
+    if not trial_ids:
+        return 0
+
+    result: List[int] = []
+
+    def _op() -> None:
+        placeholders = ",".join("?" * len(trial_ids))
+        sql = (
+            "UPDATE ctr_trials SET is_download = ?, updated_at = CURRENT_TIMESTAMP "
+            "WHERE trial_id IN (" + placeholders + ")"
+        )
+        db.execute(sql, [is_download] + list(trial_ids))
+        db.commit()
+        result.append(db.cursor.rowcount)
+
+    retry_on_database_lock(_op, "批量更新 ctr_trials is_download")
+    return result[0] if result else 0
+
+
+def count_is_update_zero(db: SQLiteClient) -> int:
+    """查询 ctr_trials 中 is_update=0 的记录总数。"""
+    cur = db.execute("SELECT COUNT(*) FROM ctr_trials WHERE is_update = 0", ())
+    row = cur.fetchone()
+    return int(row[0]) if row else 0
+
+
+def get_unupdated_trials(
+    db: SQLiteClient,
+    limit: int,
+    offset: int = 0,
+) -> List[Dict[str, object]]:
+    """按范围获取 is_update=0 的试验（history_url 非空），用于历史版本列表解析。
+
+    Returns:
+        每行为 dict，含 id、registration_number、history_url 等。
+    """
+    return db.query(
+        """
+        SELECT id, registration_number, history_url
+        FROM ctr_trials
+        WHERE is_update = 0 AND history_url IS NOT NULL AND history_url != ''
+        ORDER BY id
+        LIMIT ? OFFSET ?
+        """,
+        (limit, offset),
+    )
+
+
+def set_is_update_by_id(db: SQLiteClient, row_id: int, is_update: int = 1) -> int:
+    """按 id 将单条 ctr_trials 的 is_update 置为指定值。返回更新行数（0 或 1）。"""
+    cur = db.execute(
+        "UPDATE ctr_trials SET is_update = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        (is_update, row_id),
+    )
+    db.commit()
+    return cur.rowcount
+
+
+def batch_set_is_update_by_ids(db: SQLiteClient, ids: List[int], is_update: int = 1) -> int:
+    """按 id 批量将 ctr_trials 的 is_update 置为指定值。返回更新行数。"""
+    if not ids:
+        return 0
+    placeholders = ",".join("?" * len(ids))
+    sql = "UPDATE ctr_trials SET is_update = ?, updated_at = CURRENT_TIMESTAMP WHERE id IN (" + placeholders + ")"
+    cur = db.execute(sql, [is_update] + list(ids))
+    db.commit()
+    return cur.rowcount
+
+
+def count_delete_status_zero(db: SQLiteClient) -> int:
+    """查询 ctr_trials 中 delete_status=0 的记录总数。"""
+    cur = db.execute("SELECT COUNT(*) FROM ctr_trials WHERE delete_status = 0", ())
+    row = cur.fetchone()
+    return int(row[0]) if row else 0
+
+
+def get_unchecked_delete_status_trials(
+    db: SQLiteClient,
+    limit: int,
+    offset: int = 0,
+) -> List[Dict[str, object]]:
+    """按范围获取 delete_status=0 且 trial_id 非空的试验，用于状态检查。
+
+    Returns:
+        每行为 dict，含 id、trial_id、registration_number。
+    """
+    return db.query(
+        """
+        SELECT id, trial_id, registration_number
+        FROM ctr_trials
+        WHERE delete_status = 0 AND trial_id IS NOT NULL AND trial_id != ''
+        ORDER BY id
+        LIMIT ? OFFSET ?
+        """,
+        (limit, offset),
+    )
+
+
+def set_delete_status_by_id(db: SQLiteClient, row_id: int, delete_status: int) -> int:
+    """按 id 将单条 ctr_trials 的 delete_status 置为指定值（1=存在，2=不存在）。返回更新行数（0 或 1）。"""
+    cur = db.execute(
+        "UPDATE ctr_trials SET delete_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        (delete_status, row_id),
+    )
+    db.commit()
+    return cur.rowcount
+
+
+def count_is_update_one_and_delete_status_not_two(db: SQLiteClient) -> int:
+    """查询 ctr_trials 中 is_update=1 且 delete_status!=2 的记录总数。"""
+    cur = db.execute("SELECT COUNT(*) FROM ctr_trials WHERE is_update = 1 AND delete_status != 2", ())
+    row = cur.fetchone()
+    return int(row[0]) if row else 0
+
+
+def reset_all_is_update_to_zero(db: SQLiteClient) -> int:
+    """将 ctr_trials 表中所有记录的 is_update 设置为 0。返回更新行数。"""
+    cur = db.execute(
+        "UPDATE ctr_trials SET is_update = 0, updated_at = CURRENT_TIMESTAMP",
+        (),
+    )
+    db.commit()
+    return cur.rowcount

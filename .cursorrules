@@ -52,6 +52,40 @@ def run(task: TaskConfig, logger: logging.Logger) -> None: ...
 
 **例外**：与无类型标注的第三方 API 对接且无法用 `Protocol` 抽象时，或动态数据结构（如未结构化的 JSON）且确实无法用 `TypedDict`/dataclass 描述时，可使用通用类型或 `Any`，并建议在注释中说明。
 
+### 1.6 赋值/写操作函数规范（赋值函数）
+对执行「写入、保存、更新」等有副作用的函数（赋值函数），应遵循「不返回 bool，遇错抛异常」的写法，由调用方用 try/except 做日志与计数。
+
+- **赋值函数**：不返回成功/失败的 bool；不符合条件或出错时**直接抛出异常**（如 `ValueError`、`OSError`），由调用方捕获。
+- **调用方**：在 task、run 等上层用 **try/except** 包裹调用，在 except 中写日志、做成功/失败计数；不依赖返回值判断是否成功。
+- **适用场景**：保存文件（如 `save_trial_detail_html`）、写库、下载并落盘等「执行即完成、失败即异常」的逻辑。
+
+示例（Python）：
+
+```python
+# 赋值函数：不符合条件或出错时抛出异常，不返回 bool
+def save_trial_detail_html(content: str, download_dir: Path, ...) -> None:
+    if not safe_number:
+        raise ValueError("文件名为空")
+    if not validate_path_safety(...):
+        raise ValueError(err or "路径不安全")
+    file_path.write_text(content, encoding="utf-8")
+
+# 调用方：try 包裹，写日志、做计数
+try:
+    save_page_and_mark(page, row, download_dir, logger)
+    total_success += 1
+    success_trial_ids.append(trial_id)
+except (ValueError, OSError) as e:
+    logger.warning("  登记号=%s 保存失败: %s", registration_number, e)
+    total_error += 1
+except Exception as e:
+    logger.warning("  登记号=%s 保存异常: %s", registration_number, e, exc_info=True)
+    total_error += 1
+total_processed += 1
+```
+
+- **禁止**：赋值函数返回 `(True, "")` / `(False, "原因")` 或 `bool`，由调用方根据返回值分支；应改为抛异常 + 调用方 try/except。
+
 ## 2. 日志规范
 
 ### 2.1 tqdm 与 logging 配合使用

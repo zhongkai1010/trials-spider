@@ -47,10 +47,12 @@ def load_chictr_config(
     """从 ConfigParser 加载 [chictr] 配置."""
     download_dir = config.get("chictr", "download_dir", fallback="")
     archive_dir = config.get("chictr", "archive_dir", fallback="")
+    history_download_dir = config.get("chictr", "history_download_dir", fallback="")
     if logger:
         logger.info("  下载目录: %s", download_dir)
         logger.info("  归档目录: %s", archive_dir)
-    return ChiCTRConfig(download_dir=download_dir, archive_dir=archive_dir)
+        logger.info("  历史版本下载目录: %s", history_download_dir)
+    return ChiCTRConfig(download_dir=download_dir, archive_dir=archive_dir, history_download_dir=history_download_dir)
 
 
 def load_scraper_config(
@@ -97,7 +99,6 @@ def load_download_config(
     log_filename = config.get("download", "log_filename", fallback="chictr_download.log")
     enabled = config.getboolean("download", "enabled", fallback=True)
     thread_count = config.getint("download", "thread_count", fallback=5)
-    batch_tab_count = config.getint("download", "batch_tab_count", fallback=10)
 
     download_config = DownloadConfig(
         **asdict(chictr_cfg),
@@ -107,13 +108,12 @@ def load_download_config(
         log_filename=log_filename,
         enabled=enabled,
         thread_count=max(1, thread_count),
-        batch_tab_count=max(1, batch_tab_count),
     )
     if logger:
         logger.info("  任务名称: %s", download_config.name)
         logger.info("  日志文件名: %s", download_config.log_filename)
         logger.info("  启用状态: %s", download_config.enabled)
-        logger.info("  线程数: %d, 每批标签数: %d", download_config.thread_count, download_config.batch_tab_count)
+        logger.info("  线程数: %d", download_config.thread_count)
     return download_config
 
 
@@ -144,35 +144,6 @@ def load_parser_config(
         logger.info("  启用状态: %s", parser_config.enabled)
         logger.info("  线程数: %s", thread_count if thread_count is not None else "自动")
     return parser_config
-
-
-def load_archive_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> ArchiveConfig:
-    """从 ConfigParser 加载 [archive] + [chictr] + [database] 配置."""
-    chictr_cfg = load_chictr_config(config, logger)
-    db_cfg = load_database_config(config, logger)
-
-    name = config.get("archive", "name", fallback="文件归档")
-    log_filename = config.get("archive", "log_filename", fallback="chictr_archive.log")
-    enabled = config.getboolean("archive", "enabled", fallback=True)
-    thread_count = _parse_thread_count(config, "archive")
-
-    archive_config = ArchiveConfig(
-        **asdict(chictr_cfg),
-        **asdict(db_cfg),
-        name=name,
-        log_filename=log_filename,
-        enabled=enabled,
-        thread_count=thread_count,
-    )
-    if logger:
-        logger.info("  任务名称: %s", archive_config.name)
-        logger.info("  日志文件名: %s", archive_config.log_filename)
-        logger.info("  启用状态: %s", archive_config.enabled)
-        logger.info("  线程数: %s", thread_count if thread_count is not None else "自动")
-    return archive_config
 
 
 def load_institution_config(
@@ -233,6 +204,35 @@ def load_investigator_config(
     return investigator_config
 
 
+def load_archive_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> ArchiveConfig:
+    """从 ConfigParser 加载 [archive] + [chictr] + [database] 配置."""
+    chictr_cfg = load_chictr_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("archive", "name", fallback="文件归档")
+    log_filename = config.get("archive", "log_filename", fallback="chictr_archive.log")
+    enabled = config.getboolean("archive", "enabled", fallback=True)
+    thread_count = _parse_thread_count(config, "archive")
+
+    archive_config = ArchiveConfig(
+        **asdict(chictr_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=thread_count,
+    )
+    if logger:
+        logger.info("  任务名称: %s", archive_config.name)
+        logger.info("  日志文件名: %s", archive_config.log_filename)
+        logger.info("  启用状态: %s", archive_config.enabled)
+        logger.info("  线程数: %s", thread_count if thread_count is not None else "自动")
+    return archive_config
+
+
 def load_change_scraper_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
@@ -246,6 +246,7 @@ def load_change_scraper_config(
     log_filename = config.get("change_scraper", "log_filename", fallback="chictr_change_scraper.log")
     enabled = config.getboolean("change_scraper", "enabled", fallback=True)
     thread_count = _parse_thread_count(config, "change_scraper")
+    max_count = config.getint("change_scraper", "max_count", fallback=-1)
 
     change_scraper_config = ChangeScraperConfig(
         **asdict(chictr_cfg),
@@ -255,12 +256,14 @@ def load_change_scraper_config(
         log_filename=log_filename,
         enabled=enabled,
         thread_count=thread_count,
+        max_count=max_count,
     )
     if logger:
         logger.info("  任务名称: %s", change_scraper_config.name)
         logger.info("  日志文件名: %s", change_scraper_config.log_filename)
         logger.info("  启用状态: %s", change_scraper_config.enabled)
         logger.info("  线程数: %s", thread_count if thread_count is not None else "自动")
+        logger.info("  最大处理数量: %d", max_count)
     return change_scraper_config
 
 

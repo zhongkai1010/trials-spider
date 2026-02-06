@@ -8,9 +8,9 @@
 1. scraper（列表抓取，写入 ctr_trials）
 2. download（详情页下载）
 3. parser（详情页解析，写入 ctr_trials_details）
-4. archive（文件归档）
-5. institution（机构信息解析）
-6. investigator（研究者信息解析）
+4. institution（机构信息解析）
+5. investigator（研究者信息解析）
+6. archive（文件归档）
 7. change_scraper（历史版本列表解析，写入 ctr_trials_changes）
 8. change_download（历史版本详情页下载）
 9. change_parser（历史版本详情页解析，更新 ctr_trials_changes）
@@ -69,14 +69,14 @@ download, download_run = _import_worker("download", "2_download")
 # 3. parser（详情页解析）
 parser, parser_run = _import_worker("parser", "3_parser")
 
-# 4. archive（文件归档）
-archive, archive_run = _import_worker("archive", "4_archive")
+# 4. institution（机构信息解析）
+institution, institution_run = _import_worker("institution", "4_institution")
 
-# 5. institution（机构信息解析）
-institution, institution_run = _import_worker("institution", "5_institution")
+# 5. investigator（研究者信息解析）
+investigator, investigator_run = _import_worker("investigator", "5_investigator")
 
-# 6. investigator（研究者信息解析）
-investigator, investigator_run = _import_worker("investigator", "6_investigator")
+# 6. archive（文件归档）
+archive, archive_run = _import_worker("archive", "6_archive")
 
 # 7. change_scraper（历史版本列表解析）
 change_scraper, change_scraper_run = _import_worker("change_scraper", "7_change_scraper")
@@ -112,4 +112,3 @@ __all__ = [
     "change_parser_run",
     "status_check_run",
 ]
-

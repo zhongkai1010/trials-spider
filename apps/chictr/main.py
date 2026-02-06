@@ -4,9 +4,9 @@
 1. scraper - 列表抓取, 写入 ctr_trials
 2. download - 详情页下载
 3. parser - 详情页解析, 写入 ctr_trials_details
-4. archive - 文件归档
-5. institution - 机构信息提取
-6. investigator - 研究者信息提取
+4. institution - 机构信息提取
+5. investigator - 研究者信息提取
+6. archive - 文件归档
 7. change_scraper - 历史版本列表解析, 写入 ctr_trials_changes
 8. change_download - 历史版本详情下载
 9. change_parser - 历史版本详情解析, 更新 ctr_trials_changes
@@ -17,10 +17,12 @@ import os
 import sys
 from pathlib import Path
 
-from database.db import table_creators
 from common.config import load_config
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
+from database.db import (
+    table_creators,
+)
 from workers.archive import run as run_archive  # type: ignore
 from workers.change_download import run as run_change_download  # type: ignore
 from workers.change_parser import run as run_change_parser  # type: ignore
@@ -43,13 +45,14 @@ def main() -> None:
     config = load_config(config_path)
 
     # 获取日志配置
-    # TODO: 如需使用单独的 constants.APP_NAME, 可在 apps/chictr/constants.py 中定义后替换此处 app_name.
     log_config = load_log_config(config, name=app_name, log_filename="chictr.log")
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)
     logger.info("%s 任务开始执行", app_name)
     logger.info("=" * 60)
+
+    # 获取数据库配置
 
     # 初始化数据库表结构
     logger.info("  初始化数据库表结构")
@@ -60,9 +63,9 @@ def main() -> None:
         ("scraper", run_scraper, True),
         ("download", run_download, True),
         ("parser", run_parser, True),
-        ("archive", run_archive, True),
         ("institution", run_institution, True),
         ("investigator", run_investigator, True),
+        ("archive", run_archive, True),
         ("change_scraper", run_change_scraper, True),
         ("change_download", run_change_download, True),
         ("change_parser", run_change_parser, True),

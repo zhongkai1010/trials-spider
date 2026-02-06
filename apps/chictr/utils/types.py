@@ -17,6 +17,7 @@ class ChiCTRConfig:
 
     download_dir: str = ""
     archive_dir: str = ""
+    history_download_dir: str = ""
 
 
 @dataclass
@@ -37,7 +38,6 @@ class DownloadConfig(ChiCTRConfig, BrowserConfig, DatabaseConfig):
     log_filename: str = "chictr_download.log"
     enabled: bool = True
     thread_count: int = 5
-    batch_tab_count: int = 10
 
 
 @dataclass
@@ -88,6 +88,7 @@ class ChangeScraperConfig(ChiCTRConfig, BrowserConfig, DatabaseConfig):
     log_filename: str = "chictr_change_scraper.log"
     enabled: bool = True
     thread_count: Optional[int] = None
+    max_count: int = -1
 
 
 @dataclass
