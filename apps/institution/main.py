@@ -1,102 +1,80 @@
 """
-临床试验机构名称清理与映射
+机构名称清理与映射
 
-执行流程：
-1. 读取配置文件并初始化日志系统
-2. 初始化数据库连接
-3. 从三个表中提取机构名称
-4. 合并所有机构名称记录
-5. 根据名称分类并批量插入到不同的表（eng_pure、cn_pure、traditional、cn_eng_mixed、none_lang）
-6. 处理 map_site_name_cn_pure 表的 clean_name 字段（按分隔符分割）
+执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一加载配置、创建 logger、执行任务）。
+1. 1_cde - CDE数据机构名称清理与映射
+2. 2_ctr - CTR数据机构名称清理与映射
+3. 3_cfdi - CIDF数据机构名称清理与映射
+4. 4_cleansing - 机构名称清理与映射
 """
 
+import os
+import sys
 from pathlib import Path
 
-from common.log import setup_logger_from_config
-from utils.config import build_config, load_config
-from workers.cde import worker_cde
-from workers.cidf import worker_cidf
-from workers.cn_name import worker_cn_name
-from workers.ctr import worker_ctr
-
-APP_NAME = "临床试验机构名称清理与映射"
+from apps.institution.database.db import (
+    create_trials_areas_table,
+    create_trials_institution_names_table,
+)
+from common.config import load_config
+from common.log import load_log_config, setup_logger_from_config
+from common.worker import run_with_database, worker_mian_run
+from workers.cde import run as run_cde  # type: ignore
+from workers.cfdi import run as run_cfdi  # type: ignore
+from workers.cleansing import run as run_cleansing  # type: ignore
+from workers.ctr import run as run_ctr  # type: ignore
 
 
 def main():
-    """主函数：程序入口，负责初始化和调用运行逻辑"""
-    # 步骤1: 读取配置文件并初始化日志系统
+    """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
+
+    app_name = "机构名称清理与映射"
+
+    # 加载配置文件
     config_path = Path(__file__).parent / "config.ini"
+    config = load_config(config_path)
 
-    try:
-        app_config = load_config(config_path)
-    except FileNotFoundError as exc:
-        print(f"警告: {exc}")
-        return
+    # 获取日志配置
+    log_config = load_log_config(config, name=app_name, log_filename="institution.log")
+    logger = setup_logger_from_config(log_config)
 
-    logger = setup_logger_from_config(app_config, APP_NAME)
+    logger.info("=" * 60)
+    logger.info(f"{app_name} 任务开始执行")
+    logger.info("=" * 60)
 
-    logger.info("步骤1: 配置文件读取，日志系统初始化，配置文件路径=%s", config_path)
+    # 获取数据库配置
+    table_creators = [
+        create_trials_areas_table,
+        create_trials_institution_names_table,
+    ]
+    logger.info("  初始化数据库表结构")
+    run_with_database(config, table_creators, logger)
+    logger.info("  数据库表结构初始化完成")
 
-    # 步骤2: 解析配置
-    config_dict = build_config(app_config, config_path)
-    database_config = config_dict["database"]
-    process_config = config_dict["process"]
-    database_path = database_config["database_path"]
-    use_wal_mode = database_config["use_wal_mode"]
-    max_workers = process_config["max_workers"]
+    workers = [
+        ("1_cde", run_cde, True),
+        ("2_ctr", run_ctr, True),
+        ("3_cfdi", run_cfdi, True),
+        ("4_cleansing", run_cleansing, True),
+    ]
 
-    logger.info(
-        "步骤2: 配置参数解析完成，数据库路径=%s，WAL模式=%s，最大线程数=%d",
-        database_path,
-        use_wal_mode,
-        max_workers,
-    )
-    # 步骤3: 执行 CDE 写入
-    cde_result = worker_cde(logger, database_path, use_wal_mode, max_workers)
-    logger.info(
-        "步骤3: CDE 写入 map_site_names 完成，ok=%s，total=%s，inserted=%s，skipped=%s，error=%s",
-        cde_result.get("ok"),
-        cde_result.get("total"),
-        cde_result.get("inserted"),
-        cde_result.get("skipped"),
-        cde_result.get("error"),
-    )
+    for section, run_func, add_blank_lines in workers:
+        worker_mian_run(
+            section=section,
+            run_func=run_func,
+            logger=logger,
+            config=config,
+            add_blank_lines=add_blank_lines,
+        )
 
-    # 步骤4: 执行 CFDI 写入
-    cidf_result = worker_cidf(logger, database_path, use_wal_mode, max_workers)
-    logger.info(
-        "步骤4: CFDI 写入 map_site_names 完成，ok=%s，total=%s，inserted=%s，skipped=%s，error=%s",
-        cidf_result.get("ok"),
-        cidf_result.get("total"),
-        cidf_result.get("inserted"),
-        cidf_result.get("skipped"),
-        cidf_result.get("error"),
-    )
-
-    # 步骤5: 执行 CTR 写入
-    ctr_result = worker_ctr(logger, database_path, use_wal_mode, max_workers)
-    logger.info(
-        "步骤5: CTR 写入 map_site_names 完成，ok=%s，total=%s，inserted=%s，skipped=%s，error=%s",
-        ctr_result.get("ok"),
-        ctr_result.get("total"),
-        ctr_result.get("inserted"),
-        ctr_result.get("skipped"),
-        ctr_result.get("error"),
-    )
-
-    cn_pure_result = worker_cn_name(logger, database_path, use_wal_mode, max_workers)
-    logger.info(
-        "步骤6: CN_PURE clean_name 后处理完成，ok=%s，total=%s，processed=%s，updated=%s，skipped=%s，error=%s",
-        cn_pure_result.get("ok"),
-        cn_pure_result.get("total"),
-        cn_pure_result.get("processed"),
-        cn_pure_result.get("updated"),
-        cn_pure_result.get("skipped"),
-        cn_pure_result.get("error"),
-    )
-
-    logger.info("步骤7: 全部 worker 执行完成")
+    logger.info("=" * 60)
+    logger.info(f"{app_name} 任务结束执行")
+    logger.info("=" * 60)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.stderr.write("\n程序被用户中断\n")
+        os._exit(1)

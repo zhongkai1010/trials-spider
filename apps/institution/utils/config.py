@@ -11,7 +11,7 @@ from typing import Optional
 
 from common.database import load_database_config
 
-from .types import CDEConfig, CIDFConfig, CTRConfig, InstitutionConfig
+from .types import CDEConfig, CIDFConfig, CleansingConfig, CTRConfig, InstitutionConfig
 
 
 def load_institution_config(
@@ -40,6 +40,7 @@ def load_cde_config(
     name = config.get("cde", "name", fallback="CDE数据机构名称清理与映射")
     log_filename = config.get("cde", "log_filename", fallback="chictr_scraper.log")
     enabled = config.getboolean("cde", "enabled", fallback=True)
+    thread_count = config.getint("cde", "thread_count", fallback=20)
 
     cde_config = CDEConfig(
         **asdict(institution_cfg),
@@ -47,11 +48,13 @@ def load_cde_config(
         name=name,
         log_filename=log_filename,
         enabled=enabled,
+        thread_count=thread_count,
     )
     if logger:
         logger.info("  任务名称: %s", cde_config.name)
         logger.info("  日志文件名: %s", cde_config.log_filename)
         logger.info("  启用状态: %s", cde_config.enabled)
+        logger.info("  并发线程数: %d", cde_config.thread_count)
     return cde_config
 
 
@@ -62,10 +65,12 @@ def load_ctr_config(
     """从 ConfigParser 加载 [ctr] + [institution] + [database] 配置."""
     institution_cfg = load_institution_config(config, logger)
     db_cfg = load_database_config(config, logger)
+    thread_count = config.getint("ctr", "thread_count", fallback=20)
 
     name = config.get("ctr", "name", fallback="CTR数据机构名称清理与映射")
     log_filename = config.get("ctr", "log_filename", fallback="ctr.log")
     enabled = config.getboolean("ctr", "enabled", fallback=True)
+    thread_count = config.getint("ctr", "thread_count", fallback=20)
 
     ctr_config = CTRConfig(
         **asdict(institution_cfg),
@@ -73,11 +78,13 @@ def load_ctr_config(
         name=name,
         log_filename=log_filename,
         enabled=enabled,
+        thread_count=thread_count,
     )
     if logger:
         logger.info("  任务名称: %s", ctr_config.name)
         logger.info("  日志文件名: %s", ctr_config.log_filename)
         logger.info("  启用状态: %s", ctr_config.enabled)
+        logger.info("  并发线程数: %d", ctr_config.thread_count)
     return ctr_config
 
 
@@ -92,6 +99,7 @@ def load_cidf_config(
     name = config.get("cidf", "name", fallback="CIDF数据机构名称清理与映射")
     log_filename = config.get("cidf", "log_filename", fallback="cidf.log")
     enabled = config.getboolean("cidf", "enabled", fallback=True)
+    thread_count = config.getint("cidf", "thread_count", fallback=20)
 
     cidf_config = CIDFConfig(
         **asdict(institution_cfg),
@@ -99,9 +107,40 @@ def load_cidf_config(
         name=name,
         log_filename=log_filename,
         enabled=enabled,
+        thread_count=thread_count,
     )
     if logger:
         logger.info("  任务名称: %s", cidf_config.name)
         logger.info("  日志文件名: %s", cidf_config.log_filename)
         logger.info("  启用状态: %s", cidf_config.enabled)
+        logger.info("  并发线程数: %d", cidf_config.thread_count)
     return cidf_config
+
+
+def load_cleansing_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CleansingConfig:
+    """从 ConfigParser 加载 [cleansing] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("cleansing", "name", fallback="机构名称清理与映射")
+    log_filename = config.get("cleansing", "log_filename", fallback="cleansing.log")
+    enabled = config.getboolean("cleansing", "enabled", fallback=True)
+    thread_count = config.getint("cleansing", "thread_count", fallback=20)
+
+    cleansing_config = CleansingConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=thread_count,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cleansing_config.name)
+        logger.info("  日志文件名: %s", cleansing_config.log_filename)
+        logger.info("  启用状态: %s", cleansing_config.enabled)
+        logger.info("  并发线程数: %d", cleansing_config.thread_count)
+    return cleansing_config

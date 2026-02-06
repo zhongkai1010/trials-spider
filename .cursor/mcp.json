@@ -23,6 +23,14 @@
         "--db-path",
         "D:\\projects\\spider-trials\\data\\spider-cfdi.db"
       ]
+    },
+    "mcp-sqlite-spider-trials": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-trials.db"
+      ]
     }
   }
 }

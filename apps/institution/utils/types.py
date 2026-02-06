@@ -25,6 +25,7 @@ class CDEConfig(InstitutionConfig, DatabaseConfig):
     name: str = "CDE数据机构名称清理与映射"
     log_filename: str = "chictr_scraper.log"
     enabled: bool = True
+    thread_count: int = 20
 
 
 @dataclass
@@ -34,6 +35,7 @@ class CTRConfig(InstitutionConfig, DatabaseConfig):
     name: str = "CTR数据机构名称清理与映射"
     log_filename: str = "ctr.log"
     enabled: bool = True
+    thread_count: int = 20
 
 
 @dataclass
@@ -43,3 +45,14 @@ class CIDFConfig(InstitutionConfig, DatabaseConfig):
     name: str = "CIDF数据机构名称清理与映射"
     log_filename: str = "cidf.log"
     enabled: bool = True
+    thread_count: int = 20
+
+
+@dataclass
+class CleansingConfig(InstitutionConfig, DatabaseConfig):
+    """机构名称清理与映射配置 [cleansing] + [institution] + [database]."""
+
+    name: str = "机构名称清理与映射"
+    log_filename: str = "cleansing.log"
+    enabled: bool = True
+    thread_count: int = 20

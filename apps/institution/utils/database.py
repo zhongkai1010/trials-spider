@@ -65,9 +65,7 @@ def count_ctr_trials_rows_to_process(db: SQLiteClient) -> int:
         return 0
 
 
-def fetch_ctr_trials_rows_by_range(
-    db: SQLiteClient, start_index: int, end_index: int
-) -> List[Dict[str, Any]]:
+def fetch_ctr_trials_rows_by_range(db: SQLiteClient, start_index: int, end_index: int) -> List[Dict[str, Any]]:
     """按区间拉取 ctr_trials_details 记录（用于线程/进程分段处理）
 
     说明：
@@ -94,58 +92,6 @@ def fetch_ctr_trials_rows_by_range(
         LIMIT ? OFFSET ?
     """
     return db.query(query_sql, (count, start_index))
-
-
-def fetch_cde_trials_rows_by_range(
-    db: SQLiteClient, start_index: int, end_index: int
-) -> List[Dict[str, Any]]:
-    """按区间拉取 cde_trials 记录（用于线程/进程分段处理）
-
-    说明：
-    - 只返回需要解析的字段，减少 IO
-    - 使用 LIMIT/OFFSET 以支持按范围读取
-
-    Args:
-        db: SQLite 客户端对象
-        start_index: 起始偏移（0-based）
-        end_index: 结束偏移（包含）
-
-    Returns:
-        List[Dict[str, Any]]: 行数据列表
-    """
-    if end_index < start_index:
-        return []
-
-    count = end_index - start_index + 1
-    query_sql = """
-        SELECT registration_number, principal_investigator_info, participating_institutions_info
-        FROM cde_trials
-        WHERE (principal_investigator_info IS NOT NULL AND principal_investigator_info != '')
-           OR (participating_institutions_info IS NOT NULL AND participating_institutions_info != '')
-        LIMIT ? OFFSET ?
-    """
-    return db.query(query_sql, (count, start_index))
-
-
-def count_cde_trials_rows_to_process(db: SQLiteClient) -> int:
-    """统计 cde_trials 中需要处理的记录数
-
-    Returns:
-        int: 满足条件的行数
-    """
-    count_sql = """
-        SELECT COUNT(*) as count
-        FROM cde_trials
-        WHERE (principal_investigator_info IS NOT NULL AND principal_investigator_info != '')
-           OR (participating_institutions_info IS NOT NULL AND participating_institutions_info != '')
-    """
-    rows = db.query(count_sql)
-    if not rows:
-        return 0
-    try:
-        return int(rows[0]["count"])
-    except (TypeError, ValueError, KeyError):
-        return 0
 
 
 def check_name_exists(
