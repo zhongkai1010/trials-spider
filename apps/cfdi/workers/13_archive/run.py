@@ -22,7 +22,7 @@ from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 from common.worker import worker_run
 from database.institution import (
-    get_cfdi_institutions_updated_not_deleted_count,
+    get_cfdi_institutions_not_updated_not_deleted_count,
     reset_all_institutions_is_update,
 )
 from utils.config import load_archive_config
@@ -57,11 +57,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     # region 步骤2: 检查 is_update=1 且 is_deleted=0 的数量，不为 0 则跳过
 
-    logger.info("步骤2: 检查是否可执行（is_update=1 且 is_deleted=0 的数量须为 0）")
+    logger.info("步骤2: 检查是否可执行（is_update=0 且 is_deleted=0 的数量须为 0）")
 
     try:
         with closing(SQLiteClient(archive_config.database_path, archive_config)) as db:
-            updated_count = get_cfdi_institutions_updated_not_deleted_count(db)
+            updated_count = get_cfdi_institutions_not_updated_not_deleted_count(db)
         if updated_count != 0:
             logger.info(
                 "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，不为 0，跳过本 worker",

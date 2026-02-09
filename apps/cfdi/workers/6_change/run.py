@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional
 
 from common.database import SQLiteClient
 from common.worker import worker_run
-from database.institution import get_cfdi_institutions_updated_not_deleted_count
+from database.institution import get_cfdi_institutions_not_updated_not_deleted_count
 from utils.config import load_change_config
 
 from .task import task
@@ -38,7 +38,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("步骤2: 检查是否可执行（is_update=1 且 is_deleted=0 的数量须为 0）")
     try:
         with closing(SQLiteClient(change_config.database_path, change_config)) as db:
-            updated_count = get_cfdi_institutions_updated_not_deleted_count(db)
+            updated_count = get_cfdi_institutions_not_updated_not_deleted_count(db)
         if updated_count > 0:
             logger.info(
                 "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",

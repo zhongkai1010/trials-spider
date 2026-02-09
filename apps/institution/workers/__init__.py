@@ -20,7 +20,7 @@ _WORKER_MAP = {
     "cde": "1_cde",
     "ctr": "2_ctr",
     "cfdi": "3_cfdi",
-    "cleansing": "4_cleansing",
+    "cn_pure_cleansing": "4_cn_pure_cleansing",
 }
 
 
@@ -65,16 +65,16 @@ ctr, ctr_run = _import_worker("ctr", "2_ctr")
 cfdi, cfdi_run = _import_worker("cfdi", "3_cfdi")
 
 # 4. cleansing（机构名称清理与映射）
-cleansing, cleansing_run = _import_worker("cleansing", "4_cleansing")
+cn_pure_cleansing, cn_pure_cleansing_run = _import_worker("cn_pure_cleansing", "4_cn_pure_cleansing")
 
 
 __all__ = [
     "cde",
     "ctr",
     "cfdi",
-    "cleansing",
+    "cn_pure_cleansing",
     "cde_run",
     "ctr_run",
     "cfdi_run",
-    "cleansing_run",
+    "cn_pure_cleansing_run",
 ]

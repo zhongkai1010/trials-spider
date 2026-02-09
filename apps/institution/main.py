@@ -5,7 +5,7 @@
 1. 1_cde - CDE数据机构名称清理与映射
 2. 2_ctr - CTR数据机构名称清理与映射
 3. 3_cfdi - CIDF数据机构名称清理与映射
-4. 4_cleansing - 机构名称清理与映射
+4. 4_cn_pure_cleansing - 机构名称清理与映射
 """
 
 import os
@@ -14,14 +14,17 @@ from pathlib import Path
 
 from apps.institution.database.db import (
     create_trials_areas_table,
-    create_trials_institution_names_table,
+    create_trials_institution_cn_eng_mixed_names_table,
+    create_trials_institution_cn_pure_names_table,
+    create_trials_institution_eng_pure_names_table,
+    create_trials_institution_none_lang_names_table,
 )
 from common.config import load_config
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
 from workers.cde import run as run_cde  # type: ignore
 from workers.cfdi import run as run_cfdi  # type: ignore
-from workers.cleansing import run as run_cleansing  # type: ignore
+from workers.cn_pure_cleansing import run as run_cn_pure_cleansing  # type: ignore
 from workers.ctr import run as run_ctr  # type: ignore
 
 
@@ -45,7 +48,10 @@ def main():
     # 获取数据库配置
     table_creators = [
         create_trials_areas_table,
-        create_trials_institution_names_table,
+        create_trials_institution_cn_pure_names_table,
+        create_trials_institution_cn_eng_mixed_names_table,
+        create_trials_institution_eng_pure_names_table,
+        create_trials_institution_none_lang_names_table,
     ]
     logger.info("  初始化数据库表结构")
     run_with_database(config, table_creators, logger)
@@ -55,7 +61,7 @@ def main():
         ("1_cde", run_cde, True),
         ("2_ctr", run_ctr, True),
         ("3_cfdi", run_cfdi, True),
-        ("4_cleansing", run_cleansing, True),
+        ("4_cn_pure_cleansing", run_cn_pure_cleansing, True),
     ]
 
     for section, run_func, add_blank_lines in workers:

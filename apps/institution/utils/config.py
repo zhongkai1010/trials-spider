@@ -117,7 +117,7 @@ def load_cidf_config(
     return cidf_config
 
 
-def load_cleansing_config(
+def load_cn_pure_cleansing_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> CleansingConfig:
@@ -125,10 +125,10 @@ def load_cleansing_config(
     institution_cfg = load_institution_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("cleansing", "name", fallback="机构名称清理与映射")
-    log_filename = config.get("cleansing", "log_filename", fallback="cleansing.log")
-    enabled = config.getboolean("cleansing", "enabled", fallback=True)
-    thread_count = config.getint("cleansing", "thread_count", fallback=20)
+    name = config.get("cn_pure_cleansing", "name", fallback="纯中文机构名称清理与映射")
+    log_filename = config.get("cn_pure_cleansing", "log_filename", fallback="cn_pure_cleansing.log")
+    enabled = config.getboolean("cn_pure_cleansing", "enabled", fallback=True)
+    thread_count = config.getint("cn_pure_cleansing", "thread_count", fallback=20)
 
     cleansing_config = CleansingConfig(
         **asdict(institution_cfg),

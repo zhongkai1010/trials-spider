@@ -614,19 +614,19 @@ def get_cfdi_institutions_unupdated_count_medical_device(db: SQLiteClient) -> in
     return row[0] if row else 0
 
 
-def get_cfdi_institutions_updated_not_deleted_count(db: SQLiteClient) -> int:
-    """获取 cfdi_institutions 表中已更新且未删除的数据总数（is_update = 1 且 is_deleted = 0）
+def get_cfdi_institutions_not_updated_not_deleted_count(db: SQLiteClient) -> int:
+    """获取 cfdi_institutions 表中未更新且未删除的数据总数（is_update = 0 且 is_deleted = 0）
 
     Args:
         db: SQLite 客户端对象
 
     Returns:
-        int: 已更新且未删除的数据总数
+        int: 未更新且未删除的数据总数
     """
     query_sql = """
     SELECT COUNT(*)
     FROM cfdi_institutions
-    WHERE is_update = 1
+    WHERE is_update = 0
       AND (is_deleted IS NULL OR is_deleted = 0)
     """
     result = db.execute(query_sql)

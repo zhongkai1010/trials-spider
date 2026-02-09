@@ -1,70 +1,109 @@
-"""CIDF数据机构名称清理与映射任务处理模块。
+"""CFDI数据机构名称清理与映射任务处理模块。
 
-提供任务处理函数，供 run.py 调用。
+提供任务处理函数，供 run.py 按任务范围调用。
 """
 
 import logging
-from typing import Any, Dict
+import threading
+from typing import Any, Dict, Optional
 
-from apps.institution.utils.database import check_name_exists, insert_name_to_table
-from apps.institution.utils.utils import classify_name, normalize_name
-from common.database import SQLiteClient
+from apps.institution.utils.config import CIDFConfig
+from common.database import DatabaseConfig, SQLiteClient
+from database.cfdi_institutions import fetch_cfdi_institutions_range
+from database.trials_institution_names import upsert_trials_institution_name
+from utils.name import classify_name, normalize_name
 
 
 def task(
-    record: Dict[str, Any],
-    db_client: SQLiteClient,
+    start_idx: int,
+    end_idx: int,
+    thread_id: int,
+    config: CIDFConfig,
     logger: logging.Logger,
+    *,
+    pbar: Optional[Any] = None,
+    pbar_lock: Optional[threading.Lock] = None,
 ) -> Dict[str, int]:
-    """处理单条CIDF记录，提取机构名称并写入 map_site_names。
+    """处理指定区间的CFDI记录，提取机构名称并写入 trials_institution_names。
 
     Args:
-        record: CIDF机构记录字典，包含 third_party_id 和 name 字段
-        db_client: 数据库客户端
+        start_idx: 起始索引（包含）
+        end_idx: 结束索引（包含）
+        thread_id: 线程ID（用于日志）
+        config: CFDI配置对象
         logger: 日志对象
+        pbar: 共享进度条实例
+        pbar_lock: 进度条线程锁
 
     Returns:
         包含 inserted, skipped, error 的字典
     """
+
+    _lock = pbar_lock if pbar_lock is not None else threading.Lock()
     stats = {"inserted": 0, "skipped": 0, "error": 0}
-    name = (record.get("name") or "").strip()
-    if not name:
-        stats["skipped"] += 1
-        return stats
 
-    source = record.get("source") or "cfdi_institutions"
-    third_party_id = record.get("third_party_id") or ""
-
+    read_db: SQLiteClient | None = None
+    write_db: SQLiteClient | None = None
     try:
-        if check_name_exists(db_client, name, third_party_id, source):
-            stats["skipped"] += 1
-            return stats
+        db_cfg = DatabaseConfig(use_wal_mode=config.use_wal_mode, create_if_not_exists=False)
+        read_db = SQLiteClient(config.cfdi_db_path, db_cfg)
+        write_db = SQLiteClient(config.database_path, db_cfg)
+        rows = fetch_cfdi_institutions_range(read_db, start_idx, end_idx)
 
-        clean_name = normalize_name(name)
-        category = classify_name(name)
-        ok = insert_name_to_table(
-            db=db_client,
-            original_name=name,
-            clean_name=clean_name,
-            source=source,
-            third_party_id=third_party_id,
-            category=category,
-            country=record.get("country"),
-            province=record.get("province"),
-            city=record.get("city"),
-            district=record.get("district"),
-        )
-        if ok:
-            stats["inserted"] += 1
-        else:
-            stats["skipped"] += 1
+        for row in rows:
+            institution_name = row.get("institution_name") or ""
+            if not institution_name.strip():
+                stats["skipped"] += 1
+                if pbar:
+                    with _lock:
+                        pbar.update(1)
+                continue
+
+            registration_number = row.get("registration_number") or ""
+            try:
+                clean_name = normalize_name(institution_name)
+                category = classify_name(institution_name)
+                ok = upsert_trials_institution_name(
+                    db=write_db,
+                    name=institution_name,
+                    clean_name=clean_name,
+                    source="cfdi_institutions",
+                    third_party_id=registration_number,
+                    category=category,
+                    country="中国",
+                    province=row.get("province"),
+                    city=row.get("city"),
+                    district=row.get("district"),
+                    address=row.get("address"),
+                )
+                if ok:
+                    stats["inserted"] += 1
+                else:
+                    stats["skipped"] += 1
+            except Exception as e:
+                stats["error"] += 1
+                logger.error(
+                    "CFDI 写入失败: registration_number=%s, name=%s, error=%s",
+                    registration_number,
+                    institution_name,
+                    e,
+                    exc_info=True,
+                )
+            if pbar:
+                with _lock:
+                    pbar.update(1)
     except Exception as e:
-        stats["error"] += 1
         logger.error(
-            "CIDF 写入失败: third_party_id=%s, name=%s, error=%s",
-            third_party_id,
-            name,
+            "CFDI 子线程处理失败: start=%d end=%d, error=%s",
+            start_idx,
+            end_idx,
             e,
             exc_info=True,
         )
+        stats["error"] += 1
+    finally:
+        if read_db is not None:
+            read_db.close()
+        if write_db is not None:
+            write_db.close()
     return stats

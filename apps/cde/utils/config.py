@@ -334,7 +334,6 @@ def load_unregister_config(
 
     name = config.get("unregister", "name", fallback="注销记录检测")
     thread_count = max(1, config.getint("unregister", "thread_count", fallback=20))
-    batch_tab_count = max(1, config.getint("unregister", "batch_tab_count", fallback=10))
 
     cfg = UnregisterConfig(
         **asdict(cde_cfg),
@@ -342,12 +341,10 @@ def load_unregister_config(
         **asdict(browser_cfg),
         name=name,
         thread_count=thread_count,
-        batch_tab_count=batch_tab_count,
     )
     if logger:
         logger.info("  比较目录: %s", cfg.save_dir)
         logger.info("  并发线程数: %d", cfg.thread_count)
-        logger.info("  批量打开页签数: %d", cfg.batch_tab_count)
     return cfg
 
 

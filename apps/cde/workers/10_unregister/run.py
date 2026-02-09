@@ -5,8 +5,7 @@
 2. 获取 cde_trials 中 delete_status=0 的总数
 3. 根据总数与 thread_count 计算任务范围
 4. 使用 async_playwright 并发访问链接（每个 range 一个任务），判断存在/已删除
-5. task 内按 batch_tab_count 批量更新 delete_status（1=存在，2=已删除）
-6. 结果汇总
+5. 结果汇总
 """
 
 import asyncio
@@ -84,7 +83,6 @@ async def _run_async(section: str, config, logger: logging.Logger) -> Dict[str, 
 
     logger.info("步骤4: async_playwright 并发执行 task")
     target_url = unregister_config.target_url or ""
-    batch_tab_count = max(1, getattr(unregister_config, "batch_tab_count", 10))
     worker_name = getattr(unregister_config, "name", "") or "注销记录检测"
     updated_total = 0
     error_count = 0
@@ -101,7 +99,6 @@ async def _run_async(section: str, config, logger: logging.Logger) -> Dict[str, 
                     logger,
                     playwright=playwright,
                     position=thread_idx,
-                    batch_tab_count=batch_tab_count,
                     worker_name=worker_name,
                     target_url=target_url,
                 )
@@ -122,9 +119,9 @@ async def _run_async(section: str, config, logger: logging.Logger) -> Dict[str, 
 
     # endregion
 
-    # region 步骤6: 结果汇总
+    # region 步骤5: 结果汇总
 
-    logger.info("步骤6: 结果汇总")
+    logger.info("步骤5: 结果汇总")
     logger.info("  待确认总数: %d", total_unconfirmed)
     logger.info("  已更新 delete_status: %d", updated_total)
     logger.info("  区间执行异常数: %d", error_count)

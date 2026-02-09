@@ -113,8 +113,6 @@ class UnregisterConfig(CDEConfig, DatabaseConfig, BrowserConfig):
 
     name: str = ""
     thread_count: int = 20
-    batch_tab_count: int = 10
-
 
 @dataclass
 class MergeConfig(CDEConfig):

@@ -7,7 +7,7 @@ import logging
 import sqlite3
 import time
 from contextlib import closing
-from typing import Optional
+from typing import NoReturn, Optional
 
 import requests
 from tqdm import tqdm
@@ -138,7 +138,7 @@ def task(
             logger.info("需要补全的地址记录读取完成，总数 = %d", total_count)
 
             # 创建进度条
-            pbar = tqdm(
+            pbar = tqdm[NoReturn](
                 total=total_count,
                 desc="地理编码补全",
                 unit="条",

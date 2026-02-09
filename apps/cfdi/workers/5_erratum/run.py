@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 from common.database import SQLiteClient
 from common.log import remove_console_handlers, restore_handlers_form_section
 from common.worker import worker_run
-from database.institution import get_cfdi_institutions_updated_not_deleted_count
+from database.institution import get_cfdi_institutions_not_updated_not_deleted_count
 from utils.config import load_database_config, load_erratum_config
 
 from .task import task
@@ -36,7 +36,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     try:
         db_cfg = load_database_config(config, logger)
         with closing(SQLiteClient(db_cfg.database_path, db_cfg)) as db:
-            updated_count = get_cfdi_institutions_updated_not_deleted_count(db)
+            updated_count = get_cfdi_institutions_not_updated_not_deleted_count(db)
         if updated_count > 0:
             logger.info(
                 "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",

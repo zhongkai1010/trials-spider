@@ -15,7 +15,7 @@ def main() -> None:
     """主函数：执行机构名称清理与映射任务的入口点。"""
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     worker_main(
-        section="cleansing",
+        section="cn_pure_cleansing",
         config_path=config_path,
         run_func=run,
         desc="机构名称清理与映射",

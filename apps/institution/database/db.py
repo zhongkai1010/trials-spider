@@ -1,6 +1,12 @@
 """机构数据库初始化与表结构创建.
 
 供 common.worker.run_with_database 使用的表创建函数在此定义.
+
+按 category 拆分为 4 张独立表（不含 category 字段）：
+  - trials_institution_cn_pure_names
+  - trials_institution_cn_eng_mixed_names
+  - trials_institution_eng_pure_names
+  - trials_institution_none_lang_names
 """
 
 import logging
@@ -48,22 +54,21 @@ def create_trials_areas_table(db: SQLiteClient, logger: logging.Logger) -> None:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
 
-def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建 trials_institution_names 表(如果不存在). 供 run_with_database 调用."""
-    table_name = "trials_institution_names"
-
+def _create_institution_category_table(
+    db: SQLiteClient, logger: logging.Logger, table_name: str
+) -> None:
+    """通用：创建按 category 拆分的机构名称表（不含 category 字段）。"""
     table_exists_before = db.table_exists(table_name)
     if table_exists_before:
         logger.info("  表 %s 已存在", table_name)
     else:
         logger.info("  表 %s 不存在，将创建", table_name)
 
-    create_table_sql = """
-    CREATE TABLE IF NOT EXISTS trials_institution_names (
+    create_table_sql = f"""
+    CREATE TABLE IF NOT EXISTS {table_name} (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         clean_name TEXT,
-        category TEXT,
         country TEXT,
         province TEXT,
         city TEXT,
@@ -71,6 +76,7 @@ def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logg
         address TEXT,
         source TEXT,
         third_party_id TEXT,
+        is_manual INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE (name, third_party_id, source)
@@ -89,20 +95,51 @@ def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logg
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 创建唯一索引: (name, third_party_id, source), 确保同一名称、第三方ID和来源的组合不重复.
-    unique_index_sql = """
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_trials_institution_names_unique
-    ON trials_institution_names (name, third_party_id, source)
+    # 创建唯一索引: (name, third_party_id, source)
+    index_name = f"idx_{table_name}_unique"
+    unique_index_sql = f"""
+    CREATE UNIQUE INDEX IF NOT EXISTS {index_name}
+    ON {table_name} (name, third_party_id, source)
     """
-    unique_index_name = "idx_trials_institution_names_unique"
     try:
         db.execute_and_commit(unique_index_sql)
-        logger.info("  唯一索引 %s 创建成功", unique_index_name)
+        logger.info("  唯一索引 %s 创建成功", index_name)
     except Exception as e:  # noqa: BLE001
-        logger.debug("  唯一索引 %s 已存在或创建跳过: %s", unique_index_name, e)
+        logger.debug("  唯一索引 %s 已存在或创建跳过: %s", index_name, e)
+
+
+def create_trials_institution_cn_pure_names_table(
+    db: SQLiteClient, logger: logging.Logger
+) -> None:
+    """创建 trials_institution_cn_pure_names 表(如果不存在)."""
+    _create_institution_category_table(db, logger, "trials_institution_cn_pure_names")
+
+
+def create_trials_institution_cn_eng_mixed_names_table(
+    db: SQLiteClient, logger: logging.Logger
+) -> None:
+    """创建 trials_institution_cn_eng_mixed_names 表(如果不存在)."""
+    _create_institution_category_table(db, logger, "trials_institution_cn_eng_mixed_names")
+
+
+def create_trials_institution_eng_pure_names_table(
+    db: SQLiteClient, logger: logging.Logger
+) -> None:
+    """创建 trials_institution_eng_pure_names 表(如果不存在)."""
+    _create_institution_category_table(db, logger, "trials_institution_eng_pure_names")
+
+
+def create_trials_institution_none_lang_names_table(
+    db: SQLiteClient, logger: logging.Logger
+) -> None:
+    """创建 trials_institution_none_lang_names 表(如果不存在)."""
+    _create_institution_category_table(db, logger, "trials_institution_none_lang_names")
 
 
 table_creators = [
     create_trials_areas_table,
-    create_trials_institution_names_table,
+    create_trials_institution_cn_pure_names_table,
+    create_trials_institution_cn_eng_mixed_names_table,
+    create_trials_institution_eng_pure_names_table,
+    create_trials_institution_none_lang_names_table,
 ]

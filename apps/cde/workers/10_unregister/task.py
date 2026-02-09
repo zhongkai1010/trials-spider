@@ -1,10 +1,9 @@
 """CDE 10_unregister 单段任务（异步 Playwright 版）：
 
-处理 [start, end] 区间的注册号：按 batch_tab_count 批量打开页签访问详情页，
-根据页面 DOM 判断 delete_status（1=存在，2=已删除/不存在），无法判断则跳过不更新状态。
+处理 [start, end] 区间的注册号：逐个打开页签访问详情页，
+根据页面标题判断 delete_status（1=存在，2=已删除/不存在），无法判断则跳过不更新状态。
 """
 
-import asyncio
 import logging
 from contextlib import closing
 from typing import Any, List, Optional, Tuple
@@ -30,35 +29,27 @@ def _build_detail_url(target_url: str, registration_number: str) -> str:
     return f"{base}?{query}"
 
 
-# 不存在页：body > main > div:nth-child(2) > div > div > div > div > div.errorBlock 的文本
-_ERROR_BLOCK_SELECTOR = "body > main > div:nth-child(2) > div > div > div > div > div.errorBlock"
-_ERROR_TEXT = "获取信息失败！"
+async def _judge_delete_status_from_page(
+    page: Page, registration_number: str, logger: logging.Logger
+) -> Optional[int]:
+    """根据页面标题判断该试验是否存在。
 
-_REG_TABLE_SELECTOR = "#collapseOne > div > table > tbody > tr:nth-child(1) > td:nth-child(2)"
-
-
-async def _judge_delete_status_from_page(page: Page, registration_number: str) -> Optional[int]:
-    """根据页面 DOM 判断该试验是否存在。1=存在，2=已删除/不存在，None=跳过不更新。"""
+    页面存在时标题包含登记号（如 "CTR20232561详细信息"），
+    不存在时标题不含登记号。
+    返回：1=存在，2=已删除/不存在，None=无法判断。
+    """
     reg_no = (registration_number or "").strip()
     if not reg_no:
         return None
     try:
-        # 不存在：errorBlock 文本为「获取信息失败！」
-        error_loc = page.locator(_ERROR_BLOCK_SELECTOR)
-        if await error_loc.count() > 0:
-            text = (await error_loc.first.inner_text()).strip()
-            if _ERROR_TEXT in text or text == _ERROR_TEXT:
-                return 2
-
-        # 存在：表格第一行第二列与登记号一致
-        cell_loc = page.locator(_REG_TABLE_SELECTOR)
-        if await cell_loc.count() > 0:
-            cell_text = (await cell_loc.first.inner_text()).strip()
-            if cell_text == reg_no:
-                return 1
-    except Exception:
+        title = (await page.title()).strip()
+        if reg_no in title:
+            return 1
+        # 页面加载成功但标题中不含登记号，视为已删除/不存在
+        return 2
+    except Exception as e:
+        logger.error("  判断页面状态异常 [%s]: %s", reg_no, e, exc_info=True)
         return None
-    return None
 
 
 async def _open_and_judge(
@@ -67,15 +58,17 @@ async def _open_and_judge(
     reg_no: str,
     *,
     timeout_ms: int,
+    logger: logging.Logger,
 ) -> Tuple[str, Optional[int]]:
     """打开新页签访问 url 并判断状态；失败返回 (reg_no, None)。"""
     page: Optional[Page] = None
     try:
         page = await context.new_page()
-        await page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
-        status = await _judge_delete_status_from_page(page, reg_no)
+        await page.goto(url, wait_until="networkidle", timeout=timeout_ms)
+        status = await _judge_delete_status_from_page(page, reg_no, logger)
         return reg_no, status
-    except Exception:
+    except Exception as e:
+        logger.error("  打开页面异常 [%s] %s: %s", reg_no, url, e, exc_info=True)
         return reg_no, None
     finally:
         if page is not None:
@@ -94,11 +87,10 @@ async def task(
     *,
     playwright: Playwright,
     position: int,
-    batch_tab_count: int,
     worker_name: str,
     target_url: str,
 ) -> int:
-    """处理 [start, end] 区间的注册号：按 batch_tab_count 批量打开页签并判断 delete_status。"""
+    """处理 [start, end] 区间的注册号：逐个打开页签并判断 delete_status。"""
     updated_count = 0
     slice_reg = reg_numbers[start : end + 1]
     if not slice_reg:
@@ -112,6 +104,7 @@ async def task(
         leave=True,
     )
 
+    _STATUS_LABEL = {1: "存在", 2: "已删除/不存在"}
     browser: Optional[Browser] = None
     context: Optional[BrowserContext] = None
     try:
@@ -119,38 +112,25 @@ async def task(
         context = await create_browser_context(browser, unregister_config)
         timeout_ms = int(getattr(unregister_config, "page_timeout", 60) * 1000)
 
-        batch_size = max(1, batch_tab_count)
-        i = 0
         with closing(SQLiteClient(unregister_config.database_path, unregister_config)) as db:
-            while i < len(slice_reg):
-                batch = slice_reg[i : i + batch_size]
-                urls = [_build_detail_url(target_url, r) for r in batch]
-                if not urls or not urls[0]:
-                    logger.warning("  区间 [%d,%d] 批次 %d: target_url 为空，跳过", start, end, i // batch_size)
-                    pbar.update(len(batch))
-                    i += len(batch)
+            for reg_no in slice_reg:
+                url = _build_detail_url(target_url, reg_no)
+                if not url:
+                    logger.warning("  target_url 为空，跳过: %s", reg_no)
+                    pbar.update(1)
                     continue
 
-                judged = await asyncio.gather(
-                    *[_open_and_judge(context, url, reg_no, timeout_ms=timeout_ms) for reg_no, url in zip(batch, urls)],
-                    return_exceptions=False,
+                reg_no, status = await _open_and_judge(
+                    context, url, reg_no, timeout_ms=timeout_ms, logger=logger
                 )
+                label = _STATUS_LABEL.get(status, "无法判断，跳过") if status is not None else "无法判断，跳过"
+                logger.info("  %s | %s | %s", reg_no, url, label)
 
-                batch_updates: List[Tuple[str, int]] = []
-                for reg_no, status in judged:
-                    if status is not None:
-                        if status == 2:
-                            logger.info("  已删除/不存在: %s", reg_no)
-                        batch_updates.append((reg_no, status))
-                    # 无论是否判断成功，都推进进度
-                    pbar.update(1)
+                if status is not None:
+                    update_delete_status_batch(db, [(reg_no, status)])
+                    updated_count += 1
 
-                # 根据 batch_tab_count 批量提交本批更新
-                if batch_updates:
-                    update_delete_status_batch(db, batch_updates)
-                    updated_count += len(batch_updates)
-
-                i += len(batch)
+                pbar.update(1)
     finally:
         if context is not None:
             try:

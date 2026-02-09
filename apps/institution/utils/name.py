@@ -226,8 +226,8 @@ def classify_name(name: str) -> str:
 
     # 判断是否包含中文字符（Unicode范围：\u4e00-\u9fff）
     has_chinese = bool(re.search(r"[\u4e00-\u9fff]", name))
-    # 判断是否包含英文字母或数字
-    has_english = bool(re.search(r"[a-zA-Z0-9]", name))
+    # 判断是否包含英文字母、数字或括号（半角/全角）
+    has_english = bool(re.search(r"[a-zA-Z0-9()（）]", name))
 
     # 如果包含中文字符
     if has_chinese:

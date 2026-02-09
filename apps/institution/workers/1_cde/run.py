@@ -9,6 +9,7 @@
 """
 
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from typing import Dict, Optional
@@ -17,9 +18,9 @@ from apps.institution.utils.config import load_cde_config
 from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
+from common.tqdm import create_tqdm
 from common.worker import worker_run
-
-from apps.institution.database.cde_trials_institutions import count_cde_trials_institutions
+from database.cde_trials_institutions import count_cde_trials_institutions
 
 from .task import task
 
@@ -92,11 +93,14 @@ def _run(
     # region 步骤4: 开启多线程池按任务范围处理
 
     logger.info("步骤4: 开启多线程池按任务范围处理")
+    worker_name = getattr(cde_config, "name", "") or "CDE机构名称清理"
     remove_console_handlers(logger)
 
     inserted = 0
     skipped = 0
     error = 0
+    pbar_lock = threading.Lock()
+    pbar = create_tqdm(total=total_rows, desc=worker_name, unit="条")
 
     try:
         with ThreadPoolExecutor(max_workers=thread_count) as executor:
@@ -108,6 +112,8 @@ def _run(
                     i,
                     cde_config,
                     logger,
+                    pbar=pbar,
+                    pbar_lock=pbar_lock,
                 ): (start_idx, end_idx)
                 for i, (start_idx, end_idx) in enumerate(task_ranges, 1)
             }
@@ -117,6 +123,7 @@ def _run(
                 skipped += stats.get("skipped", 0)
                 error += stats.get("error", 0)
     finally:
+        pbar.close()
         restore_handlers_from_config(logger, log_config)
 
     logger.info("-" * 60)
