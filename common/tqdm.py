@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from typing import Any, Optional
 
 from tqdm import tqdm
@@ -59,3 +60,23 @@ async def update_progress_async(
             pbar.update(n)
     else:
         pbar.update(n)
+
+
+def make_progress_cb_threadsafe(pbar: Optional[Any]) -> Any:
+    """创建线程安全的 progress_cb(n) 回调，用于多线程共享一个 tqdm。
+
+    Args:
+        pbar: tqdm 进度条实例，为 None 时回调不做任何事。
+
+    Returns:
+        Callable[[int], None]: progress_cb
+    """
+    lock = threading.Lock()
+
+    def progress_cb(n: int = 1) -> None:
+        if pbar is None or n <= 0:
+            return
+        with lock:
+            pbar.update(n)
+
+    return progress_cb

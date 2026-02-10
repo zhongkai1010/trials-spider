@@ -1,26 +1,37 @@
 """机构名称清理与映射 Workers 包
 
 提供所有 workers 的统一导入接口。
-目录已按执行顺序重命名（1_cde, 2_ctr, 3_cfdi, 4_cleansing），
-但通过此文件保持原有的导入路径不变。
+目录已按执行顺序命名，通过此文件保持统一的导入路径。
 
 执行顺序：
-1. cde - CDE数据机构名称清理与映射
-2. ctr - CTR数据机构名称清理与映射
-3. cfdi - CIDF数据机构名称清理与映射
-4. cleansing - 机构名称清理与映射
+1. cfdi - CFDI数据机构名称清理与映射
+2. cde - CDE数据机构名称清理与映射
+3. ctr - CTR数据机构名称清理与映射
+4. cn_eng_mixed_cleansing - 中英混合名称清洗
+5. cn_pure_cleansing - 纯中文名称清洗
+6. eng_pure_cleansing - 纯英文名称清洗
+7. none_lang_cleansing - 无语言名称清洗
+8. classify - 数据分类（按 category 分发到拆分表）
+9. cn_address - 中文地址处理
+10. cn_similarity - 中文相似度匹配
 """
 
 import sys
 from importlib import import_module
 from pathlib import Path
 
-# Worker 名称映射：旧名称 -> 新目录名
+# Worker 名称映射：别名 -> 目录名
 _WORKER_MAP = {
-    "cde": "1_cde",
-    "ctr": "2_ctr",
-    "cfdi": "3_cfdi",
-    "cn_pure_cleansing": "4_cn_pure_cleansing",
+    "cfdi": "1_cfdi",
+    "cde": "2_cde",
+    "ctr": "3_ctr",
+    "cn_eng_mixed_cleansing": "4_cn_eng_mixed_cleansing",
+    "cn_pure_cleansing": "5_cn_pure_cleansing",
+    "eng_pure_cleansing": "6_eng_pure_cleansing",
+    "none_lang_cleansing": "7_none_lang_cleansing",
+    "classify": "8_classify",
+    "cn_address": "9_cn_address",
+    "cn_similarity": "10_cn_similarity",
 }
 
 
@@ -55,26 +66,58 @@ def _import_worker(old_name: str, new_dir: str):
 
 
 # 按执行顺序导入所有 workers
-# 1. cde（CDE数据机构名称清理与映射）
-cde, cde_run = _import_worker("cde", "1_cde")
+# 1. cfdi（CFDI数据机构名称清理与映射）
+cfdi, cfdi_run = _import_worker("cfdi", "1_cfdi")
 
-# 2. ctr（CTR数据机构名称清理与映射）
-ctr, ctr_run = _import_worker("ctr", "2_ctr")
+# 2. cde（CDE数据机构名称清理与映射）
+cde, cde_run = _import_worker("cde", "2_cde")
 
-# 3. cfdi（CIDF数据机构名称清理与映射）
-cfdi, cfdi_run = _import_worker("cfdi", "3_cfdi")
+# 3. ctr（CTR数据机构名称清理与映射）
+ctr, ctr_run = _import_worker("ctr", "3_ctr")
 
-# 4. cleansing（机构名称清理与映射）
-cn_pure_cleansing, cn_pure_cleansing_run = _import_worker("cn_pure_cleansing", "4_cn_pure_cleansing")
+# 4. cn_eng_mixed_cleansing（中英混合名称清洗）
+cn_eng_mixed_cleansing, cn_eng_mixed_cleansing_run = _import_worker(
+    "cn_eng_mixed_cleansing", "4_cn_eng_mixed_cleansing"
+)
+
+# 5. cn_pure_cleansing（纯中文名称清洗）
+cn_pure_cleansing, cn_pure_cleansing_run = _import_worker("cn_pure_cleansing", "5_cn_pure_cleansing")
+
+# 6. eng_pure_cleansing（纯英文名称清洗）
+eng_pure_cleansing, eng_pure_cleansing_run = _import_worker("eng_pure_cleansing", "6_eng_pure_cleansing")
+
+# 7. none_lang_cleansing（无语言名称清洗）
+none_lang_cleansing, none_lang_cleansing_run = _import_worker("none_lang_cleansing", "7_none_lang_cleansing")
+
+# 8. classify（数据分类）
+classify, classify_run = _import_worker("classify", "8_classify")
+
+# 9. cn_address（中文地址处理）
+cn_address, cn_address_run = _import_worker("cn_address", "9_cn_address")
+
+# 10. cn_similarity（中文相似度匹配）
+cn_similarity, cn_similarity_run = _import_worker("cn_similarity", "10_cn_similarity")
 
 
 __all__ = [
+    "cfdi",
     "cde",
     "ctr",
-    "cfdi",
+    "cn_eng_mixed_cleansing",
     "cn_pure_cleansing",
+    "eng_pure_cleansing",
+    "none_lang_cleansing",
+    "classify",
+    "cn_address",
+    "cn_similarity",
+    "cfdi_run",
     "cde_run",
     "ctr_run",
-    "cfdi_run",
+    "cn_eng_mixed_cleansing_run",
     "cn_pure_cleansing_run",
+    "eng_pure_cleansing_run",
+    "none_lang_cleansing_run",
+    "classify_run",
+    "cn_address_run",
+    "cn_similarity_run",
 ]

@@ -3,26 +3,6 @@ import re
 import zhconv
 
 
-def convert_special_digit_like_chars(text: str) -> str:
-    """将容易混淆的字符转换为阿拉伯数字
-
-    规则：
-    - 〇 -> 0（始终替换）
-
-    Args:
-        text: 原始文本
-
-    Returns:
-        str: 转换后的文本
-    """
-    if not text:
-        return ""
-
-    result = text.replace("〇", "0")
-
-    return result
-
-
 def fullwidth_to_halfwidth(text: str) -> str:
     """将全角字符转换为半角字符
 
@@ -143,9 +123,6 @@ def normalize_name(name: str) -> str:
     # 全角转半角
     normalized = fullwidth_to_halfwidth(normalized)
 
-    # 将容易混淆的字符转换为阿拉伯数字
-    normalized = convert_special_digit_like_chars(normalized)
-
     # 统一大小写：英文全部转小写
     normalized = normalized.lower()
 
@@ -206,6 +183,91 @@ def normalize_name(name: str) -> str:
     normalized = re.sub(r"\s+", " ", normalized)
 
     return normalized
+
+
+def normalize_and_pick_primary_cn(name: str) -> str:
+    """normalize_name 后提取“第一个机构实体”，再做括号后缀处理。
+
+    规则：
+    1) normalize_name 后，从字符串中提取“第一个机构实体”：
+       - 遇到括号 '(' ... ')' 时，括号内的空格不作为分隔符
+       - 在括号外遇到第一个空格/制表符等空白字符时截断（用于处理“多个机构名称拼接”的情况）
+    2) 对提取出的第一个实体，若其以 ')' 结尾且包含 '('，认为括号是“后缀别名”，取 '(' 之前部分作为主名。
+
+    示例：
+    - 随州市中心医院(湖北医药学院附属随州医院) -> 随州市中心医院
+    - 山东省第二人民医院（山东省耳鼻喉医院、山东省耳鼻喉研究所） -> 山东省第二人民医院
+    - 安徽省公共卫生临床中心（安徽省传染病医院）、安徽医科大学第一附属医院北区 -> 安徽省公共卫生临床中心
+    - 昆明市第三人民医院(昆明市传染病院），昆明市第三人民医院互联网医院 -> 昆明市第三人民医院
+    - 阳泉煤业(集团)有限责任公司总医院 -> 保持不变（括号在中间）
+    """
+    s = normalize_name(name).strip()
+    if not s:
+        return ""
+
+    # 先提取第一个实体：在括号外遇到空白即截断
+    depth = 0
+    first = []
+    for ch in s:
+        if ch in ("(", "（"):
+            depth += 1
+            first.append(ch)
+            continue
+        if ch in (")", "）"):
+            if depth > 0:
+                depth -= 1
+            first.append(ch)
+            continue
+        if depth == 0 and ch.isspace():
+            break
+        first.append(ch)
+
+    picked = "".join(first).strip()
+    if not picked:
+        return ""
+
+    # 再做括号后缀截断（仅当括号在末尾）
+    if picked.endswith((")", "）")) and ("(" in picked or "（" in picked):
+        # 找到与“末尾右括号”匹配的左括号位置（支持嵌套括号）
+        bal = 0
+        open_idx = -1
+        for i in range(len(picked) - 1, -1, -1):
+            ch = picked[i]
+            if ch in (")", "）"):
+                bal += 1
+            elif ch in ("(", "（"):
+                if bal > 0:
+                    bal -= 1
+                    if bal == 0:
+                        open_idx = i
+                        break
+        if open_idx > 0:
+            before = picked[:open_idx].strip()
+            return before or picked
+
+    return picked
+
+
+def remove_trial_institution_terms(name: str) -> str:
+    """移除机构名称中的常见噪声词。
+
+    目前处理：
+    - 药物临床试验机构
+    - 临床试验机构
+
+    返回去除后的字符串（已 strip）。
+    """
+    s = (name or "").strip()
+    if not s:
+        return ""
+
+    # 先替换更长的词，避免部分覆盖
+    for term in ("药物临床试验机构", "临床试验机构"):
+        s = s.replace(term, "")
+
+    return s.strip()
+
+
 
 
 def classify_name(name: str) -> str:

@@ -1,0 +1,27 @@
+"""数据分类 worker 单独运行入口。
+
+单独运行方式：在 apps/institution 目录下执行
+python -m workers.4_classify 或 python -m workers.4_classify.main。
+"""
+
+from pathlib import Path
+
+from common.worker import worker_main
+
+from .run import run
+
+
+def main() -> None:
+    """主函数：执行数据分类任务的入口点。"""
+    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
+    worker_main(
+        section="4_classify",
+        config_path=config_path,
+        run_func=run,
+        desc="数据分类",
+        encoding="utf-8",
+    )
+
+
+if __name__ == "__main__":
+    main()

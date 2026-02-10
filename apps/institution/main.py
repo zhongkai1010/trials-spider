@@ -2,10 +2,16 @@
 机构名称清理与映射
 
 执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一加载配置、创建 logger、执行任务）。
-1. 1_cde - CDE数据机构名称清理与映射
-2. 2_ctr - CTR数据机构名称清理与映射
-3. 3_cfdi - CIDF数据机构名称清理与映射
-4. 4_cn_pure_cleansing - 机构名称清理与映射
+1. 1_cfdi - CFDI数据机构名称清理与映射
+2. 2_cde - CDE数据机构名称清理与映射
+3. 3_ctr - CTR数据机构名称清理与映射
+4. 4_cn_eng_mixed_cleansing - 中英混合名称清洗
+5. 5_cn_pure_cleansing - 纯中文名称清洗
+6. 6_eng_pure_cleansing - 纯英文名称清洗
+7. 7_none_lang_cleansing - 无语言名称清洗
+8. 8_classify - 数据分类（按 category 分发到拆分表）
+9. 9_cn_address - 中文地址处理
+10. 10_cn_similarity - 中文相似度匹配
 """
 
 import os
@@ -14,18 +20,22 @@ from pathlib import Path
 
 from apps.institution.database.db import (
     create_trials_areas_table,
-    create_trials_institution_cn_eng_mixed_names_table,
-    create_trials_institution_cn_pure_names_table,
-    create_trials_institution_eng_pure_names_table,
-    create_trials_institution_none_lang_names_table,
+    create_trials_benchmark_institutions_table,
+    create_trials_institution_names_table,
 )
 from common.config import load_config
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
 from workers.cde import run as run_cde  # type: ignore
 from workers.cfdi import run as run_cfdi  # type: ignore
+from workers.classify import run as run_classify  # type: ignore
+from workers.cn_address import run as run_cn_address  # type: ignore
+from workers.cn_eng_mixed_cleansing import run as run_cn_eng_mixed_cleansing  # type: ignore
 from workers.cn_pure_cleansing import run as run_cn_pure_cleansing  # type: ignore
+from workers.cn_similarity import run as run_cn_similarity  # type: ignore
 from workers.ctr import run as run_ctr  # type: ignore
+from workers.eng_pure_cleansing import run as run_eng_pure_cleansing  # type: ignore
+from workers.none_lang_cleansing import run as run_none_lang_cleansing  # type: ignore
 
 
 def main():
@@ -48,20 +58,24 @@ def main():
     # 获取数据库配置
     table_creators = [
         create_trials_areas_table,
-        create_trials_institution_cn_pure_names_table,
-        create_trials_institution_cn_eng_mixed_names_table,
-        create_trials_institution_eng_pure_names_table,
-        create_trials_institution_none_lang_names_table,
+        create_trials_institution_names_table,
+        create_trials_benchmark_institutions_table,
     ]
     logger.info("  初始化数据库表结构")
     run_with_database(config, table_creators, logger)
     logger.info("  数据库表结构初始化完成")
 
     workers = [
-        ("1_cde", run_cde, True),
-        ("2_ctr", run_ctr, True),
-        ("3_cfdi", run_cfdi, True),
-        ("4_cn_pure_cleansing", run_cn_pure_cleansing, True),
+        ("cidf", run_cfdi, True),
+        ("cde", run_cde, True),
+        ("ctr", run_ctr, True),
+        ("cn_eng_mixed_cleansing", run_cn_eng_mixed_cleansing, True),
+        ("cn_pure_cleansing", run_cn_pure_cleansing, True),
+        ("eng_pure_cleansing", run_eng_pure_cleansing, True),
+        ("none_lang_cleansing", run_none_lang_cleansing, True),
+        ("classify", run_classify, True),
+        ("cn_address", run_cn_address, True),
+        ("cn_similarity", run_cn_similarity, True),
     ]
 
     for section, run_func, add_blank_lines in workers:

@@ -2,11 +2,10 @@
 
 供 common.worker.run_with_database 使用的表创建函数在此定义.
 
-按 category 拆分为 4 张独立表（不含 category 字段）：
-  - trials_institution_cn_pure_names
-  - trials_institution_cn_eng_mixed_names
-  - trials_institution_eng_pure_names
-  - trials_institution_none_lang_names
+表说明：
+  - trials_areas: 地区表
+  - trials_institution_names: 机构名称汇总表（含 category 字段，1_cde/2_ctr/3_cfdi 写入）
+  - trials_benchmark_institutions: 基准机构表（中英文名、别名、地区、地址）
 """
 
 import logging
@@ -54,21 +53,22 @@ def create_trials_areas_table(db: SQLiteClient, logger: logging.Logger) -> None:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
 
-def _create_institution_category_table(
-    db: SQLiteClient, logger: logging.Logger, table_name: str
-) -> None:
-    """通用：创建按 category 拆分的机构名称表（不含 category 字段）。"""
+def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 trials_institution_names 表(如果不存在). 供 run_with_database 调用."""
+    table_name = "trials_institution_names"
+
     table_exists_before = db.table_exists(table_name)
     if table_exists_before:
         logger.info("  表 %s 已存在", table_name)
     else:
         logger.info("  表 %s 不存在，将创建", table_name)
 
-    create_table_sql = f"""
-    CREATE TABLE IF NOT EXISTS {table_name} (
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS trials_institution_names (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         clean_name TEXT,
+        category TEXT,
         country TEXT,
         province TEXT,
         city TEXT,
@@ -96,50 +96,87 @@ def _create_institution_category_table(
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
     # 创建唯一索引: (name, third_party_id, source)
-    index_name = f"idx_{table_name}_unique"
-    unique_index_sql = f"""
-    CREATE UNIQUE INDEX IF NOT EXISTS {index_name}
-    ON {table_name} (name, third_party_id, source)
+    unique_index_sql = """
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_trials_institution_names_unique
+    ON trials_institution_names (name, third_party_id, source)
     """
+    unique_index_name = "idx_trials_institution_names_unique"
     try:
         db.execute_and_commit(unique_index_sql)
-        logger.info("  唯一索引 %s 创建成功", index_name)
+        logger.info("  唯一索引 %s 创建成功", unique_index_name)
     except Exception as e:  # noqa: BLE001
-        logger.debug("  唯一索引 %s 已存在或创建跳过: %s", index_name, e)
+        logger.debug("  唯一索引 %s 已存在或创建跳过: %s", unique_index_name, e)
 
 
-def create_trials_institution_cn_pure_names_table(
+def create_trials_benchmark_institutions_table(
     db: SQLiteClient, logger: logging.Logger
 ) -> None:
-    """创建 trials_institution_cn_pure_names 表(如果不存在)."""
-    _create_institution_category_table(db, logger, "trials_institution_cn_pure_names")
+    """创建 trials_benchmark_institutions 表(如果不存在)."""
+    table_name = "trials_benchmark_institutions"
 
+    table_exists_before = db.table_exists(table_name)
+    if table_exists_before:
+        logger.info("  表 %s 已存在", table_name)
+    else:
+        logger.info("  表 %s 不存在，将创建", table_name)
 
-def create_trials_institution_cn_eng_mixed_names_table(
-    db: SQLiteClient, logger: logging.Logger
-) -> None:
-    """创建 trials_institution_cn_eng_mixed_names 表(如果不存在)."""
-    _create_institution_category_table(db, logger, "trials_institution_cn_eng_mixed_names")
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS trials_benchmark_institutions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name_cn TEXT NOT NULL UNIQUE,
+        name_en TEXT,
+        aliases_cn TEXT,
+        aliases_en TEXT,
+        country TEXT,
+        province TEXT,
+        city TEXT,
+        district TEXT,
+        address TEXT,
+        is_manual INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT
+    )
+    """
+    table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
 
+    if table_created:
+        logger.info("  表 %s 创建成功", table_name)
+    else:
+        logger.info("  表 %s 已存在，跳过创建", table_name)
 
-def create_trials_institution_eng_pure_names_table(
-    db: SQLiteClient, logger: logging.Logger
-) -> None:
-    """创建 trials_institution_eng_pure_names 表(如果不存在)."""
-    _create_institution_category_table(db, logger, "trials_institution_eng_pure_names")
+    table_exists_after = db.table_exists(table_name)
+    if table_exists_after:
+        logger.info("  表 %s 验证成功，已存在", table_name)
+    else:
+        logger.error("  表 %s 验证失败，表不存在", table_name)
 
-
-def create_trials_institution_none_lang_names_table(
-    db: SQLiteClient, logger: logging.Logger
-) -> None:
-    """创建 trials_institution_none_lang_names 表(如果不存在)."""
-    _create_institution_category_table(db, logger, "trials_institution_none_lang_names")
+    # 常用索引：中文名（唯一）、英文名、地区组合
+    indexes = [
+        (
+            "idx_tbi_name_cn_unique",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_tbi_name_cn_unique "
+            "ON trials_benchmark_institutions(name_cn)",
+        ),
+        (
+            "idx_tbi_name_en",
+            "CREATE INDEX IF NOT EXISTS idx_tbi_name_en ON trials_benchmark_institutions(name_en)",
+        ),
+        (
+            "idx_tbi_region",
+            "CREATE INDEX IF NOT EXISTS idx_tbi_region "
+            "ON trials_benchmark_institutions(country, province, city, district)",
+        ),
+    ]
+    for index_name, sql in indexes:
+        try:
+            db.execute_and_commit(sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 table_creators = [
     create_trials_areas_table,
-    create_trials_institution_cn_pure_names_table,
-    create_trials_institution_cn_eng_mixed_names_table,
-    create_trials_institution_eng_pure_names_table,
-    create_trials_institution_none_lang_names_table,
+    create_trials_institution_names_table,
+    create_trials_benchmark_institutions_table,
 ]
