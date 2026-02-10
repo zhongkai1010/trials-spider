@@ -53,6 +53,23 @@ def fetch_cn_pure_names_range(
     return rows if rows else []
 
 
+def update_cn_pure_name_clean_name(
+    db: SQLiteClient,
+    record_id: int,
+    clean_name: str,
+) -> None:
+    """按 id 更新 clean_name，同时刷新 updated_at。"""
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET clean_name = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        """,
+        (clean_name, record_id),
+    )
+
+
 def update_cn_pure_name_clean_name_and_location(
     db: SQLiteClient,
     record_id: int,

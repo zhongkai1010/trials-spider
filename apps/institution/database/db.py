@@ -123,10 +123,9 @@ def create_trials_benchmark_institutions_table(
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS trials_benchmark_institutions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name_cn TEXT NOT NULL UNIQUE,
-        name_en TEXT,
-        aliases_cn TEXT,
-        aliases_en TEXT,
+        name TEXT NOT NULL UNIQUE,
+        clean_name TEXT,
+        aliases TEXT,
         country TEXT,
         province TEXT,
         city TEXT,
@@ -150,16 +149,12 @@ def create_trials_benchmark_institutions_table(
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 常用索引：中文名（唯一）、英文名、地区组合
+    # 常用索引：名称（唯一）、地区组合
     indexes = [
         (
-            "idx_tbi_name_cn_unique",
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_tbi_name_cn_unique "
-            "ON trials_benchmark_institutions(name_cn)",
-        ),
-        (
-            "idx_tbi_name_en",
-            "CREATE INDEX IF NOT EXISTS idx_tbi_name_en ON trials_benchmark_institutions(name_en)",
+            "idx_tbi_name_unique",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_tbi_name_unique "
+            "ON trials_benchmark_institutions(name)",
         ),
         (
             "idx_tbi_region",

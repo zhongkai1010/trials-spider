@@ -117,6 +117,37 @@ def load_cidf_config(
     return cidf_config
 
 
+def load_cn_eng_mixed_cleansing_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CleansingConfig:
+    """从 ConfigParser 加载 [cn_eng_mixed_cleansing] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("cn_eng_mixed_cleansing", "name", fallback="中英混合名称清洗")
+    log_filename = config.get(
+        "cn_eng_mixed_cleansing", "log_filename", fallback="cn_eng_mixed_cleansing.log"
+    )
+    enabled = config.getboolean("cn_eng_mixed_cleansing", "enabled", fallback=True)
+    thread_count = config.getint("cn_eng_mixed_cleansing", "thread_count", fallback=20)
+
+    cleansing_config = CleansingConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=thread_count,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cleansing_config.name)
+        logger.info("  日志文件名: %s", cleansing_config.log_filename)
+        logger.info("  启用状态: %s", cleansing_config.enabled)
+        logger.info("  并发线程数: %d", cleansing_config.thread_count)
+    return cleansing_config
+
+
 def load_cn_pure_cleansing_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,

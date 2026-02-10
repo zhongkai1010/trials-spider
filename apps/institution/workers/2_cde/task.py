@@ -71,7 +71,9 @@ def task(
                 continue
 
             try:
+                # 规范化机构名称
                 clean_name = normalize_name(institution_name)
+                # 分类机构名称
                 category = classify_name(institution_name)
                 ok = upsert_trials_institution_name(
                     db=write_db,

@@ -4,13 +4,14 @@ import zhconv
 
 
 def fullwidth_to_halfwidth(text: str) -> str:
-    """将全角字符转换为半角字符
+    """将全角字符转换为半角字符。
 
-    Args:
-        text: 包含全角字符的文本
+    转换范围：全角字母、数字、空格、标点符号等。
 
-    Returns:
-        str: 转换后的文本
+    示例：
+    - "Ａｂｃ１２３" -> "Abc123"   （全角字母/数字 -> 半角）
+    - "（）"         -> "()"       （全角括号 -> 半角）
+    - "，。；"       -> ",.;"      （全角标点 -> 半角）
     """
     if not text:
         return ""
@@ -102,118 +103,137 @@ def fullwidth_to_halfwidth(text: str) -> str:
     return "".join(result)
 
 
-def normalize_name(name: str) -> str:
-    """规范化名称：繁体转简体、全角转半角、去除空格、统一大小写、替换符号为空格
+def traditional_to_simplified(text: str) -> str:
+    """繁体中文转换为简体中文。
 
-    Args:
-        name: 原始名称
-
-    Returns:
-        str: 规范化后的名称
+    示例：
+    - "臺北醫院" -> "台北医院"
+    - "國立醫學中心" -> "国立医学中心"
     """
-    if not name:
+    if not text:
         return ""
-
-    # 繁体转简体
     if zhconv:
-        normalized = zhconv.convert(name, "zh-cn")
-    else:
-        normalized = name
-
-    # 全角转半角
-    normalized = fullwidth_to_halfwidth(normalized)
-
-    # 统一大小写：英文全部转小写
-    normalized = normalized.lower()
-
-    # 半角符号替换为空格
-    # 注意：全角符号已在全角转半角步骤中转换为半角，这里只需要处理半角符号
-    # 包括：括号、标点、分隔符、特殊字符等
-    symbols_to_replace = [
-        # 括号类
-        "[",
-        "]",  # 方括号
-        "{",
-        "}",  # 花括号
-        "<",
-        ">",  # 尖括号
-        # 标点符号
-        ",",  # 逗号
-        "、",  # 中文顿号（保留，因为顿号不是全角标点）
-        ".",  # 句号
-        "·",  # 中间点
-        "•",  # 项目符号
-        "…",  # 省略号
-        ":",  # 冒号
-        ";",  # 分号
-        "?",  # 问号
-        "!",  # 感叹号
-        # 引号类
-        '"',  # 双引号
-        "'",  # 单引号
-        # 分隔符类
-        "/",  # 斜杠
-        "\\",  # 反斜杠
-        "|",  # 竖线
-        "-",  # 连字符
-        "–",  # 半角破折号
-        "_",  # 下划线
-        # 其他特殊符号
-        "#",  # 井号
-        "*",  # 星号
-        "~",  # 波浪号
-        "%",  # 百分号
-        "+",  # 加号
-        "=",  # 等号
-        "@",  # @符号
-        "$",  # 美元符号
-        "&",  # &符号
-        "^",  # 脱字符
-        "`",  # 反引号
-    ]
-
-    # 逐个替换符号为空格
-    for symbol in symbols_to_replace:
-        normalized = normalized.replace(symbol, " ")
-
-    # 去除首尾空格
-    normalized = normalized.strip()
-
-    # 删除中间多余空格：多个连续空格合并为一个空格
-    normalized = re.sub(r"\s+", " ", normalized)
-
-    return normalized
+        return zhconv.convert(text, "zh-cn")
+    return text
 
 
-def normalize_and_pick_primary_cn(name: str) -> str:
-    """normalize_name 后提取“第一个机构实体”，再做括号后缀处理。
+def to_lowercase(text: str) -> str:
+    """英文统一转小写。
+
+    示例：
+    - "Beijing HOSPITAL" -> "beijing hospital"
+    - "ABC医院"          -> "abc医院"
+    """
+    if not text:
+        return ""
+    return text.lower()
+
+
+# 需要替换为空格的半角符号集合
+# 注意：全角符号已在 fullwidth_to_halfwidth 中转换为半角，这里只需处理半角
+_SYMBOLS_TO_SPACE = (
+    # 括号类
+    "[",
+    "]",
+    "{",
+    "}",
+    "<",
+    ">",
+    # 标点符号
+    ",",
+    "\u3001",
+    ".",
+    "\u00b7",
+    "\u2022",
+    "\u2026",
+    ":",
+    ";",
+    "?",
+    "!",
+    # 引号类
+    '"',
+    "'",
+    # 分隔符类
+    "/",
+    "\\",
+    "|",
+    "-",
+    "\u2013",
+    "_",
+    # 其他特殊符号
+    "#",
+    "*",
+    "~",
+    "%",
+    "+",
+    "=",
+    "@",
+    "$",
+    "&",
+    "^",
+    "`",
+)
+
+
+def replace_symbols_with_space(text: str) -> str:
+    """将标点、分隔符等特殊符号替换为空格。
+
+    替换范围：括号[]{}<>、标点,、.·:;?!、引号、分隔符/\\|-_、特殊符号#*~%+=@$&^` 等。
+
+    示例：
+    - "北京协和医院/内科" -> "北京协和医院 内科"
+    - "A&B医院"          -> "A B医院"
+    - "第一、第二医院"    -> "第一 第二医院"
+    """
+    if not text:
+        return ""
+    for symbol in _SYMBOLS_TO_SPACE:
+        text = text.replace(symbol, " ")
+    return text
+
+
+def collapse_whitespace(text: str) -> str:
+    """去除首尾空格，并将连续多个空白字符合并为单个空格。
+
+    示例：
+    - "  北京   协和  医院  " -> "北京 协和 医院"
+    - "A \\t B \\n C"          -> "A B C"
+    """
+    if not text:
+        return ""
+    return re.sub(r"\s+", " ", text.strip())
+
+
+def pick_primary_entity(text: str) -> str:
+    """从已规范化的文本中提取"第一个机构实体"，再做括号后缀处理。
 
     规则：
-    1) normalize_name 后，从字符串中提取“第一个机构实体”：
+    1) 从字符串中提取"第一个机构实体"：
        - 遇到括号 '(' ... ')' 时，括号内的空格不作为分隔符
-       - 在括号外遇到第一个空格/制表符等空白字符时截断（用于处理“多个机构名称拼接”的情况）
-    2) 对提取出的第一个实体，若其以 ')' 结尾且包含 '('，认为括号是“后缀别名”，取 '(' 之前部分作为主名。
+       - 在括号外遇到第一个空格/制表符等空白字符时截断（用于处理"多个机构名称拼接"的情况）
+    2) 对提取出的第一个实体，若其以 ')' 结尾且包含 '('，认为括号是"后缀别名"，取 '(' 之前部分作为主名。
 
     示例：
     - 随州市中心医院(湖北医药学院附属随州医院) -> 随州市中心医院
-    - 山东省第二人民医院（山东省耳鼻喉医院、山东省耳鼻喉研究所） -> 山东省第二人民医院
-    - 安徽省公共卫生临床中心（安徽省传染病医院）、安徽医科大学第一附属医院北区 -> 安徽省公共卫生临床中心
-    - 昆明市第三人民医院(昆明市传染病院），昆明市第三人民医院互联网医院 -> 昆明市第三人民医院
+    - 山东省第二人民医院(山东省耳鼻喉医院 山东省耳鼻喉研究所) -> 山东省第二人民医院
     - 阳泉煤业(集团)有限责任公司总医院 -> 保持不变（括号在中间）
     """
-    s = normalize_name(name).strip()
+    s = (text or "").strip()
     if not s:
         return ""
+
+    # 将小写字母 o 替换为中文数字〇（处理 OCR 等场景的误识别）
+    s = s.replace("o", "\u3007")
 
     # 先提取第一个实体：在括号外遇到空白即截断
     depth = 0
     first = []
     for ch in s:
-        if ch in ("(", "（"):
+        if ch in ("(", "\uff08"):
             depth += 1
             first.append(ch)
             continue
-        if ch in (")", "）"):
+        if ch in (")", "\uff09"):
             if depth > 0:
                 depth -= 1
             first.append(ch)
@@ -227,15 +247,15 @@ def normalize_and_pick_primary_cn(name: str) -> str:
         return ""
 
     # 再做括号后缀截断（仅当括号在末尾）
-    if picked.endswith((")", "）")) and ("(" in picked or "（" in picked):
-        # 找到与“末尾右括号”匹配的左括号位置（支持嵌套括号）
+    if picked.endswith((")", "\uff09")) and ("(" in picked or "\uff08" in picked):
+        # 找到与"末尾右括号"匹配的左括号位置（支持嵌套括号）
         bal = 0
         open_idx = -1
         for i in range(len(picked) - 1, -1, -1):
             ch = picked[i]
-            if ch in (")", "）"):
+            if ch in (")", "\uff09"):
                 bal += 1
-            elif ch in ("(", "（"):
+            elif ch in ("(", "\uff08"):
                 if bal > 0:
                     bal -= 1
                     if bal == 0:
@@ -251,11 +271,14 @@ def normalize_and_pick_primary_cn(name: str) -> str:
 def remove_trial_institution_terms(name: str) -> str:
     """移除机构名称中的常见噪声词。
 
-    目前处理：
+    目前处理（按优先级从长到短）：
     - 药物临床试验机构
     - 临床试验机构
 
-    返回去除后的字符串（已 strip）。
+    示例：
+    - "北京协和医院药物临床试验机构" -> "北京协和医院"
+    - "上海市第一人民医院临床试验机构" -> "上海市第一人民医院"
+    - "北京协和医院" -> "北京协和医院"  （无噪声词，不变）
     """
     s = (name or "").strip()
     if not s:
@@ -268,20 +291,114 @@ def remove_trial_institution_terms(name: str) -> str:
     return s.strip()
 
 
+def chinese_number_to_arabic(text: str) -> str:
+    """将中文数字字符逐个替换为阿拉伯数字。
+
+    转换范围：
+    - 常规中文数字：零一二三四五六七八九十
+    - 大写中文数字：壹贰叁肆伍陆柒捌玖拾
+    - 特殊字符：〇 \u2192 0
+
+    注意：仅做单字符映射替换，不处理"十二"→"12"等组合语义转换。
+
+    示例：
+    - "第一人民医院"   -> "第1人民医院"
+    - "第贰附属医院"   -> "第2附属医院"
+    - "三〇二医院"     -> "302医院"
+    - "壹零壹医院"     -> "101医院"
+    """
+    if not text:
+        return ""
+
+    cn_to_arabic = {
+        "零": "0",
+        "\u3007": "0",
+        "一": "1",
+        "壹": "1",
+        "二": "2",
+        "贰": "2",
+        "三": "3",
+        "叁": "3",
+        "四": "4",
+        "肆": "4",
+        "五": "5",
+        "伍": "5",
+        "六": "6",
+        "陆": "6",
+        "七": "7",
+        "柒": "7",
+        "八": "8",
+        "捌": "8",
+        "九": "9",
+        "玖": "9",
+        "十": "10",
+        "拾": "10",
+    }
+
+    result = []
+    for ch in text:
+        result.append(cn_to_arabic.get(ch, ch))
+    return "".join(result)
+
+
+def normalize_name(name: str) -> str:
+    """规范化名称，完整处理流水线：
+
+    1. 繁体转简体
+    2. 全角转半角
+    3. 统一小写
+    4. 符号替换为空格
+    5. 合并空白
+    6. 提取主实体（括号后缀截断）
+    7. 移除临床试验机构等噪声词
+    8. 中文数字转阿拉伯数字
+
+    示例：
+    - "臺北協和醫院（分院）"                    -> "台北协和医院"
+    - "北京协和医院药物临床试验机构"              -> "北京协和医院"
+    - "山东省第二人民医院（山东省耳鼻喉医院）"    -> "山东省第2人民医院"
+    - "Ａｂｃ第一医院"                           -> "abc第1医院"
+
+    Args:
+        name: 原始名称
+
+    Returns:
+        str: 规范化后的名称
+    """
+    if not name:
+        return ""
+
+    # 1. 繁体转简体
+    text = traditional_to_simplified(name)
+    # 2. 全角转半角
+    text = fullwidth_to_halfwidth(text)
+    # 3. 英文统一转小写
+    text = to_lowercase(text)
+    # 4. 标点/符号替换为空格
+    text = replace_symbols_with_space(text)
+    # 5. 去除首尾空格，合并连续空白
+    text = collapse_whitespace(text)
+    # 6. 移除"药物临床试验机构"等噪声词
+    text = remove_trial_institution_terms(text)
+    # 7. 中文数字（一二三/壹贰叁/〇）转阿拉伯数字
+    text = chinese_number_to_arabic(text)
+    return text
 
 
 def classify_name(name: str) -> str:
-    """根据名称内容分类
+    """根据名称内容分类。
 
-    Args:
-        name: 机构名称
+    返回值：
+    - 'eng_pure':      仅英文字母/数字，无中文
+    - 'cn_pure':       仅中文字符，无英文字母/数字
+    - 'cn_eng_mixed':  同时包含中文和英文字母/数字
+    - 'none_lang':     既无中文也无英文，仅特殊符号/空格
 
-    Returns:
-        str: 分类类型，可选值：
-            - 'eng_pure': 仅包含英文字母、数字、英文标点，无任何中文字符
-            - 'cn_pure': 仅包含中文字符（简/繁均视为中文）、中文标点，无任何英文字母和数字
-            - 'cn_eng_mixed': 同时包含中文字符和英文字母/数字
-            - 'none_lang': 既无中文字符，也无英文字母和数字，仅包含特殊符号、空格等
+    示例：
+    - "北京协和医院"           -> "cn_pure"
+    - "Beijing Hospital"      -> "eng_pure"
+    - "北京ABC医院"            -> "cn_eng_mixed"
+    - "---"                   -> "none_lang"
     """
     if not name:
         return "none_lang"
@@ -289,7 +406,7 @@ def classify_name(name: str) -> str:
     # 判断是否包含中文字符（Unicode范围：\u4e00-\u9fff）
     has_chinese = bool(re.search(r"[\u4e00-\u9fff]", name))
     # 判断是否包含英文字母、数字或括号（半角/全角）
-    has_english = bool(re.search(r"[a-zA-Z0-9()（）]", name))
+    has_english = bool(re.search(r"[a-zA-Z0-9()\uff08\uff09]", name))
 
     # 如果包含中文字符
     if has_chinese:

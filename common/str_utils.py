@@ -21,3 +21,8 @@ def prefer_value(new: Optional[str], old: Optional[str]) -> Optional[str]:
     if new is not None and str(new).strip() != "":
         return new if isinstance(new, str) else str(new)
     return old
+
+
+def escape_like(value: str) -> str:
+    """转义 LIKE 模式中的特殊字符（%/_/\\）。"""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
