@@ -14,8 +14,8 @@ from database.trials_benchmark_institutions import (
     name_exists,
 )
 from utils.config import CIDFConfig
-from utils.name import normalize_name, pick_primary_entity
-from utils.name_cfdi import split_name_to_aliases
+from utils.name import normalize_name
+from utils.name_cfdi import pick_primary_entity, split_name_to_aliases
 
 
 def task(

@@ -148,6 +148,161 @@ def load_cn_eng_mixed_cleansing_config(
     return cleansing_config
 
 
+def load_eng_pure_cleansing_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CleansingConfig:
+    """从 ConfigParser 加载 [eng_pure_cleansing] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("eng_pure_cleansing", "name", fallback="纯英文机构名称清理与映射")
+    log_filename = config.get(
+        "eng_pure_cleansing", "log_filename", fallback="eng_pure_cleansing.log"
+    )
+    enabled = config.getboolean("eng_pure_cleansing", "enabled", fallback=True)
+    thread_count = config.getint("eng_pure_cleansing", "thread_count", fallback=20)
+
+    cleansing_config = CleansingConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=thread_count,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cleansing_config.name)
+        logger.info("  日志文件名: %s", cleansing_config.log_filename)
+        logger.info("  启用状态: %s", cleansing_config.enabled)
+        logger.info("  并发线程数: %d", cleansing_config.thread_count)
+    return cleansing_config
+
+
+def load_none_lang_cleansing_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CleansingConfig:
+    """从 ConfigParser 加载 [none_lang_cleansing] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("none_lang_cleansing", "name", fallback="无语言机构名称清理与映射")
+    log_filename = config.get(
+        "none_lang_cleansing", "log_filename", fallback="none_lang_cleansing.log"
+    )
+    enabled = config.getboolean("none_lang_cleansing", "enabled", fallback=True)
+    thread_count = config.getint("none_lang_cleansing", "thread_count", fallback=20)
+
+    cleansing_config = CleansingConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=thread_count,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cleansing_config.name)
+        logger.info("  日志文件名: %s", cleansing_config.log_filename)
+        logger.info("  启用状态: %s", cleansing_config.enabled)
+        logger.info("  并发线程数: %d", cleansing_config.thread_count)
+    return cleansing_config
+
+
+def load_classify_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CleansingConfig:
+    """从 ConfigParser 加载 [classify] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("classify", "name", fallback="数据分类")
+    log_filename = config.get(
+        "classify", "log_filename", fallback="classify.log"
+    )
+    enabled = config.getboolean("classify", "enabled", fallback=True)
+    thread_count = config.getint("classify", "thread_count", fallback=20)
+
+    cleansing_config = CleansingConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=thread_count,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cleansing_config.name)
+        logger.info("  日志文件名: %s", cleansing_config.log_filename)
+        logger.info("  启用状态: %s", cleansing_config.enabled)
+        logger.info("  并发线程数: %d", cleansing_config.thread_count)
+    return cleansing_config
+
+
+def load_cn_address_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CleansingConfig:
+    """从 ConfigParser 加载 [cn_address] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("cn_address", "name", fallback="中文地址处理")
+    log_filename = config.get(
+        "cn_address", "log_filename", fallback="cn_address.log"
+    )
+    enabled = config.getboolean("cn_address", "enabled", fallback=True)
+    thread_count = config.getint("cn_address", "thread_count", fallback=20)
+
+    cleansing_config = CleansingConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=thread_count,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cleansing_config.name)
+        logger.info("  日志文件名: %s", cleansing_config.log_filename)
+        logger.info("  启用状态: %s", cleansing_config.enabled)
+        logger.info("  并发线程数: %d", cleansing_config.thread_count)
+    return cleansing_config
+
+
+def load_cn_similarity_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CleansingConfig:
+    """从 ConfigParser 加载 [cn_similarity] + [institution] + [database] 配置."""
+    institution_cfg = load_institution_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("cn_similarity", "name", fallback="中文相似度匹配")
+    log_filename = config.get(
+        "cn_similarity", "log_filename", fallback="cn_similarity.log"
+    )
+    enabled = config.getboolean("cn_similarity", "enabled", fallback=True)
+    thread_count = config.getint("cn_similarity", "thread_count", fallback=20)
+
+    cleansing_config = CleansingConfig(
+        **asdict(institution_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=thread_count,
+    )
+    if logger:
+        logger.info("  任务名称: %s", cleansing_config.name)
+        logger.info("  日志文件名: %s", cleansing_config.log_filename)
+        logger.info("  启用状态: %s", cleansing_config.enabled)
+        logger.info("  并发线程数: %d", cleansing_config.thread_count)
+    return cleansing_config
+
+
 def load_cn_pure_cleansing_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,

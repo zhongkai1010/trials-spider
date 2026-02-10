@@ -23,7 +23,6 @@ def task(
     *,
     position: int = 0,
     worker_name: str = "CTR机构名称清理",
-    pbar_batch: int = 10000,
 ) -> Dict[str, int]:
     """处理指定区间的CTR记录，提取机构名称并写入 trials_institution_names。
 
@@ -35,19 +34,17 @@ def task(
         logger: 日志对象
         position: 进度条位置
         worker_name: 进度条名称
-        pbar_batch: 每处理多少条更新一次进度条
 
     Returns:
         包含 inserted, skipped, error 的字典
     """
 
     stats = {"inserted": 0, "skipped": 0, "error": 0}
-    pbar_pending = 0
     total = end_idx - start_idx + 1
     pbar = create_tqdm(
-        total=(total + pbar_batch - 1) // pbar_batch,
+        total=total,
         desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
-        unit="千条",
+        unit="条",
         position=position,
     )
 
@@ -64,10 +61,7 @@ def task(
             institution_name = row.get("institution_name") or ""
             if not institution_name.strip():
                 stats["skipped"] += 1
-                pbar_pending += 1
-                if pbar_pending >= pbar_batch:
-                    pbar.update(1)
-                    pbar_pending = 0
+                pbar.update(1)
                 continue
 
             try:
@@ -99,11 +93,6 @@ def task(
                     e,
                     exc_info=True,
                 )
-            pbar_pending += 1
-            if pbar_pending >= pbar_batch:
-                pbar.update(1)
-                pbar_pending = 0
-        if pbar_pending > 0:
             pbar.update(1)
     except Exception as e:
         logger.error(

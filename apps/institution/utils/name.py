@@ -204,70 +204,6 @@ def collapse_whitespace(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip())
 
 
-def pick_primary_entity(text: str) -> str:
-    """从已规范化的文本中提取"第一个机构实体"，再做括号后缀处理。
-
-    规则：
-    1) 从字符串中提取"第一个机构实体"：
-       - 遇到括号 '(' ... ')' 时，括号内的空格不作为分隔符
-       - 在括号外遇到第一个空格/制表符等空白字符时截断（用于处理"多个机构名称拼接"的情况）
-    2) 对提取出的第一个实体，若其以 ')' 结尾且包含 '('，认为括号是"后缀别名"，取 '(' 之前部分作为主名。
-
-    示例：
-    - 随州市中心医院(湖北医药学院附属随州医院) -> 随州市中心医院
-    - 山东省第二人民医院(山东省耳鼻喉医院 山东省耳鼻喉研究所) -> 山东省第二人民医院
-    - 阳泉煤业(集团)有限责任公司总医院 -> 保持不变（括号在中间）
-    """
-    s = (text or "").strip()
-    if not s:
-        return ""
-
-    # 将小写字母 o 替换为中文数字〇（处理 OCR 等场景的误识别）
-    s = s.replace("o", "\u3007")
-
-    # 先提取第一个实体：在括号外遇到空白即截断
-    depth = 0
-    first = []
-    for ch in s:
-        if ch in ("(", "\uff08"):
-            depth += 1
-            first.append(ch)
-            continue
-        if ch in (")", "\uff09"):
-            if depth > 0:
-                depth -= 1
-            first.append(ch)
-            continue
-        if depth == 0 and ch.isspace():
-            break
-        first.append(ch)
-
-    picked = "".join(first).strip()
-    if not picked:
-        return ""
-
-    # 再做括号后缀截断（仅当括号在末尾）
-    if picked.endswith((")", "\uff09")) and ("(" in picked or "\uff08" in picked):
-        # 找到与"末尾右括号"匹配的左括号位置（支持嵌套括号）
-        bal = 0
-        open_idx = -1
-        for i in range(len(picked) - 1, -1, -1):
-            ch = picked[i]
-            if ch in (")", "\uff09"):
-                bal += 1
-            elif ch in ("(", "\uff08"):
-                if bal > 0:
-                    bal -= 1
-                    if bal == 0:
-                        open_idx = i
-                        break
-        if open_idx > 0:
-            before = picked[:open_idx].strip()
-            return before or picked
-
-    return picked
-
-
 def remove_trial_institution_terms(name: str) -> str:
     """移除机构名称中的常见噪声词。
 
@@ -297,22 +233,18 @@ def chinese_number_to_arabic(text: str) -> str:
     转换范围：
     - 常规中文数字：零一二三四五六七八九十
     - 大写中文数字：壹贰叁肆伍陆柒捌玖拾
-    - 特殊字符：〇 \u2192 0
 
     注意：仅做单字符映射替换，不处理"十二"→"12"等组合语义转换。
 
     示例：
     - "第一人民医院"   -> "第1人民医院"
     - "第贰附属医院"   -> "第2附属医院"
-    - "三〇二医院"     -> "302医院"
     - "壹零壹医院"     -> "101医院"
     """
     if not text:
         return ""
 
     cn_to_arabic = {
-        "零": "0",
-        "\u3007": "0",
         "一": "1",
         "壹": "1",
         "二": "2",
@@ -381,23 +313,33 @@ def normalize_name(name: str) -> str:
     # 6. 移除"药物临床试验机构"等噪声词
     text = remove_trial_institution_terms(text)
     # 7. 中文数字（一二三/壹贰叁/〇）转阿拉伯数字
-    text = chinese_number_to_arabic(text)
+    # text = chinese_number_to_arabic(text)
     return text
 
 
 def classify_name(name: str) -> str:
     """根据名称内容分类。
 
+    规则：
+    - cn_pure:  仅中文字符（及标点/空格），不含英文字母、数字和括号
+    - eng_pure: 不含中文字符，可包含英文字母、数字、符号、括号
+    - cn_eng_mixed: 含中文，同时含英文字母、数字或括号
+    - none_lang: 既无中文也无英文字母/数字
+
     返回值：
-    - 'eng_pure':      仅英文字母/数字，无中文
-    - 'cn_pure':       仅中文字符，无英文字母/数字
-    - 'cn_eng_mixed':  同时包含中文和英文字母/数字
-    - 'none_lang':     既无中文也无英文，仅特殊符号/空格
+    - 'cn_pure':       仅中文，无英文字母、数字、括号
+    - 'eng_pure':      无中文，含英文字母/数字/符号
+    - 'cn_eng_mixed':  含中文，同时含英文字母、数字或括号
+    - 'none_lang':     既无中文也无英文字母/数字，仅特殊符号/空格
 
     示例：
     - "北京协和医院"           -> "cn_pure"
+    - "北京协和医院（分院）"   -> "cn_eng_mixed"  (含括号)
+    - "北京第3人民医院"        -> "cn_eng_mixed"  (含数字)
+    - "北京ABC医院"            -> "cn_eng_mixed"  (含英文字母)
     - "Beijing Hospital"      -> "eng_pure"
-    - "北京ABC医院"            -> "cn_eng_mixed"
+    - "Hospital(A)"           -> "eng_pure"       (无中文，含英文)
+    - "Room 301"              -> "eng_pure"       (无中文，含英文和数字)
     - "---"                   -> "none_lang"
     """
     if not name:
@@ -405,16 +347,17 @@ def classify_name(name: str) -> str:
 
     # 判断是否包含中文字符（Unicode范围：\u4e00-\u9fff）
     has_chinese = bool(re.search(r"[\u4e00-\u9fff]", name))
-    # 判断是否包含英文字母、数字或括号（半角/全角）
-    has_english = bool(re.search(r"[a-zA-Z0-9()\uff08\uff09]", name))
+    # 判断是否包含英文字母或数字
+    has_alpha_or_digit = bool(re.search(r"[a-zA-Z0-9]", name))
+    # 判断是否包含括号（半角/全角）
+    has_parens = bool(re.search(r"[()\uff08\uff09]", name))
 
-    # 如果包含中文字符
     if has_chinese:
-        if has_english:
+        # 含中文 + 英文字母/数字/括号 -> cn_eng_mixed
+        if has_alpha_or_digit or has_parens:
             return "cn_eng_mixed"
-        else:
-            return "cn_pure"
-    elif has_english:
+        return "cn_pure"
+    # 无中文，有英文字母或数字 -> eng_pure
+    if has_alpha_or_digit:
         return "eng_pure"
-    else:
-        return "none_lang"
+    return "none_lang"

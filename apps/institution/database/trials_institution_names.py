@@ -1,8 +1,85 @@
 """trials_institution_names 表：查询、统计与 upsert。"""
 
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from common.database import SQLiteClient
+
+_TABLE = "trials_institution_names"
+
+
+def count_all_names(db: SQLiteClient) -> int:
+    """统计 trials_institution_names 表的记录总数。"""
+    rows = db.query(f"SELECT COUNT(*) as count FROM {_TABLE}")
+    if not rows:
+        return 0
+    try:
+        return int(rows[0]["count"])
+    except (TypeError, ValueError, KeyError):
+        return 0
+
+
+def fetch_all_names_range(
+    db: SQLiteClient,
+    offset: int,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """分页查询 trials_institution_names 表的所有记录。
+
+    Args:
+        db: SQLite 客户端对象
+        offset: 偏移量（从第几条开始）
+        limit: 限制返回的记录数
+
+    Returns:
+        List[Dict[str, Any]]: 记录列表，每行为字典
+    """
+    query_sql = f"""
+        SELECT id, name, clean_name, category,
+               country, province, city, district, address,
+               source, third_party_id, is_manual,
+               created_at, updated_at
+        FROM {_TABLE}
+        ORDER BY id
+        LIMIT ? OFFSET ?
+    """
+    rows = db.query(query_sql, (limit, offset))
+    return rows if rows else []
+
+
+def update_name_category(
+    db: SQLiteClient,
+    record_id: int,
+    category: str,
+) -> None:
+    """按 id 更新 category，同时刷新 updated_at。"""
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET category = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        """,
+        (category, record_id),
+    )
+
+
+def update_name_clean_name_and_manual(
+    db: SQLiteClient,
+    record_id: int,
+    clean_name: str,
+    is_manual: int = 1,
+) -> None:
+    """按 id 更新 clean_name 和 is_manual，同时刷新 updated_at。"""
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET clean_name = ?,
+            is_manual = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        """,
+        (clean_name, is_manual, record_id),
+    )
 
 
 def upsert_trials_institution_name(
@@ -22,7 +99,8 @@ def upsert_trials_institution_name(
     """按 (name, third_party_id, source) upsert 到 trials_institution_names 表。
 
     有则更新（有值优先），无则新增。
-    当已有记录 is_manual=1 时，country/province/city/district/address 不会被覆盖。
+    当记录已存在时，category 不会被覆盖。
+    当已有记录 is_manual=1 时，所有字段均不会被覆盖。
 
     Args:
         db: SQLite 客户端对象
@@ -53,10 +131,14 @@ def upsert_trials_institution_name(
             source, third_party_id, is_manual
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(name, third_party_id, source) DO UPDATE SET
-            category = COALESCE(
-                NULLIF(TRIM(COALESCE(excluded.category, '')), ''),
-                category
-            ),
+            clean_name = CASE
+                WHEN is_manual = 1 THEN clean_name
+                ELSE COALESCE(
+                    NULLIF(TRIM(COALESCE(excluded.clean_name, '')), ''),
+                    clean_name
+                )
+            END,
+            category = category,
             country = CASE
                 WHEN is_manual = 1 THEN country
                 ELSE COALESCE(
@@ -93,10 +175,13 @@ def upsert_trials_institution_name(
                 )
             END,
             is_manual = CASE
-                WHEN is_manual = 1 OR excluded.is_manual = 1 THEN 1
-                ELSE 0
+                WHEN is_manual = 1 THEN 1
+                ELSE excluded.is_manual
             END,
-            updated_at = CURRENT_TIMESTAMP
+            updated_at = CASE
+                WHEN is_manual = 1 THEN updated_at
+                ELSE CURRENT_TIMESTAMP
+            END
         """,
         (n, clean_name, category, country, province, city, district, address, source, third_party_id, is_manual),
     )

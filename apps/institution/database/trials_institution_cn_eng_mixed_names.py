@@ -49,3 +49,20 @@ def fetch_cn_eng_mixed_names_range(
     """
     rows = db.query(query_sql, (_CATEGORY, limit, offset))
     return rows if rows else []
+
+
+def update_cn_eng_mixed_name_clean_name(
+    db: SQLiteClient,
+    record_id: int,
+    clean_name: str,
+) -> None:
+    """按 id 更新 clean_name，同时刷新 updated_at。"""
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET clean_name = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        """,
+        (clean_name, record_id),
+    )

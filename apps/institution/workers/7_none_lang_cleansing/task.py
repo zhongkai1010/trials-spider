@@ -2,7 +2,7 @@
 
 提供任务处理函数，供 run.py 按任务范围调用。
 处理逻辑：
-- 从 trials_institution_none_lang_names 读取记录
+- 从 trials_institution_names 读取 category=none_lang 的记录
 - 对无语言名称进行清洗
 - 将处理结果回写
 """
@@ -11,32 +11,99 @@ import logging
 import threading
 from typing import Any, Dict, Optional
 
+from apps.institution.utils.config import CleansingConfig
+from common.database import DatabaseConfig, SQLiteClient
+from common.tqdm import create_tqdm
+from database.trials_institution_none_lang_names import fetch_none_lang_names_range
+
+
+def _process_none_lang_row(
+    logger: logging.Logger,
+    db_client: SQLiteClient,
+    row: Dict[str, Any],
+) -> Dict[str, int]:
+    """处理单行 none_lang 数据，返回处理统计。"""
+    stats = {"processed": 0, "updated": 0, "skipped": 0, "error": 0}
+    try:
+        # TODO: 实现具体的无语言名称清洗逻辑
+        stats["skipped"] += 1
+        stats["processed"] += 1
+    except Exception as e:
+        stats["error"] += 1
+        stats["processed"] += 1
+        logger.error(
+            "NONE_LANG 处理失败: id=%s, name=%s, error=%s",
+            row.get("id"),
+            row.get("name"),
+            e,
+            exc_info=True,
+        )
+    return stats
+
 
 def task(
     start_idx: int,
     end_idx: int,
     thread_id: int,
-    config: Any,
+    config: CleansingConfig,
     logger: logging.Logger,
     *,
-    pbar: Optional[Any] = None,
+    position: int = 0,
+    worker_name: str = "无语言清洗",
     pbar_lock: Optional[threading.Lock] = None,
-    pbar_batch: int = 10000,
 ) -> Dict[str, int]:
-    """处理指定区间的无语言名称记录。
+    """处理指定区间的 none_lang 记录。
 
     Args:
         start_idx: 起始索引（包含）
         end_idx: 结束索引（包含）
         thread_id: 线程ID（用于日志）
-        config: 配置对象
+        config: 清理配置对象
         logger: 日志对象
-        pbar: 共享进度条实例
+        position: 进度条位置
+        worker_name: 进度条名称
         pbar_lock: 进度条线程锁
-        pbar_batch: 每处理多少条更新一次进度条
 
     Returns:
         包含 processed, updated, skipped, error 的字典
     """
-    # TODO: 实现具体逻辑
-    return {"processed": 0, "updated": 0, "skipped": 0, "error": 0}
+    _lock = pbar_lock if pbar_lock is not None else threading.Lock()
+    db_client: SQLiteClient | None = None
+    stats = {"processed": 0, "updated": 0, "skipped": 0, "error": 0}
+    total = end_idx - start_idx + 1
+    pbar = create_tqdm(
+        total=total,
+        desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+        unit="条",
+        position=position,
+        leave=True,
+    )
+
+    try:
+        db_client = SQLiteClient(
+            config.database_path,
+            DatabaseConfig(use_wal_mode=config.use_wal_mode, create_if_not_exists=False),
+        )
+        rows = fetch_none_lang_names_range(db_client, start_idx, total)
+
+        for row in rows:
+            row_stats = _process_none_lang_row(logger, db_client, row)
+            for key in stats:
+                stats[key] += row_stats.get(key, 0)
+            with _lock:
+                pbar.update(1)
+    except Exception as e:
+        logger.error(
+            "NONE_LANG 子线程处理失败: start=%d end=%d, error=%s",
+            start_idx,
+            end_idx,
+            e,
+            exc_info=True,
+        )
+        stats["error"] += 1
+    finally:
+        with _lock:
+            pbar.close()
+        if db_client is not None:
+            db_client.close()
+    return stats

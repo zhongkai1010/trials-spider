@@ -1,14 +1,15 @@
-"""trials_institution_cn_pure_names 表：查询、统计与更新。"""
+"""trials_institution_names 表中 category=cn_pure 的查询、统计与更新。"""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from common.database import SQLiteClient
 
-_TABLE = "trials_institution_cn_pure_names"
+_TABLE = "trials_institution_names"
+_CATEGORY = "cn_pure"
 
 
 def count_cn_pure_names(db: SQLiteClient) -> int:
-    """统计 trials_institution_cn_pure_names 表的记录总数。
+    """统计 trials_institution_names 中 category=cn_pure 的记录总数。
 
     Args:
         db: SQLite 客户端对象
@@ -16,8 +17,10 @@ def count_cn_pure_names(db: SQLiteClient) -> int:
     Returns:
         int: 记录总数
     """
-    query_sql = f"SELECT COUNT(*) as count FROM {_TABLE}"
-    rows = db.query(query_sql)
+    rows = db.query(
+        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ?",
+        (_CATEGORY,),
+    )
     if not rows:
         return 0
     try:
@@ -31,7 +34,7 @@ def fetch_cn_pure_names_range(
     offset: int,
     limit: int,
 ) -> List[Dict[str, Any]]:
-    """分页查询 trials_institution_cn_pure_names 记录。
+    """分页查询 trials_institution_names 中 category=cn_pure 的记录。
 
     Args:
         db: SQLite 客户端对象
@@ -42,14 +45,16 @@ def fetch_cn_pure_names_range(
         List[Dict[str, Any]]: 记录列表，每行为字典
     """
     query_sql = f"""
-        SELECT id, name, clean_name, country, province, city,
-               district, address, source, third_party_id, is_manual,
+        SELECT id, name, clean_name, category,
+               country, province, city, district, address,
+               source, third_party_id, is_manual,
                created_at, updated_at
         FROM {_TABLE}
+        WHERE category = ?
         ORDER BY id
         LIMIT ? OFFSET ?
     """
-    rows = db.query(query_sql, (limit, offset))
+    rows = db.query(query_sql, (_CATEGORY, limit, offset))
     return rows if rows else []
 
 
@@ -70,33 +75,22 @@ def update_cn_pure_name_clean_name(
     )
 
 
-def update_cn_pure_name_clean_name_and_location(
+def update_cn_pure_name_address(
     db: SQLiteClient,
     record_id: int,
-    clean_name: str,
-    province: Optional[str] = None,
-    city: Optional[str] = None,
-    district: Optional[str] = None,
+    province: str | None,
+    city: str | None,
+    district: str | None,
 ) -> None:
-    """按 id 更新 clean_name 及省市区，同时刷新 updated_at。
-
-    Args:
-        db: SQLite 客户端对象
-        record_id: 记录 ID
-        clean_name: 清洗后的名称
-        province: 省份
-        city: 城市
-        district: 区县
-    """
+    """按 id 更新省市区，同时刷新 updated_at。"""
     db.execute_and_commit(
         f"""
         UPDATE {_TABLE}
-        SET clean_name = ?,
-            province = ?,
+        SET province = ?,
             city = ?,
             district = ?,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
         """,
-        (clean_name, province, city, district, record_id),
+        (province, city, district, record_id),
     )

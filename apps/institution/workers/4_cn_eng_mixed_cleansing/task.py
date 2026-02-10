@@ -3,42 +3,22 @@
 提供任务处理函数，供 run.py 按任务范围调用。
 处理逻辑：
 - 从 trials_institution_names 读取 category=cn_eng_mixed 的记录
-- 对中英混合名称进行清洗
-- 将处理结果回写
+- 调用 pick_primary_entity 提取主实体名称作为 clean_name
+- 若 clean_name 有变化则回写数据库
 """
 
 import logging
 import threading
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
-from apps.institution.utils.config import CleansingConfig
 from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
-from database.trials_institution_cn_eng_mixed_names import fetch_cn_eng_mixed_names_range
-
-
-def _process_cn_eng_mixed_row(
-    logger: logging.Logger,
-    db_client: SQLiteClient,
-    row: Dict[str, Any],
-) -> Dict[str, int]:
-    """处理单行 cn_eng_mixed 数据，返回处理统计。"""
-    stats = {"processed": 0, "updated": 0, "skipped": 0, "error": 0}
-    try:
-        # TODO: 实现具体的中英混合名称清洗逻辑
-        stats["skipped"] += 1
-        stats["processed"] += 1
-    except Exception as e:
-        stats["error"] += 1
-        stats["processed"] += 1
-        logger.error(
-            "CN_ENG_MIXED 处理失败: id=%s, name=%s, error=%s",
-            row.get("id"),
-            row.get("name"),
-            e,
-            exc_info=True,
-        )
-    return stats
+from database.trials_institution_cn_eng_mixed_names import (
+    fetch_cn_eng_mixed_names_range,
+    update_cn_eng_mixed_name_clean_name,
+)
+from utils.config import CleansingConfig
+from utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
 
 
 def task(
@@ -53,6 +33,11 @@ def task(
     pbar_lock: Optional[threading.Lock] = None,
 ) -> Dict[str, int]:
     """处理指定区间的 cn_eng_mixed 记录。
+
+    每条记录的处理步骤：
+    1. 读取 clean_name，为空或 is_manual=1 则跳过
+    2. 调用 clean_cn_eng_mixed_name 清洗名称
+    3. 若 clean_name 有变化，回写数据库
 
     Args:
         start_idx: 起始索引（包含）
@@ -87,9 +72,40 @@ def task(
         rows = fetch_cn_eng_mixed_names_range(db_client, start_idx, total)
 
         for row in rows:
-            row_stats = _process_cn_eng_mixed_row(logger, db_client, row)
-            for key in stats:
-                stats[key] += row_stats.get(key, 0)
+            try:
+                record_id: int = row["id"]
+
+                # ── 第1步：读取 clean_name，为空或 is_manual=1 则跳过 ──
+                is_manual = row.get("is_manual", 0)
+                old_clean_name = str(row.get("clean_name") or "")
+                if not old_clean_name.strip() or is_manual == 1:
+                    stats["skipped"] += 1
+                    stats["processed"] += 1
+                    with _lock:
+                        pbar.update(1)
+                    continue
+
+                # ── 第2步：调用 clean_cn_eng_mixed_name 清洗名称 ──
+                new_clean_name = clean_cn_eng_mixed_name(old_clean_name)
+
+                # ── 第3步：若 clean_name 有变化，回写数据库 ──
+                if new_clean_name != old_clean_name:
+                    update_cn_eng_mixed_name_clean_name(db_client, record_id, new_clean_name)
+                    stats["updated"] += 1
+                else:
+                    stats["skipped"] += 1
+
+                stats["processed"] += 1
+            except Exception as e:
+                stats["error"] += 1
+                stats["processed"] += 1
+                logger.error(
+                    "CN_ENG_MIXED 处理失败: id=%s, name=%s, error=%s",
+                    row.get("id"),
+                    row.get("name"),
+                    e,
+                    exc_info=True,
+                )
             with _lock:
                 pbar.update(1)
     except Exception as e:

@@ -97,7 +97,6 @@ def _run(
     inserted = 0
     skipped = 0
     error = 0
-    pbar_batch = 1000
 
     try:
         with ThreadPoolExecutor(max_workers=thread_count) as executor:
@@ -111,7 +110,6 @@ def _run(
                     logger,
                     position=i - 1,
                     worker_name=worker_name,
-                    pbar_batch=pbar_batch,
                 ): (start_idx, end_idx)
                 for i, (start_idx, end_idx) in enumerate(task_ranges, 1)
             }
