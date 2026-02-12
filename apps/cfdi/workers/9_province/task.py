@@ -95,13 +95,13 @@ def _try_parse_from_address(
     return None, None, None
 
 
-def _try_query_from_map_areas(
+def _try_query_from_trials_areas(
     address: str,
     registration_number: str,
     db: SQLiteClient,
     logger: logging.Logger,
 ) -> tuple[str | None, str | None, str | None]:
-    """尝试从 map_areas 表查询省市区信息
+    """尝试从 trials_areas 表查询省市区信息
 
     Args:
         address: 地址
@@ -132,7 +132,7 @@ def _try_query_from_map_areas(
     district = map_row.get("district") or ""
 
     logger.debug(
-        "  从 map_areas 查询成功: registration_number=%s, district_keyword=%s, province=%s, city=%s, district=%s",
+        "  从 trials_areas 查询成功: registration_number=%s, district_keyword=%s, province=%s, city=%s, district=%s",
         registration_number,
         district_keyword,
         province,
@@ -148,7 +148,7 @@ def _process_single_province(
     db: SQLiteClient,
     logger: logging.Logger,
 ) -> None:
-    """处理单条省份补全：依次用 other_address、address、map_areas 解析并更新。
+    """处理单条省份补全：依次用 other_address、address、trials_areas 解析并更新。
 
     Args:
         row: 含 registration_number, institution_name, address, other_address
@@ -188,7 +188,7 @@ def _process_single_province(
             district = district_addr if (district_addr and district_addr.strip()) else district
 
     if not province or province.strip() == "":
-        province_map, city_map, district_map = _try_query_from_map_areas(address, registration_number, db, logger)
+        province_map, city_map, district_map = _try_query_from_trials_areas(address, registration_number, db, logger)
         if province_map:
             province = province_map
             city = city_map

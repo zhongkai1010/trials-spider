@@ -10,6 +10,7 @@ from typing import Any, Dict
 
 DEFAULT_DATABASE_CONFIG = {
     "database_path": "",
+    "create_if_not_exists": True,
     "use_wal_mode": True,
 }
 
@@ -63,8 +64,12 @@ def build_config(
         database_config["use_wal_mode"] = config.getboolean(
             "database", "use_wal_mode", fallback=True
         )
+        database_config["create_if_not_exists"] = config.getboolean(
+            "database", "create_if_not_exists", fallback=True
+        )
     else:
         database_config["database_path"] = Path("")
+        database_config["create_if_not_exists"] = True
         database_config["use_wal_mode"] = True
 
     result = {"database": database_config}

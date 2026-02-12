@@ -13,7 +13,10 @@
 7. none_lang_cleansing - 无语言名称清洗
 8. classify - 数据分类（按 category 分发到拆分表）
 9. cn_match - 中文匹配
-10. cn_similarity - 中文相似度匹配
+10. cn_address - 中文地址解析
+11. cn_similarity - 中文相似度匹配
+12. cn_classification - 中文机构分类
+13. cn_api - 中文机构 API
 """
 
 import sys
@@ -31,7 +34,10 @@ _WORKER_MAP = {
     "none_lang_cleansing": "7_none_lang_cleansing",
     "classify": "8_classify",
     "cn_match": "9_cn_match",
-    "cn_similarity": "10_cn_similarity",
+    "cn_address": "10_cn_address",
+    "cn_similarity": "11_cn_similarity",
+    "cn_classification": "12_cn_classification",
+    "cn_api": "13_cn_api",
 }
 
 
@@ -95,8 +101,17 @@ classify, classify_run = _import_worker("classify", "8_classify")
 # 9. cn_match（中文匹配）
 cn_match, cn_match_run = _import_worker("cn_match", "9_cn_match")
 
-# 10. cn_similarity（中文相似度匹配）
-cn_similarity, cn_similarity_run = _import_worker("cn_similarity", "10_cn_similarity")
+# 10. cn_address（中文地址解析）
+cn_address, cn_address_run = _import_worker("cn_address", "10_cn_address")
+
+# 11. cn_similarity（中文相似度匹配）
+cn_similarity, cn_similarity_run = _import_worker("cn_similarity", "11_cn_similarity")
+
+# 12. cn_classification（中文机构分类）
+cn_classification, cn_classification_run = _import_worker("cn_classification", "12_cn_classification")
+
+# 13. cn_api（中文机构 API）
+cn_api, cn_api_run = _import_worker("cn_api", "13_cn_api")
 
 
 __all__ = [
@@ -110,6 +125,9 @@ __all__ = [
     "none_lang_cleansing",
     "classify",
     "cn_similarity",
+    "cn_address",
+    "cn_classification",
+    "cn_api",
     "cfdi_run",
     "cde_run",
     "ctr_run",
@@ -120,4 +138,7 @@ __all__ = [
     "classify_run",
     "cn_match_run",
     "cn_similarity_run",
+    "cn_address_run",
+    "cn_classification_run",
+    "cn_api_run",
 ]

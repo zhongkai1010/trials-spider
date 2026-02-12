@@ -18,7 +18,7 @@ from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.trials_institution_names import count_cn_match_candidates
+from database.trials_institution_names import count_candidates
 from utils.config import load_cn_match_config
 
 from .task import task
@@ -51,7 +51,7 @@ def _run(
     logger.info("步骤2: 获取 cn_match 候选记录总数（category=cn_pure 且 is_manual=0）")
     db = SQLiteClient(match_config.database_path, match_config)
     try:
-        total_rows = count_cn_match_candidates(db)
+        total_rows = count_candidates(db, category="cn_pure", is_manual=0)
     except Exception as e:
         logger.error("  查询失败: %s", e)
         try:

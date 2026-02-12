@@ -178,20 +178,49 @@ def fetch_all_benchmark_clean_names(db: SQLiteClient) -> list[str]:
     - clean_name
     - aliases（JSON 字符串数组）
     """
+    pairs = fetch_all_benchmark_names_with_region_and_id(db)
+    seen: set[str] = set()
+    result: list[str] = []
+    for _, _, _, _, name in pairs:
+        if name in seen:
+            continue
+        seen.add(name)
+        result.append(name)
+    return result
+
+
+def fetch_all_benchmark_names_with_region_and_id(
+    db: SQLiteClient,
+) -> list[tuple[int, str, str, str, str]]:
+    """获取 trials_benchmark_institutions 中所有可用于匹配的名称集合（带 id 与省市区）。
+
+    Returns:
+        list[tuple[int, str, str, str, str]]:
+            (benchmark_id, province, city, district, name)
+            其中 province/city/district 为空字符串表示未知/未填写。
+    """
     rows = db.query(
         f"""
-        SELECT clean_name, aliases
+        SELECT id, province, city, district, clean_name, aliases
         FROM {_TABLE}
         """,
     )
-    seen: set[str] = set()
-    result: list[str] = []
+    seen: set[tuple[int, str, str, str, str]] = set()
+    result: list[tuple[int, str, str, str, str]] = []
+
     for r in rows or []:
+        bid = int(r.get("id"))
+        province = str(r.get("province") or "").strip()
+        city = str(r.get("city") or "").strip()
+        district = str(r.get("district") or "").strip()
+
         # clean_name
         s = str(r.get("clean_name") or "").strip()
-        if s and s not in seen:
-            seen.add(s)
-            result.append(s)
+        if s:
+            key = (bid, province, city, district, s)
+            if key not in seen:
+                seen.add(key)
+                result.append(key)
 
         # aliases: JSON array string
         aliases_raw = str(r.get("aliases") or "").strip()
@@ -207,8 +236,12 @@ def fetch_all_benchmark_clean_names(db: SQLiteClient) -> list[str]:
             if not isinstance(a, str):
                 continue
             aa = a.strip()
-            if not aa or aa in seen:
+            if not aa:
                 continue
-            seen.add(aa)
-            result.append(aa)
+            key = (bid, province, city, district, aa)
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(key)
+
     return result

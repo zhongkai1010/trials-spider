@@ -46,14 +46,20 @@ def fetch_all_names_range(
     return rows if rows else []
 
 
-def count_cn_match_candidates(db: SQLiteClient) -> int:
-    """统计 trials_institution_names 中用于 cn_match 的候选记录数。
+def count_candidates(
+    db: SQLiteClient,
+    *,
+    category: str,
+    is_manual: int = 0,
+) -> int:
+    """按条件统计候选记录数。
 
-    规则：category=cn_pure 且 is_manual=0。
+    典型用法：
+    - cn_match / cn_similarity 候选集：category="cn_pure", is_manual=0
     """
     rows = db.query(
-        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ? AND is_manual = 0",
-        ("cn_pure",),
+        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ? AND is_manual = ?",
+        (category, is_manual),
     )
     if not rows:
         return 0
@@ -63,15 +69,15 @@ def count_cn_match_candidates(db: SQLiteClient) -> int:
         return 0
 
 
-def fetch_cn_match_candidates_range(
+def fetch_candidates_range(
     db: SQLiteClient,
     offset: int,
     limit: int,
+    *,
+    category: str,
+    is_manual: int = 0,
 ) -> List[Dict[str, Any]]:
-    """分页查询 cn_match 候选记录。
-
-    规则：category=cn_pure 且 is_manual=0。
-    """
+    """按条件分页查询候选记录（按 id 排序）。"""
     query_sql = f"""
         SELECT id, name, clean_name, category,
                country, province, city, district, address,
@@ -79,33 +85,55 @@ def fetch_cn_match_candidates_range(
                created_at, updated_at
         FROM {_TABLE}
         WHERE category = ?
-          AND is_manual = 0
+          AND is_manual = ?
         ORDER BY id
         LIMIT ? OFFSET ?
     """
-    rows = db.query(query_sql, ("cn_pure", limit, offset))
+    rows = db.query(query_sql, (category, is_manual, limit, offset))
     return rows if rows else []
 
 
-def count_cn_similarity_candidates(db: SQLiteClient) -> int:
-    """统计 trials_institution_names 中用于 cn_similarity 的候选记录数。
-
-    规则：category=cn_pure 且 is_manual=0。
-    """
-    # 与 cn_match 候选集一致，但保持独立函数名便于语义区分
-    return count_cn_match_candidates(db)
-
-
-def fetch_cn_similarity_candidates_range(
+def update_location_fields(
     db: SQLiteClient,
-    offset: int,
-    limit: int,
-) -> List[Dict[str, Any]]:
-    """分页查询 cn_similarity 候选记录。
+    *,
+    record_id: int,
+    country: Optional[str] = None,
+    province: Optional[str] = None,
+    city: Optional[str] = None,
+    district: Optional[str] = None,
+    only_when_not_manual: bool = True,
+) -> int:
+    """回写 country/province/city/district（仅当传入值非 None 时覆盖）。
 
-    规则：category=cn_pure 且 is_manual=0。
+    Args:
+        db: SQLite 客户端
+        record_id: trials_institution_names.id
+        country/province/city/district: 要写入的字段（None 表示不覆盖该字段）
+        only_when_not_manual: True 时仅更新 is_manual=0 的记录（默认 True）
+
+    Returns:
+        int: 是否执行更新（0/1）
     """
-    return fetch_cn_match_candidates_range(db, offset, limit)
+    if not (country or province or city or district):
+        return 0
+
+    where_manual = " AND is_manual = 0" if only_when_not_manual else ""
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET
+            country = COALESCE(?, country),
+            province = COALESCE(?, province),
+            city = COALESCE(?, city),
+            district = COALESCE(?, district),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        {where_manual}
+        """,
+        (country, province, city, district, record_id),
+    )
+    # sqlite3 cursor.rowcount 在某些情况下不可靠；这里按“尝试回写一次”计为更新
+    return 1
 
 
 def update_name_clean_name(

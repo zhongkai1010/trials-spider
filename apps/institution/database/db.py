@@ -170,8 +170,69 @@ def create_trials_benchmark_institutions_table(
             logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
+def create_trials_institution_similarity_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 trials_institution_similarity 表(如果不存在)，并创建必要索引。"""
+    table_name = "trials_institution_similarity"
+
+    table_exists_before = db.table_exists(table_name)
+    if table_exists_before:
+        logger.info("  表 %s 已存在", table_name)
+    else:
+        logger.info("  表 %s 不存在，将创建", table_name)
+
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS trials_institution_similarity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_name TEXT NOT NULL,
+        source_name_len INTEGER,
+        source_province TEXT,
+        source_city TEXT,
+        source_district TEXT,
+        target_name TEXT NOT NULL,
+        target_name_len INTEGER,
+        target_province TEXT,
+        target_city TEXT,
+        target_district TEXT,
+        similarity REAL,
+        source TEXT,
+        third_party_id TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP,
+        target_id INTEGER
+    )
+    """
+    table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
+
+    if table_created:
+        logger.info("  表 %s 创建成功", table_name)
+    else:
+        logger.info("  表 %s 已存在，跳过创建", table_name)
+
+    table_exists_after = db.table_exists(table_name)
+    if table_exists_after:
+        logger.info("  表 %s 验证成功，已存在", table_name)
+    else:
+        logger.error("  表 %s 验证失败，表不存在", table_name)
+
+    # 索引：按 third_party_id 加速查询/去重分析
+    indexes = [
+        (
+            f"idx_{table_name}_third_party_id",
+            f"CREATE INDEX IF NOT EXISTS idx_{table_name}_third_party_id "
+            f"ON {table_name}(third_party_id)",
+        ),
+    ]
+    for index_name, sql in indexes:
+        try:
+            db.execute_and_commit(sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
+
 table_creators = [
     create_trials_areas_table,
     create_trials_institution_names_table,
     create_trials_benchmark_institutions_table,
+    create_trials_institution_similarity_table,
 ]

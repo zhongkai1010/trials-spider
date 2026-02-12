@@ -8,7 +8,37 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from common.sqlite import SQLiteClient
+from common.database import SQLiteClient
+
+
+def ensure_trials_areas_table(db: SQLiteClient) -> None:
+    """确保 trials_areas 表存在（若不存在则创建）。
+
+    说明：
+    - areas 导入程序写入 trials_areas
+    - cfdi 等模块也会从 trials_areas 查询省市区
+    """
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS trials_areas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        country TEXT NOT NULL,
+        province TEXT,
+        city TEXT,
+        district TEXT,
+        code TEXT,
+        level INTEGER NOT NULL DEFAULT 1,
+        parent_id INTEGER,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        full_name TEXT,
+        UNIQUE (country, province, city, district)
+    )
+    """
+    db.execute(create_table_sql)
+    db.commit()
+    # 常用索引：code（用于 parent_id 回填、快速查找）
+    db.execute("CREATE INDEX IF NOT EXISTS idx_trials_areas_code ON trials_areas(code)")
+    db.commit()
 
 
 def load_areas_from_json(json_path: Path) -> List[Dict]:
@@ -156,7 +186,7 @@ def parse_and_insert_areas(
     # 批量插入记录
     if records_to_insert:
         insert_sql = """
-            INSERT OR IGNORE INTO map_areas
+            INSERT OR IGNORE INTO trials_areas
             (country, province, city, district, code, level, parent_id, full_name)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
@@ -196,7 +226,7 @@ def parse_and_insert_areas(
                     traceback.print_exc()
 
         # 查询所有记录的 code 和 id 映射
-        query_sql = "SELECT id, code FROM map_areas WHERE code IS NOT NULL"
+        query_sql = "SELECT id, code FROM trials_areas WHERE code IS NOT NULL"
         rows = db.query(query_sql)
         code_to_id: Dict[str, int] = {}
         for row in rows:
@@ -211,7 +241,7 @@ def parse_and_insert_areas(
             if record["parent_adcode"] and str(record["parent_adcode"]) in code_to_id
         ]
         if update_records:
-            update_sql = "UPDATE map_areas SET parent_id = ? WHERE code = ?"
+            update_sql = "UPDATE trials_areas SET parent_id = ? WHERE code = ?"
             try:
                 for record in update_records:
                     parent_code = str(record["parent_adcode"])

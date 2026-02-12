@@ -224,7 +224,7 @@ def get_institutions_without_city_or_district(db: SQLiteClient) -> list[dict]:
 
 
 def get_area_info_by_district(db: SQLiteClient, district: str) -> Optional[dict]:
-    """从 map_areas 表查询省市区信息
+    """从 trials_areas 表查询省市区信息
 
     Args:
         db: SQLite 客户端对象
@@ -235,7 +235,7 @@ def get_area_info_by_district(db: SQLiteClient, district: str) -> Optional[dict]
     """
     query_sql = """
     SELECT province, city, district
-    FROM map_areas
+    FROM trials_areas
     WHERE district = ?
     LIMIT 1
     """

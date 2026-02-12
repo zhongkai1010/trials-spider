@@ -19,7 +19,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(CDE_ROOT))
 
 # 以下 import 依赖 sys.path 注入 apps/cde，故置于 path 设置之后
-from common.sqlite import DatabaseConfig, SQLiteClient  # noqa: E402
+from common.database import DatabaseConfig, SQLiteClient  # noqa: E402
 from database.institution import upsert_cde_trials_institution  # noqa: E402  # type: ignore
 from utils.extract import extract_institutions  # noqa: E402  # type: ignore
 

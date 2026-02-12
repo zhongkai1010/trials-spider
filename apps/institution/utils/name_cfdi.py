@@ -1,6 +1,3 @@
-from apps.institution.utils.name import normalize_name
-
-
 def split_name_to_aliases(institution_name: str) -> list[str]:
     """将机构名称中的 、（）() 替换为空格后按空格拆分，保留长度大于 4 个字符的片段。
 
@@ -10,8 +7,8 @@ def split_name_to_aliases(institution_name: str) -> list[str]:
     if not text:
         return []
 
-    # 将 、（）() 替换为空格
-    for ch in ("、", "（", "）", "(", ")"):
+    # 将 、（）() 以及中点符号 "·" 替换为空格
+    for ch in ("、", "（", "）", "(", ")", "·"):
         text = text.replace(ch, " ")
 
     # 按空格拆分，去除首尾空白，保留长度 > 4 且不含噪声词的片段

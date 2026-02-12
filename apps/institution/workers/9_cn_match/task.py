@@ -16,7 +16,7 @@ from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
 from database.trials_benchmark_institutions import find_matching_benchmark
 from database.trials_institution_names import (
-    fetch_cn_match_candidates_range,
+    fetch_candidates_range,
     update_name_location_and_manual,
 )
 from utils.config import CleansingConfig
@@ -70,7 +70,7 @@ def task(
             config.database_path,
             DatabaseConfig(use_wal_mode=config.use_wal_mode, create_if_not_exists=False),
         )
-        rows = fetch_cn_match_candidates_range(db_client, start_idx, total)
+        rows = fetch_candidates_range(db_client, start_idx, total, category="cn_pure", is_manual=0)
 
         for row in rows:
             try:

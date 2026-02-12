@@ -19,9 +19,8 @@ from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.trials_benchmark_institutions import fetch_all_benchmark_clean_names
-from database.trials_institution_names import count_cn_similarity_candidates
-from database.trials_institution_similarity import ensure_similarity_indexes
+from database.trials_benchmark_institutions import fetch_all_benchmark_names_with_region_and_id
+from database.trials_institution_names import count_candidates
 from utils.config import load_cn_similarity_config
 
 from .task import task
@@ -51,11 +50,10 @@ def _run(
 
     # region 步骤2: 获取需要处理的记录总数
 
-    logger.info("步骤2: 预加载 benchmark clean_name 列表")
+    logger.info("步骤2: 预加载 benchmark 名称与地区信息")
     db = SQLiteClient(similarity_config.database_path, similarity_config)
     try:
-        ensure_similarity_indexes(db)
-        benchmark_clean_names = fetch_all_benchmark_clean_names(db)
+        benchmark_pairs = fetch_all_benchmark_names_with_region_and_id(db)
     except Exception as e:
         logger.error("  查询失败: %s", e)
         try:
@@ -69,14 +67,29 @@ def _run(
         except Exception:
             pass
 
-    logger.info("  benchmark clean_name 数量: %d", len(benchmark_clean_names))
+    # province -> names，及 name -> (id, province, city, district)
+    benchmark_clean_names_by_province: dict[str, list[str]] = {}
+    benchmark_clean_names_all: list[str] = []
+    benchmark_region_by_name: dict[str, tuple[int, str, str, str]] = {}
+    seen_all: set[str] = set()
+    for bid, province, city, district, name in benchmark_pairs:
+        benchmark_region_by_name[name] = (bid, province, city, district)
+        if province not in benchmark_clean_names_by_province:
+            benchmark_clean_names_by_province[province] = []
+        benchmark_clean_names_by_province[province].append(name)
+        if name not in seen_all:
+            seen_all.add(name)
+            benchmark_clean_names_all.append(name)
+
+    logger.info("  benchmark 名称数量(全量去重): %d", len(benchmark_clean_names_all))
+    logger.info("  benchmark province 桶数量: %d", len(benchmark_clean_names_by_province))
     logger.info(
         "  写入阈值 min_similarity_to_insert: %.4f (0.0~1.0; 0.0=不过滤)",
         getattr(similarity_config, "min_similarity_to_insert", 0.0),
     )
     logger.info("-" * 60)
 
-    if not benchmark_clean_names:
+    if not benchmark_clean_names_all:
         return {"ok": True, "total": 0, "processed": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     # endregion
@@ -86,7 +99,7 @@ def _run(
     logger.info("步骤3: 获取候选记录总数（category=cn_pure 且 is_manual=0）")
     db = SQLiteClient(similarity_config.database_path, similarity_config)
     try:
-        total_rows = count_cn_similarity_candidates(db)
+        total_rows = count_candidates(db, category="cn_pure", is_manual=0)
     except Exception as e:
         logger.error("  查询失败: %s", e)
         try:
@@ -145,7 +158,9 @@ def _run(
                     i,
                     similarity_config,
                     logger,
-                    benchmark_clean_names=benchmark_clean_names,
+                    benchmark_clean_names_by_province=benchmark_clean_names_by_province,
+                    benchmark_clean_names_all=benchmark_clean_names_all,
+                    benchmark_region_by_name=benchmark_region_by_name,
                     position=i - 1,
                     worker_name=worker_name,
                     pbar_lock=pbar_lock,

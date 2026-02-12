@@ -11,7 +11,10 @@
 7. 7_none_lang_cleansing - 无语言名称清洗
 8. 8_classify - 数据分类（按 category 分发到拆分表）
 9. 9_cn_match - 中文匹配
-10. 10_cn_similarity - 中文相似度匹配
+10. 10_cn_address - 中文地址解析
+11. 11_cn_similarity - 中文相似度匹配
+12. 12_cn_classification - 中文机构分类
+13. 13_cn_api - 中文机构 API
 """
 
 import os
@@ -22,6 +25,7 @@ from apps.institution.database.db import (
     create_trials_areas_table,
     create_trials_benchmark_institutions_table,
     create_trials_institution_names_table,
+    create_trials_institution_similarity_table,
 )
 from common.config import load_config
 from common.log import load_log_config, setup_logger_from_config
@@ -32,7 +36,10 @@ from workers.classify import run as run_classify  # type: ignore
 from workers.cn_match import run as run_cn_match  # type: ignore
 from workers.cn_eng_mixed_cleansing import run as run_cn_eng_mixed_cleansing  # type: ignore
 from workers.cn_pure_cleansing import run as run_cn_pure_cleansing  # type: ignore
+from workers.cn_address import run as run_cn_address  # type: ignore
 from workers.cn_similarity import run as run_cn_similarity  # type: ignore
+from workers.cn_classification import run as run_cn_classification  # type: ignore
+from workers.cn_api import run as run_cn_api  # type: ignore
 from workers.ctr import run as run_ctr  # type: ignore
 from workers.eng_pure_cleansing import run as run_eng_pure_cleansing  # type: ignore
 from workers.none_lang_cleansing import run as run_none_lang_cleansing  # type: ignore
@@ -60,6 +67,7 @@ def main():
         create_trials_areas_table,
         create_trials_institution_names_table,
         create_trials_benchmark_institutions_table,
+        create_trials_institution_similarity_table,
     ]
     logger.info("  初始化数据库表结构")
     run_with_database(config, table_creators, logger)
@@ -75,7 +83,10 @@ def main():
         ("none_lang_cleansing", run_none_lang_cleansing, True),
         ("classify", run_classify, True),
         ("cn_match", run_cn_match, True),
+        ("cn_address", run_cn_address, True),
         ("cn_similarity", run_cn_similarity, True),
+        ("cn_classification", run_cn_classification, True),
+        ("cn_api", run_cn_api, True),
     ]
 
     for section, run_func, add_blank_lines in workers:

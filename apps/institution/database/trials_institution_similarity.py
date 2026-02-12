@@ -23,7 +23,17 @@ def insert_similarity_rows(
 ) -> int:
     """批量插入相似度结果。
 
-    参数 rows 每项为：(source_name, target_name, similarity, source, third_party_id)
+    参数 rows 每项为：
+        (source_name,
+         source_name_len,
+         source_province, source_city, source_district,
+         target_name,
+         target_name_len,
+         target_province, target_city, target_district,
+         similarity,
+         source,
+         third_party_id,
+         target_id)
     """
     # SQLiteClient.executemany 的类型签名要求 list[tuple|list|dict]。
     # 这里统一转成 tuple，避免 list[Sequence[object]] 的不兼容类型问题。
@@ -33,8 +43,21 @@ def insert_similarity_rows(
 
     sql = f"""
         INSERT INTO {_TABLE} (
-            source_name, target_name, similarity, source, third_party_id
-        ) VALUES (?, ?, ?, ?, ?)
+            source_name,
+            source_name_len,
+            source_province,
+            source_city,
+            source_district,
+            target_name,
+            target_name_len,
+            target_province,
+            target_city,
+            target_district,
+            similarity,
+            source,
+            third_party_id,
+            target_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     def _op() -> None:
