@@ -14,10 +14,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from apps.cde.constants import LAST_UPDATED_COUNT_KEY
 from common.file import read_status_value
 from common.log import (
-    load_log_config,
     remove_console_handlers,
     restore_handlers_form_section,
-    restore_handlers_from_config,
 )
 from common.thread import split_tasks
 from common.worker import worker_run

@@ -6,9 +6,17 @@
 
 import queue
 import re
+import warnings
 from typing import Any, List, Optional, Tuple
 
-import zhconv
+with warnings.catch_warnings():
+    # Python 3.14+ 下，zhconv 依赖的 pkg_resources 会触发弃用告警；不影响运行但会污染日志输出
+    warnings.filterwarnings(
+        "ignore",
+        message=r"pkg_resources is deprecated as an API\..*",
+        category=UserWarning,
+    )
+    import zhconv
 
 from common.address import parse_address
 

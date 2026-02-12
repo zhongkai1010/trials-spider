@@ -1,8 +1,8 @@
-"""中文地址处理 run 模块。
+"""中文匹配 run 模块。
 
 职责：
 1. 加载配置和初始化
-2. 获取 trials_institution_names 中 category=cn_pure 的记录总数
+2. 获取 cn_match 候选记录总数（category=cn_pure 且 is_manual=0）
 3. 根据线程数和处理条数划分任务范围
 4. 开启多线程池按任务范围处理
 5. 汇总结果
@@ -18,8 +18,8 @@ from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.trials_institution_cn_pure_names import count_cn_pure_names
-from utils.config import load_cn_address_config
+from database.trials_institution_names import count_cn_match_candidates
+from utils.config import load_cn_match_config
 
 from .task import task
 
@@ -29,29 +29,29 @@ def _run(
     config: ConfigParser,
     logger: logging.Logger,
 ) -> Dict[str, int | bool]:
-    """中文地址处理主流程。"""
+    """中文匹配主流程。"""
 
     # region 步骤1: 加载配置和初始化
 
     logger.info("步骤1: 加载配置和初始化")
     try:
-        address_config = load_cn_address_config(config, logger)
+        match_config = load_cn_match_config(config, logger)
     except Exception as e:
         logger.error("  加载配置失败: %s", e)
         return {"ok": False, "total": 0, "processed": 0, "updated": 0, "skipped": 0, "error": 0}
 
-    log_config = load_log_config(config, section, log_filename=address_config.log_filename)
-    logger.info("  数据库路径: %s", address_config.database_path)
+    log_config = load_log_config(config, section, log_filename=match_config.log_filename)
+    logger.info("  数据库路径: %s", match_config.database_path)
     logger.info("-" * 60)
 
     # endregion
 
     # region 步骤2: 获取需要处理的记录总数
 
-    logger.info("步骤2: 获取 trials_institution_names 中 category=cn_pure 的记录总数")
-    db = SQLiteClient(address_config.database_path, address_config)
+    logger.info("步骤2: 获取 cn_match 候选记录总数（category=cn_pure 且 is_manual=0）")
+    db = SQLiteClient(match_config.database_path, match_config)
     try:
-        total_rows = count_cn_pure_names(db)
+        total_rows = count_cn_match_candidates(db)
     except Exception as e:
         logger.error("  查询失败: %s", e)
         try:
@@ -76,7 +76,7 @@ def _run(
     # region 步骤3: 根据线程数和处理条数划分任务范围
 
     logger.info("步骤3: 根据线程数和处理条数划分任务范围")
-    thread_count = max(1, address_config.thread_count)
+    thread_count = max(1, match_config.thread_count)
     logger.info("  线程数: %d", thread_count)
 
     task_ranges = split_tasks(total_rows, thread_count)
@@ -91,7 +91,7 @@ def _run(
     # region 步骤4: 开启多线程池按任务范围处理
 
     logger.info("步骤4: 开启多线程池按任务范围处理")
-    worker_name = getattr(address_config, "name", "") or "中文地址处理"
+    worker_name = getattr(match_config, "name", "") or "中文匹配"
     remove_console_handlers(logger)
 
     processed = 0
@@ -108,7 +108,7 @@ def _run(
                     start_idx,
                     end_idx,
                     i,
-                    address_config,
+                    match_config,
                     logger,
                     position=i - 1,
                     worker_name=worker_name,
@@ -158,5 +158,5 @@ def run(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> Dict[str, int | bool]:
-    """中文地址处理 run 入口，供 worker_main_run 调用。"""
+    """中文匹配 run 入口，供 worker_main_run 调用。"""
     return worker_run(section, config, run_func=_run, logger=logger)

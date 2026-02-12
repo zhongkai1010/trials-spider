@@ -107,6 +107,8 @@ def load_update_config(
     thread_count = max(1, config.getint("update", "thread_count", fallback=1))
     file_batch_size = max(1, config.getint("update", "file_batch_size", fallback=100))
     max_refresh_retries = config.getint("update", "max_refresh_retries", fallback=2)
+    max_errors = config.getint("update", "max_errors", fallback=20)
+    max_browser_restarts = config.getint("update", "max_browser_restarts", fallback=3)
 
     cfg = UpdateConfig(
         **asdict(cde_cfg),
@@ -117,6 +119,8 @@ def load_update_config(
         thread_count=thread_count,
         file_batch_size=file_batch_size,
         max_refresh_retries=max_refresh_retries,
+        max_errors=max_errors,
+        max_browser_restarts=max_browser_restarts,
     )
     if logger:
         logger.info("  任务名称: %s", cfg.name)
@@ -125,6 +129,8 @@ def load_update_config(
         logger.info("  并发数: %d", cfg.thread_count)
         logger.info("  文件批量保存条数: %d", cfg.file_batch_size)
         logger.info("  最大刷新重试次数: %d", cfg.max_refresh_retries)
+        logger.info("  最大错误数: %d", cfg.max_errors)
+        logger.info("  浏览器重启次数: %d", cfg.max_browser_restarts)
     return cfg
 
 
@@ -247,7 +253,6 @@ def load_investigator_config(
 
     name = config.get("investigator", "name", fallback="研究者提取")
     thread_count = max(1, config.getint("investigator", "thread_count", fallback=1))
-
 
     cfg = InvestigatorConfig(
         **asdict(db_cfg),

@@ -147,7 +147,7 @@ def task_medical_device(
     """
     logger.info(f"  线程 {thread_id} 开始处理医疗器械数据更新: start_index={start_index}, limit={limit}")
 
-    download_path_abs = Path(update_config.save_dir).resolve()
+    download_path_abs = Path(update_config.download_dir).resolve()
     thread_db = SQLiteClient(update_config.database_path, update_config)
 
     thread_pbar = None

@@ -13,10 +13,10 @@ from typing import Dict, Optional
 
 from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
-from database.trials_institution_cn_eng_mixed_names import (
+from database.names.trials_institution_cn_eng_mixed_names import (
     fetch_cn_eng_mixed_names_range,
-    update_cn_eng_mixed_name_clean_name,
 )
+from database.trials_institution_names import update_name_clean_name
 from utils.config import CleansingConfig
 from utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
 
@@ -90,7 +90,7 @@ def task(
 
                 # ── 第3步：若 clean_name 有变化，回写数据库 ──
                 if new_clean_name != old_clean_name:
-                    update_cn_eng_mixed_name_clean_name(db_client, record_id, new_clean_name)
+                    update_name_clean_name(db_client, record_id, new_clean_name)
                     stats["updated"] += 1
                 else:
                     stats["skipped"] += 1

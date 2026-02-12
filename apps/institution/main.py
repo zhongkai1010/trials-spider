@@ -10,7 +10,7 @@
 6. 6_eng_pure_cleansing - 纯英文名称清洗
 7. 7_none_lang_cleansing - 无语言名称清洗
 8. 8_classify - 数据分类（按 category 分发到拆分表）
-9. 9_cn_address - 中文地址处理
+9. 9_cn_match - 中文匹配
 10. 10_cn_similarity - 中文相似度匹配
 """
 
@@ -29,7 +29,7 @@ from common.worker import run_with_database, worker_mian_run
 from workers.cde import run as run_cde  # type: ignore
 from workers.cfdi import run as run_cfdi  # type: ignore
 from workers.classify import run as run_classify  # type: ignore
-from workers.cn_address import run as run_cn_address  # type: ignore
+from workers.cn_match import run as run_cn_match  # type: ignore
 from workers.cn_eng_mixed_cleansing import run as run_cn_eng_mixed_cleansing  # type: ignore
 from workers.cn_pure_cleansing import run as run_cn_pure_cleansing  # type: ignore
 from workers.cn_similarity import run as run_cn_similarity  # type: ignore
@@ -74,7 +74,7 @@ def main():
         ("eng_pure_cleansing", run_eng_pure_cleansing, True),
         ("none_lang_cleansing", run_none_lang_cleansing, True),
         ("classify", run_classify, True),
-        ("cn_address", run_cn_address, True),
+        ("cn_match", run_cn_match, True),
         ("cn_similarity", run_cn_similarity, True),
     ]
 

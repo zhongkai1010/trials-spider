@@ -18,7 +18,7 @@ from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.trials_institution_eng_pure_names import count_eng_pure_names
+from database.names.trials_institution_eng_pure_names import count_eng_pure_names
 from utils.config import load_eng_pure_cleansing_config
 
 from .task import task

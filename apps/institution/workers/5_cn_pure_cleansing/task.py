@@ -9,20 +9,16 @@
 
 import logging
 import threading
-from typing import Dict, List, Optional
+from collections.abc import Sequence
 
 from apps.institution.utils.config import CleansingConfig
 from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
-from database.trials_institution_cn_pure_names import (
+from database.names.trials_institution_cn_pure_names import (
     fetch_cn_pure_names_range,
-    update_cn_pure_name_clean_name,
 )
-from utils.name_cn_pure import (
-    DEFAULT_SEPARATORS,
-    fix_missing_medical_char_before_yuan,
-    process_clean_name_by_separators,
-)
+from database.trials_institution_names import update_name_clean_name
+from utils.name_cn_pure import DEFAULT_SEPARATORS, clean_cn_pure_name
 
 
 def task(
@@ -34,9 +30,9 @@ def task(
     *,
     position: int = 0,
     worker_name: str = "CN_PURE清理",
-    separators: Optional[List[str]] = None,
-    pbar_lock: Optional[threading.Lock] = None,
-) -> Dict[str, int]:
+    separators: Sequence[str] | None = None,
+    pbar_lock: threading.Lock | None = None,
+) -> dict[str, int]:
     """处理指定区间的 CN_PURE 记录，清理 clean_name。
 
     处理流程（每行）：
@@ -84,12 +80,11 @@ def task(
                     continue
 
                 # ── 第2步：缺字修复 + 按分隔符处理 ──
-                new_clean_name = fix_missing_medical_char_before_yuan(old_clean_name)
-                new_clean_name = process_clean_name_by_separators(new_clean_name, separators)
+                new_clean_name = clean_cn_pure_name(old_clean_name, separators=separators)
 
                 # ── 第3步：若 clean_name 有变化，回写数据库 ──
                 if new_clean_name != old_clean_name:
-                    update_cn_pure_name_clean_name(db_client, record_id, new_clean_name)
+                    update_name_clean_name(db_client, record_id, new_clean_name)
                     stats["updated"] += 1
                 else:
                     stats["skipped"] += 1
@@ -99,7 +94,7 @@ def task(
                 stats["error"] += 1
                 stats["processed"] += 1
                 logger.error(
-                    "CN_PURE clean_name 处理失败: id=%s, clean_name=%s, error=%s",
+                    "  CN_PURE clean_name 处理失败: id=%s, clean_name=%s, error=%s",
                     row.get("id"),
                     row.get("clean_name"),
                     e,
@@ -109,7 +104,7 @@ def task(
                 pbar.update(1)
     except Exception as e:
         logger.error(
-            "CN_PURE 子线程处理失败: start=%d end=%d, error=%s",
+            "  CN_PURE 子线程处理失败: start=%d end=%d, error=%s",
             start_idx,
             end_idx,
             e,

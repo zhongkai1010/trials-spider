@@ -9,36 +9,16 @@
 
 import logging
 import threading
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from apps.institution.utils.config import CleansingConfig
 from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
-from database.trials_institution_none_lang_names import fetch_none_lang_names_range
-
-
-def _process_none_lang_row(
-    logger: logging.Logger,
-    db_client: SQLiteClient,
-    row: Dict[str, Any],
-) -> Dict[str, int]:
-    """处理单行 none_lang 数据，返回处理统计。"""
-    stats = {"processed": 0, "updated": 0, "skipped": 0, "error": 0}
-    try:
-        # TODO: 实现具体的无语言名称清洗逻辑
-        stats["skipped"] += 1
-        stats["processed"] += 1
-    except Exception as e:
-        stats["error"] += 1
-        stats["processed"] += 1
-        logger.error(
-            "NONE_LANG 处理失败: id=%s, name=%s, error=%s",
-            row.get("id"),
-            row.get("name"),
-            e,
-            exc_info=True,
-        )
-    return stats
+from database.names.trials_institution_none_lang_names import (
+    fetch_none_lang_names_range,
+)
+from database.trials_institution_names import update_name_clean_name
+from utils.name_none_lang import clean_none_lang_name
 
 
 def task(
@@ -51,21 +31,13 @@ def task(
     position: int = 0,
     worker_name: str = "无语言清洗",
     pbar_lock: Optional[threading.Lock] = None,
-) -> Dict[str, int]:
-    """处理指定区间的 none_lang 记录。
+) -> dict[str, int]:
+    """处理指定区间的 NONE_LANG 记录，清理 clean_name。
 
-    Args:
-        start_idx: 起始索引（包含）
-        end_idx: 结束索引（包含）
-        thread_id: 线程ID（用于日志）
-        config: 清理配置对象
-        logger: 日志对象
-        position: 进度条位置
-        worker_name: 进度条名称
-        pbar_lock: 进度条线程锁
-
-    Returns:
-        包含 processed, updated, skipped, error 的字典
+    处理流程（每行）：
+    1. 读取 clean_name，为空或 is_manual=1 则跳过
+    2. 调用 `clean_none_lang_name` 做统一清洗（当前版本为空实现）
+    3. 若 clean_name 有变化，回写数据库
     """
     _lock = pbar_lock if pbar_lock is not None else threading.Lock()
     db_client: SQLiteClient | None = None
@@ -87,9 +59,43 @@ def task(
         rows = fetch_none_lang_names_range(db_client, start_idx, total)
 
         for row in rows:
-            row_stats = _process_none_lang_row(logger, db_client, row)
-            for key in stats:
-                stats[key] += row_stats.get(key, 0)
+            try:
+                record_id_raw = row.get("id")
+                if record_id_raw is None:
+                    raise ValueError("记录缺少 id 字段")
+                record_id = int(record_id_raw)
+
+                # ── 第1步：读取 clean_name，为空或 is_manual=1 则跳过 ──
+                is_manual = row.get("is_manual", 0)
+                old_clean_name = str(row.get("clean_name") or "")
+                if not old_clean_name.strip() or is_manual == 1:
+                    stats["skipped"] += 1
+                    stats["processed"] += 1
+                    with _lock:
+                        pbar.update(1)
+                    continue
+
+                # ── 第2步：统一清洗入口（暂时空实现） ──
+                new_clean_name = clean_none_lang_name(old_clean_name)
+
+                # ── 第3步：若 clean_name 有变化，回写数据库 ──
+                if new_clean_name != old_clean_name:
+                    update_name_clean_name(db_client, record_id, new_clean_name)
+                    stats["updated"] += 1
+                else:
+                    stats["skipped"] += 1
+
+                stats["processed"] += 1
+            except Exception as e:
+                stats["error"] += 1
+                stats["processed"] += 1
+                logger.error(
+                    "  NONE_LANG clean_name 处理失败: id=%s, clean_name=%s, error=%s",
+                    row.get("id"),
+                    row.get("clean_name"),
+                    e,
+                    exc_info=True,
+                )
             with _lock:
                 pbar.update(1)
     except Exception as e:

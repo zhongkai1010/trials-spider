@@ -15,7 +15,8 @@ def main() -> None:
     """主函数：执行数据分类任务的入口点。"""
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     worker_main(
-        section="8_classify",
+        # 配置文件中的 section 使用别名 "classify"（目录名为 8_classify）
+        section="classify",
         config_path=config_path,
         run_func=run,
         desc="数据分类",

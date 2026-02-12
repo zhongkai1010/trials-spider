@@ -4,7 +4,7 @@ import time
 from configparser import ConfigParser
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, TypeVar, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, TypeVar, Union
 
 from common.constants import (
     DATABASE_BUSY_TIMEOUT_MS,
@@ -193,7 +193,11 @@ class SQLiteClient:
             raise last_err
         raise RuntimeError("execute: unexpected state")
 
-    def executemany(self, sql: str, seq_of_params: List[Union[List, Tuple, Dict]]) -> sqlite3.Cursor:
+    def executemany(
+        self,
+        sql: str,
+        seq_of_params: Sequence[Union[Sequence[Any], Dict[Any, Any]]],
+    ) -> sqlite3.Cursor:
         """
         批量执行参数化 SQL 语句
         Args:

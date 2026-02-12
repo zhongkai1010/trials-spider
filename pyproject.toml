@@ -18,6 +18,7 @@ dependencies = [
     "requests",
     "types-requests",
     "zhconv",
+    "rapidfuzz",
     "aiohttp",
     "cpca",
     "deepdiff",

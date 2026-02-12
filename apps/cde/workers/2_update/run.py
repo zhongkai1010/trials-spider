@@ -13,6 +13,7 @@
 
 import asyncio
 import logging
+import shutil
 from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -138,8 +139,25 @@ async def _run_async(
     # region 步骤4 计算需要处理的个数
 
     logger.info("步骤4: 计算需要处理的个数")
+
     handle_count = update_config.max_quantity
+
+    if handle_count == -1:
+        download_path = Path(update_config.download_dir)
+        if download_path.exists():
+            logger.info("配置 max_quantity=-1，清空下载目录: %s", download_path)
+            for item in download_path.iterdir():
+                try:
+                    if item.is_file() or item.is_symlink():
+                        item.unlink()
+                    elif item.is_dir():
+                        shutil.rmtree(item)
+                except Exception as e:
+                    logger.warning("  删除 %s 失败: %s", item, e)
+            logger.info("  下载目录已清空")
+
     logger.info("  配置需要处理的个数: %d", handle_count)
+
     if handle_count == -1:
         handle_count = raw_total_items + diff_items
         logger.info("  配置需要处理的个数为 -1,使用历史总记录数 + 增加的记录数 %d", handle_count)

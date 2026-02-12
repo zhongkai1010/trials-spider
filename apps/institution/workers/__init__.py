@@ -12,7 +12,7 @@
 6. eng_pure_cleansing - 纯英文名称清洗
 7. none_lang_cleansing - 无语言名称清洗
 8. classify - 数据分类（按 category 分发到拆分表）
-9. cn_address - 中文地址处理
+9. cn_match - 中文匹配
 10. cn_similarity - 中文相似度匹配
 """
 
@@ -30,7 +30,7 @@ _WORKER_MAP = {
     "eng_pure_cleansing": "6_eng_pure_cleansing",
     "none_lang_cleansing": "7_none_lang_cleansing",
     "classify": "8_classify",
-    "cn_address": "9_cn_address",
+    "cn_match": "9_cn_match",
     "cn_similarity": "10_cn_similarity",
 }
 
@@ -92,8 +92,8 @@ none_lang_cleansing, none_lang_cleansing_run = _import_worker("none_lang_cleansi
 # 8. classify（数据分类）
 classify, classify_run = _import_worker("classify", "8_classify")
 
-# 9. cn_address（中文地址处理）
-cn_address, cn_address_run = _import_worker("cn_address", "9_cn_address")
+# 9. cn_match（中文匹配）
+cn_match, cn_match_run = _import_worker("cn_match", "9_cn_match")
 
 # 10. cn_similarity（中文相似度匹配）
 cn_similarity, cn_similarity_run = _import_worker("cn_similarity", "10_cn_similarity")
@@ -103,12 +103,12 @@ __all__ = [
     "cfdi",
     "cde",
     "ctr",
+    "cn_match",
     "cn_eng_mixed_cleansing",
     "cn_pure_cleansing",
     "eng_pure_cleansing",
     "none_lang_cleansing",
     "classify",
-    "cn_address",
     "cn_similarity",
     "cfdi_run",
     "cde_run",
@@ -118,6 +118,6 @@ __all__ = [
     "eng_pure_cleansing_run",
     "none_lang_cleansing_run",
     "classify_run",
-    "cn_address_run",
+    "cn_match_run",
     "cn_similarity_run",
 ]

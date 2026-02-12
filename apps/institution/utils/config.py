@@ -241,20 +241,18 @@ def load_classify_config(
     return cleansing_config
 
 
-def load_cn_address_config(
+def load_cn_match_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> CleansingConfig:
-    """从 ConfigParser 加载 [cn_address] + [institution] + [database] 配置."""
+    """从 ConfigParser 加载 [cn_match] + [institution] + [database] 配置."""
     institution_cfg = load_institution_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("cn_address", "name", fallback="中文地址处理")
-    log_filename = config.get(
-        "cn_address", "log_filename", fallback="cn_address.log"
-    )
-    enabled = config.getboolean("cn_address", "enabled", fallback=True)
-    thread_count = config.getint("cn_address", "thread_count", fallback=20)
+    name = config.get("cn_match", "name", fallback="中文匹配")
+    log_filename = config.get("cn_match", "log_filename", fallback="cn_match.log")
+    enabled = config.getboolean("cn_match", "enabled", fallback=True)
+    thread_count = config.getint("cn_match", "thread_count", fallback=20)
 
     cleansing_config = CleansingConfig(
         **asdict(institution_cfg),
@@ -286,6 +284,9 @@ def load_cn_similarity_config(
     )
     enabled = config.getboolean("cn_similarity", "enabled", fallback=True)
     thread_count = config.getint("cn_similarity", "thread_count", fallback=20)
+    min_similarity_to_insert = config.getfloat(
+        "cn_similarity", "min_similarity_to_insert", fallback=0.0
+    )
 
     cleansing_config = CleansingConfig(
         **asdict(institution_cfg),
@@ -294,12 +295,17 @@ def load_cn_similarity_config(
         log_filename=log_filename,
         enabled=enabled,
         thread_count=thread_count,
+        min_similarity_to_insert=min_similarity_to_insert,
     )
     if logger:
         logger.info("  任务名称: %s", cleansing_config.name)
         logger.info("  日志文件名: %s", cleansing_config.log_filename)
         logger.info("  启用状态: %s", cleansing_config.enabled)
         logger.info("  并发线程数: %d", cleansing_config.thread_count)
+        logger.info(
+            "  最小写入相似度阈值 min_similarity_to_insert: %.4f (0.0~1.0; 0.0=不过滤)",
+            cleansing_config.min_similarity_to_insert,
+        )
     return cleansing_config
 
 

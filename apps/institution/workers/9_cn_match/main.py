@@ -1,7 +1,7 @@
-"""中文地址处理 worker 单独运行入口。
+"""中文匹配 worker 单独运行入口。
 
 单独运行方式：在 apps/institution 目录下执行
-python -m workers.9_cn_address 或 python -m workers.9_cn_address.main。
+python -m workers.9_cn_match 或 python -m workers.9_cn_match.main。
 """
 
 from pathlib import Path
@@ -12,13 +12,14 @@ from .run import run
 
 
 def main() -> None:
-    """主函数：执行中文地址处理任务的入口点。"""
+    """主函数：执行中文匹配任务的入口点。"""
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     worker_main(
-        section="9_cn_address",
+        # 配置文件中的 section 使用别名 "cn_match"（目录名为 9_cn_match）
+        section="cn_match",
         config_path=config_path,
         run_func=run,
-        desc="中文地址处理",
+        desc="中文匹配",
         encoding="utf-8",
     )
 

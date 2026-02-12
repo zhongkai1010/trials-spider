@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Optional
 
 from common.database import SQLiteClient
@@ -98,9 +99,15 @@ def find_matching_benchmark(
     if not n:
         return None
 
+    select_sql = f"""
+        SELECT name, clean_name, aliases,
+               country, province, city, district, address
+        FROM {_TABLE}
+    """
+
     # 1. clean_name 完全匹配
     rows = db.query(
-        f"SELECT clean_name FROM {_TABLE} WHERE clean_name = ? LIMIT 1",
+        f"{select_sql} WHERE clean_name = ? LIMIT 1",
         (n,),
     )
     if rows:
@@ -108,7 +115,7 @@ def find_matching_benchmark(
 
     # 2. name 完全匹配
     rows = db.query(
-        f"SELECT clean_name FROM {_TABLE} WHERE name = ? LIMIT 1",
+        f"{select_sql} WHERE name = ? LIMIT 1",
         (n,),
     )
     if rows:
@@ -120,7 +127,7 @@ def find_matching_benchmark(
     like_pattern = f'%"{n}"%'
     rows = db.query(
         f"""
-        SELECT clean_name FROM {_TABLE}
+        {select_sql}
         WHERE aliases IS NOT NULL
           AND aliases LIKE ?
         LIMIT 1
@@ -162,3 +169,46 @@ def find_address_by_clean_name(
     if rows:
         return rows[0]
     return None
+
+
+def fetch_all_benchmark_clean_names(db: SQLiteClient) -> list[str]:
+    """获取 trials_benchmark_institutions 中所有可用于匹配的名称集合（去重、去空白）。
+
+    当前包含：
+    - clean_name
+    - aliases（JSON 字符串数组）
+    """
+    rows = db.query(
+        f"""
+        SELECT clean_name, aliases
+        FROM {_TABLE}
+        """,
+    )
+    seen: set[str] = set()
+    result: list[str] = []
+    for r in rows or []:
+        # clean_name
+        s = str(r.get("clean_name") or "").strip()
+        if s and s not in seen:
+            seen.add(s)
+            result.append(s)
+
+        # aliases: JSON array string
+        aliases_raw = str(r.get("aliases") or "").strip()
+        if not aliases_raw:
+            continue
+        try:
+            parsed = json.loads(aliases_raw)
+        except Exception:
+            continue
+        if not isinstance(parsed, list):
+            continue
+        for a in parsed:
+            if not isinstance(a, str):
+                continue
+            aa = a.strip()
+            if not aa or aa in seen:
+                continue
+            seen.add(aa)
+            result.append(aa)
+    return result

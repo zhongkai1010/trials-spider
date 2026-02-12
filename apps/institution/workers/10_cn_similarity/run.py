@@ -2,10 +2,11 @@
 
 职责：
 1. 加载配置和初始化
-2. 获取 trials_institution_names 中 category=cn_pure 的记录总数
-3. 根据线程数和处理条数划分任务范围
-4. 开启多线程池按任务范围处理
-5. 汇总结果
+2. 预加载 trials_benchmark_institutions 的所有 clean_name
+3. 获取候选记录总数（trials_institution_names: category=cn_pure 且 is_manual=0）
+4. 根据线程数和处理条数划分任务范围
+5. 开启多线程池按任务范围处理
+6. 汇总结果
 """
 
 import logging
@@ -18,7 +19,9 @@ from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.trials_institution_cn_pure_names import count_cn_pure_names
+from database.trials_benchmark_institutions import fetch_all_benchmark_clean_names
+from database.trials_institution_names import count_cn_similarity_candidates
+from database.trials_institution_similarity import ensure_similarity_indexes
 from utils.config import load_cn_similarity_config
 
 from .task import task
@@ -48,34 +51,66 @@ def _run(
 
     # region 步骤2: 获取需要处理的记录总数
 
-    logger.info("步骤2: 获取 trials_institution_names 中 category=cn_pure 的记录总数")
+    logger.info("步骤2: 预加载 benchmark clean_name 列表")
     db = SQLiteClient(similarity_config.database_path, similarity_config)
     try:
-        total_rows = count_cn_pure_names(db)
+        ensure_similarity_indexes(db)
+        benchmark_clean_names = fetch_all_benchmark_clean_names(db)
     except Exception as e:
         logger.error("  查询失败: %s", e)
         try:
             db.close()
         except Exception:
             pass
-        return {"ok": False, "total": 0, "processed": 0, "matched": 0, "skipped": 0, "error": 0}
+        return {"ok": False, "total": 0, "processed": 0, "inserted": 0, "skipped": 0, "error": 0}
     finally:
         try:
             db.close()
         except Exception:
             pass
 
-    logger.info("  需要处理的记录总数: %d", total_rows)
+    logger.info("  benchmark clean_name 数量: %d", len(benchmark_clean_names))
+    logger.info(
+        "  写入阈值 min_similarity_to_insert: %.4f (0.0~1.0; 0.0=不过滤)",
+        getattr(similarity_config, "min_similarity_to_insert", 0.0),
+    )
     logger.info("-" * 60)
 
-    if total_rows <= 0:
-        return {"ok": True, "total": 0, "processed": 0, "matched": 0, "skipped": 0, "error": 0}
+    if not benchmark_clean_names:
+        return {"ok": True, "total": 0, "processed": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     # endregion
 
-    # region 步骤3: 根据线程数和处理条数划分任务范围
+    # region 步骤3: 获取候选记录总数（cn_pure & is_manual=0）
 
-    logger.info("步骤3: 根据线程数和处理条数划分任务范围")
+    logger.info("步骤3: 获取候选记录总数（category=cn_pure 且 is_manual=0）")
+    db = SQLiteClient(similarity_config.database_path, similarity_config)
+    try:
+        total_rows = count_cn_similarity_candidates(db)
+    except Exception as e:
+        logger.error("  查询失败: %s", e)
+        try:
+            db.close()
+        except Exception:
+            pass
+        return {"ok": False, "total": 0, "processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+
+    logger.info("  需要处理的候选记录总数: %d", total_rows)
+    logger.info("-" * 60)
+
+    if total_rows <= 0:
+        return {"ok": True, "total": 0, "processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    # endregion
+
+    # region 步骤4: 根据线程数和处理条数划分任务范围
+
+    logger.info("步骤4: 根据线程数和处理条数划分任务范围")
     thread_count = max(1, similarity_config.thread_count)
     logger.info("  线程数: %d", thread_count)
 
@@ -88,14 +123,14 @@ def _run(
 
     # endregion
 
-    # region 步骤4: 开启多线程池按任务范围处理
+    # region 步骤5: 开启多线程池按任务范围处理
 
-    logger.info("步骤4: 开启多线程池按任务范围处理")
+    logger.info("步骤5: 开启多线程池按任务范围处理")
     worker_name = getattr(similarity_config, "name", "") or "中文相似度匹配"
     remove_console_handlers(logger)
 
     processed = 0
-    matched = 0
+    inserted = 0
     skipped = 0
     error = 0
     pbar_lock = threading.Lock()
@@ -110,6 +145,7 @@ def _run(
                     i,
                     similarity_config,
                     logger,
+                    benchmark_clean_names=benchmark_clean_names,
                     position=i - 1,
                     worker_name=worker_name,
                     pbar_lock=pbar_lock,
@@ -119,7 +155,7 @@ def _run(
             for future in as_completed(future_map):
                 stats = future.result()
                 processed += stats.get("processed", 0)
-                matched += stats.get("matched", 0)
+                inserted += stats.get("inserted", 0)
                 skipped += stats.get("skipped", 0)
                 error += stats.get("error", 0)
     finally:
@@ -129,12 +165,12 @@ def _run(
 
     # endregion
 
-    # region 步骤5: 汇总结果
+    # region 步骤6: 汇总结果
 
-    logger.info("步骤5: 汇总结果")
+    logger.info("步骤6: 汇总结果")
     logger.info("  总处理条数: %d", total_rows)
     logger.info("  处理: %d", processed)
-    logger.info("  匹配: %d", matched)
+    logger.info("  写入相似度: %d", inserted)
     logger.info("  跳过: %d", skipped)
     logger.info("  错误数: %d", error)
     if total_rows > 0:
@@ -147,7 +183,7 @@ def _run(
         "ok": error == 0,
         "total": total_rows,
         "processed": processed,
-        "matched": matched,
+        "inserted": inserted,
         "skipped": skipped,
         "error": error,
     }

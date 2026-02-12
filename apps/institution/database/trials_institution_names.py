@@ -46,6 +46,85 @@ def fetch_all_names_range(
     return rows if rows else []
 
 
+def count_cn_match_candidates(db: SQLiteClient) -> int:
+    """统计 trials_institution_names 中用于 cn_match 的候选记录数。
+
+    规则：category=cn_pure 且 is_manual=0。
+    """
+    rows = db.query(
+        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ? AND is_manual = 0",
+        ("cn_pure",),
+    )
+    if not rows:
+        return 0
+    try:
+        return int(rows[0]["count"])
+    except (TypeError, ValueError, KeyError):
+        return 0
+
+
+def fetch_cn_match_candidates_range(
+    db: SQLiteClient,
+    offset: int,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """分页查询 cn_match 候选记录。
+
+    规则：category=cn_pure 且 is_manual=0。
+    """
+    query_sql = f"""
+        SELECT id, name, clean_name, category,
+               country, province, city, district, address,
+               source, third_party_id, is_manual,
+               created_at, updated_at
+        FROM {_TABLE}
+        WHERE category = ?
+          AND is_manual = 0
+        ORDER BY id
+        LIMIT ? OFFSET ?
+    """
+    rows = db.query(query_sql, ("cn_pure", limit, offset))
+    return rows if rows else []
+
+
+def count_cn_similarity_candidates(db: SQLiteClient) -> int:
+    """统计 trials_institution_names 中用于 cn_similarity 的候选记录数。
+
+    规则：category=cn_pure 且 is_manual=0。
+    """
+    # 与 cn_match 候选集一致，但保持独立函数名便于语义区分
+    return count_cn_match_candidates(db)
+
+
+def fetch_cn_similarity_candidates_range(
+    db: SQLiteClient,
+    offset: int,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """分页查询 cn_similarity 候选记录。
+
+    规则：category=cn_pure 且 is_manual=0。
+    """
+    return fetch_cn_match_candidates_range(db, offset, limit)
+
+
+def update_name_clean_name(
+    db: SQLiteClient,
+    record_id: int,
+    clean_name: str,
+) -> None:
+    """按 id 更新 clean_name，同时刷新 updated_at。"""
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET clean_name = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        """,
+        (clean_name, record_id),
+    )
+
+
 def update_name_category(
     db: SQLiteClient,
     record_id: int,
@@ -79,6 +158,40 @@ def update_name_clean_name_and_manual(
         WHERE id = ?
         """,
         (clean_name, is_manual, record_id),
+    )
+
+
+def update_name_location_and_manual(
+    db: SQLiteClient,
+    record_id: int,
+    *,
+    clean_name: Optional[str] = None,
+    country: Optional[str] = None,
+    province: Optional[str] = None,
+    city: Optional[str] = None,
+    district: Optional[str] = None,
+    address: Optional[str] = None,
+    is_manual: int = 1,
+) -> None:
+    """按 id 更新 clean_name + 位置信息，并置 is_manual，同时刷新 updated_at。
+
+    说明：
+    - 仅当入参字段非 None 时才覆盖；为 None 则保留原字段值（避免误清空）。
+    """
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET clean_name = COALESCE(?, clean_name),
+            country = COALESCE(?, country),
+            province = COALESCE(?, province),
+            city = COALESCE(?, city),
+            district = COALESCE(?, district),
+            address = COALESCE(?, address),
+            is_manual = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        """,
+        (clean_name, country, province, city, district, address, is_manual, record_id),
     )
 
 

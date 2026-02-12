@@ -40,6 +40,8 @@ class UpdateConfig(CDEConfig, BrowserConfig):
     thread_count: int = 1
     file_batch_size: int = 100
     max_refresh_retries: int = 2
+    max_errors: int = 20
+    max_browser_restarts: int = 3
 
 
 @dataclass
@@ -113,6 +115,7 @@ class UnregisterConfig(CDEConfig, DatabaseConfig, BrowserConfig):
 
     name: str = ""
     thread_count: int = 20
+
 
 @dataclass
 class MergeConfig(CDEConfig):
