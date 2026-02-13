@@ -27,15 +27,24 @@ def create_trials_areas_table(db: SQLiteClient, logger: logging.Logger) -> None:
     CREATE TABLE IF NOT EXISTS trials_areas (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         country TEXT NOT NULL,
+        country_code TEXT,
         province TEXT,
         city TEXT,
         district TEXT,
         code TEXT,
+        short_name TEXT,
+        full_name TEXT,
         level INTEGER NOT NULL DEFAULT 1,
         parent_id INTEGER,
+        population TEXT,
+        area TEXT,
+        area_code TEXT,
+        postal_code TEXT,
+        overview TEXT,
+        introduction TEXT,
+        summary TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        full_name TEXT,
         UNIQUE (country, province, city, district)
     )
     """

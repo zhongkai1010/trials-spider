@@ -1,0 +1,57 @@
+"""Regions Workers 包.
+
+目录按执行顺序命名，通过此文件保持统一导入路径。
+
+执行顺序：
+1. xzqh_mca - 采集全国行政区划信息
+2. quhua - 采集区划信息
+3. classification - 行政区域数据归类
+"""
+
+import sys
+from importlib import import_module
+from pathlib import Path
+
+_WORKER_MAP = {
+    "xzqh_mca": "1_xzqh_mca",
+    "quhua": "2_quhua",
+    "classification": "3_classification",
+}
+
+
+def _import_worker(old_name: str, new_dir: str):
+    """导入 worker 模块，支持目录名映射，并注册到 sys.modules."""
+    workers_dir = Path(__file__).parent
+    new_dir_path = workers_dir / new_dir
+    old_dir_path = workers_dir / old_name
+
+    if new_dir_path.exists():
+        try:
+            new_module = import_module(f".{new_dir}", package="workers")
+            sys.modules[f"workers.{old_name}"] = new_module
+            sys.modules[f"workers.{new_dir}"] = new_module
+            return new_module, new_module.run
+        except ImportError as e:
+            raise ImportError(f"无法从新目录导入 worker: {old_name} ({new_dir}) - {e}") from e
+    elif old_dir_path.exists():
+        try:
+            old_module = import_module(f".{old_name}", package="workers")
+            return old_module, old_module.run
+        except ImportError as e:
+            raise ImportError(f"无法从旧目录导入 worker: {old_name} - {e}") from e
+    else:
+        raise ImportError(f"Worker 目录不存在: {old_name} 或 {new_dir}")
+
+
+xzqh_mca, xzqh_mca_run = _import_worker("xzqh_mca", "1_xzqh_mca")
+quhua, quhua_run = _import_worker("quhua", "2_quhua")
+classification, classification_run = _import_worker("classification", "3_classification")
+
+__all__ = [
+    "xzqh_mca",
+    "quhua",
+    "classification",
+    "xzqh_mca_run",
+    "quhua_run",
+    "classification_run",
+]

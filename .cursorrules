@@ -184,6 +184,20 @@ total_processed += 1
   - 数据库初始化、表结构创建等操作统一放在 `db.py` 文件中。
   - 每个表的 CRUD 操作函数应放在对应的表文件中（如 `database/institution.py` 包含所有 `cfdi_institutions` 表的操作函数）。
 
+### 3.4 数据库操作优先使用 MCP
+- 在 Cursor/Agent 会话中执行**数据库相关操作**（查表结构、查数据、建表、改表、执行 DDL/DML 等）时，应**优先使用项目已配置的 MCP SQLite 服务**（`.cursor/mcp.json` 中的 `mcp-sqlite-spider-cde`、`mcp-sqlite-spider-ctr`、`mcp-sqlite-spider-cfdi`、`mcp-sqlite-spider-trials` 等），通过对应 MCP 的 `read_query`、`write_query`、`list_tables`、`describe_table`、`create_table` 等工具完成，而不是优先编写一次性 Python 脚本或让用户自行执行 SQL。
+- 仅在 MCP 不可用（如工具未加载、目标库未配置）或必须与业务代码同进程（如 run/task 内的正式流程）时，再使用 `common.sqlite.SQLiteClient` 或项目内 database 模块。
+
+### 3.5 建表与改表时的字段顺序
+- **创建新表**或**加字段、改字段**（含通过重建表实现列顺序调整）时，必须**重新规划并统一字段顺序**，避免随意追加导致逻辑混乱。
+- **顺序原则**（尽量合理、可读）：
+  - 主键、唯一标识放最前（如 `id`）。
+  - 业务主维度、层级关系紧接（如国家、国家编码、省、市、区县、代码、简称、全称、层级、父节点等按语义成组）。
+  - 数值/统计类（如人口、面积）、联系与编码类（区号、邮编）可成组。
+  - 长文本/描述类放后（如概况、介绍、摘要）。
+  - 审计字段放最后（如 `created_at`、`updated_at`）。
+- 若需调整已有表的列顺序，在 SQLite 中通过「建新表 → 迁移数据 → 删旧表 → 重命名」完成；同时更新所有引用该表结构的建表语句（如各工程下的 `db.py`、`utils/database.py` 中的 `CREATE TABLE`），保持与数据库实际结构一致。
+
 ## 4. 配置管理
 
 ### 4.1 配置文件读取

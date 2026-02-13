@@ -1,7 +1,7 @@
 """针对 requests 的封装
 
 提供带重试、间隔的 HTTP 请求，参数（url、headers、timeout、retry_count、request_delay）
-均由调用方传入。当前仅实现 POST（post_request），后续可扩展 GET 等。
+均由调用方传入。支持 GET（get_request）、POST（post_request）。
 """
 
 import logging
@@ -187,6 +187,46 @@ def post_request(
         url,
         logger,
         data=data,
+        params=params,
+        headers=headers,
+        timeout=timeout,
+        retry_count=retry_count,
+        request_delay=request_delay,
+    )
+    return _parse_response_json(response, url, logger)
+
+
+def get_request(
+    url: str,
+    logger: logging.Logger,
+    params: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    timeout: float = 30.0,
+    retry_count: int = 3,
+    request_delay: float = 1.0,
+) -> Dict[str, Any]:
+    """GET 请求，响应按 JSON 解析返回。
+
+    Args:
+        url: 请求 URL
+        logger: 日志记录器
+        params: URL 查询参数字典，默认为 None
+        headers: 请求头字典，默认为 None（即 {}）
+        timeout: 超时时间（秒），默认 30.0
+        retry_count: 重试次数，默认 3
+        request_delay: 重试前等待时间（秒），默认 1.0
+
+    Returns:
+        Dict[str, Any]: 响应 JSON 字典
+
+    Raises:
+        requests.RequestException: 所有重试失败时抛出最后一次请求的异常
+        ValueError: 响应无法解析为 JSON 时抛出
+    """
+    response = _request(
+        "GET",
+        url,
+        logger,
         params=params,
         headers=headers,
         timeout=timeout,

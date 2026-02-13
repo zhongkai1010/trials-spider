@@ -1,0 +1,65 @@
+"""
+地区数据采集
+
+执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一执行）。
+1. xzqh_mca - 采集全国行政区划信息
+2. quhua - 采集区划信息
+3. classification - 行政区域数据归类
+"""
+
+import os
+import sys
+from pathlib import Path
+
+from common.config import load_config
+from common.log import load_log_config, setup_logger_from_config
+from common.worker import run_with_database, worker_mian_run
+from constants import APP_NAME
+from database.db import table_creators
+from workers.classification import run as run_classification  # type: ignore
+from workers.quhua import run as run_quhua  # type: ignore
+from workers.xzqh_mca import run as run_xzqh_mca  # type: ignore
+
+
+def main() -> None:
+    """主函数：程序入口，依次调用 worker_mian_run 执行各 worker."""
+    config_path = Path(__file__).parent / "config.ini"
+    config = load_config(config_path)
+
+    log_config = load_log_config(config, name=APP_NAME, log_filename="regions.log")
+    logger = setup_logger_from_config(log_config)
+
+    logger.info("=" * 60)
+    logger.info(f"{APP_NAME} 任务开始执行")
+    logger.info("=" * 60)
+
+    logger.info("  初始化数据库表结构")
+    run_with_database(config, table_creators, logger)
+    logger.info("  数据库表结构初始化完成")
+
+    workers = [
+        ("xzqh_mca", run_xzqh_mca, True),
+        ("quhua", run_quhua, True),
+        ("classification", run_classification, True),
+    ]
+
+    for section, run_func, add_blank_lines in workers:
+        worker_mian_run(
+            section=section,
+            run_func=run_func,
+            logger=logger,
+            config=config,
+            add_blank_lines=add_blank_lines,
+        )
+
+    logger.info("=" * 60)
+    logger.info(f"{APP_NAME} 任务结束执行")
+    logger.info("=" * 60)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.stderr.write("\n程序被用户中断\n")
+        os._exit(1)
