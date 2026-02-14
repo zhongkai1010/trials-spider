@@ -8,6 +8,7 @@ from playwright.sync_api import Browser, BrowserContext, Page
 
 from common.constants import (
     BROWSER_HEADLESS,
+    BROWSER_IGNORE_HTTPS_ERRORS,
     BROWSER_LOCALE,
     BROWSER_PAGE_TIMEOUT,
     BROWSER_PERMISSIONS,
@@ -263,6 +264,9 @@ class BrowserConfig:
     """地理位置信息"""
     geolocation: Optional[Dict[str, Any]] = None
 
+    """是否忽略 HTTPS 证书错误（如证书过期、日期无效），仅在对端证书不可信时使用"""
+    ignore_https_errors: bool = False
+
 
 def load_browser_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> BrowserConfig:
     """从 ConfigParser 构建 BrowserConfig，用于兼容传入 ConfigParser 的调用方。"""
@@ -278,6 +282,9 @@ def load_browser_config(config: ConfigParser, logger: Optional[logging.Logger] =
     _perms = config.get(BROWSER_SECTION, BROWSER_PERMISSIONS, fallback="geolocation")
     browser_config.permissions = [s.strip() for s in _perms.split(",") if s.strip()] if _perms else ["geolocation"]
     browser_config.user_agent = config.get(BROWSER_SECTION, BROWSER_USER_AGENT, fallback="")
+    browser_config.ignore_https_errors = config.getboolean(
+        BROWSER_SECTION, BROWSER_IGNORE_HTTPS_ERRORS, fallback=False
+    )
     # _geo = config.get(BROWSER_SECTION, BROWSER_GEOLOCATION, fallback=None)
     # if _geo and _geo.strip():
     #     try:

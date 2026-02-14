@@ -14,7 +14,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from configparser import ConfigParser
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 from apps.chictr.database.trials_details import reset_all_is_parsed
 from apps.chictr.utils.config import load_archive_config
@@ -26,6 +26,9 @@ from common.thread import split_tasks
 from common.worker import worker_run
 
 from .task import task
+
+# 与 task.task 返回值一致：total_processed/success/error 为 int，error_details 为 List[Dict[str, str]]
+ArchiveTaskResult = Dict[str, Union[int, List[Dict[str, str]]]]
 
 
 def _run(
@@ -101,8 +104,8 @@ def _run(
     logger.info("步骤4: 开启多线程执行归档任务")
     remove_console_handlers(logger)
 
-    results: List[Dict[str, int]] = []
-    futures: List[Future[Dict[str, int]]] = []
+    results: List[ArchiveTaskResult] = []
+    futures: List[Future[ArchiveTaskResult]] = []
 
     try:
         with ThreadPoolExecutor(max_workers=thread_count) as executor:
@@ -139,9 +142,12 @@ def _run(
     # region 步骤5: 将 ctr_trials_details 全部数据 is_parsed 置为 0
 
     logger.info("步骤5: 将 ctr_trials_details 全部记录 is_parsed 置为 0")
-    total_archived = sum(int(r.get("success", 0)) for r in results)
-    total_archive_error = sum(int(r.get("error", 0)) for r in results)
-    total_archive_processed = sum(int(r.get("total_processed", 0)) for r in results)
+    def _int(v: Union[int, List[Dict[str, str]]], default: int = 0) -> int:
+        return int(v) if isinstance(v, int) else default
+
+    total_archived = sum(_int(r.get("success", 0)) for r in results)
+    total_archive_error = sum(_int(r.get("error", 0)) for r in results)
+    total_archive_processed = sum(_int(r.get("total_processed", 0)) for r in results)
 
     rows_updated = 0
     db = SQLiteClient(archive_config.database_path, archive_config)

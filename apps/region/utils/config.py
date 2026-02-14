@@ -76,17 +76,33 @@ def load_country_code_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> CountryCodeConfig:
-    """从 ConfigParser 加载 [country_code] 配置."""
+    """从 ConfigParser 加载 [country_code] + [database] + [browser] 配置."""
+    from common.browser import load_browser_config
+
+    db_cfg = load_database_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
     name = config.get("country_code", "name", fallback="国家/区划代码")
     enabled = config.getboolean("country_code", "enabled", fallback=True)
     log_filename = config.get("country_code", "log_filename", fallback="regions_country_code.log")
+    web_url = config.get("country_code", "web_url", fallback="")
+    download_dir = config.get("country_code", "download_dir", fallback="")
     if logger:
         logger.info("  任务名称: %s", name)
         logger.info("  日志文件名: %s", log_filename)
+        logger.info("  国家/区划代码网址: %s", web_url)
+        logger.info("  下载文件路径: %s", download_dir)
+    browser_kw = asdict(browser_cfg)
+    browser_kw["ignore_https_errors"] = config.getboolean(
+        "country_code", "ignore_https_errors", fallback=False
+    )
     return CountryCodeConfig(
+        **asdict(db_cfg),
+        **browser_kw,
         name=name,
         enabled=enabled,
         log_filename=log_filename,
+        web_url=web_url,
+        download_dir=download_dir,
     )
 
 

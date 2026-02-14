@@ -71,8 +71,36 @@ def create_region_dmfw_mca_table(db: SQLiteClient, logger: logging.Logger) -> No
     logger.info("  表 %s 就绪", table_name)
 
 
+def create_region_country_code_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 region_country_code 表（如果不存在）。中文/英文简称、ISO 2/3、数字代码、电话区号、域名后缀、备注、图标及基础字段。"""
+    table_name = "region_country_code"
+    if db.table_exists(table_name):
+        logger.info("  表 %s 已存在", table_name)
+        return
+    logger.info("  表 %s 不存在，将创建", table_name)
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS region_country_code (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name_zh TEXT,
+        name_en TEXT,
+        iso2 TEXT,
+        iso3 TEXT,
+        numeric_code TEXT,
+        phone_code TEXT,
+        domain_suffix TEXT,
+        remark TEXT,
+        icon TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+    """
+    db.initialize_table(create_table_sql, table_name, if_not_exists=True)
+    logger.info("  表 %s 创建成功", table_name)
+
+
 # 表创建函数列表
 table_creators: List[TableCreator] = [
     create_region_xzqh_mca_table,
     create_region_dmfw_mca_table,
+    create_region_country_code_table,
 ]

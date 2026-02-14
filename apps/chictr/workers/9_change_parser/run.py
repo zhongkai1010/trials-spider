@@ -5,10 +5,12 @@
 2. 根据 history_download_dir 读取所有 html 文件，打印文件总数
 3. 根据 thread_count 和总文件数计算任务范围，打印任务范围明细
 4. 创建线程池执行任务
-5. 汇总结果
+5. 将 history_download_dir 下文件迁移到 archive_dir/登记号/文件名，单独进度条
+6. 汇总结果
 """
 
 import logging
+import shutil
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from configparser import ConfigParser
 from multiprocessing import cpu_count
@@ -16,9 +18,11 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from apps.chictr.utils.config import load_change_parser_config
+from apps.chictr.utils.file import extract_registration_number
 from common.file import get_html_files
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
+from common.tqdm import create_tqdm
 from common.worker import worker_run
 
 from .task import task
@@ -141,9 +145,52 @@ def _run(
 
     # endregion
 
-    # region 步骤5: 汇总结果
+    # region 步骤5: 将 history_download_dir 文件迁移到 archive_dir/登记号/文件名
 
-    logger.info("步骤5: 汇总结果")
+    logger.info("步骤5: 将 history_download_dir 下文件迁移到 archive_dir/登记号/文件名")
+    archive_dir = Path(
+        getattr(change_parser_config, "archive_dir", "") or ""
+    ).resolve()
+    migrate_success = 0
+    migrate_error = 0
+    if not archive_dir.as_posix().strip():
+        logger.warning("  归档目录未配置，跳过迁移")
+    elif not archive_dir.exists() or not archive_dir.is_dir():
+        logger.warning("  归档目录不存在或不是目录: %s，跳过迁移", archive_dir)
+    else:
+        pbar = create_tqdm(
+            total=len(file_list),
+            desc="历史版本归档",
+            unit="文件",
+        )
+        try:
+            for file_path in file_list:
+                regno = extract_registration_number(file_path.name)
+                if not regno:
+                    logger.debug("  无法从文件名提取登记号: %s", file_path.name)
+                    migrate_error += 1
+                    pbar.update(1)
+                    continue
+                target_dir = archive_dir / regno
+                target_path = target_dir / file_path.name
+                try:
+                    target_dir.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(file_path), str(target_path))
+                    migrate_success += 1
+                except (OSError, shutil.Error) as e:
+                    logger.warning("  迁移失败 %s: %s", file_path.name, e)
+                    migrate_error += 1
+                pbar.update(1)
+        finally:
+            pbar.close()
+        logger.info("  迁移成功: %d, 失败: %d", migrate_success, migrate_error)
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤6: 汇总结果
+
+    logger.info("步骤6: 汇总结果")
     total_processed = sum(int(r.get("total_processed", 0)) for r in results)
     total_inserted = sum(int(r.get("inserted", 0)) for r in results)
     total_skipped = sum(int(r.get("skipped", 0)) for r in results)

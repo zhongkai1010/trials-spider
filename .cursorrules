@@ -198,6 +198,16 @@ total_processed += 1
   - 审计字段放最后（如 `created_at`、`updated_at`）。
 - 若需调整已有表的列顺序，在 SQLite 中通过「建新表 → 迁移数据 → 删旧表 → 重命名」完成；同时更新所有引用该表结构的建表语句（如各工程下的 `db.py`、`utils/database.py` 中的 `CREATE TABLE`），保持与数据库实际结构一致。
 
+### 3.6 建表基础字段（审计字段）与写入规则
+- **新建数据库表时**（含通过 MCP create_table、或各工程 `database/db.py` 中的 `CREATE TABLE`），**必须**包含以下基础字段（审计字段）：
+  - `created_at`：创建时间，类型 `DATETIME`，默认 `DEFAULT CURRENT_TIMESTAMP`。
+  - `updated_at`：更新时间，类型 `DATETIME`，默认 `DEFAULT CURRENT_TIMESTAMP`。
+- **顺序**：基础字段放在表结构**最后**（主键与业务字段之后），与 3.5 一致。
+- **主键**：若表无业务主键，须有 `id INTEGER PRIMARY KEY AUTOINCREMENT`。
+- **写入/更新时的约定**：
+  - 插入新行时可不写 `created_at`、`updated_at`，由数据库默认填充。
+  - 更新行时，应在 UPDATE 语句中设置 `updated_at = CURRENT_TIMESTAMP`（或等价写法），由调用方在业务更新逻辑中显式刷新。
+
 ## 4. 配置管理
 
 ### 4.1 配置文件读取

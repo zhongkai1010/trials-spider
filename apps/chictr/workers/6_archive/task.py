@@ -5,28 +5,9 @@ import shutil
 from pathlib import Path
 from typing import Dict, List, Optional, Union
 
+from apps.chictr.utils.file import extract_registration_number
 from apps.chictr.utils.types import ArchiveConfig
 from common.tqdm import create_tqdm
-
-
-def _extract_registration_number(filename: str) -> Optional[str]:
-    """从文件名中按 _ 分割提取登记号：取最后一段并去掉 .html。
-
-    如 2026_01_06_ChiCTR2600116840.html -> ChiCTR2600116840，
-    2014_09_21_ChiCTR-OO-14004663.html -> ChiCTR-OO-14004663。
-    若最后一段不以 ChiCTR 开头则返回 None。
-    """
-    if not filename:
-        return None
-    parts = filename.strip().rsplit("_", 1)
-    if len(parts) != 2:
-        return None
-    last = parts[1]
-    if last.lower().endswith(".html"):
-        last = last[:-5]
-    if last.upper().startswith("CHICTR"):
-        return last
-    return None
 
 
 def task(
@@ -88,7 +69,7 @@ def task(
             total_processed += 1
             file_path = file_list[i]
             filename = file_path.name
-            regno = _extract_registration_number(filename)
+            regno = extract_registration_number(filename)
             if not regno:
                 logger.debug("  线程 %d 无法从文件名提取登记号: %s", thread_id, filename)
                 error += 1

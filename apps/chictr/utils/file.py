@@ -1,4 +1,4 @@
-"""ChiCTR 文件工具：详情页文件名生成与保存。"""
+"""ChiCTR 文件工具：详情页文件名生成与保存、从文件名提取登记号。"""
 
 from __future__ import annotations
 
@@ -7,6 +7,26 @@ from typing import Optional
 
 from apps.chictr.constants import FILE_EXT_HTML
 from common.file import sanitize_filename, validate_path_safety
+
+
+def extract_registration_number(filename: str) -> Optional[str]:
+    """从文件名中按 _ 分割提取登记号：取最后一段并去掉 .html。
+
+    如 2014_12_03_ChiCTR-TTRCC-14005007.html -> ChiCTR-TTRCC-14005007，
+    2026_01_06_ChiCTR2600116840.html -> ChiCTR2600116840。
+    若最后一段不以 ChiCTR 开头则返回 None。
+    """
+    if not filename:
+        return None
+    parts = filename.strip().rsplit("_", 1)
+    if len(parts) != 2:
+        return None
+    last = parts[1]
+    if last.lower().endswith(".html"):
+        last = last[:-5]
+    if last.upper().startswith("CHICTR"):
+        return last
+    return None
 
 
 def _format_registration_time_for_filename(

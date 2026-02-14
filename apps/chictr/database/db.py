@@ -178,6 +178,35 @@ def create_ctr_trials_details_table(db: SQLiteClient, logger: logging.Logger) ->
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
+    # 创建索引，便于按 registration_number、日期、is_parsed 查询
+    for index_name, index_sql in [
+        (
+            "idx_ctr_trials_details_registration_number",
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_details_registration_number "
+            "ON ctr_trials_details(registration_number)",
+        ),
+        (
+            "idx_ctr_trials_details_last_refreshed_date",
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_details_last_refreshed_date "
+            "ON ctr_trials_details(last_refreshed_date)",
+        ),
+        (
+            "idx_ctr_trials_details_registration_date",
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_details_registration_date "
+            "ON ctr_trials_details(registration_date)",
+        ),
+        (
+            "idx_ctr_trials_details_is_parsed",
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_details_is_parsed "
+            "ON ctr_trials_details(is_parsed)",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
 
 def create_ctr_trials_institutions_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 ctr_trials_institutions 表(如果不存在). 供 run_with_database 调用."""
@@ -299,6 +328,149 @@ def create_ctr_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
         logger.debug("  唯一索引 %s 已存在或创建跳过: %s", unique_index_name, e)
 
 
+def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 ctr_trials_change_details 表(如果不存在). 表结构与 ctr_trials_details 一致但无 is_parsed."""
+    table_name = "ctr_trials_change_details"
+    if db.table_exists(table_name):
+        logger.info("  表 %s 已存在", table_name)
+    else:
+        logger.info("  表 %s 不存在，将创建", table_name)
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS ctr_trials_change_details (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_number TEXT NOT NULL,
+        last_refreshed_date TEXT,
+        registration_date TEXT,
+        registration_status TEXT,
+        registration_status_en TEXT,
+        public_title TEXT,
+        public_title_en TEXT,
+        english_acronym TEXT,
+        english_acronym_en TEXT,
+        scientific_title TEXT,
+        scientific_title_en TEXT,
+        study_subject_id TEXT,
+        applicant TEXT,
+        applicant_en TEXT,
+        study_leader TEXT,
+        study_leader_en TEXT,
+        applicant_phone TEXT,
+        study_leader_phone TEXT,
+        applicant_fax TEXT,
+        study_leader_fax TEXT,
+        applicant_email TEXT,
+        study_leader_email TEXT,
+        applicant_website TEXT,
+        study_leader_website TEXT,
+        applicant_address TEXT,
+        applicant_address_en TEXT,
+        study_leader_address TEXT,
+        study_leader_address_en TEXT,
+        applicant_postcode TEXT,
+        study_leader_postcode TEXT,
+        applicant_institution TEXT,
+        applicant_institution_en TEXT,
+        leader_affiliation TEXT,
+        leader_affiliation_en TEXT,
+        ethic_committee_approved TEXT,
+        ethic_committee_approved_en TEXT,
+        ethic_committee_no TEXT,
+        ethic_committee_file TEXT,
+        ethic_committee_name TEXT,
+        ethic_committee_name_en TEXT,
+        ethic_committee_approval_date TEXT,
+        ethic_committee_contact_name TEXT,
+        ethic_committee_contact_name_en TEXT,
+        ethic_committee_contact_address TEXT,
+        ethic_committee_contact_address_en TEXT,
+        ethic_committee_contact_phone TEXT,
+        ethic_committee_contact_email TEXT,
+        primary_sponsor TEXT,
+        primary_sponsor_en TEXT,
+        primary_sponsor_address TEXT,
+        primary_sponsor_address_en TEXT,
+        secondary_sponsor TEXT,
+        funding_source TEXT,
+        funding_source_en TEXT,
+        target_disease TEXT,
+        target_disease_en TEXT,
+        target_disease_code TEXT,
+        target_disease_code_en TEXT,
+        study_type TEXT,
+        study_type_en TEXT,
+        study_phase TEXT,
+        study_phase_en TEXT,
+        study_design TEXT,
+        study_design_en TEXT,
+        study_objectives TEXT,
+        study_objectives_en TEXT,
+        treatment_description TEXT,
+        treatment_description_en TEXT,
+        inclusion_criteria TEXT,
+        inclusion_criteria_en TEXT,
+        exclusion_criteria TEXT,
+        exclusion_criteria_en TEXT,
+        study_execution_start_time TEXT,
+        study_execution_end_time TEXT,
+        recruiting_start_time TEXT,
+        recruiting_end_time TEXT,
+        interventions TEXT,
+        recruitment_locations TEXT,
+        outcomes TEXT,
+        sample_collection TEXT,
+        recruiting_status TEXT,
+        recruiting_status_en TEXT,
+        participant_age TEXT,
+        gender TEXT,
+        randomization_method TEXT,
+        randomization_method_en TEXT,
+        result_publication TEXT,
+        blinding TEXT,
+        blinding_en TEXT,
+        final_results TEXT,
+        final_results_en TEXT,
+        ipd_sharing TEXT,
+        ipd_sharing_method TEXT,
+        ipd_sharing_method_en TEXT,
+        data_management TEXT,
+        data_management_en TEXT,
+        safety_committee TEXT,
+        safety_committee_en TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+    """
+    table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
+    if table_created:
+        logger.info("  表 %s 创建成功", table_name)
+    table_exists_after = db.table_exists(table_name)
+    if table_exists_after:
+        for index_name, index_sql in [
+            (
+                "idx_ctr_trials_change_details_registration_number",
+                "CREATE INDEX IF NOT EXISTS idx_ctr_trials_change_details_registration_number "
+                "ON ctr_trials_change_details(registration_number)",
+            ),
+            (
+                "idx_ctr_trials_change_details_last_refreshed_date",
+                "CREATE INDEX IF NOT EXISTS idx_ctr_trials_change_details_last_refreshed_date "
+                "ON ctr_trials_change_details(last_refreshed_date)",
+            ),
+            (
+                "idx_ctr_trials_change_details_registration_date",
+                "CREATE INDEX IF NOT EXISTS idx_ctr_trials_change_details_registration_date "
+                "ON ctr_trials_change_details(registration_date)",
+            ),
+        ]:
+            try:
+                db.execute_and_commit(index_sql)
+                logger.info("  索引 %s 创建成功", index_name)
+            except Exception as e:  # noqa: BLE001
+                logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+    else:
+        logger.error("  表 %s 验证失败，表不存在", table_name)
+
+
 def create_ctr_trials_changes_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 ctr_trials_changes 表(如果不存在). 供 run_with_database 调用."""
     table_name = "ctr_trials_changes"
@@ -350,5 +522,6 @@ table_creators = [
     create_ctr_trials_details_table,
     create_ctr_trials_institutions_table,
     create_ctr_trials_investigators_table,
+    create_ctr_trials_change_details_table,
     create_ctr_trials_changes_table,
 ]

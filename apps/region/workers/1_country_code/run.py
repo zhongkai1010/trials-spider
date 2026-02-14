@@ -1,14 +1,27 @@
 """国家/区划代码 run 模块.
 
-职责：加载配置、占位流程（可后续扩展写入或同步逻辑）。
+职责：
+1. 加载配置和初始化
+2. 打开 web_url 链接，保存到 download_dir 配置目录
+3. 解析 download_dir 目录的文件，预组织数据（暂空）
+4. 写入数据库（暂空）
+5. 汇总结果
 """
 
 import logging
 from configparser import ConfigParser
+from datetime import date
+from pathlib import Path
 from typing import Any, Dict, Optional
 
+from playwright.sync_api import sync_playwright
+
+from common.database import SQLiteClient
 from common.worker import worker_run
+from database.region_country_code import upsert_region_country_code_many
+from utils.browser import open_url_and_get_page
 from utils.config import load_country_code_config
+from utils.parser_country_code import parse_html_to_list
 
 
 def _run(
@@ -16,24 +29,108 @@ def _run(
     config: ConfigParser,
     logger: logging.Logger,
 ) -> Dict[str, Any]:
-    """国家/区划代码主流程（当前为占位，仅加载配置并返回）。"""
+    """国家/区划代码主流程."""
+    # region 步骤1: 加载配置和初始化
+
     logger.info("步骤1: 加载配置和初始化")
     try:
-        load_country_code_config(config, logger)
+        country_code_config = load_country_code_config(config, logger)
     except Exception as e:
         logger.error("  加载配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
     logger.info("-" * 60)
 
-    logger.info("步骤2: 执行国家/区划代码任务（占位，未实现）")
-    total = 0
+    # endregion
+
+    # region 步骤2: 打开 web_url 链接，保存到 download_dir
+
+    web_url = (country_code_config.web_url or "").strip()
+    if not web_url:
+        logger.error("  web_url 未配置")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    download_dir = Path(country_code_config.download_dir or "").resolve()
+    if not download_dir:
+        logger.error("  download_dir 未配置")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    today_str = date.today().strftime("%Y%m%d")
+    html_filename = f"{today_str}.html"
+    html_filepath = download_dir / html_filename
+
+    logger.info("步骤2: 打开 web_url 链接，保存到 download_dir")
+    try:
+        with sync_playwright() as playwright:
+            browser, context, page = open_url_and_get_page(
+                playwright, web_url, country_code_config, logger
+            )
+            try:
+                download_dir.mkdir(parents=True, exist_ok=True)
+                html_filepath.write_text(page.content(), encoding="utf-8")
+                logger.info("  已保存至 %s", html_filepath)
+            finally:
+                context.close()
+                browser.close()
+    except Exception as e:
+        logger.error("  打开页面或保存失败: %s", e, exc_info=True)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 1}
+
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤3: 解析 download_dir 目录的文件，预组织数据
+
+    logger.info("步骤3: 解析 download_dir 目录的文件，预组织数据")
+    rows: list = []
+    try:
+        html_files = sorted(download_dir.glob("*.html"), key=lambda p: p.name, reverse=True)
+        if not html_files:
+            logger.warning("  download_dir 下无 html 文件: %s", download_dir)
+        else:
+            latest_html = html_files[0]
+            html_content = latest_html.read_text(encoding="utf-8")
+            rows = parse_html_to_list(
+                html_content,
+                web_url,
+                logger,
+                download_icon_to_base64=False,
+            )
+            logger.info("  解析文件 %s，得到 %d 条记录", latest_html.name, len(rows))
+    except Exception as e:
+        logger.error("  解析失败: %s", e, exc_info=True)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 1}
+    total = len(rows)
     inserted = 0
     skipped = 0
     error = 0
     logger.info("-" * 60)
 
-    logger.info("步骤3: 结果汇总")
-    logger.info("  总处理条数: %d, 成功: %d, 跳过: %d, 错误: %d", total, inserted, skipped, error)
+    # endregion
+
+    # region 步骤4: 写入数据库（按中文简称唯一，有则更新，无则新增）
+
+    logger.info("步骤4: 写入数据库（中文简称唯一，有则更新，无则新增）")
+    try:
+        db = SQLiteClient(country_code_config.database_path, country_code_config)
+        try:
+            n_ins, n_upd = upsert_region_country_code_many(db, rows)
+            inserted = n_ins
+            skipped = n_upd
+            logger.info("  新增: %d, 更新: %d", inserted, skipped)
+        finally:
+            db.close()
+    except Exception as e:
+        logger.error("  写入数据库失败: %s", e, exc_info=True)
+        error = 1
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤5: 汇总结果
+
+    logger.info("步骤5: 汇总结果")
+    logger.info("  总处理条数: %d, 新增: %d, 更新: %d, 错误: %d", total, inserted, skipped, error)
     logger.info("-" * 60)
 
     return {
@@ -43,6 +140,8 @@ def _run(
         "skipped": skipped,
         "error": error,
     }
+
+    # endregion
 
 
 def run(

@@ -131,9 +131,7 @@ def insert_or_replace_ctr_trials_details(db: SQLiteClient, data: dict) -> bool:
             tuple(field_values) + (registration_number,),
         )
         return False
-    cols = ", ".join(
-        ["registration_number"] + _CTR_TRIALS_DETAILS_FIELDS + ["is_parsed", "created_at", "updated_at"]
-    )
+    cols = ", ".join(["registration_number"] + _CTR_TRIALS_DETAILS_FIELDS + ["is_parsed", "created_at", "updated_at"])
     ph = ", ".join(["?"] * (len(_CTR_TRIALS_DETAILS_FIELDS) + 1)) + ", 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
     db.execute_and_commit(
         f"INSERT INTO ctr_trials_details ({cols}) VALUES ({ph})",
@@ -142,9 +140,7 @@ def insert_or_replace_ctr_trials_details(db: SQLiteClient, data: dict) -> bool:
     return True
 
 
-def update_ctr_trials_details_is_parsed(
-    db: SQLiteClient, registration_number: str, is_parsed: int = 1
-) -> None:
+def update_ctr_trials_details_is_parsed(db: SQLiteClient, registration_number: str, is_parsed: int = 1) -> None:
     """更新 ctr_trials_details 的 is_parsed 字段。"""
     db.execute_and_commit(
         "UPDATE ctr_trials_details SET is_parsed = ?, updated_at = CURRENT_TIMESTAMP WHERE registration_number = ?",
@@ -155,7 +151,7 @@ def update_ctr_trials_details_is_parsed(
 def reset_all_is_parsed(db: SQLiteClient) -> int:
     """将 ctr_trials_details 全部记录的 is_parsed 置为 0。返回更新的行数。"""
     cursor = db.execute(
-        "UPDATE ctr_trials_details SET is_parsed = 0, updated_at = CURRENT_TIMESTAMP",
+        "UPDATE ctr_trials_details SET is_parsed = 0, updated_at = CURRENT_TIMESTAMP WHERE is_parsed = 1",
         (),
     )
     db.commit()
@@ -172,9 +168,7 @@ def count_parsed_details(db: SQLiteClient) -> int:
     return int(row[0]) if row else 0
 
 
-def fetch_parsed_details_recruitment(
-    db: SQLiteClient, limit: int, offset: int
-) -> List[Tuple[str, str]]:
+def fetch_parsed_details_recruitment(db: SQLiteClient, limit: int, offset: int) -> List[Tuple[str, str]]:
     """查询 is_parsed=1 的 registration_number、recruitment_locations，按 registration_number 排序分页。
 
     返回 [(registration_number, recruitment_locations), ...]。
@@ -195,9 +189,7 @@ def fetch_parsed_details_recruitment(
     return [(str(row[0] or ""), str(row[1] or "") if len(row) > 1 else "") for row in rows]
 
 
-def fetch_parsed_details_investigator(
-    db: SQLiteClient, limit: int, offset: int
-) -> List[Tuple[str, ...]]:
+def fetch_parsed_details_investigator(db: SQLiteClient, limit: int, offset: int) -> List[Tuple[str, ...]]:
     """查询 is_parsed=1 的研究负责人相关字段（中文），按 registration_number 排序分页。
 
     返回列表，每项为 (registration_number, study_leader, study_leader_phone,

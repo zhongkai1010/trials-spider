@@ -49,6 +49,7 @@ def create_browser_context(
         "permissions": browser_config.permissions,
         "java_script_enabled": True,
         "accept_downloads": True,
+        "ignore_https_errors": browser_config.ignore_https_errors,
     }
     if browser_config.geolocation is not None:
         context_options["geolocation"] = browser_config.geolocation

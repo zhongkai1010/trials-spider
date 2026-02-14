@@ -1,11 +1,13 @@
 """Regions 各 worker 配置数据类型.
 
 XzqhMcaConfig、DmfwMcaConfig 继承 common.database.DatabaseConfig，含数据库配置；
+CountryCodeConfig 继承 DatabaseConfig 与 BrowserConfig，含数据库与浏览器配置；
 其余字段对应 config.ini 各 section。需 [log] 时由 run 通过 utils.config 获取。
 """
 
 from dataclasses import dataclass
 
+from common.browser import BrowserConfig
 from common.database import DatabaseConfig
 
 
@@ -32,12 +34,14 @@ class DmfwMcaConfig(DatabaseConfig):
 
 
 @dataclass
-class CountryCodeConfig:
-    """[country_code] 国家/区划代码配置（占位，可扩展）."""
+class CountryCodeConfig(DatabaseConfig, BrowserConfig):
+    """[country_code] 国家/区划代码配置，继承数据库与浏览器配置."""
 
     name: str = ""
     enabled: bool = True
     log_filename: str = ""
+    web_url: str = ""
+    download_dir: str = ""
 
 
 @dataclass
