@@ -1,6 +1,6 @@
 """行政区划页面解析：从页面表格提取列表数据.
 
-提供出口函数，返回与 regions_xzqh_mca 表字段对应的字典列表。
+提供出口函数，返回与 region_xzqh_mca 表字段对应的字典列表。
 解析 table.info_table：跳过前 2 个 tr，按 td 的 name 取省/地/县、驻地、级别、类型、人口、面积、
 区号(quHao)、邮编(youBian)、行政区划代码(quHuaDaiMa1)。
 """
@@ -38,7 +38,7 @@ def _text(node: Any) -> str:
 
 
 def parse_html_to_list(html: str, logger: logging.Logger) -> List[Dict[str, Any]]:
-    """解析 HTML 中 table.info_table，跳过前 2 个 tr，返回与 regions_xzqh_mca 字段对应的字典列表。"""
+    """解析 HTML 中 table.info_table，跳过前 2 个 tr，返回与 region_xzqh_mca 字段对应的字典列表。"""
     if not (html or "").strip():
         logger.info("  HTML 为空，返回空列表")
         return []
@@ -68,7 +68,7 @@ def parse_html_to_list(html: str, logger: logging.Logger) -> List[Dict[str, Any]
 
 
 def parse_page_to_list(page: Page, logger: logging.Logger) -> List[Dict[str, Any]]:
-    """解析当前页面中的表格，返回与 regions_xzqh_mca 字段对应的字典列表。"""
+    """解析当前页面中的表格，返回与 region_xzqh_mca 字段对应的字典列表。"""
     try:
         html = page.content()
     except Exception as e:

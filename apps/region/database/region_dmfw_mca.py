@@ -1,7 +1,7 @@
-"""regions_dmfw_mca 表读写.
+"""region_dmfw_mca 表读写.
 
-表结构见 db.create_regions_dmfw_mca_table: code, level, type, province, city, district, street.
-唯一约束仅 code（db 中 code TEXT UNIQUE + idx_regions_dmfw_mca_code），code 已存在则跳过写入.
+表结构见 db.create_region_dmfw_mca_table: code, level, type, province, city, district, street.
+唯一约束仅 code（db 中 code TEXT UNIQUE + idx_region_dmfw_mca_code），code 已存在则跳过写入.
 """
 
 from typing import Any, Dict, List, Set
@@ -9,15 +9,15 @@ from typing import Any, Dict, List, Set
 from common.database import SQLiteClient
 
 _INSERT_SQL = """
-INSERT OR IGNORE INTO regions_dmfw_mca (code, level, type, province, city, district, street)
+INSERT OR IGNORE INTO region_dmfw_mca (code, level, type, province, city, district, street)
 VALUES (?, ?, ?, ?, ?, ?, ?)
 """
 
 
 def get_rows_by_level(db: SQLiteClient, level: int) -> List[Dict[str, Any]]:
-    """按 level 查询 regions_dmfw_mca，返回 code、province、city、district、street。"""
+    """按 level 查询 region_dmfw_mca，返回 code、province、city、district、street。"""
     db.execute(
-        "SELECT code, province, city, district, street FROM regions_dmfw_mca WHERE level = ?",
+        "SELECT code, province, city, district, street FROM region_dmfw_mca WHERE level = ?",
         (str(level),),
     )
     rows = db.cursor.fetchall() if getattr(db, "cursor", None) else []
@@ -33,8 +33,8 @@ def get_rows_by_level(db: SQLiteClient, level: int) -> List[Dict[str, Any]]:
     ]
 
 
-def insert_regions_dmfw_mca_many(db: SQLiteClient, rows: List[Dict[str, Any]]) -> int:
-    """批量插入 regions_dmfw_mca。依赖表唯一约束仅 code（见 db.py）。
+def insert_region_dmfw_mca_many(db: SQLiteClient, rows: List[Dict[str, Any]]) -> int:
+    """批量插入 region_dmfw_mca。依赖表唯一约束仅 code（见 db.py）。
 
     - 本批内按 code 去重，保留每条 code 首次出现。
     - 表中已存在的 code 由 INSERT OR IGNORE 跳过。

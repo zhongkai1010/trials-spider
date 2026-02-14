@@ -32,6 +32,15 @@ class DmfwMcaConfig(DatabaseConfig):
 
 
 @dataclass
+class CountryCodeConfig:
+    """[country_code] 国家/区划代码配置（占位，可扩展）."""
+
+    name: str = ""
+    enabled: bool = True
+    log_filename: str = ""
+
+
+@dataclass
 class ClassificationConfig:
     """[classification] 行政区域数据归类配置."""
 

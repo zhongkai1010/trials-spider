@@ -3,9 +3,10 @@
 目录按执行顺序命名，通过此文件保持统一导入路径。
 
 执行顺序：
-1. xzqh_mca - 采集全国行政区划信息
+1. country_code - 国家/区划代码
 2. dmfw_mca - 采集区划信息（地名服务·民政）
-3. classification - 行政区域数据归类
+3. xzqh_mca - 采集全国行政区划信息
+4. classification - 行政区域数据归类
 """
 
 import sys
@@ -13,9 +14,10 @@ from importlib import import_module
 from pathlib import Path
 
 _WORKER_MAP = {
-    "xzqh_mca": "1_xzqh_mca",
+    "country_code": "1_country_code",
     "dmfw_mca": "2_dmfw_mca",
-    "classification": "3_classification",
+    "xzqh_mca": "3_xzqh_mca",
+    "classification": "4_classification",
 }
 
 
@@ -43,15 +45,18 @@ def _import_worker(old_name: str, new_dir: str):
         raise ImportError(f"Worker 目录不存在: {old_name} 或 {new_dir}")
 
 
-xzqh_mca, xzqh_mca_run = _import_worker("xzqh_mca", "1_xzqh_mca")
+country_code, country_code_run = _import_worker("country_code", "1_country_code")
 dmfw_mca, dmfw_mca_run = _import_worker("dmfw_mca", "2_dmfw_mca")
-classification, classification_run = _import_worker("classification", "3_classification")
+xzqh_mca, xzqh_mca_run = _import_worker("xzqh_mca", "3_xzqh_mca")
+classification, classification_run = _import_worker("classification", "4_classification")
 
 __all__ = [
-    "xzqh_mca",
+    "country_code",
     "dmfw_mca",
+    "xzqh_mca",
     "classification",
-    "xzqh_mca_run",
+    "country_code_run",
     "dmfw_mca_run",
+    "xzqh_mca_run",
     "classification_run",
 ]

@@ -31,6 +31,14 @@
         "--db-path",
         "D:\\projects\\spider-trials\\data\\spider-trials.db"
       ]
+    },
+    "mcp-sqlite-spider-region": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-region.db"
+      ]
     }
   }
 }

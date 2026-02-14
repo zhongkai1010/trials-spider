@@ -2,6 +2,6 @@
 setlocal
 cd /d "%~dp0..\.."
 set "PYTHONPATH=%CD%"
-cd "apps\regions"
-python -m workers.xzqh_mca %*
+cd "apps\region"
+python -m workers.classification %*
 endlocal

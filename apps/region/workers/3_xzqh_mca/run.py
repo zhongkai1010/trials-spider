@@ -4,7 +4,7 @@
 1. 加载配置和初始化
 2. 打开网页连接, 加载完成后按配置保证 download_dir 存在, 保存为 YYYYMMDD.html
 3. 读取该文件内容, 解析网页得到列表数据
-4. 根据列表数据写入 regions_xzqh_mca 表
+4. 根据列表数据写入 region_xzqh_mca 表
 5. 汇总结果
 """
 
@@ -19,7 +19,7 @@ from playwright.sync_api import sync_playwright
 from common.browser import load_browser_config
 from common.database import SQLiteClient
 from common.worker import worker_run
-from database.regions_xzqh_mca import insert_regions_xzqh_mca_many
+from database.region_xzqh_mca import insert_region_xzqh_mca_many
 from utils.browser import open_url_and_get_page
 from utils.config import load_xzqh_mca_config
 from utils.parser_xzqh import parse_html_to_list
@@ -63,9 +63,7 @@ def _run(
     logger.info("步骤2: 打开网页连接, 加载完成后保存至 download_dir")
     try:
         with sync_playwright() as playwright:
-            browser, context, page = open_url_and_get_page(
-                playwright, web_url, browser_config, logger
-            )
+            browser, context, page = open_url_and_get_page(playwright, web_url, browser_config, logger)
             try:
                 download_dir.mkdir(parents=True, exist_ok=True)
                 html_filepath.write_text(page.content(), encoding="gbk")
@@ -102,14 +100,14 @@ def _run(
 
     # region 步骤4: 写入数据库
 
-    logger.info("步骤4: 根据列表数据写入 regions_xzqh_mca 表")
+    logger.info("步骤4: 根据列表数据写入 region_xzqh_mca 表")
     inserted = 0
     error = 0
     if rows:
         try:
             db = SQLiteClient(xzqh_config.database_path, xzqh_config)
             try:
-                inserted = insert_regions_xzqh_mca_many(db, rows)
+                inserted = insert_region_xzqh_mca_many(db, rows)
                 logger.info("  写入 %d 条", inserted)
             finally:
                 db.close()

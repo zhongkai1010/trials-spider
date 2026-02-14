@@ -11,7 +11,7 @@ from typing import Optional
 
 from common.database import load_database_config
 
-from .types import ClassificationConfig, DmfwMcaConfig, XzqhMcaConfig
+from .types import ClassificationConfig, CountryCodeConfig, DmfwMcaConfig, XzqhMcaConfig
 
 
 def load_xzqh_mca_config(
@@ -22,7 +22,7 @@ def load_xzqh_mca_config(
     db_cfg = load_database_config(config, logger)
     name = config.get("xzqh_mca", "name", fallback="采集全国行政区划信息")
     enabled = config.getboolean("xzqh_mca", "enabled", fallback=True)
-    log_filename = config.get("xzqh_mca", "log_filename", fallback="regions_xzqh_mca.log")
+    log_filename = config.get("xzqh_mca", "log_filename", fallback="region_xzqh_mca.log")
     web_url = config.get("xzqh_mca", "web_url", fallback="")
     download_dir = config.get("xzqh_mca", "download_dir", fallback="")
 
@@ -50,7 +50,7 @@ def load_dmfw_mca_config(
     db_cfg = load_database_config(config, logger)
     name = config.get("dmfw_mca", "name", fallback="采集国家地理信息数据库")
     enabled = config.getboolean("dmfw_mca", "enabled", fallback=True)
-    log_filename = config.get("dmfw_mca", "log_filename", fallback="regions_dmfw_mca.log")
+    log_filename = config.get("dmfw_mca", "log_filename", fallback="region_dmfw_mca.log")
     get_list_url = config.get(
         "dmfw_mca",
         "get_list_url",
@@ -69,6 +69,24 @@ def load_dmfw_mca_config(
         log_filename=log_filename,
         get_list_url=get_list_url,
         batch_count=batch_count,
+    )
+
+
+def load_country_code_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> CountryCodeConfig:
+    """从 ConfigParser 加载 [country_code] 配置."""
+    name = config.get("country_code", "name", fallback="国家/区划代码")
+    enabled = config.getboolean("country_code", "enabled", fallback=True)
+    log_filename = config.get("country_code", "log_filename", fallback="regions_country_code.log")
+    if logger:
+        logger.info("  任务名称: %s", name)
+        logger.info("  日志文件名: %s", log_filename)
+    return CountryCodeConfig(
+        name=name,
+        enabled=enabled,
+        log_filename=log_filename,
     )
 
 

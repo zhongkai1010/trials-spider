@@ -3,7 +3,7 @@
 职责:
 1. 统一入口 task: 根据参数执行「仅将 children 转表行并写入」或「按 level 从库取父级、批量异步请求子级并写入」.
 2. 批量异步请求: 每批并发请求, 每批请求完成后一次性写入数据库.
-3. 写库操作在本模块内完成 (insert_regions_dmfw_mca_many / get_rows_by_level).
+3. 写库操作在本模块内完成 (insert_region_dmfw_mca_many / get_rows_by_level).
 """
 
 import asyncio
@@ -14,7 +14,7 @@ import aiohttp
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.regions_dmfw_mca import get_rows_by_level, insert_regions_dmfw_mca_many
+from database.region_dmfw_mca import get_rows_by_level, insert_region_dmfw_mca_many
 
 PathTuple = Tuple[str, str, str, str]
 ROOT_PATH: PathTuple = ("", "", "", "")
@@ -24,9 +24,7 @@ _REQUEST_TIMEOUT = 30.0
 
 
 def _node_to_row(node: Dict[str, Any], parent_path: PathTuple) -> Optional[Dict[str, Any]]:
-    """将接口节点转为表行. parent_path 为父级 (province, city, district, street).
-    level=0 时返回 None, 不写入数据库.
-    """
+    """将接口节点转为表行. parent_path 为父级 (province, city, district, street)."""
     p, c, d, s = parent_path
     name = str((node or {}).get("name") or "")
     code = str((node or {}).get("code") or "")
@@ -39,9 +37,7 @@ def _node_to_row(node: Dict[str, Any], parent_path: PathTuple) -> Optional[Dict[
             level = int(raw_level) if str(raw_level).isdigit() else 1
     else:
         level = 1
-    if level == 0:
-        return None
-    if level == 1:
+    if level == 0 or level == 1:
         path: PathTuple = (name, "", "", "")
     elif level == 2:
         path = (p, name, "", "")
@@ -64,7 +60,7 @@ def _node_to_row(node: Dict[str, Any], parent_path: PathTuple) -> Optional[Dict[
 
 
 def _children_to_rows(children: List[Dict[str, Any]], parent_path: PathTuple) -> List[Dict[str, Any]]:
-    """将 data.children 转为表行列表 (level 从节点取). level=0 不写入, 已过滤."""
+    """将 data.children 转为表行列表 (level 从节点取). level=0 也会写入."""
     rows = []
     for node in children:
         r = _node_to_row(node, parent_path)
@@ -138,7 +134,7 @@ async def _fetch_batch_and_write(
 
     if not rows:
         return 0
-    return insert_regions_dmfw_mca_many(db, rows)
+    return insert_region_dmfw_mca_many(db, rows)
 
 
 def _fetch_level_children_async(
@@ -163,9 +159,7 @@ def _fetch_level_children_async(
             async with aiohttp.ClientSession() as session:
                 for start in range(0, total, batch_size):
                     batch = parents[start : start + batch_size]
-                    n = await _fetch_batch_and_write(
-                        session, get_list_url, batch, db, pbar, logger
-                    )
+                    n = await _fetch_batch_and_write(session, get_list_url, batch, db, pbar, logger)
                     inserted_total += n
         finally:
             pbar.close()
@@ -196,17 +190,10 @@ def task(
 
     if children is not None and parent_path is not None:
         rows = _children_to_rows(children, parent_path)
-        return insert_regions_dmfw_mca_many(db, rows) if rows else 0
+        return insert_region_dmfw_mca_many(db, rows) if rows else 0
 
-    if (
-        level is not None
-        and get_list_url
-        and logger is not None
-        and progress_desc is not None
-    ):
+    if level is not None and get_list_url and logger is not None and progress_desc is not None:
         parents = get_rows_by_level(db, level)
-        return _fetch_level_children_async(
-            parents, get_list_url, db, logger, progress_desc, batch_count
-        )
+        return _fetch_level_children_async(parents, get_list_url, db, logger, progress_desc, batch_count)
 
     return 0
