@@ -1,9 +1,9 @@
 """采集全国行政区划信息 run 模块.
 
-职责：
+职责:
 1. 加载配置和初始化
-2. 打开网页连接，加载完成后按配置保证 download_dir 存在，保存为 YYYYMMDD.html
-3. 读取该文件内容，解析网页得到列表数据
+2. 打开网页连接, 加载完成后按配置保证 download_dir 存在, 保存为 YYYYMMDD.html
+3. 读取该文件内容, 解析网页得到列表数据
 4. 根据列表数据写入 regions_xzqh_mca 表
 5. 汇总结果
 """
@@ -17,7 +17,7 @@ from typing import Any, Dict, Optional
 from playwright.sync_api import sync_playwright
 
 from common.browser import load_browser_config
-from common.database import load_database_config
+from common.database import SQLiteClient
 from common.worker import worker_run
 from database.regions_xzqh_mca import insert_regions_xzqh_mca_many
 from utils.browser import open_url_and_get_page
@@ -30,16 +30,21 @@ def _run(
     config: ConfigParser,
     logger: logging.Logger,
 ) -> Dict[str, Any]:
-    """采集全国行政区划信息主流程。"""
+    """采集全国行政区划信息主流程."""
+    # region 步骤1: 加载配置和初始化
+
     logger.info("步骤1: 加载配置和初始化")
     try:
         xzqh_config = load_xzqh_mca_config(config, logger)
         browser_config = load_browser_config(config, logger)
-        database_config = load_database_config(config, logger)
     except Exception as e:
         logger.error("  加载配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
     logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤2: 打开网页并保存 HTML
 
     web_url = (xzqh_config.web_url or "").strip()
     if not web_url:
@@ -55,7 +60,7 @@ def _run(
     html_filename = f"{today_str}.html"
     html_filepath = download_dir / html_filename
 
-    logger.info("步骤2: 打开网页连接，加载完成后保存至 download_dir")
+    logger.info("步骤2: 打开网页连接, 加载完成后保存至 download_dir")
     try:
         with sync_playwright() as playwright:
             browser, context, page = open_url_and_get_page(
@@ -63,7 +68,7 @@ def _run(
             )
             try:
                 download_dir.mkdir(parents=True, exist_ok=True)
-                html_filepath.write_text(page.content(), encoding="utf-8")
+                html_filepath.write_text(page.content(), encoding="gbk")
                 logger.info("  已保存至 %s", html_filepath)
             finally:
                 context.close()
@@ -74,13 +79,17 @@ def _run(
 
     logger.info("-" * 60)
 
-    logger.info("步骤3: 读取文件内容，解析网页")
+    # endregion
+
+    # region 步骤3: 读取并解析 HTML
+
+    logger.info("步骤3: 读取文件内容, 解析网页")
     rows = []
     try:
         if not html_filepath.exists():
             logger.warning("  文件不存在: %s", html_filepath)
         else:
-            html_content = html_filepath.read_text(encoding="utf-8")
+            html_content = html_filepath.read_text(encoding="gbk")
             rows = parse_html_to_list(html_content, logger)
             logger.info("  解析得到 %d 条记录", len(rows))
     except Exception as e:
@@ -89,14 +98,16 @@ def _run(
 
     logger.info("-" * 60)
 
+    # endregion
+
+    # region 步骤4: 写入数据库
+
     logger.info("步骤4: 根据列表数据写入 regions_xzqh_mca 表")
     inserted = 0
     error = 0
     if rows:
         try:
-            from common.database import SQLiteClient
-
-            db = SQLiteClient(database_config.database_path, database_config)
+            db = SQLiteClient(xzqh_config.database_path, xzqh_config)
             try:
                 inserted = insert_regions_xzqh_mca_many(db, rows)
                 logger.info("  写入 %d 条", inserted)
@@ -109,11 +120,14 @@ def _run(
         logger.info("  无数据，跳过写入")
     logger.info("-" * 60)
 
+    # endregion
+
+    # region 步骤5: 汇总结果
+
     logger.info("步骤5: 汇总结果")
     total = len(rows)
     logger.info("  总解析条数: %d", total)
     logger.info("  成功写入: %d, 错误: %d", inserted, error)
-    logger.info("-" * 60)
 
     return {
         "ok": error == 0,
@@ -129,5 +143,5 @@ def run(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> Dict[str, Any]:
-    """run 入口，供 worker_mian_run / worker_main 调用."""
+    """run 入口, 供 worker_mian_run / worker_main 调用."""
     return worker_run(section, config, run_func=_run, logger=logger)

@@ -3,7 +3,7 @@
 
 执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一执行）。
 1. xzqh_mca - 采集全国行政区划信息
-2. quhua - 采集区划信息
+2. dmfw_mca - 采集区划信息（地名服务·民政）
 3. classification - 行政区域数据归类
 """
 
@@ -17,7 +17,7 @@ from common.worker import run_with_database, worker_mian_run
 from constants import APP_NAME
 from database.db import table_creators
 from workers.classification import run as run_classification  # type: ignore
-from workers.quhua import run as run_quhua  # type: ignore
+from workers.dmfw_mca import run as run_dmfw_mca  # type: ignore
 from workers.xzqh_mca import run as run_xzqh_mca  # type: ignore
 
 
@@ -39,7 +39,7 @@ def main() -> None:
 
     workers = [
         ("xzqh_mca", run_xzqh_mca, True),
-        ("quhua", run_quhua, True),
+        ("dmfw_mca", run_dmfw_mca, True),
         ("classification", run_classification, True),
     ]
 

@@ -1,6 +1,8 @@
 """行政区划页面解析：从页面表格提取列表数据.
 
 提供出口函数，返回与 regions_xzqh_mca 表字段对应的字典列表。
+解析 table.info_table：跳过前 2 个 tr，按 td 的 name 取省/地/县、驻地、级别、类型、人口、面积、
+区号(quHao)、邮编(youBian)、行政区划代码(quHuaDaiMa1)。
 """
 
 import logging
@@ -9,18 +11,19 @@ from typing import Any, Dict, List
 from playwright.sync_api import Page
 from selectolax.parser import HTMLParser
 
-_HEADER_TO_FIELD = {
-    "省级": "province",
-    "省级编码": "province_code",
-    "地级": "prefecture",
-    "地级编码": "prefecture_code",
-    "县级": "county",
-    "县级编码": "county_code",
-    "驻地": "seat",
-    "行政级别": "admin_level",
-    "类型": "type",
-    "人口": "population",
-    "面积": "area",
+# td name -> 表字段（单字段取文本，无编码）
+_TD_NAME_TO_FIELD = {
+    "shengJi": "province",
+    "diJi": "prefecture",
+    "xianJi": "county",
+    "zhuDi": "seat",
+    "xingZhengJiBie": "admin_level",
+    "leiXing1": "type",
+    "renKou": "population",
+    "mianJi": "area",
+    "quHao": "area_code",
+    "youBian": "postal_code",
+    "quHuaDaiMa1": "admin_division_code",
 }
 
 
@@ -35,46 +38,32 @@ def _text(node: Any) -> str:
 
 
 def parse_html_to_list(html: str, logger: logging.Logger) -> List[Dict[str, Any]]:
-    """解析 HTML 字符串中的表格，返回与 regions_xzqh_mca 字段对应的字典列表。"""
+    """解析 HTML 中 table.info_table，跳过前 2 个 tr，返回与 regions_xzqh_mca 字段对应的字典列表。"""
     if not (html or "").strip():
         logger.info("  HTML 为空，返回空列表")
         return []
     tree = HTMLParser(html)
-    tables = tree.css("table")
-    if not tables:
-        logger.info("  页面中未找到 table，返回空列表")
+    table = tree.css_first("table.info_table")
+    if table is None:
+        logger.info("  未找到 table.info_table，返回空列表")
         return []
 
+    tbody = table.css_first("tbody") or table
+    all_tr = tbody.css("tr")
+    # 前 2 个 tr：统计行 + 表头，跳过
+    data_trs = all_tr[2:] if len(all_tr) > 2 else []
+
     result: List[Dict[str, Any]] = []
-    for table in tables:
-        thead = table.css_first("thead")
-        tbody = table.css_first("tbody") or table
-        header_cells = thead.css("th") if thead else []
-        header_names = [_text(c) for c in header_cells]
-        if not header_names and thead:
-            header_names = [_text(c) for c in thead.css("td")]
-        if not header_names:
-            header_names = [
-                "省级", "省级编码", "地级", "地级编码", "县级", "县级编码",
-                "驻地", "行政级别", "类型", "人口", "面积",
-            ]
-        col_to_field = [
-            _HEADER_TO_FIELD.get((h if isinstance(h, str) else str(h)).strip(), "")
-            for h in header_names
-        ]
-        data_rows = tbody.css("tr")
-        for tr in data_rows:
-            cells = tr.css("td")
-            if not cells:
+    for tr in data_trs:
+        row_dict: Dict[str, Any] = {}
+        for name, field in _TD_NAME_TO_FIELD.items():
+            td = tr.css_first(f"td[name={name}]")
+            if td is None:
                 continue
-            row_dict: Dict[str, Any] = {}
-            for i, cell in enumerate(cells):
-                if i < len(col_to_field) and col_to_field[i]:
-                    row_dict[col_to_field[i]] = _text(cell)
-            if row_dict:
-                result.append(row_dict)
-        if result:
-            break
+            row_dict[field] = _text(td)
+        if row_dict:
+            result.append(row_dict)
+
     return result
 
 

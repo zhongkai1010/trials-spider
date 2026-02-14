@@ -12,7 +12,7 @@ def main() -> None:
     """主函数：执行采集区划信息任务的入口点."""
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     worker_main(
-        section="quhua",
+        section="dmfw_mca",
         config_path=config_path,
         run_func=run,
         desc=APP_NAME,

@@ -1,17 +1,25 @@
-"""Regions 配置加载：从 config.ini 读取各 worker 节点参数，返回对应配置类."""
+"""Regions 配置加载: 从 config.ini 读取各 worker 节点参数, 返回对应配置类.
+
+[database] 复用 common.database.load_database_config; XzqhMcaConfig、DmfwMcaConfig 继承 DatabaseConfig,
+加载时合并 [database] 与本节 section 参数.
+"""
 
 import logging
 from configparser import ConfigParser
+from dataclasses import asdict
 from typing import Optional
 
-from .types import ClassificationConfig, QuhuaConfig, XzqhMcaConfig
+from common.database import load_database_config
+
+from .types import ClassificationConfig, DmfwMcaConfig, XzqhMcaConfig
 
 
 def load_xzqh_mca_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
 ) -> XzqhMcaConfig:
-    """从 ConfigParser 加载 [xzqh_mca] 配置."""
+    """从 ConfigParser 加载 [xzqh_mca] + [database] 配置."""
+    db_cfg = load_database_config(config, logger)
     name = config.get("xzqh_mca", "name", fallback="采集全国行政区划信息")
     enabled = config.getboolean("xzqh_mca", "enabled", fallback=True)
     log_filename = config.get("xzqh_mca", "log_filename", fallback="regions_xzqh_mca.log")
@@ -25,6 +33,7 @@ def load_xzqh_mca_config(
         logger.info("  下载文件路径: %s", download_dir)
 
     return XzqhMcaConfig(
+        **asdict(db_cfg),
         name=name,
         enabled=enabled,
         log_filename=log_filename,
@@ -33,27 +42,33 @@ def load_xzqh_mca_config(
     )
 
 
-def load_quhua_config(
+def load_dmfw_mca_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> QuhuaConfig:
-    """从 ConfigParser 加载 [quhua] 配置."""
-    name = config.get("quhua", "name", fallback="采集区划信息")
-    enabled = config.getboolean("quhua", "enabled", fallback=True)
-    log_filename = config.get("quhua", "log_filename", fallback="regions_quhua.log")
-    web_url = config.get("quhua", "web_url", fallback="")
-    download_dir = config.get("quhua", "download_dir", fallback="")
+) -> DmfwMcaConfig:
+    """从 ConfigParser 加载 [dmfw_mca] + [database] 配置."""
+    db_cfg = load_database_config(config, logger)
+    name = config.get("dmfw_mca", "name", fallback="采集国家地理信息数据库")
+    enabled = config.getboolean("dmfw_mca", "enabled", fallback=True)
+    log_filename = config.get("dmfw_mca", "log_filename", fallback="regions_dmfw_mca.log")
+    get_list_url = config.get(
+        "dmfw_mca",
+        "get_list_url",
+        fallback="https://dmfw.mca.gov.cn/9095/xzqh/getList",
+    )
+    batch_count = config.getint("dmfw_mca", "batch_count", fallback=10)
     if logger:
         logger.info("  任务名称: %s", name)
         logger.info("  日志文件名: %s", log_filename)
-        logger.info("  区划网址: %s", web_url)
-        logger.info("  保存目录: %s", download_dir)
-    return QuhuaConfig(
+        logger.info("  getList 请求地址: %s", get_list_url)
+        logger.info("  批量请求数量: %d", batch_count)
+    return DmfwMcaConfig(
+        **asdict(db_cfg),
         name=name,
         enabled=enabled,
         log_filename=log_filename,
-        web_url=web_url,
-        download_dir=download_dir,
+        get_list_url=get_list_url,
+        batch_count=batch_count,
     )
 
 

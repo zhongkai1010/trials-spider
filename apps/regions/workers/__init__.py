@@ -4,7 +4,7 @@
 
 执行顺序：
 1. xzqh_mca - 采集全国行政区划信息
-2. quhua - 采集区划信息
+2. dmfw_mca - 采集区划信息（地名服务·民政）
 3. classification - 行政区域数据归类
 """
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 _WORKER_MAP = {
     "xzqh_mca": "1_xzqh_mca",
-    "quhua": "2_quhua",
+    "dmfw_mca": "2_dmfw_mca",
     "classification": "3_classification",
 }
 
@@ -44,14 +44,14 @@ def _import_worker(old_name: str, new_dir: str):
 
 
 xzqh_mca, xzqh_mca_run = _import_worker("xzqh_mca", "1_xzqh_mca")
-quhua, quhua_run = _import_worker("quhua", "2_quhua")
+dmfw_mca, dmfw_mca_run = _import_worker("dmfw_mca", "2_dmfw_mca")
 classification, classification_run = _import_worker("classification", "3_classification")
 
 __all__ = [
     "xzqh_mca",
-    "quhua",
+    "dmfw_mca",
     "classification",
     "xzqh_mca_run",
-    "quhua_run",
+    "dmfw_mca_run",
     "classification_run",
 ]
