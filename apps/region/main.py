@@ -13,9 +13,9 @@ import sys
 from pathlib import Path
 
 from common.config import load_config
+from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
-from constants import APP_NAME
 from database.db import table_creators
 from workers.classification import run as run_classification  # type: ignore
 from workers.country_code import run as run_country_code  # type: ignore
@@ -28,11 +28,12 @@ def main() -> None:
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
-    log_config = load_log_config(config, name=APP_NAME, log_filename="regions.log")
+    log_config = load_log_config(config)
     logger = setup_logger_from_config(log_config)
+    app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
 
     logger.info("=" * 60)
-    logger.info(f"{APP_NAME} 任务开始执行")
+    logger.info(f"{app_name} 任务开始执行")
     logger.info("=" * 60)
 
     logger.info("  初始化数据库表结构")
@@ -56,7 +57,7 @@ def main() -> None:
         )
 
     logger.info("=" * 60)
-    logger.info(f"{APP_NAME} 任务结束执行")
+    logger.info(f"{app_name} 任务结束执行")
     logger.info("=" * 60)
 
 

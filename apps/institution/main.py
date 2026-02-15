@@ -28,6 +28,7 @@ from apps.institution.database.db import (
     create_trials_institution_similarity_table,
 )
 from common.config import load_config
+from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
 from workers.cde import run as run_cde  # type: ignore
@@ -48,14 +49,13 @@ from workers.none_lang_cleansing import run as run_none_lang_cleansing  # type: 
 def main():
     """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
 
-    app_name = "机构名称清理与映射"
-
     # 加载配置文件
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
     # 获取日志配置
-    log_config = load_log_config(config, name=app_name, log_filename="institution.log")
+    log_config = load_log_config(config)
+    app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)

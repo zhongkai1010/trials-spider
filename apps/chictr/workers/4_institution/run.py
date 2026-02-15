@@ -40,7 +40,7 @@ def _run(
         logger.error("  加载配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    log_config = load_log_config(config, section, log_filename=institution_config.log_filename)
+    log_config = load_log_config(config, section)
     logger.info("  数据库路径: %s", institution_config.database_path)
     logger.info("-" * 60)
 

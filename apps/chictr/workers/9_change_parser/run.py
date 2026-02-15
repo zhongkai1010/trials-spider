@@ -53,9 +53,7 @@ def _run(
         logger.error("  历史版本下载目录不存在或不是目录: %s", history_download_dir)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    log_config = load_log_config(
-        config, section, log_filename=change_parser_config.log_filename
-    )
+    log_config = load_log_config(config, section)
     logger.info("  历史版本下载目录: %s", history_download_dir)
     logger.info("-" * 60)
 

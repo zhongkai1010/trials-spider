@@ -67,7 +67,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     exists_cumulative_count = scraper_config.exists_cumulative_count
     timeout_table_ms = config.getint("browser", "timeout_table_visible", fallback=10000) or 10000
 
-    log_config = load_log_config(config, section, log_filename=scraper_config.log_filename)
+    log_config = load_log_config(config, section)
     pbar = create_tqdm(total=total_pages, desc="ChiCTR 列表抓取", unit="页")
     try:
         remove_console_handlers(logger)

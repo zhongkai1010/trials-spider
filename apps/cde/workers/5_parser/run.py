@@ -18,7 +18,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from apps.cde.constants import LAST_UPDATED_COUNT_KEY
 from common.file import get_html_files, read_status_value
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
+from common.log import (
+    remove_console_handlers,
+    restore_handlers_form_section,
+)
 from common.thread import split_tasks
 from common.worker import worker_run
 from utils.config import load_parser_config
@@ -172,14 +175,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             except Exception:
                 pass
         # 恢复控制台 / 文件 handler 时，继续使用当前节点里的 log_filename
-        log_config = load_log_config(config, section)
-        log_config.clear_all = False
-        worker_log_filename = config.get(section, "log_filename", fallback=None)
-        if worker_log_filename is not None:
-            worker_log_filename = worker_log_filename.strip() or None
-        if worker_log_filename is not None:
-            log_config.log_filename = worker_log_filename
-        restore_handlers_from_config(logger, log_config)
+        restore_handlers_form_section(logger, config, section)
     logger.info("  解析任务完成，成功=%d，失败=%d", total_success, total_error)
     logger.info("-" * 60)
 

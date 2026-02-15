@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 from common.config import load_config
+from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
 from database.db import (
@@ -38,14 +39,13 @@ from workers.status_check import run as run_status_check  # type: ignore
 def main() -> None:
     """主函数: 程序入口, 依次调用 worker_mian_run 执行各 worker."""
 
-    app_name = "ChiCTR 临床试验数据采集"
-
     # 加载配置文件
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
     # 获取日志配置
-    log_config = load_log_config(config, name=app_name, log_filename="chictr.log")
+    log_config = load_log_config(config)
+    app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)

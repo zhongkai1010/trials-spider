@@ -56,7 +56,7 @@ def _run(
         logger.error("  下载目录不存在或不是目录: %s", download_dir)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    log_config = load_log_config(config, section, log_filename=archive_config.log_filename)
+    log_config = load_log_config(config, section)
     logger.info("  下载目录: %s", download_dir)
     logger.info("  归档目录: %s", archive_config.archive_dir or "")
     logger.info("-" * 60)

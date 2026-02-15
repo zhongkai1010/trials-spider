@@ -50,7 +50,7 @@ def _run(
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     logger.info("  下载目录: %s", download_dir)
-    log_config = load_log_config(config, section, log_filename=parser_config.log_filename)
+    log_config = load_log_config(config, section)
     logger.info("-" * 60)
 
     # endregion
