@@ -97,6 +97,11 @@ def _request(
                 retry_count + 1,
                 e,
             )
+            # 429 Too Many Requests：等待较长时间再重试，避免持续触发限流
+            if e.response is not None and e.response.status_code == 429:
+                wait_seconds = 10
+                logger.warning("收到 429 Too Many Requests，等待 %d 秒后重试", wait_seconds)
+                time.sleep(wait_seconds)
 
         except requests.RequestException as e:
             last_exception = e
@@ -234,3 +239,42 @@ def get_request(
         request_delay=request_delay,
     )
     return _parse_response_json(response, url, logger)
+
+
+def get_request_text(
+    url: str,
+    logger: logging.Logger,
+    params: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    timeout: float = 30.0,
+    retry_count: int = 3,
+    request_delay: float = 1.0,
+) -> str:
+    """GET 请求，返回响应正文文本（response.text）。带重试。
+
+    Args:
+        url: 请求 URL
+        logger: 日志记录器
+        params: URL 查询参数字典，默认为 None
+        headers: 请求头字典，默认为 None（即 {}）
+        timeout: 超时时间（秒），默认 30.0
+        retry_count: 重试次数，默认 3
+        request_delay: 重试前等待时间（秒），默认 1.0
+
+    Returns:
+        str: 响应正文文本
+
+    Raises:
+        requests.RequestException: 所有重试失败时抛出
+    """
+    response = _request(
+        "GET",
+        url,
+        logger,
+        params=params,
+        headers=headers,
+        timeout=timeout,
+        retry_count=retry_count,
+        request_delay=request_delay,
+    )
+    return response.text

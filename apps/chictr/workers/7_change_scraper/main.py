@@ -18,8 +18,6 @@ def main() -> None:
         section="change_scraper",
         config_path=config_path,
         run_func=run,
-        desc="ChiCTR 历史版本列表解析",
-        encoding="utf-8",
     )
 
 

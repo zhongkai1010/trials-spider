@@ -18,8 +18,6 @@ def main() -> None:
         section="archive",
         config_path=config_path,
         run_func=run,
-        desc="ChiCTR 文件归档",
-        encoding="utf-8",
     )
 
 

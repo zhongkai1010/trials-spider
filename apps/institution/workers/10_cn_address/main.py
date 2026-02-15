@@ -15,12 +15,9 @@ def main() -> None:
     """主函数：执行中文地址解析任务的入口点。"""
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     worker_main(
-        # 配置文件中的 section 使用别名 "cn_address"（目录名为 10_cn_address）
         section="cn_address",
         config_path=config_path,
         run_func=run,
-        desc="中文地址解析",
-        encoding="utf-8",
     )
 
 

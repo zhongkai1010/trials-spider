@@ -31,8 +31,6 @@ def worker_main(
     section: str,
     config_path: Path,
     run_func: Callable[[str, ConfigParser, logging.Logger], Dict[str, Any]],
-    desc: Optional[str] = None,
-    encoding: str = "utf-8",
 ) -> None:
     """
     worker 主函数，负责初始化日志系统、加载配置文件、启动任务、记录任务结束日志。
@@ -52,31 +50,28 @@ def worker_main(
         encoding: 编码
     """
     logger = logging.getLogger(__name__)
-    worker_name = desc if desc and desc.strip() else section
 
     # 步骤1: 加载配置文件
     try:
-        config = load_config(config_path, encoding)
+        config = load_config(config_path, "utf-8")
         name = config.get(section, WORKER_NAME, fallback="")
-        if name and name.strip():
-            worker_name = f"{worker_name}-{name}"
     except FileNotFoundError as exc:
-        logger.error(f"worker_main: {worker_name}Worker,配置文件不存在: {exc}")
+        logger.error(f"worker_main: {section},配置文件不存在: {exc}")
         sys.exit(1)
     except Exception as exc:
-        logger.error(f"worker_main: {worker_name}Worker,配置文件加载失败: {exc}")
+        logger.error(f"worker_main: {section},配置文件加载失败: {exc}")
         sys.exit(1)
 
     # 步骤2: 初始化日志系统
     try:
         logger = get_logger_from_config(config, section)
     except Exception as exc:
-        print(f"worker_main: {worker_name}Worker,获取日志对象失败: {exc}")
+        print(f"worker_main: {name},获取日志对象失败: {exc}")
         sys.exit(1)
 
     # 步骤3: 启动任务
     logger.info("=" * 60)
-    logger.info(f"[{worker_name}] worker 启动")
+    logger.info(f"[{name}] worker 启动")
     logger.info("=" * 60)
     logger.info(f"配置文件路径: {config_path}")
 
@@ -93,7 +88,7 @@ def worker_main(
 
         # 步骤5: 记录详细执行结果
         logger.info("-" * 60)
-        logger.info(f"[{worker_name}] 执行完成")
+        logger.info(f"[{name}] 执行完成")
         logger.info("-" * 60)
         logger.info(f"  执行状态: {status}")
         logger.info(f"  总任务数: {total}")
@@ -104,18 +99,18 @@ def worker_main(
 
     except KeyboardInterrupt:
         # 步骤6: 处理用户中断
-        logger.warning(f"worker_main: {worker_name}Worker,收到用户中断信号（Ctrl+C）")
-        sys.stderr.write(f"worker_main: {worker_name}Worker,程序被用户中断\n")
+        logger.warning(f"worker_main: {name},收到用户中断信号（Ctrl+C）")
+        sys.stderr.write(f"worker_main: {name},程序被用户中断\n")
         os._exit(1)
     except Exception as exc:
         # 步骤7: 处理其他异常
-        logger.error(f"worker_main: {worker_name}Worker,执行过程中发生错误: {exc}", exc_info=True)
-        sys.stderr.write(f"worker_main: {worker_name}Worker,执行错误: {exc}\n")
+        logger.error(f"worker_main: {name},执行过程中发生错误: {exc}", exc_info=True)
+        sys.stderr.write(f"worker_main: {name},执行错误: {exc}\n")
         sys.exit(1)
     finally:
         # 步骤8: 记录任务结束日志
         logger.info("=" * 60)
-        logger.info(f"[{worker_name}] worker 结束")
+        logger.info(f"[{name}] worker 结束")
         logger.info("=" * 60)
 
 
@@ -141,16 +136,16 @@ def worker_mian_run(
     # 从配置文件读取 app_name
     try:
         name = get_config_worker_name(section, config)
-        run_name = f"{run_name}-{name}"
+        run_name = name
     except KeyError as exc:
         raise KeyError(f"worker_run: {run_name},配置文件中缺少 {exc} 字段") from exc
 
     # 记录任务开始日志
     logger.info("=" * 60)
-    enabled = config.get(section, WORKER_ENABLED, fallback=True)
+    enabled = config.getboolean(section, WORKER_ENABLED, fallback=False)
 
     if enabled:
-        logger.info(f"[{run_name}] 任务已启用")
+        logger.info(f"[{name}] 任务已启用")
         logger.info("-" * 60)
 
         # 将 worker 专用的 logger 传给 run_func
@@ -252,12 +247,16 @@ def worker_run(
         run_func: 任务执行函数
     """
     # 如果 logger 为空，则创建 logger
-    if logger is None:
-        logger = get_logger_from_config(config, section)
-    else:
-        logger = logger
+    try:
+        if logger is None:
+            logger = get_logger_from_config(config, section)
+        else:
+            logger = logger
+    except Exception as e:
+        raise Exception(f"worker_run: 获取日志对象失败: {e}") from e
 
     # 获取任务名称
+
     name = get_config_worker_name(section, config)
 
     # 记录任务开始日志

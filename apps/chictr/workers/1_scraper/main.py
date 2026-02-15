@@ -18,11 +18,8 @@ def main() -> None:
         section="scraper",
         config_path=config_path,
         run_func=run,
-        desc="ChiCTR 列表抓取",
-        encoding="utf-8",
     )
 
 
 if __name__ == "__main__":
     main()
-

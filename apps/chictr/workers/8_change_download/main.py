@@ -18,8 +18,6 @@ def main() -> None:
         section="change_download",
         config_path=config_path,
         run_func=run,
-        desc="ChiCTR 历史版本详情下载",
-        encoding="utf-8",
     )
 
 

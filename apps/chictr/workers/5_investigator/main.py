@@ -18,8 +18,6 @@ def main() -> None:
         section="investigator",
         config_path=config_path,
         run_func=run,
-        desc="ChiCTR 研究者信息解析",
-        encoding="utf-8",
     )
 
 

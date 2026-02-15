@@ -15,12 +15,9 @@ def main() -> None:
     """主函数：执行中文匹配任务的入口点。"""
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     worker_main(
-        # 配置文件中的 section 使用别名 "cn_match"（目录名为 9_cn_match）
         section="cn_match",
         config_path=config_path,
         run_func=run,
-        desc="中文匹配",
-        encoding="utf-8",
     )
 
 

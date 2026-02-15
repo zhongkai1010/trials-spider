@@ -66,7 +66,6 @@ class ScraperConfig(CFDIConfig, APIConfig, DatabaseConfig):
     """抓取任务配置 [scraper] + [api] + [drug] + [medical_device]"""
 
     name: str = "数据抓取"
-    log_filename: str = "cfdi_scraper.log"
     enabled: bool = True
     drug_start_page: int = 1
     drug_page_size: int = 4000
@@ -79,7 +78,6 @@ class UnregisterConfig(CFDIConfig, APIConfig, DatabaseConfig):
     """注销记录检测配置 [unregister] + [api]"""
 
     name: str = "注销记录检测"
-    log_filename: str = "cfdi_unregister.log"
     enabled: bool = True
     page_size: int = 5000
 
@@ -89,7 +87,6 @@ class DownloadConfig(CFDIConfig, APIConfig, DatabaseConfig):
     """数据下载配置 [download] + [api] + [database]（task 所需）"""
 
     name: str = "数据下载"
-    log_filename: str = "cfdi_download.log"
     thread_count: int = 5
     enabled: bool = True
 
@@ -99,7 +96,6 @@ class UpdateConfig(CFDIConfig, APIConfig, DatabaseConfig):
     """数据更新配置 [update] + [api]"""
 
     name: str = "数据更新"
-    log_filename: str = "cfdi_update.log"
     thread_count: int = 5
     update_count: int = 500
     enabled: bool = True
@@ -109,8 +105,7 @@ class UpdateConfig(CFDIConfig, APIConfig, DatabaseConfig):
 class ErratumConfig(CFDIConfig):
     """勘误配置 [erratum]"""
 
-    name: str = "勘误"
-    log_filename: str = "cfdi_erratum.log"
+    name: str = "文件勘误"
     enabled: bool = True
 
 
@@ -119,7 +114,6 @@ class ChangeConfig(CFDIConfig, DatabaseConfig):
     """机构变更比较配置 [change]"""
 
     name: str = "机构变更比较"
-    log_filename: str = "cfdi_change.log"
     enabled: bool = True
 
 
@@ -128,7 +122,6 @@ class ParserConfig(CFDIConfig, DatabaseConfig):
     """数据解析配置 [parser]"""
 
     name: str = "数据解析"
-    log_filename: str = "cfdi_parser.log"
     enabled: bool = True
     thread_count: int = 5
 
@@ -138,7 +131,6 @@ class AddressConfig(CFDIConfig, DatabaseConfig):
     """地址解析配置 [address]"""
 
     name: str = "地址解析"
-    log_filename: str = "cfdi_address.log"
     thread_count: int = 5
     enabled: bool = True
 
@@ -148,7 +140,6 @@ class ProvinceConfig(CFDIConfig, DatabaseConfig):
     """省份补全配置 [province]"""
 
     name: str = "省份补全"
-    log_filename: str = "cfdi_province.log"
     thread_count: int = 5
     enabled: bool = True
 
@@ -158,7 +149,6 @@ class GeocoderConfig(CFDIConfig, DatabaseConfig):
     """地理编码配置 [geocoder]"""
 
     name: str = "地理编码"
-    log_filename: str = "cfdi_geocoder.log"
     request_delay: float = 1.0
     enabled: bool = True
 
@@ -168,7 +158,6 @@ class InvestigatorConfig(CFDIConfig, DatabaseConfig):
     """研究者数据同步配置 [investigator]"""
 
     name: str = "研究者数据同步"
-    log_filename: str = "cfdi_investigator.log"
     thread_count: int = 5
     enabled: bool = True
 
@@ -178,7 +167,6 @@ class InspectionConfig(CFDIConfig, DatabaseConfig):
     """监督检查数据同步配置 [inspection]"""
 
     name: str = "监督检查数据同步"
-    log_filename: str = "cfdi_inspection.log"
     thread_count: int = 5
     enabled: bool = True
 
@@ -188,5 +176,4 @@ class ArchiveConfig(CFDIConfig, DatabaseConfig):
     """数据归档配置 [archive] + [cfdi] + [database]，使用 download_dir、save_dir、database_path。"""
 
     name: str = "数据归档"
-    log_filename: str = "cfdi_archive.log"
     enabled: bool = True

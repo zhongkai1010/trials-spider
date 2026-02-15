@@ -8,10 +8,9 @@
 
 import logging
 from configparser import ConfigParser
-from dataclasses import replace
 from typing import Any, Dict, Optional
 
-from common.log import load_log_config, remove_console_handlers, restore_handlers_form_section
+from common.log import remove_console_handlers, restore_handlers_form_section
 from common.worker import worker_run
 from utils.config import load_geocoder_config
 
@@ -49,11 +48,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.error("  地理编码任务失败: %s", e, exc_info=True)
 
     finally:
-        worker_log_filename = (geocoder_config.log_filename or "").strip() or None
-        log_config = load_log_config(config, section=section)
-        if worker_log_filename is not None:
-            log_config = replace(log_config, log_filename=worker_log_filename)
-        log_config = replace(log_config, clear_all=False)
         restore_handlers_form_section(logger, config, section)
     logger.info("-" * 60)
 

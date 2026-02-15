@@ -15,12 +15,9 @@ def main() -> None:
     """主函数：执行中文机构分类任务的入口点。"""
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     worker_main(
-        # 配置文件中的 section 使用别名 "cn_classification"（目录名为 12_cn_classification）
         section="cn_classification",
         config_path=config_path,
         run_func=run,
-        desc="中文机构分类",
-        encoding="utf-8",
     )
 
 

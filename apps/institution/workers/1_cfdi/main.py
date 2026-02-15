@@ -18,8 +18,6 @@ def main() -> None:
         section="cidf",
         config_path=config_path,
         run_func=run,
-        desc="CIDF数据机构名称清理与映射",
-        encoding="utf-8",
     )
 
 

@@ -11,6 +11,9 @@ from pathlib import Path
 from typing import Optional
 
 from common.constants import (
+    CONFIG_MAIN_NAME,
+    CONFIG_MAIN_PREFIX,
+    CONFIG_MAIN_SECTION,
     LOG_APPEND_MODE,
     LOG_CLEAR_ALL,
     LOG_CONSOLE,
@@ -19,8 +22,6 @@ from common.constants import (
     LOG_FILE,
     LOG_LEVEL,
     LOG_SECTION,
-    WORKER_LOG_FILENAME,
-    WORKER_NAME,
 )
 
 
@@ -57,6 +58,21 @@ class LogConfig:
 
     """是否在恢复前清除所有现有的 handler。默认为 True。"""
     clear_all: bool = True  # 是否在恢复前清除所有现有的 handler。默认为 True。
+
+    """日志输出中显示的名称（若设置则格式中第二列用此替代 logger name，用于 worker 统一显示主应用名）。"""
+    display_name: Optional[str] = None
+
+
+class _DisplayNameFilter(logging.Filter):
+    """为 LogRecord 注入 display_name，供格式字符串 %(display_name)s 使用。"""
+
+    def __init__(self, display_name: Optional[str] = None) -> None:
+        super().__init__()
+        self._display_name = display_name
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        setattr(record, "display_name", self._display_name if self._display_name is not None else record.name)
+        return True
 
 
 def setup_logger_from_config(
@@ -122,10 +138,11 @@ def _add_handlers_from_config(
     # 设置日志级别
     logger.setLevel(level)
 
-    # 日志格式
-    format_str = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    # 日志格式：第二列用 display_name（worker 显示主应用名，无 _scraper 等后缀）
+    format_str = "%(asctime)s - %(display_name)s - %(levelname)s - %(message)s"
     date_format = "%Y-%m-%d %H:%M:%S"
     formatter = logging.Formatter(fmt=format_str, datefmt=date_format)
+    logger.addFilter(_DisplayNameFilter(config.display_name))
 
     # 控制台处理器
     console = config.console
@@ -226,8 +243,6 @@ def restore_handlers_form_section(
     section: str,
 ) -> None:
     log_config = load_log_config(config, section)
-    filename = config.get(section, WORKER_LOG_FILENAME, fallback=f"{section}_log.log")
-    log_config.log_filename = filename
     log_config.clear_all = False
     restore_handlers_from_config(logger, log_config)
 
@@ -235,33 +250,40 @@ def restore_handlers_form_section(
 def load_log_config(
     config: ConfigParser,
     section: Optional[str] = None,
-    name: Optional[str] = None,
-    log_filename: Optional[str] = "app.log",
 ) -> LogConfig:
     """
     从配置文件中获取日志配置
     """
-    if name is None:
-        name = __name__
-    if section is not None:
-        name = config.get(section, WORKER_NAME)
-        log_filename = config.get(section, WORKER_LOG_FILENAME, fallback=f"{section}_log.log")
     try:
+        name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
+        prefix = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_PREFIX, fallback="")
+        if name is None or (isinstance(name, str) and not name.strip()):
+            raise ValueError("name 不能为空或空字符串")
+        if prefix is None or (isinstance(prefix, str) and not prefix.strip()):
+            raise ValueError("prefix 不能为空或空字符串")
+        log_filename = f"{prefix}.log"
+        logger_name = name.strip()
+        display_name: Optional[str] = None
+        if section is not None:
+            log_filename = f"{prefix}_{section}.log"
+            # 每个 worker 使用独立 logger 名，避免与 main 共用导致不添加本 worker 的日志文件
+            logger_name = f"{logger_name}_{section}"
+            # 日志输出第二列统一显示主应用名，不显示 _scraper 等后缀
+            display_name = name.strip()
         log_config = LogConfig(
             has_section=config.has_section(LOG_SECTION),
-            name=name,
+            name=logger_name,
+            display_name=display_name,
             level=config.get(LOG_SECTION, LOG_LEVEL, fallback="INFO"),
             console=config.getboolean(LOG_SECTION, LOG_CONSOLE, fallback=True),
             file=config.getboolean(LOG_SECTION, LOG_FILE, fallback=True),
             log_dir=config.get(LOG_SECTION, LOG_DIR, fallback=""),
-            log_filename=log_filename if log_filename is not None else "app.log",
+            log_filename=log_filename,
             encoding=config.get(LOG_SECTION, LOG_ENCODING, fallback="utf-8"),
             append_mode=config.getboolean(LOG_SECTION, LOG_APPEND_MODE, fallback=False),
             clear_all=config.getboolean(LOG_SECTION, LOG_CLEAR_ALL, fallback=True),
         )
         return log_config
-    except KeyError as exc:
-        raise KeyError(f"{section}: 配置文件中缺少 {exc} 字段") from exc
     except Exception as exc:
         raise Exception(f"{section}: 获取日志对象失败: {exc}") from exc
 

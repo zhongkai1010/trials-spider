@@ -18,8 +18,6 @@ def main() -> None:
         section="cn_eng_mixed_cleansing",
         config_path=config_path,
         run_func=run,
-        desc="中英混合名称清洗",
-        encoding="utf-8",
     )
 
 

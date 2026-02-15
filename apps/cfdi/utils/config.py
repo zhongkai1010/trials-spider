@@ -94,7 +94,6 @@ def load_scraper_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("scraper", "name", fallback="数据抓取")
-    log_filename = config.get("scraper", "log_filename", fallback="cfdi_scraper.log")
     enabled = config.getboolean("scraper", "enabled", fallback=True)
     drug_start_page = config.getint("drug", "start_page", fallback=1)
     drug_page_size = config.getint("drug", "page_size", fallback=4000)
@@ -106,7 +105,6 @@ def load_scraper_config(
         **asdict(api_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         enabled=enabled,
         drug_start_page=drug_start_page,
         drug_page_size=drug_page_size,
@@ -116,7 +114,6 @@ def load_scraper_config(
 
     if logger:
         logger.info("  任务名称: %s", scraper_config.name)
-        logger.info("  日志文件名: %s", scraper_config.log_filename)
         logger.info("  启用状态: %s", scraper_config.enabled)
         logger.info("  药物起始页: %d，每页数量: %d", drug_start_page, drug_page_size)
         logger.info(
@@ -138,7 +135,6 @@ def load_unregister_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("unregister", "name", fallback="注销记录检测")
-    log_filename = config.get("unregister", "log_filename", fallback="cfdi_unregister.log")
     enabled = config.getboolean("unregister", "enabled", fallback=True)
     page_size = config.getint("unregister", "page_size", fallback=5000)
 
@@ -147,14 +143,12 @@ def load_unregister_config(
         **asdict(api_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         enabled=enabled,
         page_size=page_size,
     )
 
     if logger:
         logger.info("  任务名称: %s", unregister_config.name)
-        logger.info("  日志文件名: %s", unregister_config.log_filename)
         logger.info("  每页数量: %d", page_size)
         logger.info("  启用状态: %s", unregister_config.enabled)
 
@@ -171,7 +165,6 @@ def load_download_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("download", "name", fallback="数据下载")
-    log_filename = config.get("download", "log_filename", fallback="cfdi_download.log")
     thread_count = config.getint("download", "thread_count", fallback=5)
     enabled = config.getboolean("download", "enabled", fallback=True)
 
@@ -180,14 +173,12 @@ def load_download_config(
         **asdict(api_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         thread_count=thread_count,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", download_config.name)
-        logger.info("  日志文件名: %s", download_config.log_filename)
         logger.info("  线程数: %d", thread_count)
         logger.info("  启用状态: %s", enabled)
 
@@ -204,7 +195,6 @@ def load_update_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("update", "name", fallback="数据更新")
-    log_filename = config.get("update", "log_filename", fallback="cfdi_update.log")
     thread_count = config.getint("update", "thread_count", fallback=5)
     max_page_count = config.getint("update", "max_page_count", fallback=500)
     enabled = config.getboolean("update", "enabled", fallback=True)
@@ -214,7 +204,6 @@ def load_update_config(
         **asdict(api_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         thread_count=thread_count,
         update_count=max_page_count,
         enabled=enabled,
@@ -222,7 +211,6 @@ def load_update_config(
 
     if logger:
         logger.info("  任务名称: %s", name)
-        logger.info("  日志文件名: %s", log_filename)
         logger.info("  线程数: %d", thread_count)
         logger.info("  最大页数: %d", max_page_count)
         logger.info("  启用状态: %s", enabled)
@@ -238,19 +226,16 @@ def load_erratum_config(
     cfdi_cfg = load_cfdi_config(config, logger)
 
     name = config.get("erratum", "name", fallback="勘误")
-    log_filename = config.get("erratum", "log_filename", fallback="cfdi_erratum.log")
     enabled = config.getboolean("erratum", "enabled", fallback=True)
 
     erratum_config = ErratumConfig(
         **asdict(cfdi_cfg),
         name=name,
-        log_filename=log_filename,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", erratum_config.name)
-        logger.info("  日志文件名: %s", erratum_config.log_filename)
         logger.info("  启用状态: %s", enabled)
 
     return erratum_config
@@ -265,20 +250,17 @@ def load_change_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("change", "name", fallback="机构变更比较")
-    log_filename = config.get("change", "log_filename", fallback="cfdi_change.log")
     enabled = config.getboolean("change", "enabled", fallback=True)
 
     change_config = ChangeConfig(
         **asdict(cfdi_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", name)
-        logger.info("  日志文件名: %s", log_filename)
         logger.info("  启用状态: %s", enabled)
 
     return change_config
@@ -293,7 +275,6 @@ def load_parser_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("parser", "name", fallback="数据解析")
-    log_filename = config.get("parser", "log_filename", fallback="cfdi_parser.log")
     thread_count_str = config.get("parser", "thread_count", fallback="None")
     enabled = config.getboolean("parser", "enabled", fallback=True)
 
@@ -308,14 +289,12 @@ def load_parser_config(
         **asdict(cfdi_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         thread_count=thread_count,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", parser_config.name)
-        logger.info("  日志文件名: %s", parser_config.log_filename)
         logger.info("  解析目录（download_dir）: %s", parser_config.download_dir)
         logger.info("  线程数: %d", thread_count)
         logger.info("  启用状态: %s", enabled)
@@ -332,7 +311,6 @@ def load_address_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("address", "name", fallback="地址解析")
-    log_filename = config.get("address", "log_filename", fallback="cfdi_address.log")
     thread_count = config.getint("address", "thread_count", fallback=4)
     enabled = config.getboolean("address", "enabled", fallback=True)
 
@@ -340,14 +318,12 @@ def load_address_config(
         **asdict(cfdi_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         thread_count=thread_count,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", address_config.name)
-        logger.info("  日志文件名: %s", address_config.log_filename)
         logger.info("  线程数: %d", address_config.thread_count)
         logger.info("  启用状态: %s", address_config.enabled)
 
@@ -363,7 +339,6 @@ def load_province_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("province", "name", fallback="省份补全")
-    log_filename = config.get("province", "log_filename", fallback="cfdi_province.log")
     thread_count = config.getint("province", "thread_count", fallback=4)
     enabled = config.getboolean("province", "enabled", fallback=True)
 
@@ -371,14 +346,12 @@ def load_province_config(
         **asdict(cfdi_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         thread_count=thread_count,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", province_config.name)
-        logger.info("  日志文件名: %s", province_config.log_filename)
         logger.info("  线程数: %d", province_config.thread_count)
         logger.info("  启用状态: %s", province_config.enabled)
 
@@ -394,7 +367,6 @@ def load_geocoder_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("geocoder", "name", fallback="地理编码")
-    log_filename = config.get("geocoder", "log_filename", fallback="cfdi_geocoder.log")
     request_delay = config.getfloat("geocoder", "request_delay", fallback=0.1)
     enabled = config.getboolean("geocoder", "enabled", fallback=True)
 
@@ -402,14 +374,12 @@ def load_geocoder_config(
         **asdict(cfdi_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         request_delay=request_delay,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", geocoder_config.name)
-        logger.info("  日志文件名: %s", geocoder_config.log_filename)
         logger.info("  请求延迟: %.2f 秒", geocoder_config.request_delay)
         logger.info("  启用状态: %s", geocoder_config.enabled)
 
@@ -425,7 +395,6 @@ def load_investigator_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("investigator", "name", fallback="研究者数据同步")
-    log_filename = config.get("investigator", "log_filename", fallback="cfdi_investigator.log")
     thread_count = config.getint("investigator", "thread_count", fallback=3)
     enabled = config.getboolean("investigator", "enabled", fallback=True)
 
@@ -433,14 +402,12 @@ def load_investigator_config(
         **asdict(cfdi_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         thread_count=thread_count,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", investigator_config.name)
-        logger.info("  日志文件名: %s", investigator_config.log_filename)
         logger.info("  线程数: %d", investigator_config.thread_count)
         logger.info("  启用状态: %s", investigator_config.enabled)
 
@@ -456,7 +423,6 @@ def load_inspection_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("inspection", "name", fallback="监督检查数据同步")
-    log_filename = config.get("inspection", "log_filename", fallback="cfdi_inspection.log")
     thread_count = config.getint("inspection", "thread_count", fallback=3)
     enabled = config.getboolean("inspection", "enabled", fallback=True)
 
@@ -464,14 +430,12 @@ def load_inspection_config(
         **asdict(cfdi_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         thread_count=thread_count,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", inspection_config.name)
-        logger.info("  日志文件名: %s", inspection_config.log_filename)
         logger.info("  线程数: %d", inspection_config.thread_count)
         logger.info("  启用状态: %s", inspection_config.enabled)
 
@@ -487,20 +451,17 @@ def load_archive_config(
     db_cfg = load_database_config(config, logger)
 
     name = config.get("archive", "name", fallback="数据归档")
-    log_filename = config.get("archive", "log_filename", fallback="cfdi_archive.log")
     enabled = config.getboolean("archive", "enabled", fallback=True)
 
     archive_config = ArchiveConfig(
         **asdict(cfdi_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         enabled=enabled,
     )
 
     if logger:
         logger.info("  任务名称: %s", archive_config.name)
-        logger.info("  日志文件名: %s", archive_config.log_filename)
         logger.info("  下载目录: %s", archive_config.download_dir)
         logger.info("  保存目录: %s", archive_config.save_dir)
         logger.info("  启用状态: %s", enabled)

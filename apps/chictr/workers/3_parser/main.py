@@ -18,8 +18,6 @@ def main() -> None:
         section="parser",
         config_path=config_path,
         run_func=run,
-        desc="ChiCTR 详情页解析",
-        encoding="utf-8",
     )
 
 

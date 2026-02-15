@@ -18,8 +18,6 @@ def main() -> None:
         section="institution",
         config_path=config_path,
         run_func=run,
-        desc="ChiCTR 机构信息解析",
-        encoding="utf-8",
     )
 
 

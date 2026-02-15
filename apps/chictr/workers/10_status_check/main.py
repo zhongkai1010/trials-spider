@@ -18,8 +18,6 @@ def main() -> None:
         section="status_check",
         config_path=config_path,
         run_func=run,
-        desc="ChiCTR 试验状态检查",
-        encoding="utf-8",
     )
 
 

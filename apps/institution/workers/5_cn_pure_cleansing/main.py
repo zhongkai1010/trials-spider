@@ -18,8 +18,6 @@ def main() -> None:
         section="cn_pure_cleansing",
         config_path=config_path,
         run_func=run,
-        desc="机构名称清理与映射",
-        encoding="utf-8",
     )
 
 

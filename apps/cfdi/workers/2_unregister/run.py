@@ -93,8 +93,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.error("  初始化配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    logger.info("-" * 60)
-
     api_headers = {
         "Accept": "application/json, text/javascript, */*; q=0.01",
         "Accept-Language": "zh-CN,zh;q=0.9",

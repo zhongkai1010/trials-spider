@@ -15,12 +15,9 @@ def main() -> None:
     """主函数：执行中文机构 API 任务的入口点。"""
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     worker_main(
-        # 配置文件中的 section 使用别名 "cn_api"（目录名为 13_cn_api）
         section="cn_api",
         config_path=config_path,
         run_func=run,
-        desc="中文机构 API",
-        encoding="utf-8",
     )
 
 

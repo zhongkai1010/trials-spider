@@ -18,8 +18,6 @@ def main() -> None:
         section="ctr",
         config_path=config_path,
         run_func=run,
-        desc="CTR数据机构名称清理与映射",
-        encoding="utf-8",
     )
 
 

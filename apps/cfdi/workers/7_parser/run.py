@@ -11,12 +11,11 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from contextlib import closing
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from common.database import SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_form_section
+from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
 from database.institution import get_cfdi_institutions_not_updated_not_deleted_count
@@ -117,11 +116,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     except Exception as e:
         logger.error("  解析任务失败: %s", e, exc_info=True)
     finally:
-        worker_log_filename = (parser_config.log_filename or "").strip() or None
-        log_config = load_log_config(config, section=section)
-        if worker_log_filename is not None:
-            log_config = replace(log_config, log_filename=worker_log_filename)
-        log_config = replace(log_config, clear_all=False)
         restore_handlers_form_section(logger, config, section)
     logger.info("-" * 60)
     # endregion

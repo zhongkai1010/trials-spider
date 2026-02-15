@@ -22,9 +22,9 @@ import sys
 from pathlib import Path
 
 from common.config import load_config
+from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
-from constants import APP_NAME
 from database.db import table_creators
 from workers.address import run as run_address  # type: ignore
 from workers.archive import run as run_archive  # type: ignore
@@ -46,9 +46,10 @@ def main():
     # 加载配置文件
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
+    APP_NAME = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="")
 
     # 获取日志配置并初始化
-    log_config = load_log_config(config, name=APP_NAME, log_filename="cfdi.log")
+    log_config = load_log_config(config)
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)
@@ -58,7 +59,7 @@ def main():
     # 初始化数据库表结构
     logger.info("  初始化数据库表结构")
     run_with_database(config, table_creators, logger)
-    logger.info("  数据库表结构初始化完成")
+    logger.info(" ")
 
     workers = [
         ("scraper", run_scraper, True),

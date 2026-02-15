@@ -1,3 +1,8 @@
+# 主配置相关常量
+CONFIG_MAIN_SECTION = "main"  # 主配置节点
+CONFIG_MAIN_NAME = "name"  # 主配置名称
+CONFIG_MAIN_PREFIX = "prefix"  # 应用前缀
+
 # 日志配置相关常量
 LOG_SECTION = "log"  # 日志配置节点
 LOG_LEVEL = "level"  # 日志级别

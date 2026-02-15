@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from common.worker import worker_main
-from constants import APP_NAME
 
 from .run import run
 
@@ -15,8 +14,6 @@ def main() -> None:
         section="country_code",
         config_path=config_path,
         run_func=run,
-        desc=APP_NAME,
-        encoding="utf-8",
     )
 
 

@@ -6,7 +6,7 @@
 from pathlib import Path
 
 from common.worker import worker_main
-from constants import APP_NAME
+from constants import INVESTIGATOR_SECTION
 
 from .run import run
 
@@ -15,11 +15,9 @@ def main() -> None:
     """主函数：执行研究者数据同步任务的入口点。"""
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
     worker_main(
-        section="investigator",
+        section=INVESTIGATOR_SECTION,
         config_path=config_path,
         run_func=run,
-        desc=APP_NAME,
-        encoding="utf-8",
     )
 
 
