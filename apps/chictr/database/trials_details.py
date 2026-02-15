@@ -115,29 +115,25 @@ def ctr_trials_details_exists(db: SQLiteClient, registration_number: str) -> boo
 
 
 def insert_or_replace_ctr_trials_details(db: SQLiteClient, data: dict) -> bool:
-    """插入或替换 ctr_trials_details（存在则更新，否则插入）。写入时 is_parsed=1。返回 True=插入，False=更新。"""
-    registration_number = data.get("registration_number") or ""
+    """插入 ctr_trials_details，registration_number 重复则跳过。写入时 is_parsed=1。
+
+    使用 INSERT ... ON CONFLICT(registration_number) DO NOTHING 避免死锁。
+    返回 True=已插入，False=冲突跳过。
+    """
+    registration_number = (data.get("registration_number") or "").strip()
     if not registration_number:
         raise ValueError("registration_number 不能为空")
 
-    exists = ctr_trials_details_exists(db, registration_number)
     field_values = [data.get(f, "") or "" for f in _CTR_TRIALS_DETAILS_FIELDS]
-
-    if exists:
-        set_clause = ", ".join([f"{f} = ?" for f in _CTR_TRIALS_DETAILS_FIELDS])
-        db.execute_and_commit(
-            f"UPDATE ctr_trials_details SET {set_clause}, is_parsed = 1, updated_at = CURRENT_TIMESTAMP "
-            "WHERE registration_number = ?",
-            tuple(field_values) + (registration_number,),
-        )
-        return False
     cols = ", ".join(["registration_number"] + _CTR_TRIALS_DETAILS_FIELDS + ["is_parsed", "created_at", "updated_at"])
     ph = ", ".join(["?"] * (len(_CTR_TRIALS_DETAILS_FIELDS) + 1)) + ", 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
-    db.execute_and_commit(
-        f"INSERT INTO ctr_trials_details ({cols}) VALUES ({ph})",
+    cur = db.execute(
+        f"INSERT INTO ctr_trials_details ({cols}) VALUES ({ph}) "
+        "ON CONFLICT(registration_number) DO NOTHING",
         (registration_number,) + tuple(field_values),
     )
-    return True
+    db.commit()
+    return cur.rowcount > 0
 
 
 def update_ctr_trials_details_is_parsed(db: SQLiteClient, registration_number: str, is_parsed: int = 1) -> None:

@@ -73,6 +73,7 @@ class InstitutionConfig(DatabaseConfig):
 
     name: str = ""
     thread_count: int = 1
+    batch_size: int = 100
 
 
 @dataclass
@@ -81,6 +82,7 @@ class InvestigatorConfig(DatabaseConfig):
 
     name: str = ""
     thread_count: int = 1
+    batch_size: int = 100
 
 
 @dataclass
@@ -89,6 +91,7 @@ class SponsorConfig(DatabaseConfig):
 
     name: str = ""
     thread_count: int = 1
+    batch_size: int = 100
 
 
 @dataclass

@@ -233,14 +233,17 @@ def load_institution_config(
 
     name = config.get("institution", "name", fallback="机构提取")
     thread_count = max(1, config.getint("institution", "thread_count", fallback=1))
+    batch_size = max(1, config.getint("institution", "batch_size", fallback=100))
 
     cfg = InstitutionConfig(
         **asdict(db_cfg),
         name=name,
         thread_count=thread_count,
+        batch_size=batch_size,
     )
     if logger:
         logger.info("  并发线程数: %d", cfg.thread_count)
+        logger.info("  批量提交条数: %d", cfg.batch_size)
     return cfg
 
 
@@ -253,14 +256,17 @@ def load_investigator_config(
 
     name = config.get("investigator", "name", fallback="研究者提取")
     thread_count = max(1, config.getint("investigator", "thread_count", fallback=1))
+    batch_size = max(1, config.getint("investigator", "batch_size", fallback=100))
 
     cfg = InvestigatorConfig(
         **asdict(db_cfg),
         name=name,
         thread_count=thread_count,
+        batch_size=batch_size,
     )
     if logger:
         logger.info("  并发线程数: %d", cfg.thread_count)
+        logger.info("  批量提交条数: %d", cfg.batch_size)
     return cfg
 
 
@@ -273,14 +279,17 @@ def load_sponsor_config(
 
     name = config.get("sponsor", "name", fallback="申办方提取")
     thread_count = max(1, config.getint("sponsor", "thread_count", fallback=1))
+    batch_size = max(1, config.getint("sponsor", "batch_size", fallback=100))
 
     cfg = SponsorConfig(
         **asdict(db_cfg),
         name=name,
         thread_count=thread_count,
+        batch_size=batch_size,
     )
     if logger:
         logger.info("  并发线程数: %d", cfg.thread_count)
+        logger.info("  批量提交条数: %d", cfg.batch_size)
     return cfg
 
 

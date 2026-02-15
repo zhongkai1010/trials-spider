@@ -40,7 +40,13 @@ def task_drug(
     Returns:
         dict: 处理结果，包含 {"processed": int, "success": int, "error": int}
     """
-    logger.info(f"  线程 {thread_id} 开始处理药物数据更新: start_index={start_index}, limit={limit}")
+    logger.info(
+        "  线程 %d 开始处理药物数据更新：从第 %d 条到第 %d 条，共需处理 %d 条",
+        thread_id,
+        start_index + 1,
+        start_index + limit,
+        limit,
+    )
 
     download_path_abs = Path(update_config.download_dir).resolve()
     thread_db = SQLiteClient(update_config.database_path, update_config)
@@ -145,7 +151,13 @@ def task_medical_device(
     Returns:
         dict: 处理结果，包含 {"processed": int, "success": int, "error": int}
     """
-    logger.info(f"  线程 {thread_id} 开始处理医疗器械数据更新: start_index={start_index}, limit={limit}")
+    logger.info(
+        "  线程 %d 开始处理医疗器械数据更新：从第 %d 条到第 %d 条，共需处理 %d 条",
+        thread_id,
+        start_index + 1,
+        start_index + limit,
+        limit,
+    )
 
     download_path_abs = Path(update_config.download_dir).resolve()
     thread_db = SQLiteClient(update_config.database_path, update_config)

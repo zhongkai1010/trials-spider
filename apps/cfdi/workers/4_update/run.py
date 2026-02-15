@@ -48,9 +48,9 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("步骤2: 执行药物数据更新")
 
     logger.info("  获取药物数据总数")
-
     with closing(SQLiteClient(update_config.database_path, update_config)) as db:
         drug_total_count = get_cfdi_institutions_unupdated_count_drug(db)
+    logger.info("  药物数据总数: %d", drug_total_count)
 
     if drug_total_count == 0:
         logger.info("  没有需要更新的药物数据")
@@ -65,9 +65,15 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         task_ranges = split_tasks(drug_total_count, thread_count, start_index=0)
         logger.info("  线程数: %d", thread_count)
         logger.info("  任务数: %d", len(task_ranges))
-        logger.info("  任务分配:")
+        logger.info("  任务分配（显示从 1 开始）:")
         for i, (start, end) in enumerate(task_ranges, 1):
-            logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
+            logger.info(
+                "    任务 %d: 第 %d 条至第 %d 条，共 %d 条",
+                i,
+                start + 1,
+                end + 1,
+                end - start + 1,
+            )
 
         task_args: List[Tuple] = [
             (
@@ -143,6 +149,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("  获取医疗器械数据总数")
     with closing(SQLiteClient(update_config.database_path, update_config)) as db:
         medical_total_count = get_cfdi_institutions_unupdated_count_medical_device(db)
+    logger.info("  医疗器械数据总数: %d", medical_total_count)
 
     if medical_total_count == 0:
         logger.info("  没有需要更新的医疗器械数据")
@@ -159,9 +166,15 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
         logger.info("  线程数: %d", thread_count)
         logger.info("  任务数: %d", len(task_ranges))
-        logger.info("  任务分配:")
+        logger.info("  任务分配（显示从 1 开始）:")
         for i, (start, end) in enumerate(task_ranges, 1):
-            logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
+            logger.info(
+                "    任务 %d: 第 %d 条至第 %d 条，共 %d 条",
+                i,
+                start + 1,
+                end + 1,
+                end - start + 1,
+            )
 
         task_args = [
             (

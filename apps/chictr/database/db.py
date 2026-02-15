@@ -162,7 +162,8 @@ def create_ctr_trials_details_table(db: SQLiteClient, logger: logging.Logger) ->
         safety_committee_en TEXT,
         is_parsed INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(registration_number)
     )
     """
     table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
@@ -177,6 +178,18 @@ def create_ctr_trials_details_table(db: SQLiteClient, logger: logging.Logger) ->
         logger.info("  表 %s 验证成功，已存在", table_name)
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
+
+    # 唯一约束：registration_number 不可重复，供 INSERT ... ON CONFLICT(registration_number) DO NOTHING 使用
+    if table_exists_after:
+        unique_idx_sql = (
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_ctr_trials_details_registration_number_unique "
+            "ON ctr_trials_details(registration_number)"
+        )
+        try:
+            db.execute_and_commit(unique_idx_sql)
+            logger.info("  唯一索引 idx_ctr_trials_details_registration_number_unique 创建成功")
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  唯一索引已存在或创建跳过: %s", e)
 
     # 创建索引，便于按 registration_number、日期、is_parsed 查询
     for index_name, index_sql in [
@@ -437,7 +450,8 @@ def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Log
         safety_committee TEXT,
         safety_committee_en TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(registration_number, last_refreshed_date)
     )
     """
     table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
@@ -445,6 +459,15 @@ def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Log
         logger.info("  表 %s 创建成功", table_name)
     table_exists_after = db.table_exists(table_name)
     if table_exists_after:
+        unique_idx_sql = (
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_ctr_trials_change_details_reg_no_refresh "
+            "ON ctr_trials_change_details(registration_number, last_refreshed_date)"
+        )
+        try:
+            db.execute_and_commit(unique_idx_sql)
+            logger.info("  唯一索引 idx_ctr_trials_change_details_reg_no_refresh 创建成功")
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  唯一索引已存在或创建跳过: %s", e)
         for index_name, index_sql in [
             (
                 "idx_ctr_trials_change_details_registration_number",

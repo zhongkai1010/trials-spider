@@ -51,6 +51,8 @@ def task(
     )
     success_count = 0
     error_count = 0
+    batch_size = max(1, sponsor_config.batch_size)
+    trials_since_commit = 0
     db = SQLiteClient(sponsor_config.database_path, sponsor_config)
 
     try:
@@ -64,11 +66,14 @@ def task(
                 pbar.update(1)
                 continue
             try:
-                # 步骤2: 提取申办方并 upsert 到 cde_trials_sponsors
+                # 步骤2: 提取申办方并 upsert（不立即提交），每 batch_size 条 trial 提交一次
                 for app in extract_sponsors(r):
-                    upsert_cde_trials_sponsor(db, **app)
-
+                    upsert_cde_trials_sponsor(db, **app, commit=False)
                 success_count += 1
+                trials_since_commit += 1
+                if trials_since_commit >= batch_size:
+                    db.commit()
+                    trials_since_commit = 0
             except Exception as e:
                 error_count += 1
                 logger.error(
@@ -80,6 +85,8 @@ def task(
                 )
             pbar.set_postfix(注册号=reg[:20] if reg else "")
             pbar.update(1)
+        if trials_since_commit > 0:
+            db.commit()
         logger.info(
             "线程 %d: 范围 [%d-%d] 完成，成功=%d，失败=%d",
             process_id,
