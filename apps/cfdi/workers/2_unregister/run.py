@@ -53,7 +53,9 @@ def _fetch_registration_numbers_from_api(
             url=url,
             logger=logger,
             data={"pageSize": page_size, "curPage": cur_page},
-            params={"method": method, "_dt": datetime.now().strftime("%Y%m%d%H%M%S")},
+            params={
+                "method": method,
+            },
             headers=headers,
             timeout=timeout,
             retry_count=retry_count,

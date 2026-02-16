@@ -57,7 +57,6 @@ def task_drug(
                 },
                 params={
                     "method": "handle06",
-                    "_dt": datetime.now().strftime("%Y%m%d%H%M%S"),
                 },
                 headers=api_headers,
                 timeout=scraper_config.timeout,
@@ -124,7 +123,6 @@ def task_medical_device(
                 },
                 params={
                     "method": "handle05",
-                    "_dt": datetime.now().strftime("%Y%m%d%H%M%S"),
                 },
                 headers=api_headers,
                 timeout=scraper_config.timeout,

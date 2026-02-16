@@ -61,6 +61,32 @@ def create_trials_areas_table(db: SQLiteClient, logger: logging.Logger) -> None:
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
+    # 创建索引
+    if table_exists_after:
+        for index_name, index_sql in [
+            (
+                "idx_trials_areas_country",
+                "CREATE INDEX IF NOT EXISTS idx_trials_areas_country ON trials_areas(country)",
+            ),
+            (
+                "idx_trials_areas_province",
+                "CREATE INDEX IF NOT EXISTS idx_trials_areas_province ON trials_areas(province)",
+            ),
+            (
+                "idx_trials_areas_parent_id",
+                "CREATE INDEX IF NOT EXISTS idx_trials_areas_parent_id ON trials_areas(parent_id)",
+            ),
+            (
+                "idx_trials_areas_code",
+                "CREATE INDEX IF NOT EXISTS idx_trials_areas_code ON trials_areas(code)",
+            ),
+        ]:
+            try:
+                db.execute_and_commit(index_sql)
+                logger.info("  索引 %s 创建成功", index_name)
+            except Exception as e:  # noqa: BLE001
+                logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
 
 def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 trials_institution_names 表(如果不存在). 供 run_with_database 调用."""
@@ -115,6 +141,30 @@ def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logg
         logger.info("  唯一索引 %s 创建成功", unique_index_name)
     except Exception as e:  # noqa: BLE001
         logger.debug("  唯一索引 %s 已存在或创建跳过: %s", unique_index_name, e)
+
+    # 创建普通索引
+    for index_name, index_sql in [
+        (
+            "idx_trials_institution_names_category",
+            "CREATE INDEX IF NOT EXISTS idx_trials_institution_names_category "
+            "ON trials_institution_names(category)",
+        ),
+        (
+            "idx_trials_institution_names_source",
+            "CREATE INDEX IF NOT EXISTS idx_trials_institution_names_source "
+            "ON trials_institution_names(source)",
+        ),
+        (
+            "idx_trials_institution_names_third_party_id",
+            "CREATE INDEX IF NOT EXISTS idx_trials_institution_names_third_party_id "
+            "ON trials_institution_names(third_party_id)",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_trials_benchmark_institutions_table(
@@ -223,12 +273,27 @@ def create_trials_institution_similarity_table(db: SQLiteClient, logger: logging
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 索引：按 third_party_id 加速查询/去重分析
+    # 创建索引
     indexes = [
         (
             f"idx_{table_name}_third_party_id",
             f"CREATE INDEX IF NOT EXISTS idx_{table_name}_third_party_id "
             f"ON {table_name}(third_party_id)",
+        ),
+        (
+            f"idx_{table_name}_source_name",
+            f"CREATE INDEX IF NOT EXISTS idx_{table_name}_source_name "
+            f"ON {table_name}(source_name)",
+        ),
+        (
+            f"idx_{table_name}_target_name",
+            f"CREATE INDEX IF NOT EXISTS idx_{table_name}_target_name "
+            f"ON {table_name}(target_name)",
+        ),
+        (
+            f"idx_{table_name}_target_id",
+            f"CREATE INDEX IF NOT EXISTS idx_{table_name}_target_id "
+            f"ON {table_name}(target_id)",
         ),
     ]
     for index_name, sql in indexes:

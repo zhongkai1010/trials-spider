@@ -110,6 +110,27 @@ def create_cde_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_is_parsed ON cde_trials(is_parsed)",
+            "idx_cde_trials_is_parsed",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_delete_status ON cde_trials(delete_status)",
+            "idx_cde_trials_delete_status",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_registration_number ON cde_trials(registration_number)",
+            "idx_cde_trials_registration_number",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
 
 def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 cde_trials_change_logs 数据表（如果不存在）

@@ -48,6 +48,38 @@ def create_ctr_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
+    # 创建唯一索引和普通索引
+    if table_exists_after:
+        unique_idx_sql = (
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_ctr_trials_registration_number_unique "
+            "ON ctr_trials(registration_number)"
+        )
+        try:
+            db.execute_and_commit(unique_idx_sql)
+            logger.info("  唯一索引 idx_ctr_trials_registration_number_unique 创建成功")
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  唯一索引已存在或创建跳过: %s", e)
+        for index_name, index_sql in [
+            (
+                "idx_ctr_trials_registration_number",
+                "CREATE INDEX IF NOT EXISTS idx_ctr_trials_registration_number "
+                "ON ctr_trials(registration_number)",
+            ),
+            (
+                "idx_ctr_trials_is_download",
+                "CREATE INDEX IF NOT EXISTS idx_ctr_trials_is_download ON ctr_trials(is_download)",
+            ),
+            (
+                "idx_ctr_trials_delete_status",
+                "CREATE INDEX IF NOT EXISTS idx_ctr_trials_delete_status ON ctr_trials(delete_status)",
+            ),
+        ]:
+            try:
+                db.execute_and_commit(index_sql)
+                logger.info("  索引 %s 创建成功", index_name)
+            except Exception as e:  # noqa: BLE001
+                logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
 
 def create_ctr_trials_details_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 ctr_trials_details 表(如果不存在). 供 run_with_database 调用."""
@@ -261,17 +293,24 @@ def create_ctr_trials_institutions_table(db: SQLiteClient, logger: logging.Logge
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 创建机构名称索引, 便于按名称查询.
-    index_sql = """
-    CREATE INDEX IF NOT EXISTS idx_ctr_trials_institutions_institution_name
-    ON ctr_trials_institutions(institution_name)
-    """
-    index_name = "idx_ctr_trials_institutions_institution_name"
-    try:
-        db.execute_and_commit(index_sql)
-        logger.info("  索引 %s 创建成功", index_name)
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+    # 创建索引
+    for index_name, index_sql in [
+        (
+            "idx_ctr_trials_institutions_registration_number",
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_institutions_registration_number "
+            "ON ctr_trials_institutions(registration_number)",
+        ),
+        (
+            "idx_ctr_trials_institutions_institution_name",
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_institutions_institution_name "
+            "ON ctr_trials_institutions(institution_name)",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
     # 创建唯一索引: (registration_number, institution_name), 确保同一试验下机构不重复.
     unique_index_sql = """
@@ -339,6 +378,25 @@ def create_ctr_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
         logger.info("  唯一索引 %s 创建成功", unique_index_name)
     except Exception as e:  # noqa: BLE001
         logger.debug("  唯一索引 %s 已存在或创建跳过: %s", unique_index_name, e)
+
+    # 创建普通索引
+    for index_name, index_sql in [
+        (
+            "idx_ctr_trials_investigators_registration_number",
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_investigators_registration_number "
+            "ON ctr_trials_investigators(registration_number)",
+        ),
+        (
+            "idx_ctr_trials_investigators_institution_name",
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_investigators_institution_name "
+            "ON ctr_trials_investigators(institution_name)",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -538,6 +596,17 @@ def create_ctr_trials_changes_table(db: SQLiteClient, logger: logging.Logger) ->
         logger.info("  唯一索引 idx_ctr_trials_changes_unique 创建成功")
     except Exception as e:  # noqa: BLE001
         logger.debug("  唯一索引已存在或创建跳过: %s", e)
+
+    # 创建普通索引
+    index_sql = """
+    CREATE INDEX IF NOT EXISTS idx_ctr_trials_changes_registration_number
+    ON ctr_trials_changes(registration_number)
+    """
+    try:
+        db.execute_and_commit(index_sql)
+        logger.info("  索引 idx_ctr_trials_changes_registration_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引已存在或创建跳过: %s", e)
 
 
 table_creators = [

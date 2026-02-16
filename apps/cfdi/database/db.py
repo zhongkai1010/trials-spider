@@ -68,6 +68,28 @@ def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> 
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_institutions_institution_name "
+            "ON cfdi_institutions(institution_name)",
+            "idx_cfdi_institutions_institution_name",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_institutions_province ON cfdi_institutions(province)",
+            "idx_cfdi_institutions_province",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_institutions_is_parsed ON cfdi_institutions(is_parsed)",
+            "idx_cfdi_institutions_is_parsed",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
 
 def create_cfdi_investigators_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 cfdi_investigators 数据表（如果不存在）
@@ -116,6 +138,25 @@ def create_cfdi_investigators_table(db: SQLiteClient, logger: logging.Logger) ->
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_investigators_registration_number "
+            "ON cfdi_investigators(registration_number)",
+            "idx_cfdi_investigators_registration_number",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_investigators_principal_investigator "
+            "ON cfdi_investigators(principal_investigator)",
+            "idx_cfdi_investigators_principal_investigator",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
 
 def create_cfdi_inspections_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 cfdi_inspections 数据表（如果不存在）
@@ -163,6 +204,25 @@ def create_cfdi_inspections_table(db: SQLiteClient, logger: logging.Logger) -> N
         logger.info("  表 %s 验证成功，已存在", table_name)
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
+
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_inspections_registration_number "
+            "ON cfdi_inspections(registration_number)",
+            "idx_cfdi_inspections_registration_number",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_inspections_inspection_date "
+            "ON cfdi_inspections(inspection_date)",
+            "idx_cfdi_inspections_inspection_date",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_cfdi_institution_changes_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -228,6 +288,37 @@ def create_cfdi_institution_changes_table(db: SQLiteClient, logger: logging.Logg
         logger.info("  表 %s 验证成功，已存在", table_name)
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
+
+    # 创建唯一索引（用于 ON CONFLICT 去重）
+    create_unique_index_sql = """
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cfdi_institution_changes_unique
+    ON cfdi_institution_changes (registration_number, source_time, compare_time)
+    """
+    try:
+        db.execute(create_unique_index_sql)
+        db.commit()
+        logger.info("  唯一索引 idx_cfdi_institution_changes_unique 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  唯一索引已存在或创建跳过: %s", e)
+
+    # 创建普通索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_institution_changes_registration_number "
+            "ON cfdi_institution_changes(registration_number)",
+            "idx_cfdi_institution_changes_registration_number",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_institution_changes_source_time "
+            "ON cfdi_institution_changes(source_time)",
+            "idx_cfdi_institution_changes_source_time",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 # 供 common.worker.run_with_database 使用的表创建函数列表

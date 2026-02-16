@@ -14,29 +14,47 @@ def create_region_xzqh_mca_table(db: SQLiteClient, logger: logging.Logger) -> No
     table_name = "region_xzqh_mca"
     if db.table_exists(table_name):
         logger.info("  表 %s 已存在", table_name)
-        return
-    logger.info("  表 %s 不存在，将创建", table_name)
-    create_table_sql = """
-    CREATE TABLE IF NOT EXISTS region_xzqh_mca (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        province TEXT,
-        prefecture TEXT,
-        county TEXT,
-        seat TEXT,
-        admin_level TEXT,
-        type TEXT,
-        population TEXT,
-        area TEXT,
-        area_code TEXT,
-        postal_code TEXT,
-        admin_division_code TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE (province, prefecture, county, seat, admin_level, type, population, area, area_code, postal_code, admin_division_code)
-    )
-    """
-    db.initialize_table(create_table_sql, table_name, if_not_exists=True)
-    logger.info("  表 %s 创建成功", table_name)
+    else:
+        logger.info("  表 %s 不存在，将创建", table_name)
+        create_table_sql = """
+        CREATE TABLE IF NOT EXISTS region_xzqh_mca (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            province TEXT,
+            prefecture TEXT,
+            county TEXT,
+            seat TEXT,
+            admin_level TEXT,
+            type TEXT,
+            population TEXT,
+            area TEXT,
+            area_code TEXT,
+            postal_code TEXT,
+            admin_division_code TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (province, prefecture, county, seat, admin_level, type, population, area, area_code, postal_code, admin_division_code)
+        )
+        """
+        db.initialize_table(create_table_sql, table_name, if_not_exists=True)
+        logger.info("  表 %s 创建成功", table_name)
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_region_xzqh_mca_province ON region_xzqh_mca(province)",
+            "idx_region_xzqh_mca_province",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_region_xzqh_mca_admin_division_code "
+            "ON region_xzqh_mca(admin_division_code)",
+            "idx_region_xzqh_mca_admin_division_code",
+        ),
+    ]:
+        try:
+            db.execute(index_sql)
+            db.commit()
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_region_dmfw_mca_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -67,6 +85,10 @@ def create_region_dmfw_mca_table(db: SQLiteClient, logger: logging.Logger) -> No
     db.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_region_dmfw_mca_code ON region_dmfw_mca (code)"
     )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_region_dmfw_mca_region "
+        "ON region_dmfw_mca(province, city, district)"
+    )
     db.commit()
     logger.info("  表 %s 就绪", table_name)
 
@@ -76,26 +98,49 @@ def create_region_country_code_table(db: SQLiteClient, logger: logging.Logger) -
     table_name = "region_country_code"
     if db.table_exists(table_name):
         logger.info("  表 %s 已存在", table_name)
-        return
-    logger.info("  表 %s 不存在，将创建", table_name)
-    create_table_sql = """
-    CREATE TABLE IF NOT EXISTS region_country_code (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name_zh TEXT,
-        name_en TEXT,
-        iso2 TEXT,
-        iso3 TEXT,
-        numeric_code TEXT,
-        phone_code TEXT,
-        domain_suffix TEXT,
-        remark TEXT,
-        icon TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-    """
-    db.initialize_table(create_table_sql, table_name, if_not_exists=True)
-    logger.info("  表 %s 创建成功", table_name)
+    else:
+        logger.info("  表 %s 不存在，将创建", table_name)
+        create_table_sql = """
+        CREATE TABLE IF NOT EXISTS region_country_code (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name_zh TEXT,
+            name_en TEXT,
+            iso2 TEXT,
+            iso3 TEXT,
+            numeric_code TEXT,
+            phone_code TEXT,
+            domain_suffix TEXT,
+            remark TEXT,
+            icon TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+        db.initialize_table(create_table_sql, table_name, if_not_exists=True)
+        logger.info("  表 %s 创建成功", table_name)
+    # 创建唯一索引和普通索引
+    for index_sql, index_name in [
+        (
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_region_country_code_iso2 "
+            "ON region_country_code(iso2)",
+            "idx_region_country_code_iso2",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_region_country_code_iso3 ON region_country_code(iso3)",
+            "idx_region_country_code_iso3",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_region_country_code_numeric_code "
+            "ON region_country_code(numeric_code)",
+            "idx_region_country_code_numeric_code",
+        ),
+    ]:
+        try:
+            db.execute(index_sql)
+            db.commit()
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 # 表创建函数列表
