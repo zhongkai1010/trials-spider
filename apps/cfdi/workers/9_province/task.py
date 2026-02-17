@@ -11,10 +11,7 @@ from tqdm import tqdm
 
 from common.address import parse_address
 from common.database import SQLiteClient
-from database.institution import (
-    get_area_info_by_district,
-    update_institution_province_city_district,
-)
+from database.institution import update_institution_province_city_district
 from utils.types import ProvinceConfig
 
 
@@ -95,60 +92,12 @@ def _try_parse_from_address(
     return None, None, None
 
 
-def _try_query_from_trials_areas(
-    address: str,
-    registration_number: str,
-    db: SQLiteClient,
-    logger: logging.Logger,
-) -> tuple[str | None, str | None, str | None]:
-    """尝试从 trials_areas 表查询省市区信息
-
-    Args:
-        address: 地址
-        registration_number: 注册号（用于日志）
-        db: 数据库客户端
-        logger: 日志对象
-
-    Returns:
-        tuple[str | None, str | None, str | None]: (province, city, district)，如果查询失败返回 (None, None, None)
-    """
-    if not address or "市" not in address:
-        return None, None, None
-
-    parts = address.split("市", 1)
-    if not parts or not parts[0]:
-        return None, None, None
-
-    district_keyword = (parts[0].strip() + "市").strip()
-    if not district_keyword:
-        return None, None, None
-
-    map_row = get_area_info_by_district(db, district_keyword)
-    if not map_row:
-        return None, None, None
-
-    province = map_row.get("province") or ""
-    city = map_row.get("city") or ""
-    district = map_row.get("district") or ""
-
-    logger.debug(
-        "  从 trials_areas 查询成功: registration_number=%s, district_keyword=%s, province=%s, city=%s, district=%s",
-        registration_number,
-        district_keyword,
-        province,
-        city,
-        district,
-    )
-
-    return province, city, district
-
-
 def _process_single_province(
     row: dict,
     db: SQLiteClient,
     logger: logging.Logger,
 ) -> None:
-    """处理单条省份补全：依次用 other_address、address、trials_areas 解析并更新。
+    """处理单条省份补全：依次用 other_address、address 解析并更新。
 
     Args:
         row: 含 registration_number, institution_name, address, other_address
@@ -186,13 +135,6 @@ def _process_single_province(
             province = province_addr
             city = city_addr if (city_addr and city_addr.strip()) else city
             district = district_addr if (district_addr and district_addr.strip()) else district
-
-    if not province or province.strip() == "":
-        province_map, city_map, district_map = _try_query_from_trials_areas(address, registration_number, db, logger)
-        if province_map:
-            province = province_map
-            city = city_map
-            district = district_map
 
     update_institution_province_city_district(db, registration_number, province or "", city or "", district or "")
     logger.debug(

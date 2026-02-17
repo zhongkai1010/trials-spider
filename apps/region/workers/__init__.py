@@ -7,6 +7,7 @@
 2. dmfw_mca - 采集区划信息（地名服务·民政）
 3. xzqh_mca - 采集全国行政区划信息
 4. classification - 行政区域数据归类
+5. generate - 生成 address.json
 """
 
 import sys
@@ -18,6 +19,7 @@ _WORKER_MAP = {
     "dmfw_mca": "2_dmfw_mca",
     "xzqh_mca": "3_xzqh_mca",
     "classification": "4_classification",
+    "generate": "5_generate",
 }
 
 
@@ -49,14 +51,17 @@ country_code, country_code_run = _import_worker("country_code", "1_country_code"
 dmfw_mca, dmfw_mca_run = _import_worker("dmfw_mca", "2_dmfw_mca")
 xzqh_mca, xzqh_mca_run = _import_worker("xzqh_mca", "3_xzqh_mca")
 classification, classification_run = _import_worker("classification", "4_classification")
+generate, generate_run = _import_worker("generate", "5_generate")
 
 __all__ = [
     "country_code",
     "dmfw_mca",
     "xzqh_mca",
     "classification",
+    "generate",
     "country_code_run",
     "dmfw_mca_run",
     "xzqh_mca_run",
     "classification_run",
+    "generate_run",
 ]

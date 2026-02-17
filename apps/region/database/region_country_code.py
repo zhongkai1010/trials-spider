@@ -68,3 +68,22 @@ def upsert_region_country_code_many(
             inserted += 1
     db.commit()
     return (inserted, updated)
+
+
+def count_region_country_code(db: SQLiteClient) -> int:
+    """返回 region_country_code 总记录数。"""
+    db.execute("SELECT COUNT(*) FROM region_country_code")
+    cursor = getattr(db, "cursor", None)
+    row = cursor.fetchone() if cursor else None
+    return int(row[0]) if row and row[0] is not None else 0
+
+
+def get_region_country_code_basic_rows(db: SQLiteClient) -> List[Dict[str, Any]]:
+    """返回用于归类的基础字段行列表。"""
+    rows = db.query(
+        """
+        SELECT name_zh, name_en, iso2, iso3, numeric_code, phone_code, domain_suffix
+        FROM region_country_code
+        """
+    )
+    return rows

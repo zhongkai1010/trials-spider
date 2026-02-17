@@ -20,6 +20,7 @@ from database.db import table_creators
 from workers.classification import run as run_classification  # type: ignore
 from workers.country_code import run as run_country_code  # type: ignore
 from workers.dmfw_mca import run as run_dmfw_mca  # type: ignore
+from workers.generate import run as run_generate  # type: ignore
 from workers.xzqh_mca import run as run_xzqh_mca  # type: ignore
 
 
@@ -45,6 +46,7 @@ def main() -> None:
         ("dmfw_mca", run_dmfw_mca, True),
         ("xzqh_mca", run_xzqh_mca, True),
         ("classification", run_classification, True),
+        ("generate", run_generate, True),
     ]
 
     for section, run_func, add_blank_lines in workers:

@@ -11,7 +11,13 @@ from typing import Optional
 
 from common.database import load_database_config
 
-from .types import ClassificationConfig, CountryCodeConfig, DmfwMcaConfig, XzqhMcaConfig
+from .types import (
+    ClassificationConfig,
+    CountryCodeConfig,
+    DmfwMcaConfig,
+    GenerateConfig,
+    XzqhMcaConfig,
+)
 
 
 def load_xzqh_mca_config(
@@ -57,11 +63,13 @@ def load_dmfw_mca_config(
         fallback="https://dmfw.mca.gov.cn/9095/xzqh/getList",
     )
     batch_count = config.getint("dmfw_mca", "batch_count", fallback=10)
+    download_dir = config.get("dmfw_mca", "download_dir", fallback="")
     if logger:
         logger.info("  任务名称: %s", name)
         logger.info("  日志文件名: %s", log_filename)
         logger.info("  getList 请求地址: %s", get_list_url)
         logger.info("  批量请求数量: %d", batch_count)
+        logger.info("  下载文件路径: %s", download_dir)
     return DmfwMcaConfig(
         **asdict(db_cfg),
         name=name,
@@ -69,6 +77,7 @@ def load_dmfw_mca_config(
         log_filename=log_filename,
         get_list_url=get_list_url,
         batch_count=batch_count,
+        download_dir=download_dir,
     )
 
 
@@ -92,9 +101,7 @@ def load_country_code_config(
         logger.info("  国家/区划代码网址: %s", web_url)
         logger.info("  下载文件路径: %s", download_dir)
     browser_kw = asdict(browser_cfg)
-    browser_kw["ignore_https_errors"] = config.getboolean(
-        "country_code", "ignore_https_errors", fallback=False
-    )
+    browser_kw["ignore_https_errors"] = config.getboolean("country_code", "ignore_https_errors", fallback=False)
     return CountryCodeConfig(
         **asdict(db_cfg),
         **browser_kw,
@@ -124,4 +131,31 @@ def load_classification_config(
         enabled=enabled,
         log_filename=log_filename,
         thread_count=thread_count,
+    )
+
+
+def load_generate_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> GenerateConfig:
+    """从 ConfigParser 加载 [generate] + [database] 配置。"""
+    db_cfg = load_database_config(config, logger)
+    name = config.get("generate", "name", fallback="生成地址 JSON")
+    enabled = config.getboolean("generate", "enabled", fallback=True)
+    log_filename = config.get("generate", "log_filename", fallback="region_generate_address.log")
+    output_path = config.get(
+        "generate",
+        "output_path",
+        fallback="D:\\projects\\spider-trials\\data\\region\\address.json",
+    )
+    if logger:
+        logger.info("  任务名称: %s", name)
+        logger.info("  日志文件名: %s", log_filename)
+        logger.info("  address.json 输出路径: %s", output_path)
+    return GenerateConfig(
+        **asdict(db_cfg),
+        name=name,
+        enabled=enabled,
+        log_filename=log_filename,
+        output_path=output_path,
     )

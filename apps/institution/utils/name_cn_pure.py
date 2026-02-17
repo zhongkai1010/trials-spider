@@ -64,32 +64,6 @@ def truncate_before_clinical_trial_center(text: str) -> str:
     return text
 
 
-def fix_missing_medical_char_before_yuan(text: str) -> str:
-    """缺字修复: 文本不含"学院"但含"院"时, 在"院"前补"医".
-
-    规则:
-    - 当文本包含"学院"时不处理(如"医学院""护理学院").
-    - 当文本已包含"医"时不处理(说明不是缺字).
-    - 当文本中完全不包含"医", 但出现"院"时, 将"院"补成"医院".
-
-    示例:
-    - "北京协和院" -> "北京协和医院" (缺"医", 补上)
-    - "上海交通大学附属院" -> "上海交通大学附属医院"
-    - "北京协和医院" -> "北京协和医院" (已有"医", 不处理)
-    - "北京大学医学院" -> "北京大学医学院" (含"学院", 不处理)
-    - "护理学院" -> "护理学院" (含"学院", 不处理)
-    """
-    if not text:
-        return ""
-    if "学院" in text:
-        return text
-    if "院" not in text:
-        return text
-    if "医" in text:
-        return text
-    return text.replace("院", "医院")
-
-
 def process_clean_name_by_separators(
     clean_name: str,
     separators: Sequence[str],
@@ -152,7 +126,7 @@ def clean_cn_pure_name(clean_name: str, *, separators: Sequence[str] | None = No
 
     说明:
     - 本函数作为纯中文机构名称清洗的统一出口, 供 worker 直接调用.
-    - 默认执行四步: ○->〇 规范化 -> 临床试验中心截断 -> 缺字修复 -> 按分隔符裁剪.
+    - 默认执行三步: ○->〇 规范化 -> 临床试验中心截断 -> 按分隔符裁剪.
 
     Args:
         clean_name: 待清洗名称, 通常为数据库中的 clean_name 字段.
@@ -170,9 +144,7 @@ def clean_cn_pure_name(clean_name: str, *, separators: Sequence[str] | None = No
     result = replace_small_circle_with_ideographic_zero(clean_name)
     # 2. 临床试验中心截断
     result = truncate_before_clinical_trial_center(result)
-    # 3. 缺字修复
-    result = fix_missing_medical_char_before_yuan(result)
-    # 4. 按分隔符裁剪
+    # 3. 按分隔符裁剪
     result = process_clean_name_by_separators(result, separators_to_use)
 
     return result

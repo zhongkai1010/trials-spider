@@ -31,6 +31,7 @@ class DmfwMcaConfig(DatabaseConfig):
     log_filename: str = ""
     get_list_url: str = ""
     batch_count: int = 10
+    download_dir: str = ""
 
 
 @dataclass
@@ -52,3 +53,13 @@ class ClassificationConfig:
     enabled: bool = True
     log_filename: str = ""
     thread_count: int = 10
+
+
+@dataclass
+class GenerateConfig(DatabaseConfig):
+    """[generate] 生成 address.json 配置。"""
+
+    name: str = ""
+    enabled: bool = True
+    log_filename: str = ""
+    output_path: str = ""

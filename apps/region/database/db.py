@@ -143,9 +143,59 @@ def create_region_country_code_table(db: SQLiteClient, logger: logging.Logger) -
             logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
+def create_region_unified_flat_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 region_unified_flat 表（如果不存在）并创建唯一索引与查询索引。"""
+    table_name = "region_unified_flat"
+    if db.table_exists(table_name):
+        logger.info("  表 %s 已存在", table_name)
+    else:
+        logger.info("  表 %s 不存在，将创建", table_name)
+        create_table_sql = """
+        CREATE TABLE IF NOT EXISTS region_unified_flat (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            target_name TEXT,
+            target_level TEXT,
+            ad_code TEXT,
+            country_name TEXT,
+            province_name TEXT,
+            city_name TEXT,
+            district_name TEXT,
+            street_name TEXT,
+            full_path TEXT,
+            search_keywords TEXT,
+            iso2_code TEXT,
+            iso3_code TEXT,
+            postal_code TEXT,
+            source_type TEXT,
+            admin_type TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+        db.initialize_table(create_table_sql, table_name, if_not_exists=True)
+        logger.info("  表 %s 创建成功", table_name)
+
+    # 唯一索引：路径五元组，供 ON CONFLICT 使用；允许 (target_name, target_level) 重复
+    for index_sql, index_name in [
+        (
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_region_unified_flat_path "
+            "ON region_unified_flat(country_name, province_name, city_name, district_name, street_name)",
+            "idx_region_unified_flat_path",
+        ),
+    ]:
+        try:
+            db.execute(index_sql)
+            db.commit()
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+    logger.info("  表 %s 就绪", table_name)
+
+
 # 表创建函数列表
 table_creators: List[TableCreator] = [
     create_region_xzqh_mca_table,
     create_region_dmfw_mca_table,
     create_region_country_code_table,
+    create_region_unified_flat_table,
 ]
