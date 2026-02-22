@@ -2,23 +2,51 @@
   "mcpServers": {
     "mcp-sqlite-spider-cde": {
       "command": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "D:\\projects\\spider-trials\\data\\spider-cde.db"]
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-cde.db"
+      ]
     },
     "mcp-sqlite-spider-ctr": {
       "command": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "D:\\projects\\spider-trials\\data\\spider-ctr.db"]
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-ctr.db"
+      ]
     },
     "mcp-sqlite-spider-cfdi": {
       "command": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "D:\\projects\\spider-trials\\data\\spider-cfdi.db"]
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-cfdi.db"
+      ]
     },
     "mcp-sqlite-spider-trials": {
       "command": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "D:\\projects\\spider-trials\\data\\spider-trials.db"]
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-trials.db"
+      ]
     },
     "mcp-sqlite-spider-region": {
       "command": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "D:\\projects\\spider-trials\\data\\spider-region.db"]
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-region.db"
+      ]
+    },
+    "mcp-sqlite-spider-nmpa": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\spider-trials\\data\\spider-nmpa.db"
+      ]
     }
   }
 }
