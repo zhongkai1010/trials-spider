@@ -9,38 +9,12 @@ import logging
 from common.database import SQLiteClient
 
 
-def _create_table_if_not_exists(
-    db: SQLiteClient, logger: logging.Logger, table_name: str, create_sql: str
-) -> None:
-    """通用建表辅助函数。"""
-    if db.table_exists(table_name):
-        logger.info("  表 %s 已存在", table_name)
-        return
-    logger.info("  表 %s 不存在，将创建", table_name)
-    table_created = db.initialize_table(create_sql, table_name, if_not_exists=True)
-    if table_created:
-        logger.info("  表 %s 创建成功", table_name)
-    else:
-        logger.info("  表 %s 已存在，跳过创建", table_name)
-
-
-def _create_index_if_not_exists(
-    db: SQLiteClient, logger: logging.Logger, index_sql: str, index_name: str
-) -> None:
-    """创建索引（如已存在则跳过）。"""
-    try:
-        db.execute_and_commit(index_sql)
-        logger.info("  索引 %s 创建成功", index_name)
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
-
-
 def create_nmpa_accepted_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建受理品种表：受理号、药品名称、药品类型、申请类型、注册分类、企业名称、承办日期。"""
     create_sql = """
     CREATE TABLE IF NOT EXISTS nmpa_accepted (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        acceptance_number TEXT,
+        acceptance_number TEXT UNIQUE,
         drug_name TEXT,
         drug_type TEXT,
         application_type TEXT,
@@ -51,13 +25,12 @@ def create_nmpa_accepted_table(db: SQLiteClient, logger: logging.Logger) -> None
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """
-    _create_table_if_not_exists(db, logger, "nmpa_accepted", create_sql)
-    _create_index_if_not_exists(
-        db,
-        logger,
-        "CREATE INDEX IF NOT EXISTS idx_nmpa_accepted_acceptance_number ON nmpa_accepted(acceptance_number)",
-        "idx_nmpa_accepted_acceptance_number",
-    )
+    if db.table_exists("nmpa_accepted"):
+        logger.info("  表 nmpa_accepted 已存在")
+    else:
+        logger.info("  表 nmpa_accepted 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_accepted", if_not_exists=True)
+        logger.info("  表 nmpa_accepted %s", "创建成功" if table_created else "已存在，跳过创建")
 
 
 def create_nmpa_review_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -76,13 +49,19 @@ def create_nmpa_review_table(db: SQLiteClient, logger: logging.Logger) -> None:
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """
-    _create_table_if_not_exists(db, logger, "nmpa_review", create_sql)
-    _create_index_if_not_exists(
-        db,
-        logger,
-        "CREATE INDEX IF NOT EXISTS idx_nmpa_review_acceptance_number ON nmpa_review(acceptance_number)",
-        "idx_nmpa_review_acceptance_number",
-    )
+    if db.table_exists("nmpa_review"):
+        logger.info("  表 nmpa_review 已存在")
+    else:
+        logger.info("  表 nmpa_review 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_review", if_not_exists=True)
+        logger.info("  表 nmpa_review %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_review_acceptance_number ON nmpa_review(acceptance_number)"
+        )
+        logger.info("  索引 idx_nmpa_review_acceptance_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_review_acceptance_number 已存在或创建跳过: %s", e)
 
 
 def create_nmpa_publicity_new_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -107,13 +86,20 @@ def create_nmpa_publicity_new_table(db: SQLiteClient, logger: logging.Logger) ->
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """
-    _create_table_if_not_exists(db, logger, "nmpa_publicity_new", create_sql)
-    _create_index_if_not_exists(
-        db,
-        logger,
-        "CREATE INDEX IF NOT EXISTS idx_nmpa_publicity_new_acceptance_number ON nmpa_publicity_new(acceptance_number)",
-        "idx_nmpa_publicity_new_acceptance_number",
-    )
+    if db.table_exists("nmpa_publicity_new"):
+        logger.info("  表 nmpa_publicity_new 已存在")
+    else:
+        logger.info("  表 nmpa_publicity_new 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_publicity_new", if_not_exists=True)
+        logger.info("  表 nmpa_publicity_new %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_publicity_new_acceptance_number "
+            "ON nmpa_publicity_new(acceptance_number)"
+        )
+        logger.info("  索引 idx_nmpa_publicity_new_acceptance_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_publicity_new_acceptance_number 已存在或创建跳过: %s", e)
 
 
 def create_nmpa_publicity_supplement_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -139,13 +125,20 @@ def create_nmpa_publicity_supplement_table(db: SQLiteClient, logger: logging.Log
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """
-    _create_table_if_not_exists(db, logger, "nmpa_publicity_supplement", create_sql)
-    _create_index_if_not_exists(
-        db,
-        logger,
-        "CREATE INDEX IF NOT EXISTS idx_nmpa_publicity_supplement_acceptance_number ON nmpa_publicity_supplement(acceptance_number)",
-        "idx_nmpa_publicity_supplement_acceptance_number",
-    )
+    if db.table_exists("nmpa_publicity_supplement"):
+        logger.info("  表 nmpa_publicity_supplement 已存在")
+    else:
+        logger.info("  表 nmpa_publicity_supplement 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_publicity_supplement", if_not_exists=True)
+        logger.info("  表 nmpa_publicity_supplement %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_publicity_supplement_acceptance_number "
+            "ON nmpa_publicity_supplement(acceptance_number)"
+        )
+        logger.info("  索引 idx_nmpa_publicity_supplement_acceptance_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_publicity_supplement_acceptance_number 已存在或创建跳过: %s", e)
 
 
 def create_nmpa_publicity_direct_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -162,13 +155,20 @@ def create_nmpa_publicity_direct_table(db: SQLiteClient, logger: logging.Logger)
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """
-    _create_table_if_not_exists(db, logger, "nmpa_publicity_direct", create_sql)
-    _create_index_if_not_exists(
-        db,
-        logger,
-        "CREATE INDEX IF NOT EXISTS idx_nmpa_publicity_direct_acceptance_number ON nmpa_publicity_direct(acceptance_number)",
-        "idx_nmpa_publicity_direct_acceptance_number",
-    )
+    if db.table_exists("nmpa_publicity_direct"):
+        logger.info("  表 nmpa_publicity_direct 已存在")
+    else:
+        logger.info("  表 nmpa_publicity_direct 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_publicity_direct", if_not_exists=True)
+        logger.info("  表 nmpa_publicity_direct %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_publicity_direct_acceptance_number "
+            "ON nmpa_publicity_direct(acceptance_number)"
+        )
+        logger.info("  索引 idx_nmpa_publicity_direct_acceptance_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_publicity_direct_acceptance_number 已存在或创建跳过: %s", e)
 
 
 def create_nmpa_consultation_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -185,13 +185,20 @@ def create_nmpa_consultation_table(db: SQLiteClient, logger: logging.Logger) -> 
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """
-    _create_table_if_not_exists(db, logger, "nmpa_consultation", create_sql)
-    _create_index_if_not_exists(
-        db,
-        logger,
-        "CREATE INDEX IF NOT EXISTS idx_nmpa_consultation_application_number ON nmpa_consultation(application_number)",
-        "idx_nmpa_consultation_application_number",
-    )
+    if db.table_exists("nmpa_consultation"):
+        logger.info("  表 nmpa_consultation 已存在")
+    else:
+        logger.info("  表 nmpa_consultation 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_consultation", if_not_exists=True)
+        logger.info("  表 nmpa_consultation %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_consultation_application_number "
+            "ON nmpa_consultation(application_number)"
+        )
+        logger.info("  索引 idx_nmpa_consultation_application_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_consultation_application_number 已存在或创建跳过: %s", e)
 
 
 def create_nmpa_priority_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -215,13 +222,19 @@ def create_nmpa_priority_table(db: SQLiteClient, logger: logging.Logger) -> None
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """
-    _create_table_if_not_exists(db, logger, "nmpa_priority", create_sql)
-    _create_index_if_not_exists(
-        db,
-        logger,
-        "CREATE INDEX IF NOT EXISTS idx_nmpa_priority_acceptance_number ON nmpa_priority(acceptance_number)",
-        "idx_nmpa_priority_acceptance_number",
-    )
+    if db.table_exists("nmpa_priority"):
+        logger.info("  表 nmpa_priority 已存在")
+    else:
+        logger.info("  表 nmpa_priority 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_priority", if_not_exists=True)
+        logger.info("  表 nmpa_priority %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_priority_acceptance_number ON nmpa_priority(acceptance_number)"
+        )
+        logger.info("  索引 idx_nmpa_priority_acceptance_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_priority_acceptance_number 已存在或创建跳过: %s", e)
 
 
 def create_nmpa_breakthrough_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -242,13 +255,20 @@ def create_nmpa_breakthrough_table(db: SQLiteClient, logger: logging.Logger) -> 
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """
-    _create_table_if_not_exists(db, logger, "nmpa_breakthrough", create_sql)
-    _create_index_if_not_exists(
-        db,
-        logger,
-        "CREATE INDEX IF NOT EXISTS idx_nmpa_breakthrough_acceptance_number ON nmpa_breakthrough(acceptance_number)",
-        "idx_nmpa_breakthrough_acceptance_number",
-    )
+    if db.table_exists("nmpa_breakthrough"):
+        logger.info("  表 nmpa_breakthrough 已存在")
+    else:
+        logger.info("  表 nmpa_breakthrough 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_breakthrough", if_not_exists=True)
+        logger.info("  表 nmpa_breakthrough %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_breakthrough_acceptance_number "
+            "ON nmpa_breakthrough(acceptance_number)"
+        )
+        logger.info("  索引 idx_nmpa_breakthrough_acceptance_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_breakthrough_acceptance_number 已存在或创建跳过: %s", e)
 
 
 def create_nmpa_implicit_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -265,13 +285,19 @@ def create_nmpa_implicit_table(db: SQLiteClient, logger: logging.Logger) -> None
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """
-    _create_table_if_not_exists(db, logger, "nmpa_implicit", create_sql)
-    _create_index_if_not_exists(
-        db,
-        logger,
-        "CREATE INDEX IF NOT EXISTS idx_nmpa_implicit_acceptance_number ON nmpa_implicit(acceptance_number)",
-        "idx_nmpa_implicit_acceptance_number",
-    )
+    if db.table_exists("nmpa_implicit"):
+        logger.info("  表 nmpa_implicit 已存在")
+    else:
+        logger.info("  表 nmpa_implicit 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_implicit", if_not_exists=True)
+        logger.info("  表 nmpa_implicit %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_implicit_acceptance_number ON nmpa_implicit(acceptance_number)"
+        )
+        logger.info("  索引 idx_nmpa_implicit_acceptance_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_implicit_acceptance_number 已存在或创建跳过: %s", e)
 
 
 # 供 common.worker.run_with_database 调用的表创建函数列表

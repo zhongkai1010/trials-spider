@@ -1,7 +1,7 @@
-"""NMPA 模块类型定义：仅包含 config.ini 各节点自身参数。
+"""NMPA 模块类型定义。
 
-[database] 通过 run 中 database_config_from_config 获取后传入 task；
-各 worker 配置类若需数据库则继承 DatabaseConfig，由 config 加载时合并。
+各 worker 配置类均继承 NMPAConfig + BrowserConfig + DatabaseConfig，
+由 config 加载时合并 [nmpa]、[browser]、[database] 及 section 自身参数。
 """
 
 from dataclasses import dataclass
@@ -19,8 +19,8 @@ class NMPAConfig:
 
 
 @dataclass
-class NMPAWorkerConfig(NMPAConfig, DatabaseConfig):
-    """通用 worker 配置（不含 browser）。"""
+class NMPAWorkerConfigBase(NMPAConfig, BrowserConfig, DatabaseConfig):
+    """Worker 配置基类：合并 [nmpa] + [browser] + [database] + section 公共字段。"""
 
     name: str = ""
     log_filename: str = ""
@@ -30,11 +30,100 @@ class NMPAWorkerConfig(NMPAConfig, DatabaseConfig):
 
 
 @dataclass
-class AcceptedConfig(NMPAConfig, BrowserConfig, DatabaseConfig):
-    """受理品种目录抓取配置 [accepted] + [nmpa] + [browser] + [database]。"""
+class AcceptedConfig(NMPAWorkerConfigBase):
+    """受理品种目录抓取配置 [accepted]。"""
 
-    name: str = "采集受理品种目录"
-    log_filename: str = "nmpa_accepted.log"
-    enabled: bool = True
-    target_url: str = ""
-    thread_count: int = 5
+    year_range: str = ""
+    max_browser_restarts: int = 5
+    max_pages: int = -1
+
+
+@dataclass
+class ReviewConfig(NMPAWorkerConfigBase):
+    """审评进度配置 [review]。"""
+
+    year_range: str = ""
+    max_browser_restarts: int = 5
+    max_pages: int = -1
+
+
+@dataclass
+class PublicityNewConfig(NMPAWorkerConfigBase):
+    """新报品种公示配置 [publicity_new]。"""
+    pass
+
+
+@dataclass
+class PublicitySupplementConfig(NMPAWorkerConfigBase):
+    """补充申请公示配置 [publicity_supplement]。"""
+    pass
+
+
+@dataclass
+class PublicityDirectConfig(NMPAWorkerConfigBase):
+    """直接审批公示配置 [publicity_direct]。"""
+    pass
+
+
+@dataclass
+class ConsultationConfig(NMPAWorkerConfigBase):
+    """沟通交流配置 [consultation]。"""
+    pass
+
+
+@dataclass
+class PriorityConfig(NMPAWorkerConfigBase):
+    """优先审评配置 [priority]。"""
+    pass
+
+
+@dataclass
+class BreakthroughConfig(NMPAWorkerConfigBase):
+    """突破性治疗配置 [breakthrough]。"""
+    pass
+
+
+@dataclass
+class ImplicitConfig(NMPAWorkerConfigBase):
+    """临床试验默示许可配置 [implicit]。"""
+    pass
+
+
+@dataclass
+class MarketConfig(NMPAWorkerConfigBase):
+    """上市药品配置 [market]。"""
+    pass
+
+
+@dataclass
+class MaterialApiConfig(NMPAWorkerConfigBase):
+    """原料药登记配置 [material_api]。"""
+    pass
+
+
+@dataclass
+class MaterialCertificateConfig(NMPAWorkerConfigBase):
+    """药用辅料登记配置 [material_certificate]。"""
+    pass
+
+
+@dataclass
+class MaterialPackageConfig(NMPAWorkerConfigBase):
+    """药包材登记配置 [material_package]。"""
+    pass
+
+
+@dataclass
+class DrugConfig(NMPAWorkerConfigBase):
+    """药品目录配置 [drug]。"""
+    pass
+
+
+@dataclass
+class ConditionalConfig(NMPAWorkerConfigBase):
+    """附条件批准品种配置 [conditional]。"""
+    pass
+
+
+# 向后兼容：部分 task 使用此类型注解
+NMPAWorkerConfig = NMPAWorkerConfigBase
