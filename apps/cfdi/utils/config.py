@@ -313,6 +313,7 @@ def load_address_config(
     name = config.get("address", "name", fallback="地址解析")
     thread_count = config.getint("address", "thread_count", fallback=4)
     enabled = config.getboolean("address", "enabled", fallback=True)
+    json_path = config.get("address", "json_path", fallback="")
 
     address_config = AddressConfig(
         **asdict(cfdi_cfg),
@@ -320,12 +321,14 @@ def load_address_config(
         name=name,
         thread_count=thread_count,
         enabled=enabled,
+        json_path=json_path,
     )
 
     if logger:
         logger.info("  任务名称: %s", address_config.name)
         logger.info("  线程数: %d", address_config.thread_count)
         logger.info("  启用状态: %s", address_config.enabled)
+        logger.info("  地址解析文件路径: %s", address_config.json_path)
 
     return address_config
 
@@ -341,6 +344,7 @@ def load_province_config(
     name = config.get("province", "name", fallback="省份补全")
     thread_count = config.getint("province", "thread_count", fallback=4)
     enabled = config.getboolean("province", "enabled", fallback=True)
+    json_path = config.get("province", "json_path", fallback="")
 
     province_config = ProvinceConfig(
         **asdict(cfdi_cfg),
@@ -348,12 +352,14 @@ def load_province_config(
         name=name,
         thread_count=thread_count,
         enabled=enabled,
+        json_path=json_path,
     )
 
     if logger:
         logger.info("  任务名称: %s", province_config.name)
         logger.info("  线程数: %d", province_config.thread_count)
         logger.info("  启用状态: %s", province_config.enabled)
+        logger.info("  地址解析文件路径: %s", province_config.json_path)
 
     return province_config
 

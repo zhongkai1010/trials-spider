@@ -3,20 +3,7 @@
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
-from common.address import parse_address
 from common.database import SQLiteClient
-
-
-def parse_address_from_db(address: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """解析地址，提取省市区信息（数据库模块内部使用）
-
-    Args:
-        address: 地址字符串
-
-    Returns:
-        Tuple[Optional[str], Optional[str], Optional[str]]: (省, 市, 区)
-    """
-    return parse_address(address)
 
 
 def cfdi_institution_exists(db: SQLiteClient, registration_number: str) -> bool:

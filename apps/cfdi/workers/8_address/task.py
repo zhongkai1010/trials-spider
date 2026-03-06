@@ -9,7 +9,7 @@ from typing import List
 
 from tqdm import tqdm
 
-from common.address import parse_address
+from common.address import RegionJson, parse_address_with_region_json
 from common.database import SQLiteClient
 from database.institution import update_institution_province_city_district
 from utils.types import AddressConfig
@@ -18,6 +18,7 @@ from utils.types import AddressConfig
 def _process_single_address(
     registration_number: str,
     address: str,
+    region_data: RegionJson,
     db: SQLiteClient,
     logger: logging.Logger,
 ) -> None:
@@ -32,7 +33,7 @@ def _process_single_address(
     Raises:
         异常不在此捕获，由 task 的循环统一处理。
     """
-    province, city, district = parse_address(address)
+    province, city, district = parse_address_with_region_json(address, region_data)
     update_institution_province_city_district(
         db,
         registration_number,
@@ -52,6 +53,7 @@ def _process_single_address(
 def task(
     slice: List[dict],
     address_config: AddressConfig,
+    region_data: RegionJson,
     logger: logging.Logger,
     thread_id: int,
 ) -> tuple[int, int]:
@@ -85,6 +87,7 @@ def task(
                     _process_single_address(
                         row["registration_number"],
                         row["address"],
+                        region_data,
                         db,
                         logger,
                     )

@@ -6,7 +6,7 @@ from typing import Dict
 from apps.chictr.database.trials_details import fetch_parsed_details_investigator
 from apps.chictr.database.trials_investigators import insert_ctr_trial_investigator
 from apps.chictr.utils.types import InvestigatorConfig
-from common.address import parse_address
+from common.address import RegionJson, parse_address_with_region_json
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 
@@ -19,18 +19,20 @@ def task(
     end_index: int,
     thread_id: int,
     investigator_config: InvestigatorConfig,
+    region_data: RegionJson,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """按范围查 ctr_trials_details(is_parsed=1)，取研究负责人信息中文写入 ctr_trials_investigators。
 
     同 (registration_number, institution_name, investigator_name) 不重复；country 默认中国；
-    province、city、district 由 study_leader_address 经 address.parse_address 解析写入。
+    province、city、district 由 study_leader_address 经 parse_address_with_region_json 解析写入。
 
     Args:
         start_index: 起始行索引（含），0-based。
         end_index: 结束行索引（含），闭区间。
         thread_id: 线程编号。
         investigator_config: 研究者解析配置（含 database_path）。
+        region_data: 区域基础 JSON 数据（用于 parse_address_with_region_json）。
         logger: 日志。
 
     Returns:
@@ -85,7 +87,9 @@ def task(
                 pbar.update(1)
                 continue
 
-            province, city, district = parse_address(study_leader_address or "")
+            province, city, district = parse_address_with_region_json(
+                study_leader_address or "", region_data
+            )
             province = province or ""
             city = city or ""
             district = district or ""

@@ -1,7 +1,7 @@
-"""region_unified_flat 表读写与归类写入工具函数。
+"""region_standard_flat 表读写与归类写入工具函数。
 
 将各来源的区域数据（country_code / xzqh_mca / dmfw_mca 等）
-转换为统一平铺表 region_unified_flat 的插入接口。
+转换为统一平铺表 region_standard_flat 的插入接口。
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any, Dict
 from common.database import SQLiteClient
 
 
-def upsert_region_unified_flat(
+def upsert_region_standard_flat(
     db: SQLiteClient,
     logger: logging.Logger,
     row: Dict[str, Any],
@@ -70,7 +70,7 @@ def upsert_region_unified_flat(
     admin_type = row.get("admin_type") or ""
 
     sql = """
-    INSERT INTO region_unified_flat (
+    INSERT INTO region_standard_flat (
         target_name,
         target_level,
         ad_code,
@@ -114,7 +114,7 @@ def upsert_region_unified_flat(
     return "inserted" if (cursor.rowcount == 1) else "skipped"
 
 
-def get_region_unified_flat_id_by_path(
+def get_region_standard_flat_id_by_path(
     db: SQLiteClient,
     *,
     country_name: str,
@@ -123,11 +123,11 @@ def get_region_unified_flat_id_by_path(
     district_name: str,
     street_name: str,
 ) -> int | None:
-    """根据路径查询 region_unified_flat 的 id, 若不存在返回 None."""
+    """根据路径查询 region_standard_flat 的 id, 若不存在返回 None."""
     rows = db.query(
         """
         SELECT id
-        FROM region_unified_flat
+        FROM region_standard_flat
         WHERE country_name = ?
           AND province_name = ?
           AND city_name = ?
@@ -142,17 +142,17 @@ def get_region_unified_flat_id_by_path(
     return rows[0]["id"]
 
 
-def update_region_unified_flat_code_and_type(
+def update_region_standard_flat_code_and_type(
     db: SQLiteClient,
     *,
     row_id: int,
     ad_code: str,
     admin_type: str,
 ) -> None:
-    """根据主键 id 更新 region_unified_flat 的 ad_code 和 admin_type 字段。"""
+    """根据主键 id 更新 region_standard_flat 的 ad_code 和 admin_type 字段。"""
     db.execute(
         """
-        UPDATE region_unified_flat
+        UPDATE region_standard_flat
         SET ad_code = ?, admin_type = ?
         WHERE id = ?
         """,
@@ -160,7 +160,7 @@ def update_region_unified_flat_code_and_type(
     )
 
 
-def iter_region_unified_flat_city_and_district(
+def iter_region_standard_flat_city_and_district(
     db: SQLiteClient,
 ) -> list[Dict[str, Any]]:
     """返回 target_level 为 city/district 的所有行，用于后续反查邮编。
@@ -174,24 +174,24 @@ def iter_region_unified_flat_city_and_district(
     """
     sql = """
     SELECT id, target_level, province_name, city_name, district_name
-    FROM region_unified_flat
+    FROM region_standard_flat
     WHERE target_level IN ('city', 'district')
     """
     return db.query(sql)
 
 
-def update_region_unified_flat_postal_code(
+def update_region_standard_flat_postal_code(
     db: SQLiteClient,
     *,
     row_id: int,
     postal_code: str,
 ) -> None:
-    """根据主键 id 更新 region_unified_flat 的 postal_code 字段（仅设置为非空值）。"""
+    """根据主键 id 更新 region_standard_flat 的 postal_code 字段（仅设置为非空值）。"""
     if not postal_code:
         return
     db.execute(
         """
-        UPDATE region_unified_flat
+        UPDATE region_standard_flat
         SET postal_code = ?
         WHERE id = ?
         """,
@@ -199,8 +199,8 @@ def update_region_unified_flat_postal_code(
     )
 
 
-def get_all_region_unified_flat_rows(db: SQLiteClient) -> list[Dict[str, Any]]:
-    """查询 region_unified_flat 全量数据，返回用于生成 address.json 的行列表。"""
+def get_all_region_standard_flat_rows(db: SQLiteClient) -> list[Dict[str, Any]]:
+    """查询 region_standard_flat 全量数据，返回用于生成 address.json 的行列表。"""
     sql = """
     SELECT
         id,
@@ -219,7 +219,7 @@ def get_all_region_unified_flat_rows(db: SQLiteClient) -> list[Dict[str, Any]]:
         postal_code,
         source_type,
         admin_type
-    FROM region_unified_flat
+    FROM region_standard_flat
     ORDER BY country_name, province_name, city_name, district_name, street_name, target_level, target_name
     """
     return db.query(sql)

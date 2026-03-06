@@ -4,16 +4,19 @@
 1. 加载配置和初始化
 2. 获取候选记录总数（默认：category=cn_pure 且 is_manual=0）
 3. 根据线程数和处理条数划分任务范围
-4. 开启多线程池按任务范围处理
-5. 汇总结果
+4. 加载区域基础 JSON 数据
+5. 开启多线程池按任务范围处理
+6. 汇总结果
 """
 
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
+from pathlib import Path
 from typing import Dict, Optional
 
+from common.address import load_region_json
 from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
@@ -76,7 +79,22 @@ def _run(
         logger.info("    任务 %d: [%d, %d] (条数: %d)", i, start_idx, end_idx, end_idx - start_idx + 1)
     logger.info("-" * 60)
 
-    logger.info("步骤4: 开启多线程池按任务范围处理")
+    logger.info("步骤4: 加载区域基础 JSON 数据")
+    json_path_str = (addr_config.address_json_path or "").strip()
+    if not json_path_str:
+        logger.error("  [cn_address] address_json_path 未配置，无法加载区域基础数据")
+        return {"ok": False, "total": 0, "processed": 0, "updated": 0, "skipped": 0, "error": total_rows}
+    json_path = Path(json_path_str)
+    if not json_path.is_absolute():
+        json_path = Path(__file__).resolve().parent.parent.parent / json_path
+    try:
+        region_data = load_region_json(json_path)
+    except Exception as e:  # noqa: BLE001
+        logger.error("  加载区域基础 JSON 失败: %s", e, exc_info=True)
+        return {"ok": False, "total": 0, "processed": 0, "updated": 0, "skipped": 0, "error": total_rows}
+    logger.info("-" * 60)
+
+    logger.info("步骤5: 开启多线程池按任务范围处理")
     worker_name = getattr(addr_config, "name", "") or "中文地址解析"
     remove_console_handlers(logger)
 
@@ -95,6 +113,7 @@ def _run(
                     end_idx,
                     i,
                     addr_config,
+                    region_data,
                     logger,
                     position=i - 1,
                     worker_name=worker_name,
@@ -112,7 +131,7 @@ def _run(
         restore_handlers_from_config(logger, log_config)
 
     logger.info("-" * 60)
-    logger.info("步骤5: 汇总结果")
+    logger.info("步骤6: 汇总结果")
     logger.info("  总处理条数: %d", total_rows)
     logger.info("  处理: %d", processed)
     logger.info("  更新: %d", updated)

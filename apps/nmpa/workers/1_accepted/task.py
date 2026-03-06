@@ -41,7 +41,7 @@ def task(
         logger.warning("  线程 %d: target_url 未配置", thread_id)
         return {"inserted": 0, "skipped": 0, "error": 1}
 
-    timeout_ms = getattr(accepted_config, "page_timeout", 60000)
+    timeout_ms = getattr(accepted_config, "page_timeout", 600000)
     year_val = str(getattr(accepted_config, "year_range", "") or "").strip() or "全部"
     max_restarts = max(1, int(getattr(accepted_config, "max_browser_restarts", 5) or 5))
     content_id = content_id_from_url(target_url)
@@ -81,22 +81,17 @@ def task(
                             content = page.locator(f"#{content_id}")
                             content.wait_for(state="attached", timeout=10000)
                             set_year_dropdown(content, year_val, logger)
-                            search_and_get_response_data(
-                                content, page, timeout_ms=timeout_ms, logger=logger
-                            )
+                            search_and_get_response_data(content, page, timeout_ms=timeout_ms, logger=logger)
                             if current_page > 1:
-                                fill_page_input(
-                                    content, str(current_page), logger=logger
-                                )
+                                fill_page_input(content, str(current_page), logger=logger)
                                 click_laypage_confirm(
-                                    content, page,
+                                    content,
+                                    page,
                                     timeout_ms=timeout_ms,
                                     logger=logger,
                                 )
                             if logger:
-                                logger.info(
-                                    "  浏览器已重启并跳转到第 %d 页", current_page
-                                )
+                                logger.info("  浏览器已重启并跳转到第 %d 页", current_page)
                         assert page is not None
                         content = page.locator(f"#{content_id}")
 

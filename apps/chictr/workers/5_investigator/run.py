@@ -4,18 +4,21 @@
 1. 加载配置和初始化
 2. 查询 ctr_trials_details 的 is_parsed=1 数据总条数并打印
 3. 根据 thread_count 和总条数划分任务范围，打印任务范围明细
-4. 创建线程池执行任务
-5. 汇总结果
+4. 加载区域基础 JSON 数据
+5. 创建线程池执行任务
+6. 汇总结果
 """
 
 import logging
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from configparser import ConfigParser
 from multiprocessing import cpu_count
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from apps.chictr.database.trials_details import count_parsed_details
 from apps.chictr.utils.config import load_investigator_config
+from common.address import load_region_json
 from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
@@ -93,9 +96,32 @@ def _run(
 
     # endregion
 
-    # region 步骤4: 创建线程池执行任务
+    # region 步骤4: 加载区域基础 JSON 数据
 
-    logger.info("步骤4: 创建线程池执行任务")
+    logger.info("步骤4: 加载区域基础 JSON 数据")
+
+    json_path_str = (investigator_config.address_json_path or "").strip()
+    if not json_path_str:
+        logger.error("  [investigator] address_json_path 未配置，无法加载区域基础数据")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": total_count}
+
+    json_path = Path(json_path_str)
+    if not json_path.is_absolute():
+        json_path = Path(__file__).resolve().parent.parent.parent / json_path
+
+    try:
+        region_data = load_region_json(json_path)
+    except Exception as e:  # noqa: BLE001
+        logger.error("  加载区域基础 JSON 失败: %s", e, exc_info=True)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": total_count}
+
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤5: 创建线程池执行任务
+
+    logger.info("步骤5: 创建线程池执行任务")
     remove_console_handlers(logger)
 
     results: List[Dict[str, int]] = []
@@ -111,6 +137,7 @@ def _run(
                         end_idx,
                         i,
                         investigator_config,
+                        region_data,
                         logger,
                     )
                 )
@@ -132,9 +159,9 @@ def _run(
 
     # endregion
 
-    # region 步骤5: 汇总结果
+    # region 步骤6: 汇总结果
 
-    logger.info("步骤5: 汇总结果")
+    logger.info("步骤6: 汇总结果")
     total_processed = sum(int(r.get("total_processed", 0)) for r in results)
     total_inserted = sum(int(r.get("inserted", 0)) for r in results)
     total_skipped = sum(int(r.get("skipped", 0)) for r in results)

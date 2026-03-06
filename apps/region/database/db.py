@@ -82,13 +82,8 @@ def create_region_dmfw_mca_table(db: SQLiteClient, logger: logging.Logger) -> No
     else:
         logger.info("  表 %s 已存在", table_name)
         db.execute("DROP INDEX IF EXISTS idx_region_dmfw_mca_pcds")
-    db.execute(
-        "CREATE UNIQUE INDEX IF NOT EXISTS idx_region_dmfw_mca_code ON region_dmfw_mca (code)"
-    )
-    db.execute(
-        "CREATE INDEX IF NOT EXISTS idx_region_dmfw_mca_region "
-        "ON region_dmfw_mca(province, city, district)"
-    )
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_region_dmfw_mca_code ON region_dmfw_mca (code)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_region_dmfw_mca_region ON region_dmfw_mca(province, city, district)")
     db.commit()
     logger.info("  表 %s 就绪", table_name)
 
@@ -121,8 +116,7 @@ def create_region_country_code_table(db: SQLiteClient, logger: logging.Logger) -
     # 创建唯一索引和普通索引
     for index_sql, index_name in [
         (
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_region_country_code_iso2 "
-            "ON region_country_code(iso2)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_region_country_code_iso2 ON region_country_code(iso2)",
             "idx_region_country_code_iso2",
         ),
         (
@@ -130,8 +124,7 @@ def create_region_country_code_table(db: SQLiteClient, logger: logging.Logger) -
             "idx_region_country_code_iso3",
         ),
         (
-            "CREATE INDEX IF NOT EXISTS idx_region_country_code_numeric_code "
-            "ON region_country_code(numeric_code)",
+            "CREATE INDEX IF NOT EXISTS idx_region_country_code_numeric_code ON region_country_code(numeric_code)",
             "idx_region_country_code_numeric_code",
         ),
     ]:
@@ -144,14 +137,14 @@ def create_region_country_code_table(db: SQLiteClient, logger: logging.Logger) -
 
 
 def create_region_unified_flat_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建 region_unified_flat 表（如果不存在）并创建唯一索引与查询索引。"""
-    table_name = "region_unified_flat"
+    """创建 region_standard_flat 表（如果不存在）并创建唯一索引与查询索引。"""
+    table_name = "region_standard_flat"
     if db.table_exists(table_name):
         logger.info("  表 %s 已存在", table_name)
     else:
         logger.info("  表 %s 不存在，将创建", table_name)
         create_table_sql = """
-        CREATE TABLE IF NOT EXISTS region_unified_flat (
+        CREATE TABLE IF NOT EXISTS region_standard_flat (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             target_name TEXT,
             target_level TEXT,
@@ -179,7 +172,7 @@ def create_region_unified_flat_table(db: SQLiteClient, logger: logging.Logger) -
     for index_sql, index_name in [
         (
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_region_unified_flat_path "
-            "ON region_unified_flat(country_name, province_name, city_name, district_name, street_name)",
+            "ON region_standard_flat(country_name, province_name, city_name, district_name, street_name)",
             "idx_region_unified_flat_path",
         ),
     ]:

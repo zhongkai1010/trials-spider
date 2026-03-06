@@ -1,6 +1,6 @@
 """region_country_code 相关的归类与辅助函数。
 
-将国家/地区代码表转换为 region_unified_flat 需要的中间行结构。
+将国家/地区代码表转换为 region_standard_flat 需要的中间行结构。
 """
 
 from __future__ import annotations
@@ -59,4 +59,3 @@ def build_country_unified_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any
         )
 
     return unified_rows
-

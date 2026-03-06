@@ -5,8 +5,8 @@
 当前实现（基础版）：
 - 仅处理 trials_institution_names 中 category=cn_pure 且 is_manual=0 的候选记录
 - 解析逻辑：
-  - address 有值：用 address 调用 parse_address 解析省/市/区
-  - address 无值：将 province+city+district 拼接成字符串，再调用 parse_address 解析省/市/区
+  - address 有值：用 address 调用 parse_address_with_region_json 解析省/市/区
+  - address 无值：将 province+city+district 拼接成字符串，再调用 parse_address_with_region_json 解析省/市/区
 - 将解析结果回写到 trials_institution_names.province/city/district（不修改 is_manual）
 """
 
@@ -14,7 +14,7 @@ import logging
 import threading
 from typing import Dict, Optional
 
-from common.address import parse_address
+from common.address import RegionJson, parse_address_with_region_json
 from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
 from database.trials_institution_names import fetch_candidates_range, update_location_fields
@@ -39,6 +39,7 @@ def task(
     end_idx: int,
     thread_id: int,
     config: CleansingConfig,
+    region_data: RegionJson,
     logger: logging.Logger,
     *,
     position: int = 0,
@@ -85,13 +86,15 @@ def task(
                         pbar.update(1)
                     continue
 
-                province, city, district = parse_address(text_for_parse)
+                province, city, district = parse_address_with_region_json(text_for_parse, region_data)
 
                 # 若 address 有值但解析失败，且 province/city/district 拼接后有内容，则再尝试一次
                 if address and not (province or city or district):
                     fallback_text = _concat_location_text(old_province, old_city, old_district)
                     if fallback_text:
-                        province, city, district = parse_address(fallback_text)
+                        province, city, district = parse_address_with_region_json(
+                            fallback_text, region_data
+                        )
 
                 if not (province or city or district):
                     stats["skipped"] += 1

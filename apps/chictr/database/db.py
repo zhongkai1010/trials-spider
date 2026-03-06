@@ -508,8 +508,7 @@ def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Log
         safety_committee TEXT,
         safety_committee_en TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE(registration_number, last_refreshed_date)
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     """
     table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
@@ -518,14 +517,14 @@ def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Log
     table_exists_after = db.table_exists(table_name)
     if table_exists_after:
         unique_idx_sql = (
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_ctr_trials_change_details_reg_no_refresh "
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_change_details_reg_no_refresh "
             "ON ctr_trials_change_details(registration_number, last_refreshed_date)"
         )
         try:
             db.execute_and_commit(unique_idx_sql)
-            logger.info("  唯一索引 idx_ctr_trials_change_details_reg_no_refresh 创建成功")
+            logger.info("  索引 idx_ctr_trials_change_details_reg_no_refresh 创建成功")
         except Exception as e:  # noqa: BLE001
-            logger.debug("  唯一索引已存在或创建跳过: %s", e)
+            logger.debug("  索引已存在或创建跳过: %s", e)
         for index_name, index_sql in [
             (
                 "idx_ctr_trials_change_details_registration_number",

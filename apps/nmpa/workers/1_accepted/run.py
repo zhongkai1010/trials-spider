@@ -61,8 +61,23 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     # 步骤3: 计算每个任务的处理范围（按页划分）
     logger.info("步骤3: 计算每个任务的处理范围（按页划分）")
+    # 原逻辑（按总页数自动分片）已注释，改为按图片进度写死的未完成范围
     thread_count = max(1, int(getattr(accepted_config, "thread_count", 5) or 5))
     task_ranges: List[Tuple[int, int]] = split_tasks(pages_to_process, thread_count, start_index=1)
+    # 未完成范围规则：新起始 = 原起始 + 已完成数，结束值不变（与图片中 [页Start-End) 对应）
+    # task_ranges: List[Tuple[int, int]] = [
+    #     (1309, 1579),  # 线程1: [1-1579) 已完成 1199
+    #     (2819, 3157),  # 线程2: [1579-3157) 已完成 1140
+    #     (4335, 4735),  # 线程3: [3157-4735) 已完成 1082
+    #     (5863, 6313),  # 线程4: [4735-6313) 已完成 1034
+    #     (7383, 7891),  # 线程5: [6313-7891) 已完成 980
+    #     (8924, 9469),  # 线程6: [7891-9469) 已完成 945
+    #     (10460, 11047),  # 线程7: [9469-11047) 已完成 907
+    #     (12014, 12624),  # 线程8: [11047-12624) 已完成 885
+    #     (13501, 14201),  # 线程9: [12624-14201) 已完成 853
+    #     (15104, 15778),  # 线程10: [14201-15778) 已完成 825
+    # ]
+    thread_count = len(task_ranges)
     logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
     for i, (start_page, end_page) in enumerate(task_ranges, 1):
         logger.info("    任务 %d: 页码 [%d, %d] (页数: %d)", i, start_page, end_page, end_page - start_page + 1)
@@ -74,28 +89,28 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     results: List[Dict[str, int]] = []
     try:
         with ThreadPoolExecutor(max_workers=thread_count) as executor:
-                futures: List[Future[Dict[str, int]]] = []
-                for i, (start_page, end_page) in enumerate(task_ranges, 1):
-                    futures.append(
-                        executor.submit(
-                            task,
-                            start_page,
-                            end_page + 1,
-                            i,
-                            accepted_config,
-                            logger,
-                        )
+            futures: List[Future[Dict[str, int]]] = []
+            for i, (start_page, end_page) in enumerate(task_ranges, 1):
+                futures.append(
+                    executor.submit(
+                        task,
+                        start_page,
+                        end_page + 1,
+                        i,
+                        accepted_config,
+                        logger,
                     )
-                pending = set(futures)
-                while pending:
-                    done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
-                    for f in done:
-                        try:
-                            res = f.result()
-                            if isinstance(res, dict):
-                                results.append(res)
-                        except Exception as e:  # noqa: BLE001
-                            logger.error("  线程执行异常: %s", e, exc_info=True)
+                )
+            pending = set(futures)
+            while pending:
+                done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
+                for f in done:
+                    try:
+                        res = f.result()
+                        if isinstance(res, dict):
+                            results.append(res)
+                    except Exception as e:  # noqa: BLE001
+                        logger.error("  线程执行异常: %s", e, exc_info=True)
     finally:
         restore_handlers_from_config(logger, log_config)
     logger.info("-" * 60)
@@ -108,7 +123,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     total_processed = total_inserted + total_skipped + total_error
     logger.info(
         "  总处理数: %d, 新增: %d, 跳过: %d, 失败: %d",
-        total_processed, total_inserted, total_skipped, total_error,
+        total_processed,
+        total_inserted,
+        total_skipped,
+        total_error,
     )
     logger.info("-" * 60)
 

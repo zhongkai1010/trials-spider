@@ -2,9 +2,9 @@
 
 职责：
 1. 加载配置和数据库连接
-2. 将 region_country_code 汇总写入 region_unified_flat
-3. 将 region_xzqh_mca 汇总写入 region_unified_flat
-4. 将 region_dmfw_mca 汇总写入 region_unified_flat
+2. 将 region_country_code 汇总写入 region_standard_flat
+3. 将 region_xzqh_mca 汇总写入 region_standard_flat
+4. 将 region_dmfw_mca 汇总写入 region_standard_flat
 5. 汇总结果
 """
 
@@ -20,12 +20,12 @@ from database.region_country_code import (
     count_region_country_code,
     get_region_country_code_basic_rows,
 )
-from database.region_unified_flat import (
-    get_region_unified_flat_id_by_path,
-    iter_region_unified_flat_city_and_district,
-    update_region_unified_flat_code_and_type,
-    update_region_unified_flat_postal_code,
-    upsert_region_unified_flat,
+from database.region_standard_flat import (
+    get_region_standard_flat_id_by_path,
+    iter_region_standard_flat_city_and_district,
+    update_region_standard_flat_code_and_type,
+    update_region_standard_flat_postal_code,
+    upsert_region_standard_flat,
 )
 from database.region_xzqh_mca import (
     get_postal_code_for_city,
@@ -64,9 +64,9 @@ def _run(
     # endregion
 
     try:
-        # region 步骤2: region_country_code -> region_unified_flat
+        # region 步骤2: region_country_code -> region_standard_flat
 
-        logger.info("步骤2: 将 region_country_code 写入 region_unified_flat")
+        logger.info("步骤2: 将 region_country_code 写入 region_standard_flat")
         try:
             total_country = count_region_country_code(db)
             logger.info("  region_country_code 总记录数: %d", total_country)
@@ -79,7 +79,7 @@ def _run(
             step2_inserted = 0
             step2_skipped = 0
             for r in unified_rows:
-                status = upsert_region_unified_flat(db, logger, r)
+                status = upsert_region_standard_flat(db, logger, r)
                 if status == "inserted":
                     step2_inserted += 1
                 else:
@@ -99,9 +99,9 @@ def _run(
 
         # endregion
 
-        # region 步骤3: region_xzqh_mca -> region_unified_flat
+        # region 步骤3: region_xzqh_mca -> region_standard_flat
 
-        logger.info("步骤3: 将 region_xzqh_mca 汇总写入 region_unified_flat")
+        logger.info("步骤3: 将 region_xzqh_mca 汇总写入 region_standard_flat")
         try:
             xzqh_rows = build_xzqh_province_city_rows(db, logger)
         except Exception as e:  # noqa: BLE001
@@ -112,7 +112,7 @@ def _run(
             step3_inserted = 0
             step3_skipped = 0
             for r in xzqh_rows:
-                status = upsert_region_unified_flat(db, logger, r)
+                status = upsert_region_standard_flat(db, logger, r)
                 if status == "inserted":
                     step3_inserted += 1
                 else:
@@ -131,9 +131,9 @@ def _run(
 
         # endregion
 
-        # region 步骤4: region_dmfw_mca -> region_unified_flat
+        # region 步骤4: region_dmfw_mca -> region_standard_flat
 
-        logger.info("步骤4: 将 region_dmfw_mca 汇总写入 region_unified_flat")
+        logger.info("步骤4: 将 region_dmfw_mca 汇总写入 region_standard_flat")
         try:
             dmfw_rows = build_dmfw_flat_rows(db, logger)
         except Exception as e:  # noqa: BLE001
@@ -146,7 +146,7 @@ def _run(
             step4_skipped = 0
             for r in dmfw_rows:
                 # 以路径作为匹配键，检查 unified_flat 中是否已存在
-                row_id = get_region_unified_flat_id_by_path(
+                row_id = get_region_standard_flat_id_by_path(
                     db,
                     country_name=(r.get("country_name") or ""),
                     province_name=(r.get("province_name") or ""),
@@ -157,7 +157,7 @@ def _run(
 
                 if row_id is not None:
                     # 若路径已存在，仅更新 code/type 对应的 ad_code/admin_type
-                    update_region_unified_flat_code_and_type(
+                    update_region_standard_flat_code_and_type(
                         db,
                         row_id=row_id,
                         ad_code=(r.get("ad_code") or ""),
@@ -166,7 +166,7 @@ def _run(
                     step4_updated += 1
                 else:
                     # 不存在则新增一条完整记录
-                    status = upsert_region_unified_flat(db, logger, r)
+                    status = upsert_region_standard_flat(db, logger, r)
                     if status == "inserted":
                         step4_inserted += 1
                     else:
@@ -191,9 +191,9 @@ def _run(
 
         logger.info("步骤5: 根据 region_xzqh_mca 反查并更新城市/区县的邮编")
         try:
-            uf_rows = iter_region_unified_flat_city_and_district(db)
+            uf_rows = iter_region_standard_flat_city_and_district(db)
         except Exception as e:  # noqa: BLE001
-            logger.error("  步骤5 查询 region_unified_flat 城市/区县记录失败: %s", e, exc_info=True)
+            logger.error("  步骤5 查询 region_standard_flat 城市/区县记录失败: %s", e, exc_info=True)
             error = 1
         else:
             updated_postal = 0
@@ -233,7 +233,7 @@ def _run(
                         )
 
                 if postal_code:
-                    update_region_unified_flat_postal_code(
+                    update_region_standard_flat_postal_code(
                         db,
                         row_id=row_id,
                         postal_code=postal_code,

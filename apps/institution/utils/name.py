@@ -1,14 +1,6 @@
 import re
-import warnings
 
-with warnings.catch_warnings():
-    # Python 3.14+ 下，zhconv 依赖的 pkg_resources 会触发弃用告警；不影响运行但会污染日志输出
-    warnings.filterwarnings(
-        "ignore",
-        message=r"pkg_resources is deprecated as an API\..*",
-        category=UserWarning,
-    )
-    import zhconv
+import zhconv
 
 
 def fullwidth_to_halfwidth(text: str) -> str:

@@ -133,6 +133,7 @@ class AddressConfig(CFDIConfig, DatabaseConfig):
     name: str = "地址解析"
     thread_count: int = 5
     enabled: bool = True
+    json_path: str = ""
 
 
 @dataclass
@@ -142,6 +143,7 @@ class ProvinceConfig(CFDIConfig, DatabaseConfig):
     name: str = "省份补全"
     thread_count: int = 5
     enabled: bool = True
+    json_path: str = ""
 
 
 @dataclass

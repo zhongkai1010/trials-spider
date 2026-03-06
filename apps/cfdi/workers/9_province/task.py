@@ -9,7 +9,7 @@ from typing import List
 
 from tqdm import tqdm
 
-from common.address import parse_address
+from common.address import RegionJson, parse_address_with_region_json
 from common.database import SQLiteClient
 from database.institution import update_institution_province_city_district
 from utils.types import ProvinceConfig
@@ -19,6 +19,7 @@ def _try_parse_from_other_address(
     institution_name: str,
     other_address: str,
     registration_number: str,
+    region_data: RegionJson,
     logger: logging.Logger,
 ) -> tuple[str | None, str | None, str | None]:
     """尝试使用 other_address 解析地址
@@ -39,7 +40,9 @@ def _try_parse_from_other_address(
     if not combined_other_address:
         return None, None, None
 
-    province_other, city_other, district_other = parse_address(combined_other_address)
+    province_other, city_other, district_other = parse_address_with_region_json(
+        combined_other_address, region_data
+    )
 
     if province_other and province_other.strip():
         logger.debug(
@@ -58,6 +61,7 @@ def _try_parse_from_address(
     institution_name: str,
     address: str,
     registration_number: str,
+    region_data: RegionJson,
     logger: logging.Logger,
 ) -> tuple[str | None, str | None, str | None] | None:
     """尝试使用 institution_name + address 解析地址
@@ -77,7 +81,9 @@ def _try_parse_from_address(
         logger.warning("  拼接地址为空: registration_number=%s", registration_number)
         return None
 
-    province_addr, city_addr, district_addr = parse_address(combined_address)
+    province_addr, city_addr, district_addr = parse_address_with_region_json(
+        combined_address, region_data
+    )
 
     if province_addr and province_addr.strip():
         logger.debug(
@@ -94,6 +100,7 @@ def _try_parse_from_address(
 
 def _process_single_province(
     row: dict,
+    region_data: RegionJson,
     db: SQLiteClient,
     logger: logging.Logger,
 ) -> None:
@@ -118,7 +125,7 @@ def _process_single_province(
     district = None
 
     province_other, city_other, district_other = _try_parse_from_other_address(
-        institution_name, other_address, registration_number, logger
+        institution_name, other_address, registration_number, region_data, logger
     )
     if province_other:
         province = province_other
@@ -126,7 +133,9 @@ def _process_single_province(
         district = district_other
 
     if not province or province.strip() == "":
-        result = _try_parse_from_address(institution_name, address, registration_number, logger)
+        result = _try_parse_from_address(
+            institution_name, address, registration_number, region_data, logger
+        )
         if result is None:
             raise ValueError("拼接地址为空")
 
@@ -149,6 +158,7 @@ def _process_single_province(
 def task(
     slice: List[dict],
     province_config: ProvinceConfig,
+    region_data: RegionJson,
     logger: logging.Logger,
     thread_id: int,
 ) -> tuple[int, int]:
@@ -159,6 +169,7 @@ def task(
     Args:
         slice: 本区间记录列表，每项为 dict，含 registration_number, institution_name, address, other_address
         province_config: 省份补全配置（含数据库等）
+        region_data: 区域基础 JSON 数据（用于 parse_address_with_region_json）
         logger: 日志对象
         thread_id: 线程编号
 
@@ -179,7 +190,7 @@ def task(
         with closing(SQLiteClient(province_config.database_path, province_config)) as db:
             for row in slice:
                 try:
-                    _process_single_province(row, db, logger)
+                    _process_single_province(row, region_data, db, logger)
                     success_count += 1
                 except Exception as e:
                     error_count += 1

@@ -58,3 +58,14 @@ class CleansingConfig(InstitutionConfig, DatabaseConfig):
     thread_count: int = 20
     # cn_similarity: 最小写入相似度阈值（0.0~1.0；0.0 表示不过滤）
     min_similarity_to_insert: float = 0.0
+
+
+@dataclass
+class CNAddressConfig(InstitutionConfig, DatabaseConfig):
+    """中文地址解析配置 [cn_address] + [institution] + [database]."""
+
+    name: str = "中文地址解析"
+    log_filename: str = "cn_address.log"
+    enabled: bool = True
+    thread_count: int = 20
+    address_json_path: str = ""

@@ -5,42 +5,7 @@
 """
 
 import queue
-import re
-import warnings
-from typing import Any, List, Optional, Tuple
-
-with warnings.catch_warnings():
-    # Python 3.14+ 下，zhconv 依赖的 pkg_resources 会触发弃用告警；不影响运行但会污染日志输出
-    warnings.filterwarnings(
-        "ignore",
-        message=r"pkg_resources is deprecated as an API\..*",
-        category=UserWarning,
-    )
-    import zhconv
-
-from common.address import parse_address
-
-
-def parse_address_for_site(
-    address: str,
-) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """解析地址文本（站点名称映射专用）
-
-    说明：
-    - 预处理：去除地址中的 `-` 符号，减少噪声（如"xx-xx路xx号"）
-    - 解析：复用 `utils.address.parse_address` 提取省市区
-
-    Args:
-        address: 原始地址文本
-
-    Returns:
-        Tuple[Optional[str], Optional[str], Optional[str]]: (省, 市, 区)
-    """
-    if not address or not address.strip():
-        return None, None, None
-
-    cleaned = address.replace("-", "")
-    return parse_address(cleaned)
+from typing import Any
 
 
 def progress_updater(pbar: Any, progress_queue: Any, total_count: int) -> None:

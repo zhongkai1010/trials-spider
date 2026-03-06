@@ -78,6 +78,7 @@ class InvestigatorConfig(ChiCTRConfig, DatabaseConfig):
     log_filename: str = "chictr_investigator.log"
     enabled: bool = True
     thread_count: Optional[int] = None
+    address_json_path: str = ""
 
 
 @dataclass

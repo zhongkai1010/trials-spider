@@ -187,6 +187,7 @@ def load_investigator_config(
     log_filename = config.get("investigator", "log_filename", fallback="chictr_investigator.log")
     enabled = config.getboolean("investigator", "enabled", fallback=True)
     thread_count = _parse_thread_count(config, "investigator")
+    address_json_path = config.get("investigator", "address_json_path", fallback="")
 
     investigator_config = InvestigatorConfig(
         **asdict(chictr_cfg),
@@ -195,12 +196,14 @@ def load_investigator_config(
         log_filename=log_filename,
         enabled=enabled,
         thread_count=thread_count,
+        address_json_path=address_json_path,
     )
     if logger:
         logger.info("  任务名称: %s", investigator_config.name)
         logger.info("  日志文件名: %s", investigator_config.log_filename)
         logger.info("  启用状态: %s", investigator_config.enabled)
         logger.info("  线程数: %s", thread_count if thread_count is not None else "自动")
+        logger.info("  地址解析 JSON 文件路径: %s", investigator_config.address_json_path)
     return investigator_config
 
 
