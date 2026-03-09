@@ -22,10 +22,9 @@ import sys
 from pathlib import Path
 
 from apps.institution.database.db import (
-    create_trials_areas_table,
-    create_trials_benchmark_institutions_table,
     create_trials_institution_names_table,
     create_trials_institution_similarity_table,
+    create_trials_standard_institutions_table,
 )
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
@@ -64,9 +63,8 @@ def main():
 
     # 获取数据库配置
     table_creators = [
-        create_trials_areas_table,
         create_trials_institution_names_table,
-        create_trials_benchmark_institutions_table,
+        create_trials_standard_institutions_table,
         create_trials_institution_similarity_table,
     ]
     logger.info("  初始化数据库表结构")

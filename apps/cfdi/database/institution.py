@@ -210,26 +210,6 @@ def get_institutions_without_city_or_district(db: SQLiteClient) -> list[dict]:
     return db.query(query_sql)
 
 
-def get_area_info_by_district(db: SQLiteClient, district: str) -> Optional[dict]:
-    """从 trials_areas 表查询省市区信息
-
-    Args:
-        db: SQLite 客户端对象
-        district: 区县名称
-
-    Returns:
-        dict | None: 包含 province, city, district 的字典，如果不存在返回 None
-    """
-    query_sql = """
-    SELECT province, city, district
-    FROM trials_areas
-    WHERE district = ?
-    LIMIT 1
-    """
-    rows = db.query(query_sql, (district,))
-    return rows[0] if rows else None
-
-
 def update_institution_province_city_district(
     db: SQLiteClient,
     registration_number: str,

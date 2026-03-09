@@ -9,10 +9,7 @@ from typing import Callable, Dict
 
 from common.database import DatabaseConfig, SQLiteClient
 from database.cfdi_institutions import fetch_cfdi_institutions_range
-from database.trials_benchmark_institutions import (
-    insert_benchmark_institution,
-    name_exists,
-)
+from database.trials_standard_institutions import upsert_standard_institution
 from utils.config import CIDFConfig
 from utils.name import normalize_name
 from utils.name_cfdi import pick_primary_entity, split_name_to_aliases
@@ -27,16 +24,14 @@ def task(
     *,
     progress_cb: Callable[[int], None] | None = None,
 ) -> Dict[str, int]:
-    """处理指定区间的CFDI记录，提取机构名称并写入 trials_benchmark_institutions。
+    """处理指定区间的CFDI记录，提取机构名称并写入 trials_standard_institutions。
 
     处理流程：
-    1. 判断 institution_name（即 name）是否已存在，存在则跳过
-    2. 对 institution_name 调用 normalize_name 得到 clean_name
-    3. 调用 split_name_to_aliases 得到 aliases
-    4. 写入 name、clean_name、aliases 到数据库
+    使用 upsert_standard_institution（INSERT ON CONFLICT(name)）：
+    - 不存在则插入；已存在且 is_manual=0 则更新省市区地址；否则跳过。
     """
 
-    stats = {"inserted": 0, "skipped": 0, "error": 0}
+    stats = {"inserted": 0, "updated": 0, "skipped": 0, "error": 0}
     total = end_idx - start_idx + 1
 
     read_db: SQLiteClient | None = None
@@ -57,24 +52,14 @@ def task(
 
             registration_number = row.get("registration_number") or ""
             try:
-                # ── 第1步：判断 name 是否已存在，存在则跳过 ──
-                if name_exists(write_db, name=institution_name):
-                    stats["skipped"] += 1
-                    if progress_cb is not None:
-                        progress_cb(1)
-                    continue
-
-                # ── 第2步：清洗名称 → clean_name ──
+                # 清洗名称与 aliases（仅在新插入时使用，冲突时 DO UPDATE 只更新省市区）
                 clean_name = normalize_name(institution_name)
                 clean_name = pick_primary_entity(clean_name)
-
-                # ── 第3步：拆分 institution_name → aliases ──
                 aliases_list = split_name_to_aliases(institution_name)
                 aliases_json = json.dumps(aliases_list, ensure_ascii=False) if aliases_list else None
 
-                # ── 第4步：写入数据库 ──
-                ok = insert_benchmark_institution(
-                    db=write_db,
+                status = upsert_standard_institution(
+                    write_db,
                     name=institution_name,
                     clean_name=clean_name or None,
                     aliases=aliases_json,
@@ -84,8 +69,10 @@ def task(
                     district=row.get("district"),
                     address=row.get("address"),
                 )
-                if ok:
+                if status == "inserted":
                     stats["inserted"] += 1
+                elif status == "updated":
+                    stats["updated"] += 1
                 else:
                     stats["skipped"] += 1
             except Exception as e:

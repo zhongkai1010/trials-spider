@@ -18,7 +18,7 @@ from common.address import RegionJson, parse_address_with_region_json
 from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
 from database.trials_institution_names import fetch_candidates_range, update_location_fields
-from utils.config import CleansingConfig
+from utils.config import CNAddressConfig
 
 
 def _concat_location_text(province: str, city: str, district: str) -> str:
@@ -38,7 +38,7 @@ def task(
     start_idx: int,
     end_idx: int,
     thread_id: int,
-    config: CleansingConfig,
+    config: CNAddressConfig,
     region_data: RegionJson,
     logger: logging.Logger,
     *,

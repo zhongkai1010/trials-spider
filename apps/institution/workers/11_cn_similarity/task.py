@@ -4,7 +4,7 @@
 
 处理逻辑（按候选集计算并写入相似度表）：
 - 仅处理 trials_institution_names 中 category=cn_pure 且 is_manual=0 的记录
-- 计算 clean_name 与 benchmark clean_name 列表的相似度（取最佳匹配）
+- 计算 clean_name 与 standard clean_name 列表的相似度（取最佳匹配）
 - 若最佳匹配相似度 >= min_similarity_to_insert，则写入表；否则跳过
 - 将结果写入 trials_institution_similarity 表（source_name/target_name/similarity/source/third_party_id）
 """
@@ -52,9 +52,9 @@ def task(
     config: CleansingConfig,
     logger: logging.Logger,
     *,
-    benchmark_clean_names_by_province: dict[str, list[str]],
-    benchmark_clean_names_all: list[str],
-    benchmark_region_by_name: dict[str, tuple[int, str, str, str]],
+    standard_clean_names_by_province: dict[str, list[str]],
+    standard_clean_names_all: list[str],
+    standard_region_by_name: dict[str, tuple[int, str, str, str]],
     position: int = 0,
     worker_name: str = "中文相似度匹配",
     pbar_lock: Optional[threading.Lock] = None,
@@ -63,7 +63,7 @@ def task(
 
     每条记录的处理步骤：
     1. 读取 clean_name（候选集保证 category=cn_pure 且 is_manual=0）；为空则跳过
-    2. 与 benchmark clean_name 列表计算相似度（取最佳匹配）
+    2. 与 standard clean_name 列表计算相似度（取最佳匹配）
     3. 若最佳匹配相似度 >= min_similarity_to_insert，则写入 trials_institution_similarity
 
     Args:
@@ -139,11 +139,11 @@ def task(
                 source_district = str(row.get("district") or "").strip()
 
                 province = source_province
-                # 优先使用同 province 的 benchmark 桶；若缺失/未命中则回退全量
-                candidates = benchmark_clean_names_by_province.get(province) or benchmark_clean_names_all
-                # 同时把 province 为空的 benchmark 作为“通用候选”补充进来（不重复）
-                if province and "" in benchmark_clean_names_by_province:
-                    common = benchmark_clean_names_by_province.get("") or []
+                # 优先使用同 province 的 standard 桶；若缺失/未命中则回退全量
+                candidates = standard_clean_names_by_province.get(province) or standard_clean_names_all
+                # 同时把 province 为空的 standard 作为“通用候选”补充进来（不重复）
+                if province and "" in standard_clean_names_by_province:
+                    common = standard_clean_names_by_province.get("") or []
                     if common:
                         # 为避免每条记录都 set 去重，只有当 common 存在时才合并
                         merged = list(candidates)
@@ -170,7 +170,7 @@ def task(
                     target_province: str
                     target_city: str
                     target_district: str
-                    target_id, target_province, target_city, target_district = benchmark_region_by_name.get(
+                    target_id, target_province, target_city, target_district = standard_region_by_name.get(
                         best_target, (None, "", "", "")
                     )
 

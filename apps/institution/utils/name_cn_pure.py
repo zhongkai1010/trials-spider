@@ -105,7 +105,9 @@ def process_clean_name_by_separators(
         if separator == "学院" and "医院" in new_clean_name:
             continue
 
-        parts = new_clean_name.split(separator, 1)
+        # 若同一分隔符在名称中出现多次, 按最后一次出现的位置进行分割,
+        # 以避免在前部截断过多信息(例如 "南京鼓楼医院集团宿迁市人民医院")。
+        parts = new_clean_name.rsplit(separator, 1)
         new_clean_name = parts[0] + separator
 
         # 特殊处理：如果分隔符是"医院"且后面紧跟着")"，则一起保留
