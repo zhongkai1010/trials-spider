@@ -104,16 +104,17 @@ def get_by_name(db: SQLiteClient, *, name: str) -> Optional[dict]:
     return rows[0] if rows else None
 
 
-def get_standard_by_clean_name(
+def get_standard_by_alias(
     db: SQLiteClient,
     *,
-    clean_name: str,
+    alias: str,
 ) -> Optional[dict]:
-    """按 clean_name 查询一条标准机构记录。
+    """按 aliases 字段模糊匹配查询一条标准机构记录。
 
+    使用 SQL LIKE 在 aliases 字段中查找包含指定别名的记录。
     返回字段包含 id、clean_name、aliases、country、province、city、district、address。
     """
-    n = (clean_name or "").strip()
+    n = (alias or "").strip()
     if not n:
         return None
 
@@ -129,10 +130,10 @@ def get_standard_by_clean_name(
             district,
             address
         FROM {_TABLE}
-        WHERE clean_name = ?
+        WHERE aliases LIKE ?
         LIMIT 1
         """,
-        (n,),
+        (f"%{n}%",),
     )
     return rows[0] if rows else None
 

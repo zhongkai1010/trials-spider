@@ -35,7 +35,7 @@ def task(
     """处理指定区间的 NONE_LANG 记录，清理 clean_name。
 
     处理流程（每行）：
-    1. 读取 clean_name，为空或 is_manual=1 则跳过
+    1. 读取 clean_name，为空则跳过（is_manual 已在查询层过滤）
     2. 调用 `clean_none_lang_name` 做统一清洗（当前版本为空实现）
     3. 若 clean_name 有变化，回写数据库
     """
@@ -65,10 +65,9 @@ def task(
                     raise ValueError("记录缺少 id 字段")
                 record_id = int(record_id_raw)
 
-                # ── 第1步：读取 clean_name，为空或 is_manual=1 则跳过 ──
-                is_manual = row.get("is_manual", 0)
+                # ── 第1步：读取 clean_name，为空则跳过 ──
                 old_clean_name = str(row.get("clean_name") or "")
-                if not old_clean_name.strip() or is_manual == 1:
+                if not old_clean_name.strip():
                     stats["skipped"] += 1
                     stats["processed"] += 1
                     with _lock:

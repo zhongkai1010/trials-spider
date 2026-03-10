@@ -319,6 +319,7 @@ def load_cn_baidu_baike_config(
     enabled = config.getboolean("cn_baidu_baike", "enabled", fallback=True)
     thread_count = config.getint("cn_baidu_baike", "thread_count", fallback=20)
     web_url = config.get("cn_baidu_baike", "web_url", fallback="")
+    ignore_file = config.get("cn_baidu_baike", "ignore_file", fallback="")
 
     cn_baidu_baike_config = CnBaiduBaikeConfig(
         **asdict(institution_cfg),
@@ -329,6 +330,7 @@ def load_cn_baidu_baike_config(
         enabled=enabled,
         thread_count=thread_count,
         web_url=web_url,
+        ignore_file=ignore_file,
     )
     if logger:
         logger.info("  任务名称: %s", cn_baidu_baike_config.name)
@@ -336,6 +338,7 @@ def load_cn_baidu_baike_config(
         logger.info("  启用状态: %s", cn_baidu_baike_config.enabled)
         logger.info("  并发线程数: %d", cn_baidu_baike_config.thread_count)
         logger.info("  百度百科机构名称解析网址: %s", cn_baidu_baike_config.web_url)
+        logger.info("  忽略文件路径: %s", cn_baidu_baike_config.ignore_file)
     return cn_baidu_baike_config
 
 

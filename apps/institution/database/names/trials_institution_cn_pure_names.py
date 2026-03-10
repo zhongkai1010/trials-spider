@@ -9,7 +9,7 @@ _CATEGORY = "cn_pure"
 
 
 def count_cn_pure_names(db: SQLiteClient) -> int:
-    """统计 trials_institution_names 中 category=cn_pure 的记录总数。
+    """统计 trials_institution_names 中 category=cn_pure 且 is_manual=0 的记录总数。
 
     Args:
         db: SQLite 客户端对象
@@ -18,7 +18,7 @@ def count_cn_pure_names(db: SQLiteClient) -> int:
         int: 记录总数
     """
     rows = db.query(
-        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ?",
+        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ? AND is_manual = 0",
         (_CATEGORY,),
     )
     if not rows:
@@ -34,7 +34,7 @@ def fetch_cn_pure_names_range(
     offset: int,
     limit: int,
 ) -> List[Dict[str, Any]]:
-    """分页查询 trials_institution_names 中 category=cn_pure 的记录。
+    """分页查询 trials_institution_names 中 category=cn_pure 且 is_manual=0 的记录。
 
     Args:
         db: SQLite 客户端对象
@@ -51,6 +51,7 @@ def fetch_cn_pure_names_range(
                created_at, updated_at
         FROM {_TABLE}
         WHERE category = ?
+          AND is_manual = 0
         ORDER BY id
         LIMIT ? OFFSET ?
     """

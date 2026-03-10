@@ -2,16 +2,20 @@
 
 职责：
 1. 加载配置和初始化
-2. 获取未匹配名称的分组数据（trials_institution_names: category=cn_pure 且 is_manual=1，按 clean_name 分组）
-3. 根据分组列表和线程数划分任务范围
-4. 开启多线程池按任务范围执行任务
-5. 汇总结果
+2. 读取忽略文件（ignore_file），构建需忽略的组名集合
+3. 获取未匹配名称的分组数据（trials_institution_names: category=cn_pure，按 clean_name 分组，并根据忽略集合过滤）
+4. 根据分组列表和线程数划分任务范围
+5. 开启多线程池按任务范围执行任务（仅采集与匹配，不写库）
+6. 单线程批量写入数据库
+7. 追加忽略文件（将本次通过浏览器检索过的组名写入 ignore_file）
+8. 汇总结果
 """
 
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from common.database import SQLiteClient
@@ -51,9 +55,38 @@ def _run(
 
     # endregion
 
-    # region 步骤2: 获取未匹配名称的分组数据
+    # region 步骤2: 读取忽略文件并构建忽略集合
 
-    logger.info("步骤2: 获取未匹配名称的分组数据（category=cn_pure 且 is_manual=1）")
+    ignore_set: set[str] = set()
+    ignore_path: Optional[Path] = None
+    ignore_file = (cn_baidu_baike_config.ignore_file or "").strip()
+    if ignore_file:
+        try:
+            p = Path(ignore_file)
+            if not p.is_absolute():
+                # 相对路径相对于 apps/institution 目录
+                p = Path(__file__).resolve().parent.parent / p
+            ignore_path = p
+            lines: List[str] = []
+            if ignore_path.exists():
+                with ignore_path.open("r", encoding="utf-8") as f:
+                    lines = [line.strip() for line in f.readlines()]
+                ignore_set = {line for line in lines if line}
+                logger.info("步骤2: 读取忽略文件，路径=%s，忽略组名数量=%d", ignore_path, len(ignore_set))
+            else:
+                logger.info("步骤2: 忽略文件不存在，路径=%s，跳过忽略逻辑", ignore_path)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("步骤2: 读取忽略文件异常，将跳过忽略逻辑: %s", e)
+    else:
+        logger.info("步骤2: 未配置忽略文件(ignore_file 为空)，跳过忽略逻辑")
+
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤3: 获取未匹配名称的分组数据
+
+    logger.info("步骤3: 获取未匹配名称的分组数据（category=cn_pure）")
     db = SQLiteClient(cn_baidu_baike_config.database_path, cn_baidu_baike_config)
     try:
         grouped_rows = fetch_grouped_clean_names(db, category="cn_pure", is_manual=0)
@@ -70,8 +103,18 @@ def _run(
         except Exception:
             pass
 
+    if ignore_set:
+        original_count = len(grouped_rows)
+        grouped_rows = [
+            row for row in grouped_rows if str(row.get("clean_name") or "").strip() not in ignore_set
+        ]
+        logger.info(
+            "  根据忽略文件过滤分组: 原始=%d, 过滤后=%d",
+            original_count,
+            len(grouped_rows),
+        )
     total_groups = len(grouped_rows)
-    logger.info("  clean_name 分组总数: %d", total_groups)
+    logger.info("  clean_name 分组总数(过滤后): %d", total_groups)
     logger.info("-" * 60)
 
     if total_groups <= 0:
@@ -79,9 +122,9 @@ def _run(
 
     # endregion
 
-    # region 步骤3: 根据列表数据和线程数划分任务范围
+    # region 步骤4: 根据列表数据和线程数划分任务范围
 
-    logger.info("步骤3: 根据分组列表和线程数划分任务范围")
+    logger.info("步骤4: 根据分组列表和线程数划分任务范围")
     thread_count = max(1, cn_baidu_baike_config.thread_count)
     logger.info("  线程数: %d", thread_count)
 
@@ -94,9 +137,9 @@ def _run(
 
     # endregion
 
-    # region 步骤4: 开启多线程池按任务范围执行任务
+    # region 步骤5: 开启多线程池按任务范围执行任务
 
-    logger.info("步骤4: 开启多线程池按任务范围执行任务")
+    logger.info("步骤5: 开启多线程池按任务范围执行任务")
     worker_name = getattr(cn_baidu_baike_config, "name", "") or "百度百科机构名称解析"
     remove_console_handlers(logger)
 
@@ -104,6 +147,7 @@ def _run(
     opened = 0
     error = 0
     updates: List[Dict[str, Any]] = []
+    visited_names: set[str] = set()
     pbar_lock = threading.Lock()
 
     try:
@@ -131,6 +175,13 @@ def _run(
                 updates_list = stats.get("updates", [])
                 if isinstance(updates_list, list):
                     updates.extend(updates_list)
+                visited_list = stats.get("visited", [])
+                if isinstance(visited_list, list):
+                    for name in visited_list:
+                        if isinstance(name, str):
+                            n = name.strip()
+                            if n:
+                                visited_names.add(n)
     finally:
         restore_handlers_from_config(logger, log_config)
 
@@ -138,9 +189,11 @@ def _run(
 
     # endregion
 
-    # 在单线程阶段统一写入数据库，避免多线程写入导致 database is locked
+    # region 步骤6: 单线程批量写入数据库
+
     if updates:
-        logger.info("  开始单线程批量更新名称表记录，共 %d 个分组", len(updates))
+        logger.info("步骤6: 单线程批量更新名称表记录")
+        logger.info("  待更新分组数: %d", len(updates))
         db_write = SQLiteClient(cn_baidu_baike_config.database_path, cn_baidu_baike_config)
         total_affected = 0
         try:
@@ -177,10 +230,43 @@ def _run(
             except Exception:
                 pass
         logger.info("  单线程批量更新完成，总更新行数: %d", total_affected)
+    else:
+        logger.info("步骤6: 无待写入的更新任务，跳过单线程批量更新")
 
-    # region 步骤5: 汇总结果
+    logger.info("-" * 60)
 
-    logger.info("步骤5: 汇总结果")
+    # endregion
+
+    # region 步骤7: 追加忽略文件
+
+    if ignore_file and visited_names:
+        try:
+            if ignore_path is None:
+                p = Path(ignore_file)
+                if not p.is_absolute():
+                    p = Path(__file__).resolve().parent.parent / p
+                ignore_path = p
+            ignore_path.parent.mkdir(parents=True, exist_ok=True)
+            new_names = sorted({n for n in visited_names if n not in ignore_set})
+            if new_names:
+                with ignore_path.open("a", encoding="utf-8") as f:
+                    for n in new_names:
+                        f.write(n + "\n")
+                logger.info("步骤7: 追加忽略文件成功，路径=%s，本次追加组名数量=%d", ignore_path, len(new_names))
+            else:
+                logger.info("步骤7: 无新的组名需要追加到忽略文件")
+        except Exception as e:  # noqa: BLE001
+            logger.warning("步骤7: 追加忽略文件失败: %s", e)
+    else:
+        logger.info("步骤7: 无需追加忽略文件（ignore_file 未配置或本次无浏览器检索组名）")
+
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤8: 汇总结果
+
+    logger.info("步骤8: 汇总结果")
     logger.info("  分组总数: %d", total_groups)
     logger.info("  已处理分组数: %d", processed)
     logger.info("  打开成功数量: %d", opened)

@@ -9,7 +9,6 @@
 
 import logging
 import threading
-from collections.abc import Sequence
 
 from apps.institution.utils.config import CleansingConfig
 from common.database import DatabaseConfig, SQLiteClient
@@ -18,7 +17,7 @@ from database.names.trials_institution_cn_pure_names import (
     fetch_cn_pure_names_range,
 )
 from database.trials_institution_names import update_name_clean_name
-from utils.name_cn_pure import DEFAULT_SEPARATORS, clean_cn_pure_name
+from utils.name_cn_pure import clean_cn_pure_name
 
 
 def task(
@@ -30,18 +29,15 @@ def task(
     *,
     position: int = 0,
     worker_name: str = "CN_PURE清理",
-    separators: Sequence[str] | None = None,
     pbar_lock: threading.Lock | None = None,
 ) -> dict[str, int]:
     """处理指定区间的 CN_PURE 记录，清理 clean_name。
 
     处理流程（每行）：
-    1. 读取 clean_name，为空或 is_manual=1 则跳过
+    1. 读取 clean_name，为空则跳过（is_manual 已在查询层过滤）
     2. 缺字修复 + 按分隔符处理
     3. 若 clean_name 有变化，回写数据库
     """
-    if separators is None:
-        separators = DEFAULT_SEPARATORS
 
     _lock = pbar_lock if pbar_lock is not None else threading.Lock()
     db_client: SQLiteClient | None = None
@@ -69,10 +65,9 @@ def task(
                     raise ValueError("记录缺少 id 字段")
                 record_id = int(record_id_raw)
 
-                # ── 第1步：读取 clean_name，为空或 is_manual=1 则跳过 ──
-                is_manual = row.get("is_manual", 0)
+                # ── 第1步：读取 clean_name，为空则跳过 ──
                 old_clean_name = str(row.get("clean_name") or "")
-                if not old_clean_name.strip() or is_manual == 1:
+                if not old_clean_name.strip():
                     stats["skipped"] += 1
                     stats["processed"] += 1
                     with _lock:
@@ -80,7 +75,9 @@ def task(
                     continue
 
                 # ── 第2步：缺字修复 + 按分隔符处理 ──
-                new_clean_name = clean_cn_pure_name(old_clean_name, separators=separators)
+                # 使用 utils.name_cn_pure.clean_cn_pure_name 作为 CN_PURE 清洗统一入口,
+                # 内部已按固定顺序写死多步处理(地址前缀去除、临床试验中心截断、分隔符裁剪等)。
+                new_clean_name = clean_cn_pure_name(old_clean_name)
 
                 # ── 第3步：若 clean_name 有变化，回写数据库 ──
                 if new_clean_name != old_clean_name:

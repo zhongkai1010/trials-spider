@@ -19,7 +19,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_pla
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.trials_standard_institutions import get_standard_by_clean_name
+from database.trials_standard_institutions import get_standard_by_alias
 from utils.config import CnBaiduBaikeConfig
 from utils.page_baidu_baike import get_matched_name_from_page
 
@@ -50,6 +50,7 @@ def task(
     - opened: 成功匹配到标准名称的分组数
     - error: 发生异常的分组数
     - updates: List[Dict[str, object]]，每个元素描述一次批量更新任务
+    - visited: List[str]，本线程中已通过浏览器检索过的组名（clean_name）列表
     """
     _lock = pbar_lock if pbar_lock is not None else threading.Lock()
     processed = 0
@@ -81,6 +82,7 @@ def task(
 
     page_timeout = getattr(config, "page_timeout", 60000) or 60000
     updates: List[Dict[str, object]] = []
+    visited: List[str] = []
 
     try:
         with sync_playwright() as playwright:
@@ -105,6 +107,9 @@ def task(
                             page = create_browser_page(context)
                             page.goto(url, wait_until="domcontentloaded", timeout=page_timeout)
 
+                            # 记录已通过浏览器检索过的组名
+                            visited.append(clean_name)
+
                             matched_name = get_matched_name_from_page(page, logger)
                             if not matched_name:
                                 logger.info(
@@ -117,7 +122,7 @@ def task(
                                     pbar.update(1)
                                 continue
 
-                            standard_row = get_standard_by_clean_name(db_client, clean_name=matched_name)
+                            standard_row = get_standard_by_alias(db_client, alias=matched_name)
                             if not standard_row:
                                 logger.info(
                                     "  线程%d: 组名=%s，已获取百度百科名称=%s，但标准表未匹配到",
@@ -201,4 +206,5 @@ def task(
         "opened": opened,
         "error": error,
         "updates": updates,
+        "visited": visited,
     }

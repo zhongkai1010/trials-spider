@@ -23,7 +23,7 @@ def fetch_all_names_range(
     offset: int,
     limit: int,
 ) -> List[Dict[str, Any]]:
-    """分页查询 trials_institution_names 表的所有记录。
+    """分页查询 trials_institution_names 表的所有记录（仅 is_manual=0）。
 
     Args:
         db: SQLite 客户端对象
@@ -39,6 +39,7 @@ def fetch_all_names_range(
                source, third_party_id, is_manual,
                created_at, updated_at
         FROM {_TABLE}
+        WHERE is_manual = 0
         ORDER BY id
         LIMIT ? OFFSET ?
     """

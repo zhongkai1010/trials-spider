@@ -35,7 +35,7 @@ def task(
     """处理指定区间的 cn_eng_mixed 记录。
 
     每条记录的处理步骤：
-    1. 读取 clean_name，为空或 is_manual=1 则跳过
+    1. 读取 clean_name，为空则跳过（is_manual 已在查询层过滤）
     2. 调用 clean_cn_eng_mixed_name 清洗名称
     3. 若 clean_name 有变化，回写数据库
 
@@ -75,10 +75,9 @@ def task(
             try:
                 record_id: int = row["id"]
 
-                # ── 第1步：读取 clean_name，为空或 is_manual=1 则跳过 ──
-                is_manual = row.get("is_manual", 0)
+                # ── 第1步：读取 clean_name，为空则跳过 ──
                 old_clean_name = str(row.get("clean_name") or "")
-                if not old_clean_name.strip() or is_manual == 1:
+                if not old_clean_name.strip():
                     stats["skipped"] += 1
                     stats["processed"] += 1
                     with _lock:

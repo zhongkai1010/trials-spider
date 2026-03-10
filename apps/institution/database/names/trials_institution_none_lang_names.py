@@ -9,9 +9,9 @@ _CATEGORY = "none_lang"
 
 
 def count_none_lang_names(db: SQLiteClient) -> int:
-    """统计 trials_institution_names 中 category=none_lang 的记录总数。"""
+    """统计 trials_institution_names 中 category=none_lang 且 is_manual=0 的记录总数。"""
     rows = db.query(
-        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ?",
+        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ? AND is_manual = 0",
         (_CATEGORY,),
     )
     if not rows:
@@ -27,7 +27,7 @@ def fetch_none_lang_names_range(
     offset: int,
     limit: int,
 ) -> List[Dict[str, Any]]:
-    """分页查询 trials_institution_names 中 category=none_lang 的记录。
+    """分页查询 trials_institution_names 中 category=none_lang 且 is_manual=0 的记录。
 
     Args:
         db: SQLite 客户端对象
@@ -44,6 +44,7 @@ def fetch_none_lang_names_range(
                created_at, updated_at
         FROM {_TABLE}
         WHERE category = ?
+          AND is_manual = 0
         ORDER BY id
         LIMIT ? OFFSET ?
     """

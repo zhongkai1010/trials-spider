@@ -70,3 +70,4 @@ class CnBaiduBaikeConfig(InstitutionConfig, BrowserConfig, DatabaseConfig):
     enabled: bool = True
     thread_count: int = 20
     web_url: str = ""
+    ignore_file: str = ""

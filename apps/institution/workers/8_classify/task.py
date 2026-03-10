@@ -32,7 +32,7 @@ def task(
     """处理指定区间的记录，根据 clean_name 重新分类。
 
     每条记录的处理步骤：
-    1. 读取 clean_name，为空则使用 name；is_manual=1 则跳过
+    1. 读取 clean_name，为空则使用 name（仅处理 is_manual=0 的记录）
     2. 调用 classify_name 根据 clean_name 重新计算 category
     3. 若 category 有变化，回写数据库
 
@@ -72,15 +72,7 @@ def task(
             try:
                 record_id: int = row["id"]
 
-                # ── 第1步：读取 clean_name，为空则使用 name；is_manual=1 则跳过 ──
-                is_manual = row.get("is_manual", 0)
-                if is_manual == 1:
-                    stats["skipped"] += 1
-                    stats["processed"] += 1
-                    with _lock:
-                        pbar.update(1)
-                    continue
-
+                # ── 第1步：读取 clean_name，为空则使用 name ──
                 clean_name = str(row.get("clean_name") or "").strip()
                 name = str(row.get("name") or "").strip()
                 text_for_classify = clean_name if clean_name else name
