@@ -139,6 +139,10 @@ def create_trials_standard_institutions_table(db: SQLiteClient, logger: logging.
             "CREATE INDEX IF NOT EXISTS idx_tsi_region "
             "ON trials_standard_institutions(country, province, city, district)",
         ),
+        (
+            "idx_tsi_clean_name",
+            "CREATE INDEX IF NOT EXISTS idx_tsi_clean_name ON trials_standard_institutions(clean_name)",
+        ),
     ]
     for index_name, sql in indexes:
         try:

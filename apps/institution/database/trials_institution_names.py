@@ -69,6 +69,27 @@ def count_candidates(
         return 0
 
 
+def fetch_grouped_clean_names(
+    db: SQLiteClient,
+    *,
+    category: str,
+    is_manual: int,
+) -> List[Dict[str, Any]]:
+    """按 clean_name 分组查询记录列表，返回每个分组的名称和数量。"""
+    query_sql = f"""
+        SELECT clean_name,
+               COUNT(*) AS count
+        FROM {_TABLE}
+        WHERE category = ?
+          AND is_manual = ?
+          AND TRIM(COALESCE(clean_name, '')) != ''
+        GROUP BY clean_name
+        ORDER BY count DESC, clean_name
+    """
+    rows = db.query(query_sql, (category, is_manual))
+    return rows if rows else []
+
+
 def fetch_candidates_range(
     db: SQLiteClient,
     offset: int,
@@ -221,6 +242,60 @@ def update_name_location_and_manual(
         """,
         (clean_name, country, province, city, district, address, is_manual, record_id),
     )
+
+
+def bulk_update_by_clean_name(
+    db: SQLiteClient,
+    *,
+    old_clean_name: str,
+    new_clean_name: str,
+    country: Optional[str],
+    province: Optional[str],
+    city: Optional[str],
+    district: Optional[str],
+    address: Optional[str],
+    is_manual: int = 1,
+) -> int:
+    """按 old_clean_name 批量更新记录的 clean_name、地址信息和 is_manual。
+
+    Args:
+        db: SQLite 客户端
+        old_clean_name: 原来的 clean_name（分组键）
+        new_clean_name: 要写回的标准 clean_name
+        country/province/city/district/address: 要写回的地址信息（None 表示不覆盖）
+        is_manual: 新的 is_manual 值（默认 1）
+
+    Returns:
+        受影响的行数。
+    """
+    o = (old_clean_name or "").strip()
+    n = (new_clean_name or "").strip()
+    if not o or not n:
+        return 0
+
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET
+            clean_name = ?,
+            country = COALESCE(?, country),
+            province = COALESCE(?, province),
+            city = COALESCE(?, city),
+            district = COALESCE(?, district),
+            address = COALESCE(?, address),
+            is_manual = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE clean_name = ? and is_manual = 0 and category = 'cn_pure'
+        """,
+        (n, country, province, city, district, address, is_manual, o),
+    )
+    rows = db.query("SELECT changes() AS n")
+    if not rows:
+        return 0
+    try:
+        return int(rows[0]["n"] or 0)
+    except (TypeError, ValueError, KeyError):
+        return 0
 
 
 def upsert_trials_institution_name(

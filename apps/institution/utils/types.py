@@ -6,6 +6,7 @@
 
 from dataclasses import dataclass
 
+from common.browser import BrowserConfig
 from common.database import DatabaseConfig
 
 
@@ -61,11 +62,11 @@ class CleansingConfig(InstitutionConfig, DatabaseConfig):
 
 
 @dataclass
-class CNAddressConfig(InstitutionConfig, DatabaseConfig):
-    """中文地址解析配置 [cn_address] + [institution] + [database]."""
+class CnBaiduBaikeConfig(InstitutionConfig, BrowserConfig, DatabaseConfig):
+    """百度百科机构名称解析配置 [cn_baidu_baike] + [institution] + [database]."""
 
-    name: str = "中文地址解析"
-    log_filename: str = "cn_address.log"
+    name: str = "百度百科机构名称解析"
+    log_filename: str = "cn_baidu_baike.log"
     enabled: bool = True
     thread_count: int = 20
-    address_json_path: str = ""
+    web_url: str = ""

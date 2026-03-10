@@ -9,9 +9,17 @@ from configparser import ConfigParser
 from dataclasses import asdict
 from typing import Optional
 
+from common.browser import load_browser_config
 from common.database import load_database_config
 
-from .types import CDEConfig, CIDFConfig, CNAddressConfig, CleansingConfig, CTRConfig, InstitutionConfig
+from .types import (
+    CDEConfig,
+    CIDFConfig,
+    CleansingConfig,
+    CnBaiduBaikeConfig,
+    CTRConfig,
+    InstitutionConfig,
+)
 
 
 def load_institution_config(
@@ -297,35 +305,38 @@ def load_cn_similarity_config(
     return cleansing_config
 
 
-def load_cn_address_config(
+def load_cn_baidu_baike_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> CNAddressConfig:
-    """从 ConfigParser 加载 [cn_address] + [institution] + [database] 配置."""
+) -> CnBaiduBaikeConfig:
+    """从 ConfigParser 加载 [cn_baidu_baike] + [institution] + [database] 配置."""
     institution_cfg = load_institution_config(config, logger)
     db_cfg = load_database_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
 
-    name = config.get("cn_address", "name", fallback="中文地址解析")
-    log_filename = config.get("cn_address", "log_filename", fallback="cn_address.log")
-    enabled = config.getboolean("cn_address", "enabled", fallback=True)
-    thread_count = config.getint("cn_address", "thread_count", fallback=20)
-    address_json_path = config.get("cn_address", "address_json_path", fallback="")
+    name = config.get("cn_baidu_baike", "name", fallback="中文地址解析")
+    log_filename = config.get("cn_baidu_baike", "log_filename", fallback="cn_baidu_baike.log")
+    enabled = config.getboolean("cn_baidu_baike", "enabled", fallback=True)
+    thread_count = config.getint("cn_baidu_baike", "thread_count", fallback=20)
+    web_url = config.get("cn_baidu_baike", "web_url", fallback="")
 
-    cn_address_config = CNAddressConfig(
+    cn_baidu_baike_config = CnBaiduBaikeConfig(
         **asdict(institution_cfg),
         **asdict(db_cfg),
+        **asdict(browser_cfg),
         name=name,
         log_filename=log_filename,
         enabled=enabled,
         thread_count=thread_count,
-        address_json_path=address_json_path,
+        web_url=web_url,
     )
     if logger:
-        logger.info("  任务名称: %s", cn_address_config.name)
-        logger.info("  日志文件名: %s", cn_address_config.log_filename)
-        logger.info("  启用状态: %s", cn_address_config.enabled)
-        logger.info("  并发线程数: %d", cn_address_config.thread_count)
-    return cn_address_config
+        logger.info("  任务名称: %s", cn_baidu_baike_config.name)
+        logger.info("  日志文件名: %s", cn_baidu_baike_config.log_filename)
+        logger.info("  启用状态: %s", cn_baidu_baike_config.enabled)
+        logger.info("  并发线程数: %d", cn_baidu_baike_config.thread_count)
+        logger.info("  百度百科机构名称解析网址: %s", cn_baidu_baike_config.web_url)
+    return cn_baidu_baike_config
 
 
 def load_cn_classification_config(

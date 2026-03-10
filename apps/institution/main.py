@@ -33,8 +33,8 @@ from common.worker import run_with_database, worker_mian_run
 from workers.cde import run as run_cde  # type: ignore
 from workers.cfdi import run as run_cfdi  # type: ignore
 from workers.classify import run as run_classify  # type: ignore
-from workers.cn_address import run as run_cn_address  # type: ignore
 from workers.cn_api import run as run_cn_api  # type: ignore
+from workers.cn_baidu_baike import run as run_cn_baidu_baike  # type: ignore
 from workers.cn_classification import run as run_cn_classification  # type: ignore
 from workers.cn_eng_mixed_cleansing import run as run_cn_eng_mixed_cleansing  # type: ignore
 from workers.cn_match import run as run_cn_match  # type: ignore
@@ -81,7 +81,7 @@ def main():
         ("none_lang_cleansing", run_none_lang_cleansing, True),
         ("classify", run_classify, True),
         ("cn_match", run_cn_match, True),
-        ("cn_address", run_cn_address, True),
+        ("cn_baidu_baike", run_cn_baidu_baike, True),
         ("cn_similarity", run_cn_similarity, True),
         ("cn_classification", run_cn_classification, True),
         ("cn_api", run_cn_api, True),

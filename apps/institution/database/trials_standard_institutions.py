@@ -104,6 +104,60 @@ def get_by_name(db: SQLiteClient, *, name: str) -> Optional[dict]:
     return rows[0] if rows else None
 
 
+def get_standard_by_clean_name(
+    db: SQLiteClient,
+    *,
+    clean_name: str,
+) -> Optional[dict]:
+    """按 clean_name 查询一条标准机构记录。
+
+    返回字段包含 id、clean_name、aliases、country、province、city、district、address。
+    """
+    n = (clean_name or "").strip()
+    if not n:
+        return None
+
+    rows = db.query(
+        f"""
+        SELECT
+            id,
+            clean_name,
+            aliases,
+            country,
+            province,
+            city,
+            district,
+            address
+        FROM {_TABLE}
+        WHERE clean_name = ?
+        LIMIT 1
+        """,
+        (n,),
+    )
+    return rows[0] if rows else None
+
+
+def update_standard_aliases(
+    db: SQLiteClient,
+    *,
+    standard_id: int,
+    aliases_json: Optional[str],
+) -> None:
+    """按 id 更新 trials_standard_institutions 的 aliases 字段。
+
+    调用方负责构造去重后的 JSON 字符串。
+    """
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET aliases = ?,
+            updated_at = datetime('now')
+        WHERE id = ?
+        """,
+        (aliases_json, standard_id),
+    )
+
+
 def find_address_by_clean_name(
     db: SQLiteClient,
     clean_name: str,

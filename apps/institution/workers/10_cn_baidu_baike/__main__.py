@@ -1,8 +1,7 @@
-"""使 `python -m workers.10_cn_address` 可执行。"""
+"""使 `python -m workers.10_cn_baidu_baike` 可执行。"""
 
 from .main import main
 
 
 if __name__ == "__main__":
     main()
-
