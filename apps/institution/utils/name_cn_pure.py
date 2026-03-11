@@ -171,7 +171,7 @@ def clean_cn_pure_name(clean_name: str) -> str:
     if not clean_name:
         return ""
 
-    # 1. 特殊符号规范化(○->〇, 去掉括号)
+    # 1. 特殊符号规范化(○->〇, 去掉括号及逗号/冒号/分号等分隔符)
     result = normalize_special_symbols(clean_name)
     # 2. 临床试验中心截断
     result = truncate_before_clinical_trial_center(result)

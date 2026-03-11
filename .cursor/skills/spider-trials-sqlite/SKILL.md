@@ -66,17 +66,22 @@ description: Standardize SQLite usage, table design, audit fields, and MCP SQLit
 
 新建或修改 SQLite 表时，遵循以下字段顺序与设计规则：
 
-1. **字段顺序原则**
-   - 主键、唯一标识类字段放最前，如：
-     - `id INTEGER PRIMARY KEY AUTOINCREMENT`
-     - 业务主键（如注册号、唯一编码）。
-   - 业务主维度与层级类字段紧随其后：
-     - 如国家、省、市、区县、代码、简称、全称、层级、父节点等。
-   - 数值/统计、编码类字段成组。
-   - 长文本/描述类字段靠后。
-   - 审计字段放在**最后**：
-     - `created_at DATETIME DEFAULT CURRENT_TIMESTAMP`
-     - `updated_at DATETIME DEFAULT CURRENT_TIMESTAMP`
+1. **字段顺序原则（按“用途分组 + 重要度”）**
+   - 总体排序思路：
+     1. **主键 / 业务主键**：`id`、`uid` 等主键字段放在最前。
+     2. **核心业务字段**：能唯一或强区分记录的字段，例如：
+        - 名称及其清洗版本：`name`、`clean_name`；
+        - 归属或关联信息：如机构相关字段 `institution_name`、`institution_clean_name`；
+        - 分类 / 类型 / 来源等：如 `category`、`source`、`third_party_id` 等。
+     3. **附带信息字段**：提供额外描述信息、但不直接决定业务主键的字段，例如：
+        - 地理层级：`country`、`province`、`city`、`district`；
+        - 地址等：`address`；
+        - 其他补充信息：如 `aliases` 等。
+     4. **状态类字段**：表示当前记录状态或标志位，例如：
+        - `is_manual`、`is_deleted`、`status` 等。
+     5. **审计字段**（始终放在最后）：
+        - `created_at DATETIME DEFAULT CURRENT_TIMESTAMP`
+        - `updated_at DATETIME DEFAULT CURRENT_TIMESTAMP`
 
 2. **审计字段要求**
    - 所有新建表必须有：
