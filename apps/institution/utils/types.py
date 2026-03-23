@@ -17,6 +17,7 @@ class InstitutionConfig:
     cde_db_path: str = ""
     cfdi_db_path: str = ""
     ctr_db_path: str = ""
+    standard_file: str = ""
 
 
 @dataclass
@@ -40,13 +41,12 @@ class CTRConfig(InstitutionConfig, DatabaseConfig):
 
 
 @dataclass
-class CIDFConfig(InstitutionConfig, DatabaseConfig):
-    """CIDF数据机构名称清理与映射配置 [cidf] + [institution] + [database]."""
+class StandardConfig(InstitutionConfig, DatabaseConfig):
+    """标准机构名称基础数据配置 [standard] + [institution] + [database]."""
 
-    name: str = "CIDF数据机构名称清理与映射"
-    log_filename: str = "cidf.log"
+    name: str = "标准机构名称基础数据"
+    log_filename: str = "standard.log"
     enabled: bool = True
-    thread_count: int = 20
 
 
 @dataclass

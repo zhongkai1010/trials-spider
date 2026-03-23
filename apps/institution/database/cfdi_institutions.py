@@ -52,3 +52,19 @@ def fetch_cfdi_institutions_range(
     """
     rows = db.query(query_sql, (limit, offset))
     return rows if rows else []
+
+
+def fetch_cfdi_institutions_all(db: SQLiteClient) -> List[Dict[str, Any]]:
+    """读取 cfdi_institutions 表的全部记录（不分页）。"""
+    query_sql = """
+        SELECT id, companyId, registration_number, institution_name, institution_level,
+               province, city, district, address, other_address, contact_person,
+               contact_info, first_registration_time, registration_time, registration_status,
+               registered_specialty_and_principal_investigator, supervision_inspection_info,
+               is_update, is_download, is_manual, is_deleted, is_parsed,
+               created_at, updated_at
+        FROM cfdi_institutions
+        ORDER BY id
+    """
+    rows = db.query(query_sql)
+    return rows if rows else []

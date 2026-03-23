@@ -4,7 +4,7 @@
 目录已按执行顺序命名，通过此文件保持统一的导入路径。
 
 执行顺序：
-1. cfdi - CFDI数据机构名称清理与映射
+1. standard - 标准机构名称基础数据
 2. cde - CDE数据机构名称清理与映射
 3. ctr - CTR数据机构名称清理与映射
 4. cn_eng_mixed_cleansing - 中英混合名称清洗
@@ -25,7 +25,7 @@ from pathlib import Path
 
 # Worker 名称映射：别名 -> 目录名
 _WORKER_MAP = {
-    "cfdi": "1_cfdi",
+    "standard": "1_standard",
     "cde": "2_cde",
     "ctr": "3_ctr",
     "cn_eng_mixed_cleansing": "4_cn_eng_mixed_cleansing",
@@ -72,8 +72,8 @@ def _import_worker(old_name: str, new_dir: str):
 
 
 # 按执行顺序导入所有 workers
-# 1. cfdi（CFDI数据机构名称清理与映射）
-cfdi, cfdi_run = _import_worker("cfdi", "1_cfdi")
+# 1. standard（标准机构名称基础数据）
+standard, standard_run = _import_worker("standard", "1_standard")
 
 # 2. cde（CDE数据机构名称清理与映射）
 cde, cde_run = _import_worker("cde", "2_cde")
@@ -115,7 +115,7 @@ cn_api, cn_api_run = _import_worker("cn_api", "13_cn_api")
 
 
 __all__ = [
-    "cfdi",
+    "standard",
     "cde",
     "ctr",
     "cn_match",
@@ -128,7 +128,7 @@ __all__ = [
     "cn_baidu_baike",
     "cn_classification",
     "cn_api",
-    "cfdi_run",
+    "standard_run",
     "cde_run",
     "ctr_run",
     "cn_eng_mixed_cleansing_run",

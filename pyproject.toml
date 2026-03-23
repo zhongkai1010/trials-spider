@@ -23,6 +23,7 @@ dependencies = [
     "deepdiff",
     "aiofiles",
     "setuptools",
+    "ddddocr",
 ]
 
 [tool.setuptools.packages.find]

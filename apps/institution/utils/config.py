@@ -14,11 +14,11 @@ from common.database import load_database_config
 
 from .types import (
     CDEConfig,
-    CIDFConfig,
     CleansingConfig,
     CnBaiduBaikeConfig,
     CTRConfig,
     InstitutionConfig,
+    StandardConfig,
 )
 
 
@@ -30,11 +30,18 @@ def load_institution_config(
     cde_db_path = config.get("institution", "cde_db_path", fallback="")
     cfdi_db_path = config.get("institution", "cfdi_db_path", fallback="")
     ctr_db_path = config.get("institution", "ctr_db_path", fallback="")
+    standard_file = config.get("institution", "standard_file", fallback="")
     if logger:
         logger.info("  CDE数据库路径: %s", cde_db_path)
         logger.info("  CFDI数据库路径: %s", cfdi_db_path)
         logger.info("  CTR数据库路径: %s", ctr_db_path)
-    return InstitutionConfig(cde_db_path=cde_db_path, cfdi_db_path=cfdi_db_path, ctr_db_path=ctr_db_path)
+        logger.info("  标准机构文件: %s", standard_file)
+    return InstitutionConfig(
+        cde_db_path=cde_db_path,
+        cfdi_db_path=cfdi_db_path,
+        ctr_db_path=ctr_db_path,
+        standard_file=standard_file,
+    )
 
 
 def load_cde_config(
@@ -96,33 +103,30 @@ def load_ctr_config(
     return ctr_config
 
 
-def load_cidf_config(
+def load_standard_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> CIDFConfig:
-    """从 ConfigParser 加载 [cidf] + [institution] + [database] 配置."""
+) -> StandardConfig:
+    """从 ConfigParser 加载 [standard] + [institution] + [database] 配置."""
     institution_cfg = load_institution_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("cidf", "name", fallback="CIDF数据机构名称清理与映射")
-    log_filename = config.get("cidf", "log_filename", fallback="cidf.log")
-    enabled = config.getboolean("cidf", "enabled", fallback=True)
-    thread_count = config.getint("cidf", "thread_count", fallback=20)
+    name = config.get("standard", "name", fallback="标准机构名称基础数据")
+    log_filename = config.get("standard", "log_filename", fallback="standard.log")
+    enabled = config.getboolean("standard", "enabled", fallback=True)
 
-    cidf_config = CIDFConfig(
+    standard_config = StandardConfig(
         **asdict(institution_cfg),
         **asdict(db_cfg),
         name=name,
         log_filename=log_filename,
         enabled=enabled,
-        thread_count=thread_count,
     )
     if logger:
-        logger.info("  任务名称: %s", cidf_config.name)
-        logger.info("  日志文件名: %s", cidf_config.log_filename)
-        logger.info("  启用状态: %s", cidf_config.enabled)
-        logger.info("  并发线程数: %d", cidf_config.thread_count)
-    return cidf_config
+        logger.info("  任务名称: %s", standard_config.name)
+        logger.info("  日志文件名: %s", standard_config.log_filename)
+        logger.info("  启用状态: %s", standard_config.enabled)
+    return standard_config
 
 
 def load_cn_eng_mixed_cleansing_config(

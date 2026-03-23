@@ -190,6 +190,26 @@ def find_address_by_clean_name(
     return None
 
 
+def fetch_all_standard_institutions(db: SQLiteClient) -> list[dict]:
+    """获取 trials_standard_institutions 表的全量记录（供标准表初始化等场景使用）。"""
+    return db.query(
+        f"""
+        SELECT
+            id,
+            name,
+            clean_name,
+            aliases,
+            country,
+            province,
+            city,
+            district,
+            address,
+            is_manual
+        FROM {_TABLE}
+        """
+    )
+
+
 def fetch_all_standard_clean_names(db: SQLiteClient) -> list[str]:
     """获取 trials_standard_institutions 中所有可用于匹配的名称集合（去重、去空白）。
 

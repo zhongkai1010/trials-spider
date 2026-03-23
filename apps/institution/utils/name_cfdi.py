@@ -1,86 +1,121 @@
-def split_name_to_aliases(institution_name: str) -> list[str]:
-    """将机构名称中的 、（）() 替换为空格后按空格拆分，保留长度大于 4 个字符的片段。
+from utils.name import normalize_name
 
-    用于从原始名称中提取可能的别名片段。
+
+def _truncate_before_first_space(text: str) -> str:
+    """若文本包含空格，则取空格前的部分；否则返回原文本。
+
+    Args:
+        text: 需要截断的字符串（建议已完成 strip）。
+
+    Returns:
+        截断后的字符串；若未发现空格则原样返回。
     """
-    text = (institution_name or "").strip()
-    if not text:
-        return []
-
-    # 将 、（）() 以及中点符号 "·" 替换为空格
-    for ch in ("、", "（", "）", "(", ")", "·"):
-        text = text.replace(ch, " ")
-
-    # 按空格拆分，去除首尾空白，保留长度 > 4 且不含噪声词的片段
-    noise_terms = ("药物临床试验机构", "临床试验机构")
-    parts = [p.strip() for p in text.split() if p.strip()]
-    result = [p for p in parts if len(p) > 4 and p not in noise_terms]
-
-    # 如果没有满足条件的片段，则使用原始 institution_name
-    if not result:
-        return [institution_name.strip()]
-    return result
+    if " " not in text:
+        return text
+    return text.split(" ", 1)[0]
 
 
-def pick_primary_entity(text: str) -> str:
-    """从已规范化的文本中提取"第一个机构实体"，再做括号后缀处理。
+def _truncate_before_first_paren(text: str) -> str:
+    """若文本包含 '('，按第一个括号分隔取前半段。
+
+    Args:
+        text: 需要截断的字符串（建议已完成 strip）。
+
+    Returns:
+        截断后的字符串；若未发现括号则原样返回。
+    """
+    # 若存在右括号，通常表示括号片段更完整；此处跳过避免误截断。
+    if ")" in text:
+        return text
+
+    idx = text.find("(")
+    if idx < 0:
+        return text
+    return text[:idx]
+
+
+def _truncate_before_first_paren_when_trailing_paren(text: str) -> str:
+    """若包含 '(' 且文本以 ')' 结尾：按第一个 '(' 分隔取前半段。
+
+    Args:
+        text: 需要判断/截断的字符串（建议已完成 strip）。
+
+    Returns:
+        截断后的字符串；若不满足条件则返回原文本。
+    """
+    if "(" not in text:
+        return text
+    if not text.endswith(")"):
+        return text
+    idx = text.find("(")
+    if idx < 0:
+        return text
+    return text[:idx]
+
+
+def _replace_o_with_zero_if_lone_o(text: str) -> str:
+    """若字符串中的 ASCII 字母全部是 'o'（不含其他字母），则将所有 'o' 替换为中文数字 '〇'。
+
+    Args:
+        text: 需要判断/替换的字符串（建议已完成 strip）。
+
+    Returns:
+        替换后的字符串；若不满足条件则返回原文本。
+    """
+    alpha_chars = [ch for ch in text if ch.isalpha() and ch.isascii()]
+    if alpha_chars and all(ch in ("o", "O") for ch in alpha_chars):
+        return text.replace("o", "\u3007").replace("O", "\u3007")
+    return text
+
+
+def _truncate_before_first_yaowu(text: str) -> str:
+    """若文本包含“药物”，按“药物”分隔取前面文本。
+
+    Args:
+        text: 需要判断/截断的字符串（建议已完成 strip）。
+
+    Returns:
+        截断后的字符串；若未发现“药物”则原样返回。
+    """
+    marker = "药物"
+    if marker not in text:
+        return text
+    idx = text.find(marker)
+    if idx < 0:
+        return text
+    return text[:idx]
+
+
+def clean_name(text: str | None) -> str:
+    """CFDi 场景的机构名清洗统一入口：先通用 normalize_name，再提取主实体 + 处理末尾括号别名。
 
     规则：
-    1) 从字符串中提取"第一个机构实体"：
-       - 遇到括号 '(' ... ')' 时，括号内的空格不作为分隔符
-       - 在括号外遇到第一个空格/制表符等空白字符时截断（用于处理"多个机构名称拼接"的情况）
-    2) 对提取出的第一个实体，若其以 ')' 结尾且包含 '('，认为括号是"后缀别名"，取 '(' 之前部分作为主名。
+    1) 先通用 `normalize_name` 规范化（繁简/全半角/噪声词/大小写等）
+    2) 提取“第一个机构实体”：括号内空格不截断；括号外遇空白截断
+    3) 若提取结果以括号结尾且包含左括号，认为末尾括号为“别名后缀”，截掉
 
     示例：
     - 随州市中心医院(湖北医药学院附属随州医院) -> 随州市中心医院
     - 山东省第二人民医院(山东省耳鼻喉医院 山东省耳鼻喉研究所) -> 山东省第二人民医院
-    - 阳泉煤业(集团)有限责任公司总医院 -> 保持不变（括号在中间）
     """
-    s = (text or "").strip()
-    if not s:
-        return ""
+    # 先做通用名称规范化（繁简/全半角/噪声词/大小写等）
+    result = normalize_name(text or "").strip()
 
-    # 将小写字母 o 替换为中文数字〇（处理 OCR 等场景的误识别）
-    s = s.replace("o", "\u3007")
+    # region CFDI 文本结构处理（必须放在 clean_name 最后阶段）
+    # 1) 若包含 '(' 且以 ')' 结尾：按第一个 '(' 截断取前半段
+    result = _truncate_before_first_paren_when_trailing_paren(result)
 
-    # 先提取第一个实体：在括号外遇到空白即截断
-    depth = 0
-    first = []
-    for ch in s:
-        if ch in ("(", "\uff08"):
-            depth += 1
-            first.append(ch)
-            continue
-        if ch in (")", "\uff09"):
-            if depth > 0:
-                depth -= 1
-            first.append(ch)
-            continue
-        if depth == 0 and ch.isspace():
-            break
-        first.append(ch)
+    # 2) 若包含空格：按空格截断，只保留前半段
+    result = _truncate_before_first_space(result)
 
-    picked = "".join(first).strip()
-    if not picked:
-        return ""
+    # 3) 若包含 '('：若文本含 ')' 则跳过；否则按第一个 '(' 截断
+    result = _truncate_before_first_paren(result)
 
-    # 再做括号后缀截断（仅当括号在末尾）
-    if picked.endswith((")", "\uff09")) and ("(" in picked or "\uff08" in picked):
-        # 找到与"末尾右括号"匹配的左括号位置（支持嵌套括号）
-        bal = 0
-        open_idx = -1
-        for i in range(len(picked) - 1, -1, -1):
-            ch = picked[i]
-            if ch in (")", "\uff09"):
-                bal += 1
-            elif ch in ("(", "\uff08"):
-                if bal > 0:
-                    bal -= 1
-                    if bal == 0:
-                        open_idx = i
-                        break
-        if open_idx > 0:
-            before = picked[:open_idx].strip()
-            return before or picked
+    # 4) 若 ASCII 字母仅由 'o' 组成：将所有 'o' 替换为中文数字 '〇'
+    result = _replace_o_with_zero_if_lone_o(result)
 
-    return picked
+    # 5) 若包含“药物”：截断取前半段
+    result = _truncate_before_first_yaowu(result)
+    # endregion
+
+    return result.strip()

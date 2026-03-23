@@ -2,7 +2,7 @@
 机构名称清理与映射
 
 执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一加载配置、创建 logger、执行任务）。
-1. 1_cfdi - CFDI数据机构名称清理与映射
+1. 1_standard - 标准机构名称基础数据
 2. 2_cde - CDE数据机构名称清理与映射
 3. 3_ctr - CTR数据机构名称清理与映射
 4. 4_cn_eng_mixed_cleansing - 中英混合名称清洗
@@ -31,7 +31,6 @@ from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
 from workers.cde import run as run_cde  # type: ignore
-from workers.cfdi import run as run_cfdi  # type: ignore
 from workers.classify import run as run_classify  # type: ignore
 from workers.cn_api import run as run_cn_api  # type: ignore
 from workers.cn_baidu_baike import run as run_cn_baidu_baike  # type: ignore
@@ -43,6 +42,7 @@ from workers.cn_similarity import run as run_cn_similarity  # type: ignore
 from workers.ctr import run as run_ctr  # type: ignore
 from workers.eng_pure_cleansing import run as run_eng_pure_cleansing  # type: ignore
 from workers.none_lang_cleansing import run as run_none_lang_cleansing  # type: ignore
+from workers.standard import run as run_standard  # type: ignore
 
 
 def main():
@@ -72,7 +72,7 @@ def main():
     logger.info("  数据库表结构初始化完成")
 
     workers = [
-        ("cidf", run_cfdi, True),
+        ("standard", run_standard, True),
         ("cde", run_cde, True),
         ("ctr", run_ctr, True),
         ("cn_eng_mixed_cleansing", run_cn_eng_mixed_cleansing, True),

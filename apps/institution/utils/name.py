@@ -317,6 +317,29 @@ def normalize_name(name: str) -> str:
     return text
 
 
+def is_cn_and_parens_only(text: str) -> bool:
+    """判断文本是否仅由中文字符、括号（半角/全角）以及空白组成。
+
+    满足以下条件时返回 True:
+    - 只包含中文字符：\u4e00-\u9fff
+    - 或括号字符：()（）
+    - 或空白字符：空格、制表符、换行符等
+    """
+    if not text:
+        return False
+
+    for ch in text:
+        if ch.isspace():
+            continue
+        if "\u4e00" <= ch <= "\u9fff":
+            continue
+        if ch in ("(", ")", "\uff08", "\uff09"):
+            continue
+        return False
+
+    return True
+
+
 def classify_name(name: str) -> str:
     """根据名称内容分类。
 

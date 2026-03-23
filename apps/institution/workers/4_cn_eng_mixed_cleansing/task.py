@@ -3,7 +3,7 @@
 提供任务处理函数，供 run.py 按任务范围调用。
 处理逻辑：
 - 从 trials_institution_names 读取 category=cn_eng_mixed 的记录
-- 调用 pick_primary_entity 提取主实体名称作为 clean_name
+- 调用 clean_name（CFDi/通用提取主实体）提取主实体名称作为 clean_name
 - 若 clean_name 有变化则回写数据库
 """
 

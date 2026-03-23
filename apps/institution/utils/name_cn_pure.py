@@ -6,17 +6,32 @@
 from __future__ import annotations
 
 
+def remove_all_spaces(text: str) -> str:
+    """移除文本中的所有空格字符。
+
+    说明:
+    - 包含普通空格和其他空白字符（如制表符、换行等），统一删除
+    - 该步骤应在其他清洗规则之前执行, 确保后续逻辑不受空格影响
+
+    示例:
+    - " 北京 协和 医院 " -> "北京协和医院"
+    - "北京\t协和\n医院" -> "北京协和医院"
+    """
+    if not text:
+        return ""
+    return "".join(ch for ch in text if not ch.isspace())
+
+
 def normalize_special_symbols(text: str) -> str:
-    """规范化特殊符号：将“○”替换为“〇”，并移除括号和逗号/冒号/分号。
+    """规范化特殊符号：仅将“○”替换为“〇”。
 
     背景:
     - 数据中有时会混用 “○”(white circle, U+25CB) 与 “〇”(ideographic number zero, U+3007) 表示中文数字 0。
-    - 名称中常出现无实际含义的括号、逗号、冒号、分号等符号，影响后续匹配与去重。
+    - 其他括号、逗号、冒号、分号等符号的处理交给后续清洗步骤或上游流程。
 
     示例:
-    - "二○二医院(本部)" -> "二〇二医院本部"
-    - "(○)" -> "〇"
-    - "北京协和医院, 门诊部" -> "北京协和医院 门诊部"
+    - "二○二医院(本部)" -> "二〇二医院(本部)"
+    - "(○)" -> "(〇)"
 
     Args:
         text: 输入字符串
@@ -27,24 +42,7 @@ def normalize_special_symbols(text: str) -> str:
     if not text:
         return ""
 
-    normalized = text.replace("○", "\u3007")
-    # 移除半角/全角括号本身, 保留括号中的文字
-    normalized = (
-        normalized.replace("(", "")
-        .replace(")", "")
-        .replace("（", "")
-        .replace("）", "")
-    )
-    # 去掉常见无语义分隔符: 逗号/冒号/分号(含中英文符号)
-    normalized = (
-        normalized.replace(",", "")
-        .replace("，", "")
-        .replace(":", "")
-        .replace("：", "")
-        .replace(";", "")
-        .replace("；", "")
-    )
-    return normalized
+    return text.replace("○", "\u3007")
 
 
 def truncate_before_clinical_trial_center(text: str) -> str:
@@ -77,78 +75,70 @@ def truncate_before_clinical_trial_center(text: str) -> str:
     return text
 
 
-def apply_separator_space(text: str) -> str:
-    """按空格分割取首段 + 分隔符.
-
-    示例:
-    - "北京协和医院 内科门诊" -> "北京协和医院 "
-    - "北京协和医院" -> "北京协和医院" (无空格时保持不变)
-    """
-    if not text or " " not in text:
-        return text
-    parts = text.rsplit(" ", 1)
-    return parts[0] + " "
-
-
 def apply_separator_hospital(text: str) -> str:
     """按“医院”分割取首段 + 分隔符, 并处理紧跟的右括号.
 
+    特殊规则:
+    - 若文本中包含“中心”, 视为整体实体, 跳过本步裁剪
+
     示例:
     - "上海市第一人民医院分院" -> "上海市第一人民医院"
-    - "上海市第一人民医院)分院" -> "上海市第一人民医院)"
+    - "北京大学医学中心医院分院" -> "北京大学医学中心医院分院" (因含“中心”不裁剪)
+    - "蚌埠医学院第一附属医院(蚌埠医学院附属肿瘤医院)" -> 原样返回 (因含括号不在此步处理)
     - "协和门诊部" -> "协和门诊部" (不含“医院”时保持不变)
     """
     if not text or "医院" not in text:
         return text
+    if "中心" in text:
+        return text
+    # 含括号的情况交由 truncate_parenthetical_hospital_suffix 统一处理, 本步直接跳过
+    if "(" in text or "（" in text:
+        return text
     parts = text.rsplit("医院", 1)
-    new_text = parts[0] + "医院"
-    if len(parts) > 1:
-        remaining = parts[1] or ""
-        if remaining.startswith(")"):
-            new_text += ")"
-    return new_text
+    return parts[0] + "医院"
 
 
-def apply_separator_center(text: str) -> str:
-    """按“中心”分割取首段 + 分隔符, 含“医院”时跳过.
+def truncate_at_first_parenthesis(text: str) -> str:
+    """若文本中包含左括号, 根据括号内文本长度决定是否在该处截断。
 
-    示例:
-    - "北京大学医学中心研究所" -> "北京大学医学中心"
-    - "北京协和医院 康复中心" -> "北京协和医院 康复中心" (因含“医院”不裁剪)
-    """
-    if not text or "中心" not in text:
-        return text
-    if "医院" in text:
-        return text
-    parts = text.rsplit("中心", 1)
-    return parts[0] + "中心"
-
-
-def apply_separator_college(text: str) -> str:
-    """按“学院”分割取首段 + 分隔符, 含“医院”时跳过.
+    规则:
+    - 同时支持半角/全角左括号: "("、"（"
+    - 查找第一个左括号位置及其后对应的右括号:
+      - 若不存在左括号, 原样返回
+      - 若存在左括号, 提取括号内文本:
+        - 若括号内文本长度 < 3 个字符, 视为短地名/简称, 不截断, 原样返回
+        - 若括号内文本长度 >= 3 个字符, 在左括号处截断, 只保留括号前部分
 
     示例:
-    - "北京大学医学院附属医院" -> "北京大学医学院"
-    - "北京协和医院学院路院区" -> "北京协和医院学院路院区" (因含“医院”不裁剪)
+    - "三亚中心医院(海南省第三人民医院)" -> "三亚中心医院"
+    - "蚌埠医学院第一附属医院(蚌埠医学院附属肿瘤医院)" -> "蚌埠医学院第一附属医院"
+    - "河南(郑州)中汇心血管病医院" -> "河南(郑州)中汇心血管病医院"  (括号内为“郑州”, 长度 2, 不截断)
     """
-    if not text or "学院" not in text:
-        return text
-    if "医院" in text:
-        return text
-    parts = text.rsplit("学院", 1)
-    return parts[0] + "学院"
+    if not text:
+        return ""
 
+    # 先找半角括号, 再找全角括号, 取最靠前的一个
+    idx_paren = text.find("(")
+    idx_full_paren = text.find("（")
+    if idx_paren == -1 or (idx_full_paren != -1 and idx_full_paren < idx_paren):
+        idx_paren = idx_full_paren
 
-def apply_separator_traditional_hospital(text: str) -> str:
-    """按“醫院”分割取首段 + 分隔符.
-
-    示例:
-    - "臺北榮民總醫院內科" -> "臺北榮民總醫院"
-    """
-    if not text or "醫院" not in text:
+    if idx_paren == -1:
         return text
-    parts = text.rsplit("醫院", 1)
-    return parts[0] + "醫院"
+
+    # 查找对应的右括号, 用于判断括号内文本长度
+    idx_close = text.find(")", idx_paren + 1)
+    idx_full_close = text.find("）", idx_paren + 1)
+    if idx_close == -1 or (idx_full_close != -1 and idx_full_close < idx_close):
+        idx_close = idx_full_close
+
+    # 若能找到右括号, 根据括号内文本长度决定是否截断
+    if idx_close != -1:
+        inner = text[idx_paren + 1 : idx_close]
+        if len(inner) < 3:
+            return text
+
+    return text[:idx_paren]
 
 
 def clean_cn_pure_name(clean_name: str) -> str:
@@ -156,7 +146,13 @@ def clean_cn_pure_name(clean_name: str) -> str:
 
     说明:
     - 本函数作为纯中文机构名称清洗的统一出口, 供 worker 直接调用.
-    - 内部执行三步: ○->〇 规范化 -> 临床试验中心截断 -> 按分隔符裁剪.
+    - 内部主要执行以下步骤（按顺序）:
+      1. 去掉所有空白字符
+      2. “○” 规范为 “〇”
+      3. 针对“药物临床试验中心 / 临床试验中心”做截断
+      4. 按“医院”截断尾部科室/附属信息（含“中心”或括号的情况部分跳过）
+      5. 根据括号内文本长度决定是否按第一个括号截断
+      6. 再次按“医院”截断, 清理括号处理后可能残留的尾缀
 
     示例:
     - "XX路100号北京协和医院内科门诊" -> "北京协和医院"
@@ -171,23 +167,16 @@ def clean_cn_pure_name(clean_name: str) -> str:
     if not clean_name:
         return ""
 
-    # 1. 特殊符号规范化(○->〇, 去掉括号及逗号/冒号/分号等分隔符)
-    result = normalize_special_symbols(clean_name)
-    # 2. 临床试验中心截断
+    # 1. 先移除所有空格字符
+    result = remove_all_spaces(clean_name)
+    # 2. 规范化特殊符号：仅将“○”替换为“〇”
+    result = normalize_special_symbols(result)
+    # 3. 临床试验中心截断
     result = truncate_before_clinical_trial_center(result)
-    # 3. 按分隔符裁剪
-    result = apply_separator_space(result)
-    # 4. 按分隔符裁剪
+    # 4. 按“医院”分割取首段 + 分隔符（含“中心”或括号的情况会跳过）
     result = apply_separator_hospital(result)
-    # 5. 按分隔符裁剪
-    result = apply_separator_center(result)
-    # 6. 按分隔符裁剪
-    result = apply_separator_college(result)
-    # 7. 按分隔符裁剪
-    result = apply_separator_traditional_hospital(result)
-
-    # 4. 统一去掉空格
-    if result:
-        result = result.replace(" ", "")
-
+    # 5. 若存在括号, 在第一个括号处（视括号内文本长度）截断为括号前部分
+    result = truncate_at_first_parenthesis(result)
+    # 6. 再次按“医院”分割取首段, 去掉括号处理后可能残留的尾缀
+    result = apply_separator_hospital(result)
     return result

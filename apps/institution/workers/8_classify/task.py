@@ -15,7 +15,7 @@ from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
 from database.trials_institution_names import fetch_all_names_range, update_name_category
 from utils.config import CleansingConfig
-from utils.name import classify_name
+from utils.name import classify_name, is_cn_and_parens_only
 
 
 def task(
@@ -87,6 +87,10 @@ def task(
                 # ── 第2步：调用 classify_name 重新计算 category ──
                 old_category = str(row.get("category") or "")
                 new_category = classify_name(text_for_classify)
+
+                # 特殊规则：若文本仅包含中文 + 括号（及空白），强制归类为 cn_pure
+                if is_cn_and_parens_only(text_for_classify):
+                    new_category = "cn_pure"
 
                 # ── 第3步：若 category 有变化，回写数据库 ──
                 if new_category != old_category:
