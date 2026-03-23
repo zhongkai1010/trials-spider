@@ -67,22 +67,17 @@ def _run(
         except Exception:
             pass
 
-    # province -> names，及 name -> (id, province, city, district)
-    standard_clean_names_by_province: dict[str, list[str]] = {}
+    # name -> (id, province, city, district)
     standard_clean_names_all: list[str] = []
     standard_region_by_name: dict[str, tuple[int, str, str, str]] = {}
     seen_all: set[str] = set()
     for sid, province, city, district, name in standard_pairs:
         standard_region_by_name[name] = (sid, province, city, district)
-        if province not in standard_clean_names_by_province:
-            standard_clean_names_by_province[province] = []
-        standard_clean_names_by_province[province].append(name)
         if name not in seen_all:
             seen_all.add(name)
             standard_clean_names_all.append(name)
 
     logger.info("  standard 名称数量(全量去重): %d", len(standard_clean_names_all))
-    logger.info("  standard province 桶数量: %d", len(standard_clean_names_by_province))
     logger.info(
         "  写入阈值 min_similarity_to_insert: %.4f (0.0~1.0; 0.0=不过滤)",
         getattr(similarity_config, "min_similarity_to_insert", 0.0),
@@ -158,7 +153,6 @@ def _run(
                     i,
                     similarity_config,
                     logger,
-                    standard_clean_names_by_province=standard_clean_names_by_province,
                     standard_clean_names_all=standard_clean_names_all,
                     standard_region_by_name=standard_region_by_name,
                     position=i - 1,

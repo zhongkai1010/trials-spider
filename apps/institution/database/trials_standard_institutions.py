@@ -159,6 +159,22 @@ def update_standard_aliases(
     )
 
 
+def get_standard_aliases_by_id(db: SQLiteClient, *, standard_id: int) -> Optional[str]:
+    """按 id 查询 trials_standard_institutions 的 aliases 原始 JSON 字符串。"""
+    if standard_id <= 0:
+        return None
+    rows = db.query(
+        f"SELECT aliases FROM {_TABLE} WHERE id = ? LIMIT 1",
+        (standard_id,),
+    )
+    if not rows:
+        return None
+    aliases_raw = rows[0].get("aliases")
+    if aliases_raw is None:
+        return None
+    return str(aliases_raw)
+
+
 def find_address_by_clean_name(
     db: SQLiteClient,
     clean_name: str,

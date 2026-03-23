@@ -9,7 +9,6 @@
 6. 汇总结果
 """
 
-import json
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -17,6 +16,7 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Dict, Optional
 
+from common.address import load_region_json
 from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
@@ -54,20 +54,23 @@ def _run(
 
     logger.info("步骤2: 预加载标准机构列表（含 aliases 展开）")
     standard_list: list[Dict[str, object]] = []
+    standard_region_json = None
     db = SQLiteClient(match_config.database_path, match_config)
     try:
         standard_list = fetch_all_standard_for_cn_match(db)
         logger.info("  预加载标准机构可匹配名称数: %d", len(standard_list))
 
-        # 将预加载结果临时写入 JSON 文件，便于检查
-        try:
-            output_path = Path("data") / "institution" / "cn_match_standard_list.json"
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            with output_path.open("w", encoding="utf-8") as f:
-                json.dump(standard_list, f, ensure_ascii=False, indent=2)
-            logger.info("  已将标准机构列表写入 JSON: %s", output_path)
-        except Exception as e:
-            logger.warning("  写入标准机构列表到 JSON 失败: %s", e)
+        # 加载用于地址解析的 region json（省/市/区）
+        if getattr(match_config, "standard_address_json_file", ""):
+            addr_json_path = Path(match_config.standard_address_json_file)
+            if addr_json_path.exists():
+                standard_region_json = load_region_json(addr_json_path)
+                logger.info("  标准地址解析文件已加载: %s", addr_json_path)
+            else:
+                logger.warning(
+                    "  标准地址解析文件不存在，跳过加载: %s",
+                    addr_json_path,
+                )
 
     except Exception as e:
         logger.error("  加载标准机构列表失败: %s", e)
@@ -146,6 +149,7 @@ def _run(
                     worker_name=worker_name,
                     pbar_lock=pbar_lock,
                     standard_list=standard_list,
+                    standard_region_json=standard_region_json,
                 ): (start_idx, end_idx)
                 for i, (start_idx, end_idx) in enumerate(task_ranges, 1)
             }

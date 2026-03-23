@@ -68,6 +68,7 @@ class InstitutionConfig(ChiCTRConfig, DatabaseConfig):
     log_filename: str = "chictr_institution.log"
     enabled: bool = True
     thread_count: Optional[int] = None
+    address_json_path: str = ""
 
 
 @dataclass

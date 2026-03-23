@@ -366,3 +366,170 @@ def parse_address_with_region_json(
         return _code_to_names(province_code)
 
     return None, None, None
+
+
+def parse_province_with_region_json(
+    address: str, data: RegionJson
+) -> Optional[str]:
+    """仅从 address 文本解析出省名（不解析市/区）。
+
+    Args:
+        address: 地址文本，用于匹配省名。
+        data: address.json 反序列化后的 RegionJson。
+
+    Returns:
+        解析出的省名；解析失败或 address 为空返回 None。
+    """
+    if not address or not address.strip():
+        return None
+
+    text = address.strip()
+    idx = data.indexes
+
+    province_code = _find_best_match(text, idx.province_names)
+    if not province_code:
+        return None
+
+    path = idx.full_path_by_code.get(province_code, "")
+    parts = [p for p in path.split("/") if p]
+    if len(parts) >= 2:
+        # province 通常为最后两段的倒数第二段：country/province
+        return parts[-2]
+    if len(parts) == 1:
+        return parts[-1]
+    return None
+
+
+def parse_city_with_region_json(
+    province_text: str,
+    city_text: str,
+    data: RegionJson,
+) -> Optional[str]:
+    """仅从省/市两个字段匹配市名（不解析区）。
+
+    - 先从 `province_text` 解析出 province_code
+    - 再在 `city_text` 中做最长匹配（使用 indexes.city_names）
+    - 但只接受满足 `parent_code[city_code] == province_code` 的候选，避免跨省同名
+
+    Args:
+        province_text: 省名文本。
+        city_text: 市名文本。
+        data: address.json 结构化数据。
+
+    Returns:
+        匹配到的市名；失败返回 None。
+    """
+    if not province_text or not province_text.strip():
+        return None
+    if not city_text or not city_text.strip():
+        return None
+
+    idx = data.indexes
+
+    province_code = _find_best_match(province_text.strip(), idx.province_names)
+    if not province_code:
+        return None
+
+    # region 在指定省下找最长匹配 city
+    best_city_code: Optional[str] = None
+    best_len = 0
+    for name, code in idx.city_names.items():
+        if not name:
+            continue
+        if name not in city_text:
+            continue
+        if idx.parent_code.get(code) != province_code:
+            continue
+        if len(name) > best_len:
+            best_len = len(name)
+            best_city_code = code
+    # endregion
+
+    if not best_city_code:
+        return None
+
+    path = idx.full_path_by_code.get(best_city_code, "")
+    parts = [p for p in path.split("/") if p]
+    if len(parts) >= 3:
+        # country/province/city
+        return parts[-1]
+    if len(parts) == 2:
+        return parts[-1]
+    if len(parts) == 1:
+        return parts[-1]
+    return None
+
+
+def parse_district_with_region_json(
+    province_text: str,
+    city_text: str,
+    district_text: str,
+    data: RegionJson,
+) -> Optional[str]:
+    """仅从省/市/区三个字段匹配出区名（不解析 province/city）。
+
+    Args:
+        province_text: 省名文本。
+        city_text: 市名文本。
+        district_text: 区名文本。
+        data: address.json 反序列化后的 RegionJson。
+
+    Returns:
+        匹配到的区名；失败返回 None。
+    """
+    if not province_text or not province_text.strip():
+        return None
+    if not city_text or not city_text.strip():
+        return None
+    if not district_text or not district_text.strip():
+        return None
+
+    idx = data.indexes
+
+    province_code = _find_best_match(province_text.strip(), idx.province_names)
+    if not province_code:
+        return None
+
+    city_code: Optional[str] = None
+    best_city_len = 0
+    for name, code in idx.city_names.items():
+        if not name:
+            continue
+        if name not in city_text:
+            continue
+        if idx.parent_code.get(code) != province_code:
+            continue
+        if len(name) > best_city_len:
+            best_city_len = len(name)
+            city_code = code
+
+    if not city_code:
+        return None
+
+    district_code: Optional[str] = None
+    best_district_len = 0
+    for name, code in idx.district_names.items():
+        if not name:
+            continue
+        if name not in district_text:
+            continue
+        # district_code 的父节点必须是 city_code
+        if idx.parent_code.get(code) != city_code:
+            continue
+        if len(name) > best_district_len:
+            best_district_len = len(name)
+            district_code = code
+
+    if not district_code:
+        return None
+
+    path = idx.full_path_by_code.get(district_code, "")
+    parts = [p for p in path.split("/") if p]
+    if len(parts) >= 4:
+        # country/province/city/district
+        return parts[-1]
+    if len(parts) == 3:
+        return parts[-1]
+    if len(parts) == 2:
+        return parts[-1]
+    return None

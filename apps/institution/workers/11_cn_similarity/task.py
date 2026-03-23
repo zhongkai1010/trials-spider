@@ -20,29 +20,11 @@ from common.tqdm import create_tqdm
 from database.trials_institution_names import fetch_candidates_range
 from database.trials_institution_similarity import insert_similarity_rows
 from utils.config import CleansingConfig
-
-
-def _normalize_min_similarity_threshold(v: float) -> float:
-    """归一化相似度阈值为 0.0~1.0。
-
-    约定：
-    - v <= 0：视为 0.0（不过滤）
-    - 0 < v <= 1：直接使用
-    - v > 1：兼容按百分制填写（例如 80 表示 0.8）
-    """
-    try:
-        x = float(v)
-    except Exception:
-        return 0.0
-    if x <= 0:
-        return 0.0
-    if x > 1.0:
-        x = x / 100.0
-    if x < 0.0:
-        return 0.0
-    if x > 1.0:
-        return 1.0
-    return x
+from utils.similarity import (
+    DEFAULT_NUMERIC_TOKEN_MARKERS,
+    apply_numeric_consistency_penalty,
+    normalize_min_similarity_threshold,
+)
 
 
 def task(
@@ -52,7 +34,6 @@ def task(
     config: CleansingConfig,
     logger: logging.Logger,
     *,
-    standard_clean_names_by_province: dict[str, list[str]],
     standard_clean_names_all: list[str],
     standard_region_by_name: dict[str, tuple[int, str, str, str]],
     position: int = 0,
@@ -92,10 +73,12 @@ def task(
     )
 
     try:
+        # 为每个线程创建独立数据库连接，避免共享连接导致并发问题。
         db_client = SQLiteClient(
             config.database_path,
             DatabaseConfig(use_wal_mode=config.use_wal_mode, create_if_not_exists=False),
         )
+        # 按分配区间分页读取候选记录（category=cn_pure 且 is_manual=0）。
         rows = fetch_candidates_range(db_client, start_idx, total, category="cn_pure", is_manual=0)
 
         # 对应 insert_similarity_rows 的参数结构（见 trials_institution_similarity.py）
@@ -111,12 +94,13 @@ def task(
         #  target_id)
         insert_batch: list[tuple[object, ...]] = []
         batch_size = 200
-        min_similarity = _normalize_min_similarity_threshold(
+        min_similarity = normalize_min_similarity_threshold(
             getattr(config, "min_similarity_to_insert", 0.0)
         )
 
         for row in rows:
             try:
+                # 输入字段校验：clean_name/source/third_party_id 缺失直接跳过。
                 clean_name = str(row.get("clean_name") or "").strip()
                 if not clean_name:
                     stats["skipped"] += 1
@@ -138,42 +122,44 @@ def task(
                 source_city = str(row.get("city") or "").strip()
                 source_district = str(row.get("district") or "").strip()
 
-                province = source_province
-                # 优先使用同 province 的 standard 桶；若缺失/未命中则回退全量
-                candidates = standard_clean_names_by_province.get(province) or standard_clean_names_all
-                # 同时把 province 为空的 standard 作为“通用候选”补充进来（不重复）
-                if province and "" in standard_clean_names_by_province:
-                    common = standard_clean_names_by_province.get("") or []
-                    if common:
-                        # 为避免每条记录都 set 去重，只有当 common 存在时才合并
-                        merged = list(candidates)
-                        existing = set(merged)
-                        for n in common:
-                            if n not in existing:
-                                merged.append(n)
-                        candidates = merged
-
-                # RapidFuzz 返回 score ∈ [0, 100]，这里统一转成 [0, 1] 存表
+                # 第一步：使用 token_set_ratio 取 Top-K 候选。
                 best_target = ""
                 best_score_01 = 0.0
-                match = process.extractOne(clean_name, candidates, scorer=fuzz.WRatio)
-                if match:
-                    # 先按未四舍五入的 raw 值做阈值判断，避免 rounding 导致边界误判
+                top_matches = process.extract(
+                    clean_name,
+                    standard_clean_names_all,
+                    scorer=fuzz.token_set_ratio,
+                    limit=5,
+                )
+                # 第二步：对每个候选做数字强校验，不一致则降分。
+                best_score_raw = 0.0
+                for match in top_matches:
+                    candidate_name = str(match[0] or "").strip()
+                    if not candidate_name:
+                        continue
                     score_01_raw = float(match[1]) / 100.0
-                    if score_01_raw >= min_similarity:
-                        best_target = str(match[0] or "").strip()
-                        best_score_01 = round(score_01_raw, 2)
+                    score_01_adjusted = apply_numeric_consistency_penalty(
+                        score_01_raw,
+                        clean_name,
+                        candidate_name,
+                        token_markers=DEFAULT_NUMERIC_TOKEN_MARKERS,
+                    )
+                    if score_01_adjusted > best_score_raw:
+                        best_score_raw = score_01_adjusted
+                        best_target = candidate_name
+                # 阈值判断使用降分后的分数，避免“第一/第二附属医院”误高分。
+                if best_target and best_score_raw >= min_similarity:
+                    best_score_01 = round(best_score_raw, 2)
+                else:
+                    best_target = ""
 
                 if best_target:
-                    # 目标侧地区与 ID
-                    target_id: int | None
-                    target_province: str
-                    target_city: str
-                    target_district: str
+                    # 根据目标名称回填目标标准机构的 id 与地区信息。
                     target_id, target_province, target_city, target_district = standard_region_by_name.get(
                         best_target, (None, "", "", "")
                     )
 
+                    # 组装入库批次，攒满 batch_size 后统一写入。
                     insert_batch.append(
                         (
                             clean_name,
@@ -212,7 +198,7 @@ def task(
             with _lock:
                 pbar.update(1)
 
-        # flush
+        # 处理最后一批未满 batch_size 的残留数据。
         if insert_batch:
             stats["inserted"] += insert_similarity_rows(db_client, insert_batch)
     except Exception as e:

@@ -13,26 +13,35 @@ import logging
 import threading
 from typing import Dict, Optional, Sequence
 
+from common.address import (
+    RegionJson,
+    parse_address_with_region_json,
+    parse_city_with_region_json,
+    parse_district_with_region_json,
+    parse_province_with_region_json,
+)
 from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
 from database.trials_institution_names import (
     fetch_candidates_range,
+    update_location_fields,
     update_name_location_and_manual,
 )
-from utils.config import CleansingConfig
+from utils.config import CNMatchConfig
 
 
 def task(
     start_idx: int,
     end_idx: int,
     thread_id: int,
-    config: CleansingConfig,
+    config: CNMatchConfig,
     logger: logging.Logger,
     *,
     position: int = 0,
     worker_name: str = "中文匹配",
     pbar_lock: Optional[threading.Lock] = None,
     standard_list: Sequence[Dict[str, object]] | None = None,
+    standard_region_json: RegionJson | None = None,
 ) -> Dict[str, int]:
     """处理指定区间的 cn_match 候选记录并回写匹配到的位置信息。
 
@@ -100,6 +109,7 @@ def task(
                 standard_row = standard_index.get(clean_name)
 
                 # ── 第3步：匹配成功则回写 standard 的 clean_name、province、city、district、address ──
+                matched = False
                 if standard_row:
                     standard_clean_name = str(standard_row.get("clean_name") or "").strip() or None
                     country = str(standard_row.get("country") or "").strip() or None
@@ -121,10 +131,72 @@ def task(
                             is_manual=1,
                         )
                         stats["updated"] += 1
+                        matched = True
+
+                # ── 第4步：匹配失败则尝试根据 address 解析 province/city/district（is_manual=0） ──
+                if not matched:
+                    if standard_region_json is not None:
+                        record_address = str(row.get("address") or "").strip()
+                        if not record_address:
+                            province_raw = str(row.get("province") or "").strip()
+                            city_raw = str(row.get("city") or "").strip()
+                            district_raw = str(row.get("district") or "").strip()
+
+                            # region 当 address 为空：按省 -> 市 -> 区层级解析
+                            parsed_province = parse_province_with_region_json(
+                                province_raw,
+                                standard_region_json,
+                            )
+                            if not parsed_province:
+                                stats["skipped"] += 1
+                            else:
+                                parsed_city = parse_city_with_region_json(
+                                    province_raw,
+                                    city_raw,
+                                    standard_region_json,
+                                )
+                                if not parsed_city:
+                                    stats["skipped"] += 1
+                                else:
+                                    parsed_district = parse_district_with_region_json(
+                                        province_raw,
+                                        city_raw,
+                                        district_raw,
+                                        standard_region_json,
+                                    )
+                                    if not parsed_district:
+                                        stats["skipped"] += 1
+                                    else:
+                                        update_location_fields(
+                                            db_client,
+                                            record_id=record_id,
+                                            province=parsed_province,
+                                            city=parsed_city,
+                                            district=parsed_district,
+                                            only_when_not_manual=True,
+                                        )
+                                        stats["updated"] += 1
+                            # endregion
+                            continue
+
+                        parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
+                            record_address,
+                            standard_region_json,
+                        )
+                        if parsed_province or parsed_city or parsed_district:
+                            update_location_fields(
+                                db_client,
+                                record_id=record_id,
+                                province=parsed_province,
+                                city=parsed_city,
+                                district=parsed_district,
+                                only_when_not_manual=True,
+                            )
+                            stats["updated"] += 1
+                        else:
+                            stats["skipped"] += 1
                     else:
                         stats["skipped"] += 1
-                else:
-                    stats["skipped"] += 1
 
                 stats["processed"] += 1
             except Exception as e:

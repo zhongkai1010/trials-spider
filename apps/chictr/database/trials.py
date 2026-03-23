@@ -215,7 +215,7 @@ def get_unchecked_delete_status_trials(
         """
         SELECT id, trial_id, registration_number
         FROM ctr_trials
-        WHERE delete_status = 0 AND trial_id IS NOT NULL AND trial_id != ''
+        WHERE delete_status = 0 AND trial_id IS NOT NULL AND trial_id != '' AND registration_number != ''
         ORDER BY id
         LIMIT ? OFFSET ?
         """,

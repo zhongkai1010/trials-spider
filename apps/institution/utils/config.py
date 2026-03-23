@@ -14,6 +14,7 @@ from common.database import load_database_config
 
 from .types import (
     CDEConfig,
+    CNMatchConfig,
     CleansingConfig,
     CnBaiduBaikeConfig,
     CTRConfig,
@@ -248,7 +249,7 @@ def load_classify_config(
 def load_cn_match_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> CleansingConfig:
+) -> CNMatchConfig:
     """从 ConfigParser 加载 [cn_match] + [institution] + [database] 配置."""
     institution_cfg = load_institution_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -257,21 +258,24 @@ def load_cn_match_config(
     log_filename = config.get("cn_match", "log_filename", fallback="cn_match.log")
     enabled = config.getboolean("cn_match", "enabled", fallback=True)
     thread_count = config.getint("cn_match", "thread_count", fallback=20)
+    standard_address_json_file = config.get("cn_match", "standard_address_json_file", fallback="")
 
-    cleansing_config = CleansingConfig(
+    cn_match_config = CNMatchConfig(
         **asdict(institution_cfg),
         **asdict(db_cfg),
         name=name,
         log_filename=log_filename,
         enabled=enabled,
         thread_count=thread_count,
+        standard_address_json_file=standard_address_json_file,
     )
     if logger:
-        logger.info("  任务名称: %s", cleansing_config.name)
-        logger.info("  日志文件名: %s", cleansing_config.log_filename)
-        logger.info("  启用状态: %s", cleansing_config.enabled)
-        logger.info("  并发线程数: %d", cleansing_config.thread_count)
-    return cleansing_config
+        logger.info("  任务名称: %s", cn_match_config.name)
+        logger.info("  日志文件名: %s", cn_match_config.log_filename)
+        logger.info("  启用状态: %s", cn_match_config.enabled)
+        logger.info("  并发线程数: %d", cn_match_config.thread_count)
+        logger.info("  标准地址解析文件路径: %s", cn_match_config.standard_address_json_file)
+    return cn_match_config
 
 
 def load_cn_similarity_config(

@@ -145,13 +145,8 @@ def task(
                             # 仅收集更新任务，由 run.py 单线程统一写库
                             updates.append(
                                 {
+                                    "standard_id": standard_row.get("id"),
                                     "old_clean_name": clean_name,  # 原来的 clean_name（分组键）
-                                    "matched_clean_name": matched_name,  # 要写回的标准 clean_name
-                                    "country": standard_row.get("country"),
-                                    "province": standard_row.get("province"),
-                                    "city": standard_row.get("city"),
-                                    "district": standard_row.get("district"),
-                                    "address": standard_row.get("address"),
                                 }
                             )
                             opened += 1

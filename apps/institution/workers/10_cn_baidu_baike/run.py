@@ -11,6 +11,7 @@
 8. 汇总结果
 """
 
+import json
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -23,6 +24,12 @@ from common.log import load_log_config, remove_console_handlers, restore_handler
 from common.thread import split_tasks
 from common.worker import worker_run
 from database.trials_institution_names import bulk_update_by_clean_name, fetch_grouped_clean_names
+from database.trials_standard_institutions import (
+    fetch_all_standard_for_cn_match,
+    get_standard_aliases_by_id,
+    update_standard_aliases,
+)
+from utils.aliases import parse_aliases_json
 from utils.config import load_cn_baidu_baike_config
 
 from .task import task
@@ -105,9 +112,7 @@ def _run(
 
     if ignore_set:
         original_count = len(grouped_rows)
-        grouped_rows = [
-            row for row in grouped_rows if str(row.get("clean_name") or "").strip() not in ignore_set
-        ]
+        grouped_rows = [row for row in grouped_rows if str(row.get("clean_name") or "").strip() not in ignore_set]
         logger.info(
             "  根据忽略文件过滤分组: 原始=%d, 过滤后=%d",
             original_count,
@@ -189,49 +194,52 @@ def _run(
 
     # endregion
 
-    # region 步骤6: 单线程批量写入数据库
+    # region 步骤6: 单线程更新标准机构 aliases
 
     if updates:
-        logger.info("步骤6: 单线程批量更新名称表记录")
-        logger.info("  待更新分组数: %d", len(updates))
+        logger.info("步骤6: 单线程更新标准机构 aliases")
+        logger.info("  待处理更新项数量: %d", len(updates))
         db_write = SQLiteClient(cn_baidu_baike_config.database_path, cn_baidu_baike_config)
-        total_affected = 0
+        updated_alias_count = 0
         try:
             for item in updates:
-                old_clean_name = str(item.get("old_clean_name") or "").strip()
-                matched_clean_name = str(item.get("matched_clean_name") or "").strip()
-                if not old_clean_name or not matched_clean_name:
+                standard_id_raw = item.get("standard_id")
+                try:
+                    standard_id = int(standard_id_raw) if standard_id_raw is not None else 0
+                except Exception:
+                    standard_id = 0
+                if standard_id <= 0:
                     continue
-                country_raw = item.get("country")
-                province_raw = item.get("province")
-                city_raw = item.get("city")
-                district_raw = item.get("district")
-                address_raw = item.get("address")
-                country = str(country_raw).strip() or None if country_raw is not None else None
-                province = str(province_raw).strip() or None if province_raw is not None else None
-                city = str(city_raw).strip() or None if city_raw is not None else None
-                district = str(district_raw).strip() or None if district_raw is not None else None
-                address = str(address_raw).strip() or None if address_raw is not None else None
-                affected = bulk_update_by_clean_name(
+
+                old_clean_name = str(item.get("old_clean_name") or "").strip()
+                if not old_clean_name:
+                    continue
+
+                aliases_raw = get_standard_aliases_by_id(db_write, standard_id=standard_id)
+                if aliases_raw is None:
+                    continue
+
+                aliases = parse_aliases_json(aliases_raw)
+                alias_set = set(aliases)
+                if old_clean_name in alias_set:
+                    continue
+                aliases.append(old_clean_name)
+                alias_set.add(old_clean_name)
+
+                update_standard_aliases(
                     db_write,
-                    old_clean_name=old_clean_name,
-                    new_clean_name=matched_clean_name,
-                    country=country,
-                    province=province,
-                    city=city,
-                    district=district,
-                    address=address,
-                    is_manual=1,
+                    standard_id=standard_id,
+                    aliases_json=json.dumps(aliases, ensure_ascii=False),
                 )
-                total_affected += affected
+                updated_alias_count += 1
         finally:
             try:
                 db_write.close()
             except Exception:
                 pass
-        logger.info("  单线程批量更新完成，总更新行数: %d", total_affected)
+        logger.info("  单线程 aliases 更新完成，更新条数: %d", updated_alias_count)
     else:
-        logger.info("步骤6: 无待写入的更新任务，跳过单线程批量更新")
+        logger.info("步骤6: 无待处理更新项，跳过单线程 aliases 更新")
 
     logger.info("-" * 60)
 
@@ -264,9 +272,87 @@ def _run(
 
     # endregion
 
-    # region 步骤8: 汇总结果
+    # region 步骤8: 获取最新标准机构列表
 
-    logger.info("步骤8: 汇总结果")
+    logger.info("步骤8: 获取最新标准机构列表（含 aliases 展开）")
+    latest_standard_list: List[Dict[str, object]] = []
+    db_standard = SQLiteClient(cn_baidu_baike_config.database_path, cn_baidu_baike_config)
+    try:
+        latest_standard_list = fetch_all_standard_for_cn_match(db_standard)
+        logger.info("  最新标准可匹配名称数: %d", len(latest_standard_list))
+    except Exception as e:
+        logger.error("  获取最新标准机构列表失败: %s", e, exc_info=True)
+    finally:
+        try:
+            db_standard.close()
+        except Exception:
+            pass
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤9: 更新标准机构名称
+
+    logger.info("步骤9: 更新标准机构名称（按最新 aliases 匹配）")
+    updated_groups = 0
+    affected_rows_total = 0
+    if latest_standard_list:
+        standard_index: Dict[str, Dict[str, object]] = {}
+        for item in latest_standard_list:
+            raw_clean_name = str(item.get("raw_clean_name") or "").strip()
+            if not raw_clean_name or raw_clean_name in standard_index:
+                continue
+            standard_index[raw_clean_name] = item
+
+        db_update = SQLiteClient(cn_baidu_baike_config.database_path, cn_baidu_baike_config)
+        try:
+            for row in grouped_rows:
+                old_clean_name = str(row.get("clean_name") or "").strip()
+                if not old_clean_name:
+                    continue
+
+                standard_row = standard_index.get(old_clean_name)
+                if not standard_row:
+                    continue
+
+                new_clean_name = str(standard_row.get("clean_name") or "").strip()
+                if not new_clean_name:
+                    continue
+
+                country = str(standard_row.get("country") or "").strip() or None
+                province = str(standard_row.get("province") or "").strip() or None
+                city = str(standard_row.get("city") or "").strip() or None
+                district = str(standard_row.get("district") or "").strip() or None
+                address = str(standard_row.get("address") or "").strip() or None
+
+                affected = bulk_update_by_clean_name(
+                    db_update,
+                    old_clean_name=old_clean_name,
+                    new_clean_name=new_clean_name,
+                    country=country,
+                    province=province,
+                    city=city,
+                    district=district,
+                    address=address,
+                    is_manual=1,
+                )
+                if affected > 0:
+                    updated_groups += 1
+                    affected_rows_total += affected
+        finally:
+            try:
+                db_update.close()
+            except Exception:
+                pass
+    logger.info("  更新分组数: %d", updated_groups)
+    logger.info("  更新行数: %d", affected_rows_total)
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤10: 汇总结果
+
+    logger.info("步骤10: 汇总结果")
     logger.info("  分组总数: %d", total_groups)
     logger.info("  已处理分组数: %d", processed)
     logger.info("  打开成功数量: %d", opened)

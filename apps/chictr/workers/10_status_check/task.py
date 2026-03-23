@@ -86,6 +86,11 @@ def task(
 
                             if not reg_num:
                                 error_count += 1
+                                logger.warning(
+                                    "  线程 %d id=%s 错误: registration_number 为空，跳过",
+                                    thread_id,
+                                    row_id,
+                                )
                                 pbar.update(1)
                                 pbar.set_postfix(异常="无registration_number")
                                 continue

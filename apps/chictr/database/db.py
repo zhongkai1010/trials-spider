@@ -400,7 +400,11 @@ def create_ctr_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
 
 
 def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建 ctr_trials_change_details 表(如果不存在). 表结构与 ctr_trials_details 一致但无 is_parsed."""
+    """创建 ctr_trials_change_details 表(如果不存在). 表结构与 ctr_trials_details 一致但无 is_parsed.
+
+    建表后为 (registration_number, last_refreshed_date) 创建唯一复合索引，与 insert 的 ON CONFLICT 一致。
+    若库中曾存在错误单列唯一约束等历史结构，需自行处理后再跑初始化。
+    """
     table_name = "ctr_trials_change_details"
     if db.table_exists(table_name):
         logger.info("  表 %s 已存在", table_name)
@@ -516,15 +520,28 @@ def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Log
         logger.info("  表 %s 创建成功", table_name)
     table_exists_after = db.table_exists(table_name)
     if table_exists_after:
-        unique_idx_sql = (
-            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_change_details_reg_no_refresh "
+        try:
+            db.execute_and_commit(
+                'DROP INDEX IF EXISTS "idx_ctr_trials_change_details_reg_no_refresh"'
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  删除旧复合索引: %s", e)
+        unique_pair_sql = (
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_ctr_trials_change_details_reg_no_refresh "
             "ON ctr_trials_change_details(registration_number, last_refreshed_date)"
         )
         try:
-            db.execute_and_commit(unique_idx_sql)
-            logger.info("  索引 idx_ctr_trials_change_details_reg_no_refresh 创建成功")
+            db.execute_and_commit(unique_pair_sql)
+            logger.info(
+                "  唯一复合索引 idx_ctr_trials_change_details_reg_no_refresh "
+                "(registration_number, last_refreshed_date) 创建成功",
+            )
         except Exception as e:  # noqa: BLE001
-            logger.debug("  索引已存在或创建跳过: %s", e)
+            logger.warning(
+                "  唯一复合索引 idx_ctr_trials_change_details_reg_no_refresh 创建失败 "
+                "（可能存在 (registration_number, last_refreshed_date) 重复数据）: %s",
+                e,
+            )
         for index_name, index_sql in [
             (
                 "idx_ctr_trials_change_details_registration_number",

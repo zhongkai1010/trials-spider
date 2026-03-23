@@ -71,3 +71,14 @@ class CnBaiduBaikeConfig(InstitutionConfig, BrowserConfig, DatabaseConfig):
     thread_count: int = 20
     web_url: str = ""
     ignore_file: str = ""
+
+
+@dataclass
+class CNMatchConfig(InstitutionConfig, DatabaseConfig):
+    """中文匹配配置 [cn_match] + [institution] + [database]."""
+
+    name: str = "中文匹配"
+    log_filename: str = "cn_match.log"
+    enabled: bool = True
+    thread_count: int = 20
+    standard_address_json_file: str = ""
