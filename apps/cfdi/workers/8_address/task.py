@@ -9,7 +9,8 @@ from typing import List
 
 from tqdm import tqdm
 
-from common.address import RegionJson, parse_address_with_region_json
+from common.address_types import RegionJson
+from common.address_region import parse_address_with_region_json
 from common.database import SQLiteClient
 from database.institution import update_institution_province_city_district
 from utils.types import AddressConfig

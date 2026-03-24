@@ -5,13 +5,12 @@
 
 from typing import Dict, Literal, Mapping, Tuple
 
-from common.address import (
-    RegionJson,
-    parse_address_with_region_json,
-    parse_city_with_region_json,
-    parse_district_with_region_json,
-    parse_province_with_region_json,
-)
+from common.address_types import RegionJson
+from common.address_region import parse_address_with_region_json
+from common.address_city import parse_city_with_region_json
+from common.address_district import parse_district_with_region_json
+from common.address_province import parse_province_with_region_json
+
 from common.database import SQLiteClient
 from database.trials_institution_names import (
     update_location_fields,
@@ -64,7 +63,7 @@ def _try_hierarchy_region(
     row: Mapping[str, object],
     standard_region_json: RegionJson,
 ) -> bool:
-    """在 address 为空时按省→市→区解析并写回；任一步失败则返回 False。
+    """在 address 为空时按省→市→区分别解析并写回。
 
     Args:
         db_client: 数据库客户端。
@@ -73,28 +72,24 @@ def _try_hierarchy_region(
         standard_region_json: 行政区划 JSON。
 
     Returns:
-        是否成功写回省市区。
+        只要至少一个字段（省/市/区）匹配成功并写回，则返回 True。
     """
     province_raw = str(row.get("province") or "").strip()
     city_raw = str(row.get("city") or "").strip()
     district_raw = str(row.get("district") or "").strip()
     parsed_province = parse_province_with_region_json(province_raw, standard_region_json)
-    if not parsed_province:
-        return False
     parsed_city = parse_city_with_region_json(
         province_raw,
         city_raw,
         standard_region_json,
     )
-    if not parsed_city:
-        return False
     parsed_district = parse_district_with_region_json(
         province_raw,
         city_raw,
         district_raw,
         standard_region_json,
     )
-    if not parsed_district:
+    if not (parsed_province or parsed_city or parsed_district):
         return False
     update_location_fields(
         db_client,
@@ -128,6 +123,13 @@ def region_fallback_stats(
     record_address = str(row.get("address") or "").strip()
     if not record_address:
         ok = _try_hierarchy_region(db_client, record_id, row, standard_region_json)
+        if ok:
+            update_location_fields(
+                db_client,
+                record_id=record_id,
+                country="中国",
+                only_when_not_manual=True,
+            )
         return (False, "updated" if ok else "skipped")
     parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
         record_address,
@@ -138,6 +140,7 @@ def region_fallback_stats(
     update_location_fields(
         db_client,
         record_id=record_id,
+        country="中国",
         province=parsed_province,
         city=parsed_city,
         district=parsed_district,

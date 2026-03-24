@@ -27,6 +27,25 @@ from database.region_xzqh_mca import (
 )
 
 
+def _filter_keywords_by_target_name(target_name: str, keywords: List[str]) -> List[str]:
+    """仅保留与 target_name 直接相关的关键词并去重（同名/包含关系）。"""
+    t = (target_name or "").strip()
+    if not t:
+        return []
+    filtered: List[str] = []
+    for kw in keywords:
+        s = (kw or "").strip()
+        if not s:
+            continue
+        if s != t and s not in t and t not in s:
+            continue
+        if s not in filtered:
+            filtered.append(s)
+    if t not in filtered:
+        filtered.insert(0, t)
+    return filtered
+
+
 def build_xzqh_province_city_rows(
     db: SQLiteClient,
     logger: logging.Logger,
@@ -56,6 +75,7 @@ def build_xzqh_province_city_rows(
         if not province_name:
             province_name = province_raw
             kw_province = [province_name]
+        kw_province = _filter_keywords_by_target_name(province_name, kw_province)
 
         rows.append(
             {
@@ -84,21 +104,17 @@ def build_xzqh_province_city_rows(
             if not prefecture_raw:
                 continue
 
-            city_name, kw_city = build_prefecture_keywords(
-                prefecture_raw, province_name, province_raw
-            )
+            city_name, kw_city = build_prefecture_keywords(prefecture_raw)
             if not city_name:
                 city_name = prefecture_raw
-                kw_city = [city_name, province_name]
+                kw_city = [city_name] if city_name else []
 
-            # 城市级关键字叠加省级关键字并去重
+            # 地市级 search_keywords 仅含本市相关词，不并入省级
             merged_kw_city: List[str] = []
             for kw in kw_city:
                 if isinstance(kw, str) and kw and kw not in merged_kw_city:
                     merged_kw_city.append(kw)
-            for kw in kw_province:
-                if isinstance(kw, str) and kw and kw not in merged_kw_city:
-                    merged_kw_city.append(kw)
+            merged_kw_city = _filter_keywords_by_target_name(city_name, merged_kw_city)
 
             rows.append(
                 {
@@ -121,32 +137,26 @@ def build_xzqh_province_city_rows(
             )
 
             # 区/县级（county）
-            county_records = get_distinct_counties_by_province_prefecture(
-                db, province_raw, prefecture_raw
-            )
+            county_records = get_distinct_counties_by_province_prefecture(db, province_raw, prefecture_raw)
             for county_row in county_records:
                 district_raw = (county_row.get("county") or "").strip()
                 if not district_raw:
                     continue
 
                 district_name, kw_district = build_district_keywords(
-                    district_raw, city_name, province_name, province_raw
+                    district_raw,
+                    city_name=city_name,
                 )
                 if not district_name:
                     district_name = district_raw
-                    kw_district = [district_name, city_name, province_name]
+                    kw_district = [district_name] if district_name else []
 
-                # 区/县级关键字叠加城市级和省级关键字并去重
+                # 区/县级 search_keywords 仅含本区县相关词，不并入市、省
                 merged_kw_district: List[str] = []
                 for kw in kw_district:
                     if isinstance(kw, str) and kw and kw not in merged_kw_district:
                         merged_kw_district.append(kw)
-                for kw in merged_kw_city:
-                    if isinstance(kw, str) and kw and kw not in merged_kw_district:
-                        merged_kw_district.append(kw)
-                for kw in kw_province:
-                    if isinstance(kw, str) and kw and kw not in merged_kw_district:
-                        merged_kw_district.append(kw)
+                merged_kw_district = _filter_keywords_by_target_name(district_name, merged_kw_district)
 
                 rows.append(
                     {

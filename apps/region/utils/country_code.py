@@ -21,7 +21,7 @@ def build_country_unified_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any
     - ad_code: numeric_code
     - country_name: name_zh（若为空则使用 COUNTRY_NAME_CHINA）
     - full_path: 使用 target_name
-    - search_keywords: [name_zh, name_en, iso2, iso3, numeric_code, phone_code, domain_suffix] 中非空值
+    - search_keywords: [name_zh, name_en, iso2, iso3] 中非空值
     - iso2_code / iso3_code / postal_code / source_type / admin_type
     """
     unified_rows: List[Dict[str, Any]] = []
@@ -31,7 +31,7 @@ def build_country_unified_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any
             continue
 
         keywords: List[str] = [target_name]
-        for key in ("name_en", "iso2", "iso3", "numeric_code", "phone_code", "domain_suffix"):
+        for key in ("name_en", "iso2", "iso3"):
             val = r.get(key)
             if val:
                 sval = str(val).strip()

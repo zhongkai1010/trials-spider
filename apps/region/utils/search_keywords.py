@@ -44,12 +44,7 @@ def build_province_keywords(province_raw: str) -> Tuple[str, List[str]]:
     # 步骤 2: 拆解括号内容为多个别名 (滇、云 -> ["滇", "云"])
     alias_tokens: List[str] = []
     if inside:
-        normalized_inside = (
-            inside.replace("、", ",")
-            .replace("，", ",")
-            .replace("／", ",")
-            .replace("/", ",")
-        )
+        normalized_inside = inside.replace("、", ",").replace("，", ",").replace("／", ",").replace("/", ",")
         for part in normalized_inside.split(","):
             token = part.strip()
             if token and token not in alias_tokens:
@@ -93,8 +88,6 @@ def build_province_keywords(province_raw: str) -> Tuple[str, List[str]]:
 
 def build_prefecture_keywords(
     prefecture_raw: str,
-    province_name: str,
-    province_raw: str,
 ) -> Tuple[str, List[str]]:
     """拆分地市（prefecture）标准名和检索关键词列表.
 
@@ -109,7 +102,8 @@ def build_prefecture_keywords(
     - 否则:
       - 仅使用原文本作为名称与关键词
 
-    另外, 为了搜索联想效果, 会将所属省份名称一并加入关键词列表.
+    Args:
+        prefecture_raw: 民政部等地市原始名称。
     """
     if not prefecture_raw:
         return "", []
@@ -144,20 +138,12 @@ def build_prefecture_keywords(
     if main and main not in keywords:
         keywords.append(main)
 
-    # 加入省级名称, 便于按“省+市”联想
-    if province_name and province_name not in keywords:
-        keywords.append(province_name)
-    if province_raw and province_raw != province_name and province_raw not in keywords:
-        keywords.append(province_raw)
-
     return main, keywords
 
 
 def build_district_keywords(
     district_raw: str,
-    city_name: str,
-    province_name: str,
-    province_raw: str,
+    city_name: str = "",
 ) -> Tuple[str, List[str]]:
     """拆分区/县级名称和检索关键词列表.
 
@@ -171,7 +157,9 @@ def build_district_keywords(
     - 否则若文本包含“市”: 按第一个“市”分隔, 取前面文本作为核心名
     - 否则: 仅使用原文本
 
-    另外, 会将所属市、所属省名称一并加入关键词列表, 便于联想搜索.
+    Args:
+        district_raw: 区/县原始名称。
+        city_name: 所属市名称；用于抑制与市同核心词的区县简称（如“长沙县”中的“长沙”）。
     """
     if not district_raw:
         return "", []
@@ -206,29 +194,28 @@ def build_district_keywords(
     else:
         core = main
 
-    if core and core not in keywords:
+    city_core = ""
+    if city_name:
+        city_text = city_name.strip()
+        if city_text:
+            if "市" in city_text:
+                city_core = (city_text[: city_text.find("市")] or city_text).strip()
+            else:
+                city_core = city_text
+
+    # 若区县核心词与所属市核心词一致，则不加入该简称，避免“长沙县 -> 长沙”误命中
+    if core and core not in keywords and (not city_core or core != city_core):
         keywords.append(core)
     if base_before_suffix and base_before_suffix not in keywords:
         keywords.append(base_before_suffix)
     if main and main not in keywords:
         keywords.append(main)
 
-    if city_name and city_name not in keywords:
-        keywords.append(city_name)
-    if province_name and province_name not in keywords:
-        keywords.append(province_name)
-    if province_raw and province_raw != province_name and province_raw not in keywords:
-        keywords.append(province_raw)
-
     return main, keywords
 
 
 def build_street_keywords(
     street_raw: str,
-    city_name: str,
-    district_name: str,
-    province_name: str,
-    province_raw: str,
 ) -> Tuple[str, List[str]]:
     """拆分乡镇/街道（street）级名称和检索关键词列表.
 
@@ -240,7 +227,7 @@ def build_street_keywords(
     - 否则若文本包含“团”: 按“团”分隔, 取前面文本作为核心名
     - 否则: 仅使用原文本
 
-    为了搜索联想效果, 会将所属区/县、市、省名称一并加入关键词列表.
+    仅保留街道自身相关关键词，不并入上级行政区名称。
     """
     if not street_raw:
         return "", []
@@ -282,15 +269,4 @@ def build_street_keywords(
     if main and main not in keywords:
         keywords.append(main)
 
-    # 加入上级行政区名称
-    if district_name and district_name not in keywords:
-        keywords.append(district_name)
-    if city_name and city_name not in keywords:
-        keywords.append(city_name)
-    if province_name and province_name not in keywords:
-        keywords.append(province_name)
-    if province_raw and province_raw != province_name and province_raw not in keywords:
-        keywords.append(province_raw)
-
     return main, keywords
-

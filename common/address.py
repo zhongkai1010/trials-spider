@@ -10,51 +10,11 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-
-@dataclass
-class RegionMeta:
-    """address.json 顶层 meta 信息。"""
-
-    version: int
-    generated_at: str
-    total_rows: int
-
-
-@dataclass
-class RegionNode:
-    """省/市/区 结点。用于 `provinces` 树结构。"""
-
-    code: str
-    name: str
-    aliases: List[str]
-    level: str
-    full_path: str
-    children: List["RegionNode"] = field(default_factory=list)
-    postal_code: Optional[str] = None
-
-
-@dataclass
-class RegionIndexes:
-    """address.json 中的各类索引结构，便于文本解析和反查。"""
-
-    province_names: Dict[str, str]
-    city_names: Dict[str, str]
-    district_names: Dict[str, str]
-    full_path_by_code: Dict[str, str]
-    parent_code: Dict[str, str]
-
-
-@dataclass
-class RegionJson:
-    """address.json 整体结构对应的 dataclass。"""
-
-    meta: RegionMeta
-    provinces: List[RegionNode]
-    indexes: RegionIndexes
+from common.address_types import RegionIndexes, RegionJson, RegionMeta, RegionNode
 
 
 def _ensure_list(val: Any) -> List[str]:
@@ -89,9 +49,16 @@ def build_region_json_structure(
     full_path_by_code: Dict[str, str] = {}
     parent_code: Dict[str, str] = {}
 
+    def _build_node_key(row: Dict[str, Any]) -> str:
+        """构建结点唯一键：仅使用 id。"""
+        row_id = row.get("id")
+        if row_id is None:
+            return ""
+        return str(row_id).strip()
+
     for row in rows:
         target_level = (row.get("target_level") or "").strip()
-        ad_code = (row.get("ad_code") or "").strip()
+        node_key = _build_node_key(row)
         country_name = (row.get("country_name") or "").strip()
         province_name = (row.get("province_name") or "").strip()
         city_name = (row.get("city_name") or "").strip()
@@ -104,35 +71,35 @@ def build_region_json_structure(
 
         aliases = _ensure_list(row.get("search_keywords"))
 
-        if ad_code and full_path:
-            full_path_by_code[ad_code] = full_path
+        if node_key and full_path:
+            full_path_by_code[node_key] = full_path
 
         if target_level == "province":
-            if not ad_code or not province_name:
+            if not node_key or not province_name:
                 continue
-            if ad_code not in provinces_map:
-                provinces_map[ad_code] = {
-                    "code": ad_code,
+            if node_key not in provinces_map:
+                provinces_map[node_key] = {
+                    "code": node_key,
                     "name": province_name,
                     "aliases": [],
                     "level": "province",
                     "full_path": full_path or f"{country_name}/{province_name}".strip("/"),
                     "children": [],
                 }
-            provinces_map[ad_code]["aliases"] = sorted(
-                list({*provinces_map[ad_code].get("aliases", []), province_name, *aliases})
+            provinces_map[node_key]["aliases"] = sorted(
+                list({*provinces_map[node_key].get("aliases", []), province_name, *aliases})
             )
             for name in [province_name, *aliases]:
                 if name:
-                    province_names[name] = ad_code
+                    province_names[name] = node_key
 
         elif target_level == "city":
-            if not ad_code or not city_name:
+            if not node_key or not city_name:
                 continue
-            key = ad_code
+            key = node_key
             if key not in cities_map:
                 cities_map[key] = {
-                    "code": ad_code,
+                    "code": node_key,
                     "name": city_name,
                     "aliases": [],
                     "level": "city",
@@ -143,13 +110,13 @@ def build_region_json_structure(
             cities_map[key]["aliases"] = sorted(list({*cities_map[key].get("aliases", []), city_name, *aliases}))
             for name in [city_name, *aliases]:
                 if name:
-                    city_names[name] = ad_code
+                    city_names[name] = node_key
 
         elif target_level == "district":
-            if not ad_code or not district_name:
+            if not node_key or not district_name:
                 continue
             node: Dict[str, Any] = {
-                "code": ad_code,
+                "code": node_key,
                 "name": district_name,
                 "aliases": sorted(list({district_name, *aliases})),
                 "level": "district",
@@ -162,7 +129,7 @@ def build_region_json_structure(
             bucket.setdefault("_districts", []).append(node)
             for name in [district_name, *aliases]:
                 if name:
-                    district_names[name] = ad_code
+                    district_names[name] = node_key
 
     for _, city_node in list(cities_map.items()):
         if not isinstance(city_node.get("code"), str):
@@ -305,231 +272,12 @@ def load_region_json(path: str | Path) -> RegionJson:
     return RegionJson(meta=meta, provinces=provinces, indexes=indexes)
 
 
-def _find_best_match(text: str, mapping: Dict[str, str]) -> Optional[str]:
-    """在文本中查找映射表中最长匹配的名称，返回对应 code。"""
-    best_code: Optional[str] = None
-    best_len = 0
-    for name, code in mapping.items():
-        if not name:
-            continue
-        if name in text and len(name) > best_len:
-            best_len = len(name)
-            best_code = code
-    return best_code
+def find_best_match(text: str, mapping: Dict[str, str]) -> Optional[str]:
+    """返回最长匹配中的单个 code。"""
+    from common.address_region import _find_best_matches
 
-
-def parse_address_with_region_json(
-    address: str, data: RegionJson
-) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """使用 address.json 的索引解析地址文本，返回 (省名, 市名, 区名)。"""
-    if not address or not address.strip():
-        return None, None, None
-
-    text = address.strip()
-    idx = data.indexes
-
-    # 优先匹配区县，其次城市，最后省份
-    district_code = _find_best_match(text, idx.district_names)
-    city_code = None
-    province_code = None
-
-    if district_code:
-        city_code = idx.parent_code.get(district_code)
-        if city_code:
-            province_code = idx.parent_code.get(city_code)
-    else:
-        city_code = _find_best_match(text, idx.city_names)
-        if city_code:
-            province_code = idx.parent_code.get(city_code)
-        else:
-            province_code = _find_best_match(text, idx.province_names)
-
-    def _code_to_names(code: Optional[str]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-        if not code:
-            return None, None, None
-        path = idx.full_path_by_code.get(code, "")
-        parts = [p for p in path.split("/") if p]
-        if len(parts) >= 3:
-            return parts[-3], parts[-2], parts[-1]
-        if len(parts) == 2:
-            return parts[-2], parts[-1], None
-        if len(parts) == 1:
-            return parts[-1], None, None
-        return None, None, None
-
-    # 以 district_code / city_code / province_code 的优先级来解码名称
-    if district_code:
-        return _code_to_names(district_code)
-    if city_code:
-        return _code_to_names(city_code)
-    if province_code:
-        return _code_to_names(province_code)
-
-    return None, None, None
-
-
-def parse_province_with_region_json(
-    address: str, data: RegionJson
-) -> Optional[str]:
-    """仅从 address 文本解析出省名（不解析市/区）。
-
-    Args:
-        address: 地址文本，用于匹配省名。
-        data: address.json 反序列化后的 RegionJson。
-
-    Returns:
-        解析出的省名；解析失败或 address 为空返回 None。
-    """
-    if not address or not address.strip():
+    codes = _find_best_matches(text, mapping)
+    if not codes:
         return None
+    return sorted(codes)[0]
 
-    text = address.strip()
-    idx = data.indexes
-
-    province_code = _find_best_match(text, idx.province_names)
-    if not province_code:
-        return None
-
-    path = idx.full_path_by_code.get(province_code, "")
-    parts = [p for p in path.split("/") if p]
-    if len(parts) >= 2:
-        # province 通常为最后两段的倒数第二段：country/province
-        return parts[-2]
-    if len(parts) == 1:
-        return parts[-1]
-    return None
-
-
-def parse_city_with_region_json(
-    province_text: str,
-    city_text: str,
-    data: RegionJson,
-) -> Optional[str]:
-    """仅从省/市两个字段匹配市名（不解析区）。
-
-    - 先从 `province_text` 解析出 province_code
-    - 再在 `city_text` 中做最长匹配（使用 indexes.city_names）
-    - 但只接受满足 `parent_code[city_code] == province_code` 的候选，避免跨省同名
-
-    Args:
-        province_text: 省名文本。
-        city_text: 市名文本。
-        data: address.json 结构化数据。
-
-    Returns:
-        匹配到的市名；失败返回 None。
-    """
-    if not province_text or not province_text.strip():
-        return None
-    if not city_text or not city_text.strip():
-        return None
-
-    idx = data.indexes
-
-    province_code = _find_best_match(province_text.strip(), idx.province_names)
-    if not province_code:
-        return None
-
-    # region 在指定省下找最长匹配 city
-    best_city_code: Optional[str] = None
-    best_len = 0
-    for name, code in idx.city_names.items():
-        if not name:
-            continue
-        if name not in city_text:
-            continue
-        if idx.parent_code.get(code) != province_code:
-            continue
-        if len(name) > best_len:
-            best_len = len(name)
-            best_city_code = code
-    # endregion
-
-    if not best_city_code:
-        return None
-
-    path = idx.full_path_by_code.get(best_city_code, "")
-    parts = [p for p in path.split("/") if p]
-    if len(parts) >= 3:
-        # country/province/city
-        return parts[-1]
-    if len(parts) == 2:
-        return parts[-1]
-    if len(parts) == 1:
-        return parts[-1]
-    return None
-
-
-def parse_district_with_region_json(
-    province_text: str,
-    city_text: str,
-    district_text: str,
-    data: RegionJson,
-) -> Optional[str]:
-    """仅从省/市/区三个字段匹配出区名（不解析 province/city）。
-
-    Args:
-        province_text: 省名文本。
-        city_text: 市名文本。
-        district_text: 区名文本。
-        data: address.json 反序列化后的 RegionJson。
-
-    Returns:
-        匹配到的区名；失败返回 None。
-    """
-    if not province_text or not province_text.strip():
-        return None
-    if not city_text or not city_text.strip():
-        return None
-    if not district_text or not district_text.strip():
-        return None
-
-    idx = data.indexes
-
-    province_code = _find_best_match(province_text.strip(), idx.province_names)
-    if not province_code:
-        return None
-
-    city_code: Optional[str] = None
-    best_city_len = 0
-    for name, code in idx.city_names.items():
-        if not name:
-            continue
-        if name not in city_text:
-            continue
-        if idx.parent_code.get(code) != province_code:
-            continue
-        if len(name) > best_city_len:
-            best_city_len = len(name)
-            city_code = code
-
-    if not city_code:
-        return None
-
-    district_code: Optional[str] = None
-    best_district_len = 0
-    for name, code in idx.district_names.items():
-        if not name:
-            continue
-        if name not in district_text:
-            continue
-        # district_code 的父节点必须是 city_code
-        if idx.parent_code.get(code) != city_code:
-            continue
-        if len(name) > best_district_len:
-            best_district_len = len(name)
-            district_code = code
-
-    if not district_code:
-        return None
-
-    path = idx.full_path_by_code.get(district_code, "")
-    parts = [p for p in path.split("/") if p]
-    if len(parts) >= 4:
-        # country/province/city/district
-        return parts[-1]
-    if len(parts) == 3:
-        return parts[-1]
-    if len(parts) == 2:
-        return parts[-1]
-    return None

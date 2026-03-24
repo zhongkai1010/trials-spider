@@ -39,7 +39,7 @@ def build_dmfw_flat_rows(
 
     注意：
     - 如果某条记录缺少对应层级名称（如 level=3 但 district 为空），则跳过该条。
-    - search_keywords 目前简单使用 [target_name, province, city, district, street]，后续可根据业务扩展。
+    - search_keywords 仅保留本级 target_name 相关关键词，不写入上级行政区名称。
     """
     sql = """
     SELECT code, level, type, province, city, district, street
@@ -63,10 +63,15 @@ def build_dmfw_flat_rows(
         if not target_level:
             continue
 
+        admin_type = (r.get("type") or "").strip()
         province = (r.get("province") or "").strip()
         city = (r.get("city") or "").strip()
         district = (r.get("district") or "").strip()
         street = (r.get("street") or "").strip()
+
+        # “市辖区”场景：源数据常出现 city 为空，此时回填为 province，避免城市层级缺失
+        if admin_type == "市辖区" and province and not city:
+            city = province
 
         if target_level == TARGET_LEVEL_PROVINCE:
             target_name = province
@@ -79,6 +84,9 @@ def build_dmfw_flat_rows(
 
         if not target_name:
             continue
+
+        if city == "":
+            city = province
 
         code = (r.get("code") or "").strip()
 
@@ -98,11 +106,11 @@ def build_dmfw_flat_rows(
         if target_level == TARGET_LEVEL_PROVINCE:
             _, keywords = build_province_keywords(province)
         elif target_level == TARGET_LEVEL_CITY:
-            _, keywords = build_prefecture_keywords(city, province, province)
+            _, keywords = build_prefecture_keywords(city)
         elif target_level == TARGET_LEVEL_DISTRICT:
-            _, keywords = build_district_keywords(district, city, province, province)
+            _, keywords = build_district_keywords(district, city_name=city)
         else:
-            _, keywords = build_street_keywords(street, city, district, province, province)
+            _, keywords = build_street_keywords(street)
 
         rows.append(
             {
@@ -120,7 +128,7 @@ def build_dmfw_flat_rows(
                 "iso3_code": "",
                 "postal_code": "",
                 "source_type": "dmfw_mca",
-                "admin_type": (r.get("type") or "").strip(),
+                "admin_type": admin_type,
             }
         )
 

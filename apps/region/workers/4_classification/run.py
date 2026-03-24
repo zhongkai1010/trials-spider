@@ -71,7 +71,7 @@ def _run(
             total_country = count_region_country_code(db)
             logger.info("  region_country_code 总记录数: %d", total_country)
             country_rows = get_region_country_code_basic_rows(db)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.error("  步骤2 查询 region_country_code 失败: %s", e, exc_info=True)
             error = 1
         else:

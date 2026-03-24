@@ -6,7 +6,8 @@ from typing import Dict
 from apps.chictr.database.trials_details import fetch_parsed_details_investigator
 from apps.chictr.database.trials_investigators import insert_ctr_trial_investigator
 from apps.chictr.utils.types import InvestigatorConfig
-from common.address import RegionJson, parse_address_with_region_json
+from common.address_types import RegionJson
+from common.address_region import parse_address_with_region_json
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 
