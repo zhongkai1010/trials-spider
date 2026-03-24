@@ -5,7 +5,7 @@
 """
 
 import queue
-from typing import Any
+from typing import Any, Dict
 
 
 def progress_updater(pbar: Any, progress_queue: Any, total_count: int) -> None:
@@ -36,3 +36,16 @@ def progress_updater(pbar: Any, progress_queue: Any, total_count: int) -> None:
         except Exception:
             # 其他异常，继续等待（避免线程崩溃）
             continue
+
+
+def build_standard_index_for_cn_match(
+    standard_list: list[Dict[str, object]],
+) -> Dict[str, Dict[str, object]]:
+    """由 raw_clean_name 构建去重索引（同键保留首条），供线程只读查找。"""
+    standard_index: Dict[str, Dict[str, object]] = {}
+    for item in standard_list:
+        raw = str(item.get("raw_clean_name") or "").strip()
+        if not raw or raw in standard_index:
+            continue
+        standard_index[raw] = dict(item)
+    return standard_index

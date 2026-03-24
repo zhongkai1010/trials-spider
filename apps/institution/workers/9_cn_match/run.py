@@ -2,11 +2,12 @@
 
 职责：
 1. 加载配置和初始化
-2. 预加载 trials_standard_institutions 全量数据并展开 aliases，构建匹配列表
-3. 获取 cn_match 候选记录总数（category=cn_pure 且 is_manual=0）
-4. 根据线程数和处理条数划分任务范围
-5. 开启多线程池按任务范围处理（任务内部仅使用预加载列表匹配，不再访问 standard 表）
-6. 汇总结果
+2. 预加载 trials_standard_institutions 全量数据并展开 aliases，构建 raw_clean_name 索引
+3. 加载标准地址解析用 region JSON（省/市/区）
+4. 获取 cn_match 候选记录总数（category=cn_pure 且 is_manual=0）
+5. 根据线程数和处理条数划分任务范围
+6. 开启多线程池按任务范围处理（任务内部仅使用预加载索引匹配，不再访问 standard 表）
+7. 汇总结果
 """
 
 import logging
@@ -16,6 +17,7 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Dict, Optional
 
+from apps.institution.utils.utils import build_standard_index_for_cn_match
 from common.address import load_region_json
 from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
@@ -53,24 +55,14 @@ def _run(
     # region 步骤2: 预加载 standard 表并展开 aliases
 
     logger.info("步骤2: 预加载标准机构列表（含 aliases 展开）")
-    standard_list: list[Dict[str, object]] = []
-    standard_region_json = None
+    standard_index: Dict[str, Dict[str, object]] = {}
     db = SQLiteClient(match_config.database_path, match_config)
     try:
         standard_list = fetch_all_standard_for_cn_match(db)
         logger.info("  预加载标准机构可匹配名称数: %d", len(standard_list))
-
-        # 加载用于地址解析的 region json（省/市/区）
-        if getattr(match_config, "standard_address_json_file", ""):
-            addr_json_path = Path(match_config.standard_address_json_file)
-            if addr_json_path.exists():
-                standard_region_json = load_region_json(addr_json_path)
-                logger.info("  标准地址解析文件已加载: %s", addr_json_path)
-            else:
-                logger.warning(
-                    "  标准地址解析文件不存在，跳过加载: %s",
-                    addr_json_path,
-                )
+        standard_index = build_standard_index_for_cn_match(standard_list)
+        del standard_list
+        logger.info("  raw_clean_name 去重索引键数: %d", len(standard_index))
 
     except Exception as e:
         logger.error("  加载标准机构列表失败: %s", e)
@@ -82,9 +74,27 @@ def _run(
 
     # endregion
 
-    # region 步骤3: 获取需要处理的记录总数
+    # region 步骤3: 加载标准地址 JSON（省/市/区）
 
-    logger.info("步骤3: 获取 cn_match 候选记录总数（category=cn_pure 且 is_manual=0）")
+    logger.info("步骤3: 加载标准地址解析用 region JSON（省/市/区）")
+    standard_region_json = None
+    if getattr(match_config, "standard_address_json_file", ""):
+        addr_json_path = Path(match_config.standard_address_json_file)
+        if addr_json_path.exists():
+            standard_region_json = load_region_json(addr_json_path)
+            logger.info("  标准地址解析文件已加载: %s", addr_json_path)
+        else:
+            logger.warning(
+                "  标准地址解析文件不存在，跳过加载: %s",
+                addr_json_path,
+            )
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤4: 获取需要处理的记录总数
+
+    logger.info("步骤4: 获取 cn_match 候选记录总数（category=cn_pure 且 is_manual=0）")
     try:
         total_rows = count_candidates(db, category="cn_pure", is_manual=0)
     except Exception as e:
@@ -108,9 +118,9 @@ def _run(
 
     # endregion
 
-    # region 步骤4: 根据线程数和处理条数划分任务范围
+    # region 步骤5: 根据线程数和处理条数划分任务范围
 
-    logger.info("步骤4: 根据线程数和处理条数划分任务范围")
+    logger.info("步骤5: 根据线程数和处理条数划分任务范围")
     thread_count = max(1, match_config.thread_count)
     logger.info("  线程数: %d", thread_count)
 
@@ -123,9 +133,9 @@ def _run(
 
     # endregion
 
-    # region 步骤5: 开启多线程池按任务范围处理
+    # region 步骤6: 开启多线程池按任务范围处理
 
-    logger.info("步骤5: 开启多线程池按任务范围处理")
+    logger.info("步骤6: 开启多线程池按任务范围处理")
     worker_name = getattr(match_config, "name", "") or "中文匹配"
     remove_console_handlers(logger)
 
@@ -148,7 +158,7 @@ def _run(
                     position=i - 1,
                     worker_name=worker_name,
                     pbar_lock=pbar_lock,
-                    standard_list=standard_list,
+                    standard_index=standard_index,
                     standard_region_json=standard_region_json,
                 ): (start_idx, end_idx)
                 for i, (start_idx, end_idx) in enumerate(task_ranges, 1)
@@ -166,9 +176,9 @@ def _run(
 
     # endregion
 
-    # region 步骤6: 汇总结果
+    # region 步骤7: 汇总结果
 
-    logger.info("步骤6: 汇总结果")
+    logger.info("步骤7: 汇总结果")
     logger.info("  总处理条数: %d", total_rows)
     logger.info("  处理: %d", processed)
     logger.info("  更新: %d", updated)

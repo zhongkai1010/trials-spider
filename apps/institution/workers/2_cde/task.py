@@ -67,6 +67,11 @@ def task(
             try:
                 # 规范化机构名称
                 clean_name = normalize_name(institution_name)
+                cn = "" if clean_name is None else str(clean_name).strip()
+                if not cn or cn == "无":
+                    stats["skipped"] += 1
+                    pbar.update(1)
+                    continue
                 # 分类机构名称
                 category = classify_name(institution_name)
                 ok = upsert_trials_institution_name(

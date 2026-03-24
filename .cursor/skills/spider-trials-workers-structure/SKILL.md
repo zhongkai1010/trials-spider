@@ -1,6 +1,6 @@
 ---
 name: spider-trials-workers-structure
-description: Define worker structure, naming, run/task responsibilities, logging, and threading patterns for spider-trials apps. Use when creating or modifying worker modules under apps/*/workers.
+description: Define worker structure, naming, run/task responsibilities, logging, threading patterns, and app-level utils modules for worker helpers in spider-trials. Use when creating or modifying worker modules under apps/*/workers.
 ---
 
 # spider-trials workers 结构与命名规范 Skill
@@ -20,6 +20,7 @@ description: Define worker structure, naming, run/task responsibilities, logging
 - `run.py` 中：
   - 统一通过 `worker_run` 或 `worker_run_async` 实现对 `_run` 或 `_run_async` 的封装。
   - 使用 `# region` / `# endregion` 标记步骤区块。
+- 辅助函数较多时：在 `apps/<app_name>/utils/` 下新增与 worker 语义对应的模块（如 `cn_match.py` 对应 `9_cn_match`），由 `run.py` / `task.py` 引用，详见下文「worker 辅助函数与 `apps/<app_name>/utils/` 模块」。
 
 ## workers 目录与映射规则
 
@@ -135,6 +136,23 @@ logger.info("步骤2: 获取总页数")
     - 创建并管理线程池/进程池。
     - 提交任务并汇总结果。
     - 管理进度条与日志处理器。
+- **辅助函数放在哪里**：
+  - 仅服务当前 `task.py` / `run.py`、且体量很小的逻辑，可保留在同文件内，仍以 `_` 前缀命名。
+  - 辅助函数**较多**、或希望在多个 worker / 测试之间**复用**、或会明显拉长 `run.py` / `task.py` 时：应在**该应用的上级 `utils` 目录**中新增**独立模块**存放，而不是继续堆在 worker 子目录里。
+
+## worker 辅助函数与 `apps/<app_name>/utils/` 模块
+
+当完善某个 worker 的 `run.py`、`task.py` 时，若需要较多纯业务/数据辅助函数（与线程池、步骤日志、进度条无关）：
+
+- **放置位置**：`apps/<app_name>/utils/` 下新建与 worker **语义对应**的 Python 文件，例如：
+  - worker 目录：`apps/institution/workers/9_cn_match/`
+  - 辅助模块：`apps/institution/utils/cn_match.py`
+  - 在 `run.py` / `task.py` 中通过应用约定的包路径导入（如 `from utils.cn_match import apply_standard_match, region_fallback_stats`），与现有 `from utils.config import ...` 风格一致。
+- **命名建议**：
+  - 文件名与 worker 逻辑名一致或强相关（`cn_match`、`name_cn_pure` 等），避免泛泛的 `helpers.py`。
+  - 模块内导出**有语义的公开函数名**（不必强制 `_` 前缀；模块本身已起到命名空间作用）。
+- **模块内应包含**：与数据库字段写回、解析、索引构建、纯数据变换等相关的函数；**不应包含**：创建线程池、`create_tqdm`、整段「步骤 N」编排（这些留在 `run.py` / `task.py`）。
+- **示例**：`9_cn_match` 将标准机构匹配与行政区划回退解析迁入 `utils/cn_match.py`，`task.py` 只保留区间循环、进度条与调用辅助函数，即符合本约定。
 
 ## 多线程/多进程 worker 职责划分
 
@@ -182,10 +200,11 @@ logger.info("步骤2: 获取总页数")
 - 新增一个 worker（例如新的抓取器、解析器等）。
 - 调整现有 worker 的结构、命名或并发模式。
 - 为 worker 增补 `task.py` 并拆分单任务逻辑。
+- 将 worker 中过多的辅助逻辑抽到 `apps/<app_name>/utils/<模块>.py`。
 
 时，应参考本 Skill 进行设计与实现，确保：
 
 - worker 目录结构和命名有序。
 - `main.py` / `run.py` / `task.py` 职责清晰。
-- 并发逻辑与业务逻辑解耦，便于维护和复用。
+- 并发逻辑与业务逻辑解耦；体量较大的纯业务辅助函数放在应用 `utils/` 独立模块，便于维护和复用。
 

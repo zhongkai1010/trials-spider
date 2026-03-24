@@ -153,6 +153,7 @@ def clean_cn_pure_name(clean_name: str) -> str:
       4. 按“医院”截断尾部科室/附属信息（含“中心”或括号的情况部分跳过）
       5. 根据括号内文本长度决定是否按第一个括号截断
       6. 再次按“医院”截断, 清理括号处理后可能残留的尾缀
+    - 若以上步骤得到空字符串（或仅空白）, 则退回为入参 `clean_name` 原文, 避免丢名.
 
     示例:
     - "XX路100号北京协和医院内科门诊" -> "北京协和医院"
@@ -162,7 +163,7 @@ def clean_cn_pure_name(clean_name: str) -> str:
         clean_name: 待清洗名称, 通常为数据库中的 clean_name 字段.
 
     Returns:
-        str: 清洗后的名称.
+        str: 清洗后的名称；若清洗结果为空则返回入参原文.
     """
     if not clean_name:
         return ""
@@ -179,4 +180,6 @@ def clean_cn_pure_name(clean_name: str) -> str:
     result = truncate_at_first_parenthesis(result)
     # 6. 再次按“医院”分割取首段, 去掉括号处理后可能残留的尾缀
     result = apply_separator_hospital(result)
+    if not (result or "").strip():
+        return clean_name
     return result

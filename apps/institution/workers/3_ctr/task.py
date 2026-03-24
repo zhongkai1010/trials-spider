@@ -66,6 +66,11 @@ def task(
 
             try:
                 clean_name = normalize_name(institution_name)
+                cn = "" if clean_name is None else str(clean_name).strip()
+                if not cn or cn == "无":
+                    stats["skipped"] += 1
+                    pbar.update(1)
+                    continue
                 category = classify_name(institution_name)
                 ok = upsert_trials_institution_name(
                     db=write_db,
