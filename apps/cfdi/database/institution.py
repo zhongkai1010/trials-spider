@@ -152,7 +152,7 @@ def get_institution_address_info(db: SQLiteClient, registration_number: str) -> 
 
 
 def get_all_institutions_with_address(db: SQLiteClient) -> list[dict]:
-    """查询所有有地址的记录（排除 is_manual = 1 的记录，且 is_parsed = 1）
+    """查询所有有地址的记录（排除 is_manual = 1 的记录）
 
     Args:
         db: SQLite 客户端对象
@@ -165,7 +165,6 @@ def get_all_institutions_with_address(db: SQLiteClient) -> list[dict]:
     FROM cfdi_institutions
     WHERE address IS NOT NULL AND address != ''
       AND (is_manual IS NULL OR is_manual != 1)
-      AND is_parsed = 1
     """
     return db.query(query_sql)
 

@@ -5,12 +5,8 @@
 
 from typing import Dict, Literal, Mapping, Tuple
 
-from common.address_types import RegionJson
 from common.address_region import parse_address_with_region_json
-from common.address_city import parse_city_with_region_json
-from common.address_district import parse_district_with_region_json
-from common.address_province import parse_province_with_region_json
-
+from common.address_types import RegionJson
 from common.database import SQLiteClient
 from database.trials_institution_names import (
     update_location_fields,
@@ -63,30 +59,26 @@ def _try_hierarchy_region(
     row: Mapping[str, object],
     standard_region_json: RegionJson,
 ) -> bool:
-    """在 address 为空时按省→市→区分别解析并写回。
+    """在 address 为空时将 province/city/district/clean_name 拼接后整体解析并写回.
 
     Args:
-        db_client: 数据库客户端。
-        record_id: 记录主键。
-        row: 当前候选行（含 province/city/district 原始字段）。
-        standard_region_json: 行政区划 JSON。
+        db_client: 数据库客户端.
+        record_id: 记录主键.
+        row: 当前候选行(含 province/city/district/clean_name 原始字段).
+        standard_region_json: 行政区划 JSON.
 
     Returns:
-        只要至少一个字段（省/市/区）匹配成功并写回，则返回 True。
+        只要至少一个字段(省/市/区)解析成功并写回, 则返回 True.
     """
     province_raw = str(row.get("province") or "").strip()
     city_raw = str(row.get("city") or "").strip()
     district_raw = str(row.get("district") or "").strip()
-    parsed_province = parse_province_with_region_json(province_raw, standard_region_json)
-    parsed_city = parse_city_with_region_json(
-        province_raw,
-        city_raw,
-        standard_region_json,
-    )
-    parsed_district = parse_district_with_region_json(
-        province_raw,
-        city_raw,
-        district_raw,
+    clean_name = str(row.get("clean_name") or "").strip()
+    combined = f"{province_raw}{city_raw}{district_raw}{clean_name}"
+    if not combined.strip():
+        return False
+    parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
+        combined,
         standard_region_json,
     )
     if not (parsed_province or parsed_city or parsed_district):
@@ -121,9 +113,12 @@ def region_fallback_stats(
         address 为空且走层级解析时，与历史逻辑一致不计入 processed。
     """
     record_address = str(row.get("address") or "").strip()
+    # ── 第1步：address 为空时将省/市/区/clean_name 拼接后 parse_address 写回 ──
     if not record_address:
+        # 1.1) 拼接字段后整体解析
         ok = _try_hierarchy_region(db_client, record_id, row, standard_region_json)
         if ok:
+            # 1.2) 写回：写回国家、省市区信息
             update_location_fields(
                 db_client,
                 record_id=record_id,
@@ -131,6 +126,7 @@ def region_fallback_stats(
                 only_when_not_manual=True,
             )
         return (False, "updated" if ok else "skipped")
+    # ── 第2步：address 不为空时按 address 解析并写回 ──
     parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
         record_address,
         standard_region_json,

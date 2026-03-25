@@ -1,11 +1,124 @@
-"""相似度计算辅助函数。"""
+"""相似度计算与中文相似度匹配辅助函数。"""
 
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from typing import Sequence
 
 DEFAULT_NUMERIC_TOKEN_MARKERS = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+
+
+def build_cn_similarity_standard_indexes(
+    standard_pairs: list[tuple[int, str, str, str, str]],
+) -> tuple[
+    list[str],
+    dict[str, tuple[int, str, str, str]],
+    dict[tuple[str, str], list[str]],
+    list[str],
+]:
+    """由标准机构拉取结果构造 cn_similarity 所需的名称索引与按省+市分桶数据.
+
+    Args:
+        standard_pairs: 每项为 (standard_id, province, city, district, name), 与
+            fetch_all_standard_names_with_region_and_id 返回值一致.
+
+    Returns:
+        (standard_clean_names_all, standard_region_by_name, standard_names_by_province_city,
+        standard_names_no_province):
+        - standard_clean_names_all: 全量名称去重列表(保序)
+        - standard_region_by_name: name -> (id, province, city, district), 同名后者覆盖前者
+        - standard_names_by_province_city: (省, 市) 均已 trim; 标准库无市则为 (省, "")
+        - standard_names_no_province: 标准库未填省的名称列表(去重保序)
+    """
+    standard_clean_names_all: list[str] = []
+    standard_region_by_name: dict[str, tuple[int, str, str, str]] = {}
+    seen_all: set[str] = set()
+    seen_by_region: dict[tuple[str, str], set[str]] = defaultdict(set)
+    standard_names_by_province_city: dict[tuple[str, str], list[str]] = defaultdict(list)
+    standard_names_no_province: list[str] = []
+    seen_no_province: set[str] = set()
+
+    for sid, province, city, district, name in standard_pairs:
+        standard_region_by_name[name] = (sid, province, city, district)
+        if name not in seen_all:
+            seen_all.add(name)
+            standard_clean_names_all.append(name)
+
+        prov_key = (province or "").strip()
+        cit_key = (city or "").strip()
+        if not prov_key:
+            if name not in seen_no_province:
+                seen_no_province.add(name)
+                standard_names_no_province.append(name)
+        else:
+            bucket_key = (prov_key, cit_key)
+            if name not in seen_by_region[bucket_key]:
+                seen_by_region[bucket_key].add(name)
+                standard_names_by_province_city[bucket_key].append(name)
+
+    return (
+        standard_clean_names_all,
+        standard_region_by_name,
+        dict(standard_names_by_province_city),
+        standard_names_no_province,
+    )
+
+
+def standard_name_pool_for_row(
+    source_province: str,
+    source_city: str,
+    *,
+    use_province_bucket: bool,
+    standard_clean_names_all: list[str],
+    standard_names_by_province_city: dict[tuple[str, str], list[str]],
+    standard_names_no_province: list[str],
+    fallback_all_when_bucket_empty: bool,
+) -> list[str]:
+    """根据候选省/市选择用于 rapidfuzz 的标准名称列表.
+
+    - 未启用分桶: 始终返回全量去重列表.
+    - 候选省名为空: 返回全量(与历史行为一致).
+    - 候选有省: 使用桶键 (省, 市), 市可为空字符串; 与「标准未填省」列表合并去重; 空桶且允许回退则全量.
+
+    Args:
+        source_province: 候选机构 province 字段.
+        source_city: 候选机构 city 字段.
+        use_province_bucket: 是否按地理分桶(配置名保留 province, 实际为省+市).
+        standard_clean_names_all: 全量标准名称.
+        standard_names_by_province_city: 按 (省, 市) 分桶的标准名称.
+        standard_names_no_province: 标准库未填省的名称.
+        fallback_all_when_bucket_empty: 桶合并为空时是否回退全量.
+
+    Returns:
+        用于相似度计算的名称列表.
+    """
+    if not use_province_bucket:
+        return standard_clean_names_all
+
+    p = (source_province or "").strip()
+    if not p:
+        return standard_clean_names_all
+
+    c = (source_city or "").strip()
+    bucket_key = (p, c)
+    bucket = standard_names_by_province_city.get(bucket_key) or []
+    seen: set[str] = set()
+    merged: list[str] = []
+    for x in bucket:
+        if x not in seen:
+            seen.add(x)
+            merged.append(x)
+    for x in standard_names_no_province:
+        if x not in seen:
+            seen.add(x)
+            merged.append(x)
+
+    if merged:
+        return merged
+    if fallback_all_when_bucket_empty:
+        return standard_clean_names_all
+    return []
 
 
 def normalize_min_similarity_threshold(v: float) -> float:

@@ -9,151 +9,11 @@ from typing import List
 
 from tqdm import tqdm
 
-from common.address_types import RegionJson
 from common.address_region import parse_address_with_region_json
+from common.address_types import RegionJson
 from common.database import SQLiteClient
 from database.institution import update_institution_province_city_district
 from utils.types import ProvinceConfig
-
-
-def _try_parse_from_other_address(
-    institution_name: str,
-    other_address: str,
-    registration_number: str,
-    region_data: RegionJson,
-    logger: logging.Logger,
-) -> tuple[str | None, str | None, str | None]:
-    """尝试使用 other_address 解析地址
-
-    Args:
-        institution_name: 机构名称
-        other_address: 其他地址
-        registration_number: 注册号（用于日志）
-        logger: 日志对象
-
-    Returns:
-        tuple[str | None, str | None, str | None]: (province, city, district)，如果解析失败返回 (None, None, None)
-    """
-    if not other_address or not other_address.strip():
-        return None, None, None
-
-    combined_other_address = f"{institution_name}{other_address}".strip()
-    if not combined_other_address:
-        return None, None, None
-
-    province_other, city_other, district_other = parse_address_with_region_json(
-        combined_other_address, region_data
-    )
-
-    if province_other and province_other.strip():
-        logger.debug(
-            "  使用 other_address 解析成功: registration_number=%s, province=%s, city=%s, district=%s",
-            registration_number,
-            province_other,
-            city_other,
-            district_other,
-        )
-        return province_other, city_other, district_other
-
-    return None, None, None
-
-
-def _try_parse_from_address(
-    institution_name: str,
-    address: str,
-    registration_number: str,
-    region_data: RegionJson,
-    logger: logging.Logger,
-) -> tuple[str | None, str | None, str | None] | None:
-    """尝试使用 institution_name + address 解析地址
-
-    Args:
-        institution_name: 机构名称
-        address: 地址
-        registration_number: 注册号（用于日志）
-        logger: 日志对象
-
-    Returns:
-        tuple[str | None, str | None, str | None] | None: (province, city, district)，如果拼接地址为空返回 None
-    """
-    combined_address = f"{institution_name}{address}".strip()
-
-    if not combined_address:
-        logger.warning("  拼接地址为空: registration_number=%s", registration_number)
-        return None
-
-    province_addr, city_addr, district_addr = parse_address_with_region_json(
-        combined_address, region_data
-    )
-
-    if province_addr and province_addr.strip():
-        logger.debug(
-            "  使用 address 解析成功: registration_number=%s, province=%s, city=%s, district=%s",
-            registration_number,
-            province_addr,
-            city_addr,
-            district_addr,
-        )
-        return province_addr, city_addr, district_addr
-
-    return None, None, None
-
-
-def _process_single_province(
-    row: dict,
-    region_data: RegionJson,
-    db: SQLiteClient,
-    logger: logging.Logger,
-) -> None:
-    """处理单条省份补全：依次用 other_address、address 解析并更新。
-
-    Args:
-        row: 含 registration_number, institution_name, address, other_address
-        db: 数据库连接
-        logger: 日志对象
-
-    Raises:
-        ValueError: 拼接地址为空无法解析时
-        Exception: 其他解析或更新失败时，由 task 的循环统一处理。
-    """
-    registration_number = row["registration_number"]
-    institution_name = row.get("institution_name") or ""
-    address = row.get("address") or ""
-    other_address = row.get("other_address") or ""
-
-    province = None
-    city = None
-    district = None
-
-    province_other, city_other, district_other = _try_parse_from_other_address(
-        institution_name, other_address, registration_number, region_data, logger
-    )
-    if province_other:
-        province = province_other
-        city = city_other
-        district = district_other
-
-    if not province or province.strip() == "":
-        result = _try_parse_from_address(
-            institution_name, address, registration_number, region_data, logger
-        )
-        if result is None:
-            raise ValueError("拼接地址为空")
-
-        province_addr, city_addr, district_addr = result
-        if province_addr:
-            province = province_addr
-            city = city_addr if (city_addr and city_addr.strip()) else city
-            district = district_addr if (district_addr and district_addr.strip()) else district
-
-    update_institution_province_city_district(db, registration_number, province or "", city or "", district or "")
-    logger.debug(
-        "  地址补全成功: registration_number=%s, province=%s, city=%s, district=%s",
-        registration_number,
-        province,
-        city,
-        district,
-    )
 
 
 def task(
@@ -191,7 +51,67 @@ def task(
         with closing(SQLiteClient(province_config.database_path, province_config)) as db:
             for row in slice:
                 try:
-                    _process_single_province(row, region_data, db, logger)
+                    registration_number = row["registration_number"]
+                    institution_name = row.get("institution_name") or ""
+                    address = row.get("address") or ""
+                    other_address = row.get("other_address") or ""
+
+                    province: str | None = None
+                    city: str | None = None
+                    district: str | None = None
+
+                    # 优先用「机构名 + other_address」解析, 有省名则采用该结果
+                    if other_address and other_address.strip():
+                        combined_other = f"{institution_name}{other_address}".strip()
+                        if combined_other:
+                            p_o, c_o, d_o = parse_address_with_region_json(combined_other, region_data)
+                            if p_o and p_o.strip():
+                                province, city, district = p_o, c_o, d_o
+                                logger.debug(
+                                    "  使用 other_address 解析成功: "
+                                    "registration_number=%s, province=%s, city=%s, district=%s",
+                                    registration_number,
+                                    p_o,
+                                    c_o,
+                                    d_o,
+                                )
+
+                    # 仍无有效省名时, 再用「机构名 + address」解析
+                    if not province or not province.strip():
+                        combined_main = f"{institution_name}{address}".strip()
+                        if not combined_main:
+                            logger.warning("  拼接地址为空: registration_number=%s", registration_number)
+                            raise ValueError("拼接地址为空")
+
+                        p_a, c_a, d_a = parse_address_with_region_json(combined_main, region_data)
+                        # 仅当本路径解析出省名时才覆盖, 市区保留已有非空值
+                        if p_a and p_a.strip():
+                            province = p_a
+                            city = c_a if (c_a and c_a.strip()) else city
+                            district = d_a if (d_a and d_a.strip()) else district
+                            logger.debug(
+                                "  使用 address 解析成功: "
+                                "registration_number=%s, province=%s, city=%s, district=%s",
+                                registration_number,
+                                p_a,
+                                c_a,
+                                d_a,
+                            )
+
+                    update_institution_province_city_district(
+                        db,
+                        registration_number,
+                        province or "",
+                        city or "",
+                        district or "",
+                    )
+                    logger.debug(
+                        "  地址补全成功: registration_number=%s, province=%s, city=%s, district=%s",
+                        registration_number,
+                        province,
+                        city,
+                        district,
+                    )
                     success_count += 1
                 except Exception as e:
                     error_count += 1

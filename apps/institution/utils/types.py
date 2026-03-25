@@ -57,7 +57,6 @@ class CleansingConfig(InstitutionConfig, DatabaseConfig):
     log_filename: str = "cleansing.log"
     enabled: bool = True
     thread_count: int = 20
-    # cn_similarity: 最小写入相似度阈值（0.0~1.0；0.0 表示不过滤）
     min_similarity_to_insert: float = 0.0
 
 
@@ -71,6 +70,23 @@ class CnBaiduBaikeConfig(InstitutionConfig, BrowserConfig, DatabaseConfig):
     thread_count: int = 20
     web_url: str = ""
     ignore_file: str = ""
+
+
+@dataclass
+class CnSimilarityConfig(InstitutionConfig, DatabaseConfig):
+    """中文相似度匹配配置 [cn_similarity] + [institution] + [database]."""
+
+    name: str = "中文相似度匹配"
+    log_filename: str = "cn_similarity.log"
+    enabled: bool = True
+    thread_count: int = 20
+    min_similarity_to_insert: float = 0.0
+    # 相似度严格大于该值时视为后续需处理; 0.0 表示不按此项区分
+    similarity_followup_above: float = 0.0
+    # True: 候选有省时只在同 (省, 市) 标准名 + 标准库未填省 的集合内算相似度
+    similarity_use_province_bucket: bool = True
+    # 候选有省/市但该桶与未填省合并后仍为空时, 是否回退为全量标准名列表
+    similarity_fallback_all_when_bucket_empty: bool = True
 
 
 @dataclass

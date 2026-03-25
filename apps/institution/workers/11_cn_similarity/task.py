@@ -4,9 +4,11 @@
 
 处理逻辑（按候选集计算并写入相似度表）：
 - 仅处理 trials_institution_names 中 category=cn_pure 且 is_manual=0 的记录
-- 计算 clean_name 与 standard clean_name 列表的相似度（取最佳匹配）
+- 默认按候选 province+city 在「同省同市标准名 + 标准库未填省」桶内算相似度；候选无省则用全量标准名
 - 若最佳匹配相似度 >= min_similarity_to_insert，则写入表；否则跳过
 - 将结果写入 trials_institution_similarity 表（source_name/target_name/similarity/source/third_party_id）
+- 配置 similarity_followup_above: 相似度严格大于该值的行供后续流程处理
+  （本 worker 仅写入 similarity 字段，下游按配置自行筛选）
 """
 
 import logging
@@ -19,22 +21,25 @@ from common.database import DatabaseConfig, SQLiteClient
 from common.tqdm import create_tqdm
 from database.trials_institution_names import fetch_candidates_range
 from database.trials_institution_similarity import insert_similarity_rows
-from utils.config import CleansingConfig
 from utils.similarity import (
     DEFAULT_NUMERIC_TOKEN_MARKERS,
     apply_numeric_consistency_penalty,
     normalize_min_similarity_threshold,
+    standard_name_pool_for_row,
 )
+from utils.types import CnSimilarityConfig
 
 
 def task(
     start_idx: int,
     end_idx: int,
     thread_id: int,
-    config: CleansingConfig,
+    config: CnSimilarityConfig,
     logger: logging.Logger,
     *,
     standard_clean_names_all: list[str],
+    standard_names_by_province_city: dict[tuple[str, str], list[str]],
+    standard_names_no_province: list[str],
     standard_region_by_name: dict[str, tuple[int, str, str, str]],
     position: int = 0,
     worker_name: str = "中文相似度匹配",
@@ -44,7 +49,7 @@ def task(
 
     每条记录的处理步骤：
     1. 读取 clean_name（候选集保证 category=cn_pure 且 is_manual=0）；为空则跳过
-    2. 与 standard clean_name 列表计算相似度（取最佳匹配）
+    2. 按省+市选择标准名称池后与池中名称计算相似度（取最佳匹配）
     3. 若最佳匹配相似度 >= min_similarity_to_insert，则写入 trials_institution_similarity
 
     Args:
@@ -53,6 +58,8 @@ def task(
         thread_id: 线程ID（用于日志）
         config: 配置对象
         logger: 日志对象
+        standard_names_by_province_city: 标准机构按 (省, 市) 分桶的名称列表, 无市则为 (省, "")
+        standard_names_no_province: 标准机构未填省的名称列表（去重）
         position: 进度条位置
         worker_name: 进度条名称
         pbar_lock: 进度条线程锁
@@ -122,12 +129,28 @@ def task(
                 source_city = str(row.get("city") or "").strip()
                 source_district = str(row.get("district") or "").strip()
 
+                name_pool = standard_name_pool_for_row(
+                    source_province,
+                    source_city,
+                    use_province_bucket=config.similarity_use_province_bucket,
+                    standard_clean_names_all=standard_clean_names_all,
+                    standard_names_by_province_city=standard_names_by_province_city,
+                    standard_names_no_province=standard_names_no_province,
+                    fallback_all_when_bucket_empty=config.similarity_fallback_all_when_bucket_empty,
+                )
+                if not name_pool:
+                    stats["skipped"] += 1
+                    stats["processed"] += 1
+                    with _lock:
+                        pbar.update(1)
+                    continue
+
                 # 第一步：使用 token_set_ratio 取 Top-K 候选。
                 best_target = ""
                 best_score_01 = 0.0
                 top_matches = process.extract(
                     clean_name,
-                    standard_clean_names_all,
+                    name_pool,
                     scorer=fuzz.token_set_ratio,
                     limit=5,
                 )

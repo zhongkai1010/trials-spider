@@ -2,7 +2,7 @@
 
 职责：
 1. 加载配置和初始化
-2. 预加载 trials_standard_institutions 的所有 clean_name
+2. 预加载 trials_standard_institutions 的名称, 并按标准机构 province+city 分桶
 3. 获取候选记录总数（trials_institution_names: category=cn_pure 且 is_manual=0）
 4. 根据线程数和处理条数划分任务范围
 5. 开启多线程池按任务范围处理
@@ -22,6 +22,7 @@ from common.worker import worker_run
 from database.trials_institution_names import count_candidates
 from database.trials_standard_institutions import fetch_all_standard_names_with_region_and_id
 from utils.config import load_cn_similarity_config
+from utils.similarity import build_cn_similarity_standard_indexes
 
 from .task import task
 
@@ -40,7 +41,7 @@ def _run(
         similarity_config = load_cn_similarity_config(config, logger)
     except Exception as e:
         logger.error("  加载配置失败: %s", e)
-        return {"ok": False, "total": 0, "processed": 0, "matched": 0, "skipped": 0, "error": 0}
+        return {"ok": False, "total": 0, "processed": 0, "inserted": 0, "skipped": 0, "error": 0}
 
     log_config = load_log_config(config, section)
     logger.info("  数据库路径: %s", similarity_config.database_path)
@@ -67,20 +68,23 @@ def _run(
         except Exception:
             pass
 
-    # name -> (id, province, city, district)
-    standard_clean_names_all: list[str] = []
-    standard_region_by_name: dict[str, tuple[int, str, str, str]] = {}
-    seen_all: set[str] = set()
-    for sid, province, city, district, name in standard_pairs:
-        standard_region_by_name[name] = (sid, province, city, district)
-        if name not in seen_all:
-            seen_all.add(name)
-            standard_clean_names_all.append(name)
+    (
+        standard_clean_names_all,
+        standard_region_by_name,
+        standard_names_by_province_city,
+        standard_names_no_province,
+    ) = build_cn_similarity_standard_indexes(standard_pairs)
 
     logger.info("  standard 名称数量(全量去重): %d", len(standard_clean_names_all))
+    logger.info("  standard 按省+市分桶: 桶数量=%d", len(standard_names_by_province_city))
+    logger.info("  standard 未填省名称数量(去重): %d", len(standard_names_no_province))
     logger.info(
         "  写入阈值 min_similarity_to_insert: %.4f (0.0~1.0; 0.0=不过滤)",
         getattr(similarity_config, "min_similarity_to_insert", 0.0),
+    )
+    logger.info(
+        "  后续处理阈值 similarity_followup_above: %.4f (相似度>该值视为后续需处理; 0.0=不按此项区分)",
+        getattr(similarity_config, "similarity_followup_above", 0.0),
     )
     logger.info("-" * 60)
 
@@ -154,6 +158,8 @@ def _run(
                     similarity_config,
                     logger,
                     standard_clean_names_all=standard_clean_names_all,
+                    standard_names_by_province_city=standard_names_by_province_city,
+                    standard_names_no_province=standard_names_no_province,
                     standard_region_by_name=standard_region_by_name,
                     position=i - 1,
                     worker_name=worker_name,

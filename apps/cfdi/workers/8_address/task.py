@@ -9,46 +9,11 @@ from typing import List
 
 from tqdm import tqdm
 
-from common.address_types import RegionJson
 from common.address_region import parse_address_with_region_json
+from common.address_types import RegionJson
 from common.database import SQLiteClient
 from database.institution import update_institution_province_city_district
 from utils.types import AddressConfig
-
-
-def _process_single_address(
-    registration_number: str,
-    address: str,
-    region_data: RegionJson,
-    db: SQLiteClient,
-    logger: logging.Logger,
-) -> None:
-    """处理单条地址：解析并更新省市区。
-
-    Args:
-        registration_number: 备案号
-        address: 地址字符串
-        db: 数据库连接
-        logger: 日志对象
-
-    Raises:
-        异常不在此捕获，由 task 的循环统一处理。
-    """
-    province, city, district = parse_address_with_region_json(address, region_data)
-    update_institution_province_city_district(
-        db,
-        registration_number,
-        province or "",
-        city or "",
-        district or "",
-    )
-    logger.debug(
-        "  地址解析成功: registration_number=%s, province=%s, city=%s, district=%s",
-        registration_number,
-        province,
-        city,
-        district,
-    )
 
 
 def task(
@@ -65,6 +30,7 @@ def task(
     Args:
         slice: 本区间记录列表，每项为 dict，含 registration_number、address
         address_config: 地址解析配置（含数据库等）
+        region_data: 区域基础 JSON 解析结果
         logger: 日志对象
         thread_id: 线程编号
 
@@ -85,12 +51,23 @@ def task(
         with closing(SQLiteClient(address_config.database_path, address_config)) as db:
             for row in slice:
                 try:
-                    _process_single_address(
-                        row["registration_number"],
+                    province, city, district = parse_address_with_region_json(
                         row["address"],
                         region_data,
+                    )
+                    update_institution_province_city_district(
                         db,
-                        logger,
+                        row["registration_number"],
+                        province or "",
+                        city or "",
+                        district or "",
+                    )
+                    logger.debug(
+                        "  地址解析成功: registration_number=%s, province=%s, city=%s, district=%s",
+                        row["registration_number"],
+                        province,
+                        city,
+                        district,
                     )
                     success_count += 1
                 except Exception as e:

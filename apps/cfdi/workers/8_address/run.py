@@ -2,9 +2,9 @@
 
 提供 run 入口及执行逻辑（由 common.worker.worker_run 统一调度）：
 1. 加载配置和初始化
-2. 读取待解析记录
-3. 分解任务
-4. 加载区域基础 JSON 数据
+2. 加载区域基础 JSON 数据
+3. 读取待解析记录
+4. 分解任务
 5. 并发执行解析任务
 6. 结果汇总和统计
 """
@@ -44,9 +44,34 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     # endregion
 
-    # region 步骤2: 读取待解析记录
+    # region 步骤2: 加载区域基础 JSON 数据
 
-    logger.info("步骤2: 读取待解析记录")
+    logger.info("步骤2: 加载区域基础 JSON 数据")
+
+    json_path_str = (address_config.json_path or "").strip()
+    if not json_path_str:
+        logger.error("  [address] json_path 未配置，无法加载区域基础数据")
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    json_path = Path(json_path_str)
+    if not json_path.is_absolute():
+        # 相对路径时，默认相对于 apps/cfdi 目录
+        json_path = Path(__file__).resolve().parent.parent.parent / json_path
+
+    try:
+        region_data = load_region_json(json_path)
+    except Exception as e:  # noqa: BLE001
+        logger.error("  加载区域基础 JSON 失败: %s", e, exc_info=True)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+    logger.info("  区域基础 JSON 路径: %s", json_path)
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤3: 读取待解析记录
+
+    logger.info("步骤3: 读取待解析记录")
 
     address_success = 0
     address_error = 0
@@ -63,9 +88,9 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     # endregion
 
-    # region 步骤3: 分解任务
+    # region 步骤4: 分解任务
 
-    logger.info("步骤3: 分解任务")
+    logger.info("步骤4: 分解任务")
 
     if total_count > 0:
         task_ranges = split_tasks(total_count, thread_count, start_index=0)
@@ -79,23 +104,6 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("-" * 60)
 
     # endregion
-
-    # 加载地址解析所需的区域基础 JSON 数据
-    json_path_str = (address_config.json_path or "").strip()
-    if not json_path_str:
-        logger.error("  [address] json_path 未配置，无法加载区域基础数据")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": total_count}
-
-    json_path = Path(json_path_str)
-    if not json_path.is_absolute():
-        # 相对路径时，默认相对于 apps/cfdi 目录
-        json_path = Path(__file__).resolve().parent.parent.parent / json_path
-
-    try:
-        region_data = load_region_json(json_path)
-    except Exception as e:  # noqa: BLE001
-        logger.error("  加载区域基础 JSON 失败: %s", e, exc_info=True)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": total_count}
 
     # region 步骤5: 并发执行解析任务
 

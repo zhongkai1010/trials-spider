@@ -59,7 +59,7 @@ def count_candidates(
     - cn_match / cn_similarity 候选集：category="cn_pure", is_manual=0
     """
     rows = db.query(
-        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ? AND source = 'cde_trials' AND is_manual = ?",
+        f"SELECT COUNT(*) as count FROM {_TABLE} WHERE category = ? AND is_manual = ?",
         (category, is_manual),
     )
     if not rows:
@@ -109,7 +109,6 @@ def fetch_candidates_range(
         FROM {_TABLE}
         WHERE category = ?
           AND is_manual = ?
-          AND source = 'cde_trials'
         ORDER BY id
         LIMIT ? OFFSET ?
     """
