@@ -5,7 +5,35 @@
 """
 
 import queue
-from typing import Any, Dict
+from typing import Any, Dict, Optional, Tuple
+
+
+def _entry_key(name: str, raw_clean_name: str) -> Tuple[str, str]:
+    return (name, raw_clean_name)
+
+
+def _norm_str_or_none(value: object) -> Optional[str]:
+    s = str(value or "").strip()
+    return s or None
+
+
+def _safe_int(value: object) -> int:
+    """安全转 int；失败返回 0。"""
+    try:
+        if value is None:
+            return 0
+        s = str(value).strip()
+        if not s:
+            return 0
+        return int(s)
+    except Exception:
+        try:
+            s = str(value).strip()
+            if not s:
+                return 0
+            return int(s)
+        except Exception:
+            return 0
 
 
 def int_from_stats(stats: Dict[str, Any], key: str) -> int:

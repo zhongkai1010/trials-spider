@@ -102,7 +102,7 @@ def create_trials_standard_institutions_table(db: SQLiteClient, logger: logging.
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS trials_standard_institutions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
         clean_name TEXT,
         aliases TEXT,
         country TEXT,
@@ -112,7 +112,8 @@ def create_trials_standard_institutions_table(db: SQLiteClient, logger: logging.
         address TEXT,
         is_manual INTEGER NOT NULL DEFAULT 0,
         created_at TEXT DEFAULT (datetime('now')),
-        updated_at TEXT
+        updated_at TEXT,
+        UNIQUE (name, clean_name)
     )
     """
     table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
@@ -128,11 +129,12 @@ def create_trials_standard_institutions_table(db: SQLiteClient, logger: logging.
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 常用索引：名称（唯一）、地区组合
+    # 常用索引：名称+简称（唯一）、地区组合
     indexes = [
         (
-            "idx_tsi_name_unique",
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_tsi_name_unique ON trials_standard_institutions(name)",
+            "idx_tsi_name_clean_name_unique",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_tsi_name_clean_name_unique "
+            "ON trials_standard_institutions(name, clean_name)",
         ),
         (
             "idx_tsi_region",

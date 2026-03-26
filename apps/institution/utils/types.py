@@ -106,3 +106,14 @@ class CNMatchConfig(InstitutionConfig, DatabaseConfig):
     enabled: bool = True
     thread_count: int = 20
     standard_address_json_file: str = ""
+
+
+@dataclass
+class CNApiConfig(InstitutionConfig, DatabaseConfig):
+    """中文机构 API 配置 [cn_api] + [institution] + [database]."""
+
+    name: str = "中文机构 API"
+    log_filename: str = "cn_api.log"
+    enabled: bool = True
+    api_key: str = ""
+    api_url: str = ""

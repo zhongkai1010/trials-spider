@@ -75,8 +75,17 @@ def fetch_grouped_clean_names(
     *,
     category: str,
     is_manual: int,
+    min_count: int = 0,
 ) -> List[Dict[str, Any]]:
-    """按 clean_name 分组查询记录列表，返回每个分组的名称和数量。"""
+    """按 clean_name 分组查询记录列表，返回每个分组的名称和数量。
+
+    Args:
+        db: SQLite 客户端
+        category: 分类（如 cn_pure）
+        is_manual: 是否人工标记（0/1）
+        min_count: 分组最小条数（含边界），默认 0 表示不过滤
+    """
+    min_count_val = max(0, int(min_count))
     query_sql = f"""
         SELECT clean_name,
                COUNT(*) AS count
@@ -86,9 +95,10 @@ def fetch_grouped_clean_names(
           AND TRIM(COALESCE(clean_name, '')) != ''
           AND source = 'cde_trials'
         GROUP BY clean_name
+        HAVING COUNT(*) >= ?
         ORDER BY count DESC, clean_name
     """
-    rows = db.query(query_sql, (category, is_manual))
+    rows = db.query(query_sql, (category, is_manual, min_count_val))
     return rows if rows else []
 
 

@@ -42,21 +42,27 @@ def upsert_standard_institution(
     district: Optional[str] = None,
     address: Optional[str] = None,
 ) -> str:
-    """插入或更新 trials_standard_institutions（按 name 唯一）。
+    """插入或更新 trials_standard_institutions（按 name + clean_name 唯一）。
 
-    使用 INSERT ... ON CONFLICT(name) DO UPDATE：
-    - 若 name 不存在：插入新记录。
-    - 若 name 已存在且 is_manual=0：仅更新 province、city、district、address、updated_at。
-    - 若 name 已存在且 is_manual=1：不更新，视为跳过。
+    使用 INSERT ... ON CONFLICT(name, clean_name) DO UPDATE：
+    - 若 (name, clean_name) 不存在：插入新记录。
+    - 若 (name, clean_name) 已存在且 is_manual=0：仅更新 province、city、district、address、updated_at。
+    - 若 (name, clean_name) 已存在且 is_manual=1：不更新，视为跳过。
 
     Returns:
         "inserted" | "updated" | "skipped"：插入 / 更新了省市区 / 因 is_manual=1 未更新
     """
     n = (name or "").strip()
+    cn = (clean_name or "").strip()
     if not n:
         return "skipped"
 
-    existed = name_exists(db, name=n)
+    existed = bool(
+        db.query(
+            f"SELECT 1 FROM {_TABLE} WHERE name = ? AND clean_name = ? LIMIT 1",
+            (n, val(cn)),
+        )
+    )
     db.execute_and_commit(
         f"""
         INSERT INTO {_TABLE} (
@@ -65,7 +71,8 @@ def upsert_standard_institution(
             is_manual,
             updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-        ON CONFLICT(name) DO UPDATE SET
+        ON CONFLICT(name, clean_name) DO UPDATE SET
+            aliases = excluded.aliases,
             province = excluded.province,
             city = excluded.city,
             district = excluded.district,
@@ -75,7 +82,7 @@ def upsert_standard_institution(
         """,
         (
             n,
-            val(clean_name),
+            val(cn),
             val(aliases),
             val(country),
             val(province),
@@ -402,9 +409,7 @@ def fetch_all_standard_for_cn_match(
                 if isinstance(parsed, list):
                     aliases_list = [str(a).strip() for a in parsed if isinstance(a, str)]
             except Exception as e:
-                raise ValueError(
-                    f"aliases JSON 解析失败 (name={name!r}): {e}"
-                ) from e
+                raise ValueError(f"aliases JSON 解析失败 (name={name!r}): {e}") from e
 
         for raw_clean_name in aliases_list:
             if not raw_clean_name:

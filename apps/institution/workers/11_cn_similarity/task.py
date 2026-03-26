@@ -23,7 +23,8 @@ from database.trials_institution_names import fetch_candidates_range
 from database.trials_institution_similarity import insert_similarity_rows
 from utils.similarity import (
     DEFAULT_NUMERIC_TOKEN_MARKERS,
-    apply_numeric_consistency_penalty,
+    apply_cn_similarity_adjustments,
+    denoise_cn_institution_text,
     normalize_min_similarity_threshold,
     standard_name_pool_for_row,
 )
@@ -102,6 +103,7 @@ def task(
         insert_batch: list[tuple[object, ...]] = []
         batch_size = 200
         min_similarity = normalize_min_similarity_threshold(getattr(config, "min_similarity_to_insert", 0.0))
+        denoise_cache: dict[str, str] = {}
 
         for row in rows:
             try:
@@ -146,25 +148,40 @@ def task(
                 # 第一步：使用 token_set_ratio 取 Top-K 候选。
                 best_target = ""
                 best_score_01 = 0.0
+                # 相似度主链路：候选/标准先去噪 → rapidfuzz TopK → 数字一致性惩罚 → 前2字一致性加减分。
+                query = denoise_cn_institution_text(clean_name)
+                # choices 传 dict：key=原始标准名，value=去噪后的标准名。
+                # rapidfuzz 返回 (value, score, key)，我们用 key 取回原始标准名用于回填与后续处理。
+                choices: dict[str, str] = {}
+                for nm in name_pool:
+                    if nm in denoise_cache:
+                        choices[nm] = denoise_cache[nm]
+                        continue
+                    dn = denoise_cn_institution_text(nm)
+                    denoise_cache[nm] = dn
+                    choices[nm] = dn
                 top_matches = process.extract(
-                    clean_name,
-                    name_pool,
+                    query,
+                    choices,
                     scorer=fuzz.token_set_ratio,
                     limit=5,
                 )
                 # 第二步：对每个候选做数字强校验，不一致则降分。
                 best_score_raw = 0.0
                 for match in top_matches:
-                    candidate_name = str(match[0] or "").strip()
+                    candidate_name = str(match[2] or "").strip()
                     if not candidate_name:
                         continue
+                    # 对每个候选做原始相似度分数。
                     score_01_raw = float(match[1]) / 100.0
-                    score_01_adjusted = apply_numeric_consistency_penalty(
+                    # 对每个候选应用统一惩罚/加减分规则（便于后续扩展）。
+                    score_01_adjusted = apply_cn_similarity_adjustments(
                         score_01_raw,
                         clean_name,
                         candidate_name,
-                        token_markers=DEFAULT_NUMERIC_TOKEN_MARKERS,
+                        numeric_token_markers=DEFAULT_NUMERIC_TOKEN_MARKERS,
                     )
+                    # 更新最佳匹配。
                     if score_01_adjusted > best_score_raw:
                         best_score_raw = score_01_adjusted
                         best_target = candidate_name
@@ -174,6 +191,7 @@ def task(
                 else:
                     best_target = ""
 
+                # 如果最佳匹配不为空，则组装入库批次，攒满 batch_size 后统一写入。
                 if best_target:
                     # 根据目标名称回填目标标准机构的 id 与地区信息。
                     target_id, target_province, target_city, target_district = standard_region_by_name.get(

@@ -192,7 +192,8 @@ def task_apply_merged_aliases(
                 merged = normalize_aliases(list(aliases_norm) + list(names_to_add))
                 if merged == aliases_norm:
                     continue
-                aliases_json_new = json.dumps(merged, ensure_ascii=False)
+                merged_sorted = sorted(merged, key=lambda x: (len(str(x)), str(x)))
+                aliases_json_new = json.dumps(merged_sorted, ensure_ascii=False)
                 update_standard_aliases(
                     db,
                     standard_id=target_id,

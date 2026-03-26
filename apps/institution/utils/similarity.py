@@ -6,7 +6,46 @@ import re
 from collections import defaultdict
 from typing import Sequence
 
+# 数字语义标记（如 一/二/三）。
 DEFAULT_NUMERIC_TOKEN_MARKERS = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+
+# 相似度计算前的中文机构名称去噪关键字（硬编码）。
+DEFAULT_CN_SIMILARITY_NOISE_KEYWORDS = ["院", "市", "区", "保健院", "学院"]
+
+
+def denoise_cn_institution_text(
+    text: str | None,
+    *,
+    keywords: Sequence[str] | None = None,
+) -> str:
+    """去掉中文机构名称中用于相似度比较的“噪声词”。（硬编码关键词为默认值）
+
+    说明：
+    - 用于相似度计算前的预处理；对候选与标准名称应使用同一规则。
+    - 仅删除关键词本身，不做复杂同义替换。
+    - 若删除后变为空字符串，则回退为原始 trim 后的字符串，避免把有效名称清空。
+
+    Args:
+        text: 输入文本。
+        keywords: 关键词列表；为 None 时使用 DEFAULT_CN_SIMILARITY_NOISE_KEYWORDS。
+
+    Returns:
+        去噪后的字符串（trim 后）。
+    """
+    s = (text or "").strip()
+    if not s:
+        return ""
+    keys = list(keywords) if keywords is not None else DEFAULT_CN_SIMILARITY_NOISE_KEYWORDS
+    keys = [str(k).strip() for k in keys if str(k).strip()]
+    if not keys:
+        return s
+    # 按长度降序，避免短词先替换导致长词残留处理异常。
+    keys = sorted(set(keys), key=len, reverse=True)
+    result = s
+    for k in keys:
+        result = result.replace(k, "")
+    result = result.strip()
+    return result if result else s
 
 
 def build_cn_similarity_standard_indexes(
@@ -226,3 +265,171 @@ def apply_numeric_consistency_penalty(
         return max(0.0, min(1.0, x * 0.35))
     return max(0.0, min(1.0, x * 0.60))
 
+
+def _apply_numeric_consistency_penalty(
+    base_score_01: float,
+    source_name: str | None,
+    target_name: str | None,
+    *,
+    token_markers: Sequence[str] | None = None,
+) -> float:
+    """内部封装：数字一致性惩罚（供汇总函数调用）。"""
+    return apply_numeric_consistency_penalty(
+        base_score_01,
+        source_name,
+        target_name,
+        token_markers=token_markers,
+    )
+
+
+def apply_prefix2_consistency_adjustment(
+    base_score_01: float,
+    source_name: str | None,
+    target_name: str | None,
+    *,
+    prefix_len: int = 2,
+    boost: float = 0.05,
+    mismatch_multiplier: float = 0.90,
+) -> float:
+    """按前缀一致性对基础相似度分数做加/减分。
+
+    规则（仅当源和目标都至少 prefix_len 个字符时生效）：
+    - 前 prefix_len 个字符相同：加分（+boost，上限 1.0）
+    - 不相同：降分（乘 mismatch_multiplier，下限 0.0）
+
+    Args:
+        base_score_01: 基础相似度分数（0~1）。
+        source_name: 源名称。
+        target_name: 目标名称。
+        prefix_len: 前缀长度（默认 2）。
+        boost: 一致时加分值（默认 0.05）。
+        mismatch_multiplier: 不一致时乘数（默认 0.90）。
+
+    Returns:
+        调整后的分数（0~1）。
+    """
+    x = max(0.0, min(1.0, float(base_score_01)))
+    n = int(prefix_len) if prefix_len else 0
+    if n <= 0:
+        return x
+
+    s = (source_name or "").strip()
+    t = (target_name or "").strip()
+    if len(s) < n or len(t) < n:
+        return x
+
+    sp = s[:n]
+    tp = t[:n]
+    if sp == tp:
+        return max(0.0, min(1.0, x + float(boost)))
+    return max(0.0, min(1.0, x * float(mismatch_multiplier)))
+
+
+def _apply_prefix2_consistency_adjustment(
+    base_score_01: float,
+    source_name: str | None,
+    target_name: str | None,
+) -> float:
+    """内部封装：前2字一致性加减分（供汇总函数调用）。"""
+    return apply_prefix2_consistency_adjustment(
+        base_score_01,
+        source_name,
+        target_name,
+    )
+
+
+def apply_center_phrase_penalty(
+    base_score_01: float,
+    source_name: str | None,
+    target_name: str | None,
+    *,
+    penalty_multiplier: float = 0.85,
+) -> float:
+    """针对“中心”被误匹配为“中”的情况施加惩罚。
+
+    触发条件（按用户经验规则）：
+    - source 含 “中心”
+    - target 不含 “中心”
+    - target 含 “中”
+
+    Args:
+        base_score_01: 基础相似度分数（0~1）。
+        source_name: 源名称。
+        target_name: 目标名称。
+        penalty_multiplier: 触发时的乘数（默认 0.85）。
+
+    Returns:
+        惩罚后的分数（0~1）。
+    """
+    x = max(0.0, min(1.0, float(base_score_01)))
+    s = (source_name or "").strip()
+    t = (target_name or "").strip()
+    if not s or not t:
+        return x
+    if "中心" not in s:
+        return x
+    if "中心" in t:
+        return x
+    if "中" not in t:
+        return x
+    return max(0.0, min(1.0, x * float(penalty_multiplier)))
+
+
+def _apply_center_phrase_penalty(
+    base_score_01: float,
+    source_name: str | None,
+    target_name: str | None,
+) -> float:
+    """内部封装：“中心/中”短匹配惩罚（供汇总函数调用）。"""
+    return apply_center_phrase_penalty(
+        base_score_01,
+        source_name,
+        target_name,
+    )
+
+
+def apply_cn_similarity_adjustments(
+    base_score_01: float,
+    source_name: str | None,
+    target_name: str | None,
+    *,
+    numeric_token_markers: Sequence[str] | None = None,
+) -> float:
+    """汇总 cn_similarity 的各类惩罚/加减分规则，返回最终分数（0~1）。
+
+    说明：
+    - 该函数用于把多条规则集中管理，避免 task.py 逐个调用，便于后续追加新规则。
+    - 规则顺序（当前）：
+      1) 数字一致性惩罚
+      2) 前2字一致性加减分
+      3) “中心”被误匹配为“中”的惩罚
+
+    Args:
+        base_score_01: 基础相似度分数（0~1）。
+        source_name: 源名称。
+        target_name: 目标名称。
+        numeric_token_markers: 数字语义标记（如 一/二/三）；为 None 时不额外提取。
+
+    Returns:
+        调整后的分数（0~1）。
+    """
+    # 数字一致性惩罚。
+    x = _apply_numeric_consistency_penalty(
+        base_score_01,
+        source_name,
+        target_name,
+        token_markers=numeric_token_markers,
+    )
+    # 前2字一致性加减分。
+    x = _apply_prefix2_consistency_adjustment(
+        x,
+        source_name,
+        target_name,
+    )
+    # “中心”被误匹配为“中”的惩罚。
+    x = _apply_center_phrase_penalty(
+        x,
+        source_name,
+        target_name,
+    )
+    return max(0.0, min(1.0, float(x)))

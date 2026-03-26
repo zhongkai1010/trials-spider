@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import json
+from typing import Any
+
+from common.database import SQLiteClient
+from database.trials_standard_institutions import update_standard_aliases
 
 
 def parse_aliases_json(raw: object) -> list[str]:
@@ -58,4 +62,38 @@ def _to_int(x: object, default: int = 0) -> int:
             return int(str(x).strip() or default)
         except Exception:
             return default
+
+
+def build_standard_alias_index(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """构建标准表 aliases 精确索引：alias -> 标准记录。"""
+    index: dict[str, dict[str, Any]] = {}
+    for row in rows or []:
+        aliases = normalize_aliases(parse_aliases_json(row.get("aliases")))
+        if not aliases:
+            continue
+        for alias in aliases:
+            key = str(alias or "").strip()
+            if key and key not in index:
+                index[key] = dict(row)
+    return index
+
+
+def append_alias_to_standard(
+    db: SQLiteClient,
+    *,
+    standard_row: dict[str, Any],
+    alias_to_append: str,
+) -> int:
+    """把 clean_name 追加到标准表 aliases，存在则不更新。"""
+    standard_id = int(standard_row.get("id") or 0)
+    if standard_id <= 0:
+        return 0
+
+    aliases_old = normalize_aliases(parse_aliases_json(standard_row.get("aliases")))
+    merged = normalize_aliases(list(aliases_old) + [alias_to_append])
+    if merged == aliases_old:
+        return 0
+    merged_sorted = sorted(merged, key=lambda x: (len(str(x)), str(x)))
+    update_standard_aliases(db, standard_id=standard_id, aliases_json=json.dumps(merged_sorted, ensure_ascii=False))
+    return 1
 

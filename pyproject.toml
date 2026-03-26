@@ -24,6 +24,8 @@ dependencies = [
     "aiofiles",
     "setuptools",
     "ddddocr",
+    "openpyxl",
+    "openai",
 ]
 
 [tool.setuptools.packages.find]

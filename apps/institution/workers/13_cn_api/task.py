@@ -1,79 +1,62 @@
-"""中文机构 API 任务处理模块（基础结构）。
+"""中文机构 API 任务处理模块。"""
 
-当前仅提供可运行骨架，方便后续接入外部 API 并回写数据库。
-"""
+from __future__ import annotations
 
-import logging
-import threading
-from typing import Dict, Optional
+from typing import Any
 
-from common.database import DatabaseConfig, SQLiteClient
-from common.tqdm import create_tqdm
-from database.trials_institution_names import fetch_candidates_range
-from utils.config import CleansingConfig
+from common.database import SQLiteClient
+from database.trials_institution_names import update_names_by_clean_name_to_standard
+from utils.aliases import append_alias_to_standard
 
 
 def task(
-    start_idx: int,
-    end_idx: int,
-    thread_id: int,
-    config: CleansingConfig,
-    logger: logging.Logger,
+    db: SQLiteClient,
     *,
-    position: int = 0,
-    worker_name: str = "中文机构 API",
-    pbar_lock: Optional[threading.Lock] = None,
-) -> Dict[str, int]:
-    """处理指定区间的候选记录（基础骨架：不做更新，仅统计）。"""
-    _lock = pbar_lock if pbar_lock is not None else threading.Lock()
-    db_client: SQLiteClient | None = None
-    stats = {"processed": 0, "updated": 0, "skipped": 0, "error": 0}
-    total = end_idx - start_idx + 1
-    pbar = create_tqdm(
-        total=total,
-        desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
-        unit="条",
-        position=position,
-        leave=True,
-    )
+    item: dict[str, Any],
+    standard_alias_index: dict[str, dict[str, Any]],
+) -> dict[str, int]:
+    """处理单条 clean_name + api_data 并回写数据库。"""
+    stats = {
+        "processed": 1,
+        "matched": 0,
+        "alias_updated": 0,
+        "names_updated_rows": 0,
+        "skipped": 0,
+        "error": 0,
+    }
+    clean_name = str(item.get("clean_name") or "").strip()
+    api_data = item.get("api_data")
+    if not clean_name or not isinstance(api_data, dict):
+        stats["skipped"] += 1
+        return stats
 
-    try:
-        db_client = SQLiteClient(
-            config.database_path,
-            DatabaseConfig(use_wal_mode=config.use_wal_mode, create_if_not_exists=False),
-        )
-        rows = fetch_candidates_range(db_client, start_idx, total, category="cn_pure", is_manual=0)
-
-        for row in rows:
-            try:
-                _ = row  # TODO: 在这里调用外部 API 并回写数据库
-                stats["skipped"] += 1
-                stats["processed"] += 1
-            except Exception as e:
-                stats["error"] += 1
-                stats["processed"] += 1
-                logger.error(
-                    "CN_API 处理失败: id=%s, name=%s, error=%s",
-                    row.get("id"),
-                    row.get("name"),
-                    e,
-                    exc_info=True,
-                )
-            with _lock:
-                pbar.update(1)
-    except Exception as e:
-        logger.error(
-            "CN_API 子线程处理失败: start=%d end=%d, error=%s",
-            start_idx,
-            end_idx,
-            e,
-            exc_info=True,
-        )
+    full_name = str(api_data.get("full_name") or "").strip()
+    if not full_name:
         stats["error"] += 1
-    finally:
-        with _lock:
-            pbar.close()
-        if db_client is not None:
-            db_client.close()
-    return stats
+        return stats
 
+    standard_row = standard_alias_index.get(full_name)
+    if not standard_row:
+        stats["skipped"] += 1
+        return stats
+
+    stats["matched"] += 1
+    stats["alias_updated"] += append_alias_to_standard(
+        db,
+        standard_row=standard_row,
+        alias_to_append=clean_name,
+    )
+    n = update_names_by_clean_name_to_standard(
+        db,
+        old_clean_name=clean_name,
+        new_clean_name=str(standard_row.get("clean_name") or "").strip(),
+        country=str(standard_row.get("country") or "").strip(),
+        province=str(standard_row.get("province") or "").strip(),
+        city=str(standard_row.get("city") or "").strip(),
+        district=str(standard_row.get("district") or "").strip(),
+        address=str(standard_row.get("address") or "").strip(),
+        is_manual=1,
+        auto_commit=True,
+    )
+    stats["names_updated_rows"] += int(n)
+    return stats
