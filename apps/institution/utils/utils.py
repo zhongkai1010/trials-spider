@@ -8,6 +8,23 @@ import queue
 from typing import Any, Dict
 
 
+def int_from_stats(stats: Dict[str, Any], key: str) -> int:
+    """从 worker task 返回的字典中安全读取整型统计。
+
+    Args:
+        stats: task 返回的统计字典
+        key: 统计字段名（如 processed/updated/skipped/error）
+
+    Returns:
+        对应字段的 int 值；无法转换时返回 0。
+    """
+    v = stats.get(key, 0)
+    try:
+        return int(v) if v is not None else 0
+    except (TypeError, ValueError):
+        return 0
+
+
 def progress_updater(pbar: Any, progress_queue: Any, total_count: int) -> None:
     """
     进度更新线程函数，从队列中读取进度更新信号并更新进度条

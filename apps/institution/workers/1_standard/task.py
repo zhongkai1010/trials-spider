@@ -55,6 +55,99 @@ def _merge_entry_by_key(
     by_key[key] = item
 
 
+def _preprocess_standard_rows_merge_by_clean_name(
+    standard_rows: List[dict],
+) -> List[dict]:
+    """按 clean_name 预处理扩展条目列表, 合并 aliases 并移除多余条目.
+
+    背景:
+    - `standard_rows` 是扩展条目列表, 一条标准机构(name/clean_name)会被展开成多个 raw_clean_name 条目.
+    - 若存在多个不同 name 共享同一个 clean_name, 写库会产生多条标准机构记录, 影响后续匹配与维护.
+
+    规则:
+    - 以同一 clean_name 分组.
+    - 选取每组中第一条出现的 name 作为基准 name.
+    - 将同组其它 name 的 raw_clean_name 合并到基准 name 的条目中(去重保序).
+    - 仅保留基准 name 的条目, 移除同 clean_name 下其它 name 的条目.
+    """
+    # clean_name -> base_name
+    base_name_by_clean: dict[str, str] = {}
+    # clean_name -> merged raw_clean_name list (order-preserving)
+    merged_aliases_by_clean: dict[str, list[str]] = {}
+    # clean_name -> last non-empty location fields (best-effort)
+    merged_fields_by_clean: dict[str, dict[str, Optional[str]]] = {}
+
+    for it in standard_rows:
+        if not isinstance(it, dict):
+            continue
+        clean_name_val = str(it.get("clean_name") or "").strip()
+        name = str(it.get("name") or "").strip()
+        raw = str(it.get("raw_clean_name") or "").strip()
+        if not clean_name_val or not name:
+            continue
+
+        if clean_name_val not in base_name_by_clean:
+            base_name_by_clean[clean_name_val] = name
+            merged_aliases_by_clean[clean_name_val] = []
+            merged_fields_by_clean[clean_name_val] = {
+                "country": None,
+                "province": None,
+                "city": None,
+                "district": None,
+                "address": None,
+            }
+
+        if raw:
+            merged_aliases_by_clean[clean_name_val].append(raw)
+
+        fields = merged_fields_by_clean[clean_name_val]
+        v_country = _norm_str_or_none(it.get("country"))
+        v_province = _norm_str_or_none(it.get("province"))
+        v_city = _norm_str_or_none(it.get("city"))
+        v_district = _norm_str_or_none(it.get("district"))
+        v_address = _norm_str_or_none(it.get("address"))
+        if v_country is not None:
+            fields["country"] = v_country
+        if v_province is not None:
+            fields["province"] = v_province
+        if v_city is not None:
+            fields["city"] = v_city
+        if v_district is not None:
+            fields["district"] = v_district
+        if v_address is not None:
+            fields["address"] = v_address
+
+    # clean_name 分组的 aliases 做去重保序.
+    for clean_name_val, aliases in list(merged_aliases_by_clean.items()):
+        merged_aliases_by_clean[clean_name_val] = normalize_aliases(aliases + [clean_name_val])
+
+    # 只保留 base_name 的条目, 并把合并后的 raw_clean_name 展开回扩展条目格式.
+    by_key: Dict[tuple[str, str], dict] = {}
+    for clean_name_val, base_name in base_name_by_clean.items():
+        aliases = merged_aliases_by_clean.get(clean_name_val) or []
+        fields = merged_fields_by_clean.get(clean_name_val) or {}
+
+        for raw in aliases:
+            rr = str(raw or "").strip()
+            if not rr:
+                continue
+            key = _entry_key(base_name, rr)
+            if key in by_key:
+                continue
+            by_key[key] = {
+                "name": base_name,
+                "clean_name": clean_name_val,
+                "raw_clean_name": rr,
+                "country": fields.get("country"),
+                "province": fields.get("province"),
+                "city": fields.get("city"),
+                "district": fields.get("district"),
+                "address": fields.get("address"),
+            }
+
+    return list(by_key.values())
+
+
 def task_read_db(
     *,
     standard_config,
@@ -272,6 +365,9 @@ def task_write_db(
     """步骤5：写入 trials_standard_institutions（一次性预加载旧数据）。"""
 
     logger.info("步骤5: 写入 trials_standard_institutions（一次性预加载旧数据）")
+
+    # 关键点: 写库前按 clean_name 合并 aliases, 避免同 clean_name 对应多条标准机构记录.
+    standard_rows = _preprocess_standard_rows_merge_by_clean_name(standard_rows)
 
     dbw = SQLiteClient(standard_config.database_path, standard_config)
     inserted = 0

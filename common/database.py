@@ -185,7 +185,7 @@ class SQLiteClient:
             except sqlite3.OperationalError as e:
                 last_err = e
                 msg = str(e).lower()
-                if ("locked" in msg or "busy" in msg) and attempt < self.config.db_retry_delay - 1:
+                if ("locked" in msg or "busy" in msg) and attempt < self.config.db_max_retries - 1:
                     time.sleep(self.config.db_retry_delay)
                 else:
                     raise
@@ -236,7 +236,7 @@ class SQLiteClient:
             except sqlite3.OperationalError as e:
                 last_err = e
                 msg = str(e).lower()
-                if ("locked" in msg or "busy" in msg) and attempt < self.config.db_retry_delay - 1:
+                if ("locked" in msg or "busy" in msg) and attempt < self.config.db_max_retries - 1:
                     time.sleep(self.config.db_retry_delay)
                 else:
                     raise

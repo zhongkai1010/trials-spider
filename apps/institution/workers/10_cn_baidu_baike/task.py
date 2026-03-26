@@ -20,7 +20,7 @@ from common.browser_sync import create_browser, create_browser_context, create_b
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 from database.trials_standard_institutions import get_standard_by_alias
-from utils.config import CnBaiduBaikeConfig
+from utils.config import CNBaiduBaikeConfig
 from utils.page_baidu_baike import get_matched_name_from_page
 
 
@@ -28,7 +28,7 @@ def task(
     start_idx: int,
     end_idx: int,
     thread_id: int,
-    config: CnBaiduBaikeConfig,
+    config: CNBaiduBaikeConfig,
     logger: logging.Logger,
     *,
     groups: Sequence[Dict[str, object]] | None = None,

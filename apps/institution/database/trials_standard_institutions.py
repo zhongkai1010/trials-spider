@@ -143,20 +143,29 @@ def update_standard_aliases(
     *,
     standard_id: int,
     aliases_json: Optional[str],
+    auto_commit: bool = True,
 ) -> None:
     """按 id 更新 trials_standard_institutions 的 aliases 字段。
 
     调用方负责构造去重后的 JSON 字符串。
+
+    Args:
+        db: SQLite 客户端
+        standard_id: 标准机构主键
+        aliases_json: 去重后的 aliases JSON 字符串
+        auto_commit: 为 False 时仅执行 UPDATE，由调用方在同一连接上 commit/rollback
     """
-    db.execute_and_commit(
-        f"""
+    sql = f"""
         UPDATE {_TABLE}
         SET aliases = ?,
             updated_at = datetime('now')
         WHERE id = ?
-        """,
-        (aliases_json, standard_id),
-    )
+        """
+    params = (aliases_json, standard_id)
+    if auto_commit:
+        db.execute_and_commit(sql, params)
+    else:
+        db.execute(sql, params)
 
 
 def get_standard_aliases_by_id(db: SQLiteClient, *, standard_id: int) -> Optional[str]:
@@ -173,6 +182,34 @@ def get_standard_aliases_by_id(db: SQLiteClient, *, standard_id: int) -> Optiona
     if aliases_raw is None:
         return None
     return str(aliases_raw)
+
+
+def get_standard_by_id(
+    db: SQLiteClient,
+    *,
+    standard_id: int,
+) -> Optional[dict]:
+    """按 id 查询 trials_standard_institutions, 返回 cn_classification 需要的字段。"""
+    if standard_id <= 0:
+        return None
+    rows = db.query(
+        f"""
+        SELECT
+            id,
+            clean_name,
+            aliases,
+            country,
+            province,
+            city,
+            district,
+            address
+        FROM {_TABLE}
+        WHERE id = ?
+        LIMIT 1
+        """,
+        (standard_id,),
+    )
+    return rows[0] if rows else None
 
 
 def find_address_by_clean_name(
@@ -224,6 +261,21 @@ def fetch_all_standard_institutions(db: SQLiteClient) -> list[dict]:
         FROM {_TABLE}
         """
     )
+
+
+def fetch_standards_by_id_map(db: SQLiteClient) -> dict[int, dict]:
+    """加载 trials_standard_institutions 全表，以主键 id 为键建立字典（供内存查找）。"""
+    rows = fetch_all_standard_institutions(db) or []
+    out: dict[int, dict] = {}
+    for r in rows:
+        rid = r.get("id")
+        if rid is None:
+            continue
+        try:
+            out[int(rid)] = dict(r)
+        except (TypeError, ValueError):
+            continue
+    return out
 
 
 def fetch_all_standard_clean_names(db: SQLiteClient) -> list[str]:

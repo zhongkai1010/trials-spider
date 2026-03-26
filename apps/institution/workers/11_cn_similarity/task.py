@@ -27,14 +27,14 @@ from utils.similarity import (
     normalize_min_similarity_threshold,
     standard_name_pool_for_row,
 )
-from utils.types import CnSimilarityConfig
+from utils.types import CNSimilarityConfig
 
 
 def task(
     start_idx: int,
     end_idx: int,
     thread_id: int,
-    config: CnSimilarityConfig,
+    config: CNSimilarityConfig,
     logger: logging.Logger,
     *,
     standard_clean_names_all: list[str],
@@ -101,9 +101,7 @@ def task(
         #  target_id)
         insert_batch: list[tuple[object, ...]] = []
         batch_size = 200
-        min_similarity = normalize_min_similarity_threshold(
-            getattr(config, "min_similarity_to_insert", 0.0)
-        )
+        min_similarity = normalize_min_similarity_threshold(getattr(config, "min_similarity_to_insert", 0.0))
 
         for row in rows:
             try:

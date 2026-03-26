@@ -15,9 +15,10 @@ from common.database import load_database_config
 from .types import (
     CDEConfig,
     CleansingConfig,
-    CnBaiduBaikeConfig,
+    CNBaiduBaikeConfig,
+    CNClassificationConfig,
     CNMatchConfig,
-    CnSimilarityConfig,
+    CNSimilarityConfig,
     CTRConfig,
     InstitutionConfig,
     StandardConfig,
@@ -282,7 +283,7 @@ def load_cn_match_config(
 def load_cn_similarity_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> CnSimilarityConfig:
+) -> CNSimilarityConfig:
     """从 ConfigParser 加载 [cn_similarity] + [institution] + [database] 配置."""
     institution_cfg = load_institution_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -292,17 +293,12 @@ def load_cn_similarity_config(
     enabled = config.getboolean("cn_similarity", "enabled", fallback=True)
     thread_count = config.getint("cn_similarity", "thread_count", fallback=20)
     min_similarity_to_insert = config.getfloat("cn_similarity", "min_similarity_to_insert", fallback=0.0)
-    similarity_followup_above = config.getfloat(
-        "cn_similarity", "similarity_followup_above", fallback=0.0
-    )
-    similarity_use_province_bucket = config.getboolean(
-        "cn_similarity", "similarity_use_province_bucket", fallback=True
-    )
+    similarity_use_province_bucket = config.getboolean("cn_similarity", "similarity_use_province_bucket", fallback=True)
     similarity_fallback_all_when_bucket_empty = config.getboolean(
         "cn_similarity", "similarity_fallback_all_when_bucket_empty", fallback=True
     )
 
-    similarity_config = CnSimilarityConfig(
+    similarity_config = CNSimilarityConfig(
         **asdict(institution_cfg),
         **asdict(db_cfg),
         name=name,
@@ -310,7 +306,6 @@ def load_cn_similarity_config(
         enabled=enabled,
         thread_count=thread_count,
         min_similarity_to_insert=min_similarity_to_insert,
-        similarity_followup_above=similarity_followup_above,
         similarity_use_province_bucket=similarity_use_province_bucket,
         similarity_fallback_all_when_bucket_empty=similarity_fallback_all_when_bucket_empty,
     )
@@ -322,10 +317,6 @@ def load_cn_similarity_config(
         logger.info(
             "  最小写入相似度阈值 min_similarity_to_insert: %.4f (0.0~1.0; 0.0=不过滤)",
             similarity_config.min_similarity_to_insert,
-        )
-        logger.info(
-            "  后续处理阈值 similarity_followup_above: %.4f (相似度>该值视为后续需处理; 0.0=不按此项区分)",
-            similarity_config.similarity_followup_above,
         )
         logger.info(
             "  按省+市分桶 similarity_use_province_bucket: %s",
@@ -341,7 +332,7 @@ def load_cn_similarity_config(
 def load_cn_baidu_baike_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> CnBaiduBaikeConfig:
+) -> CNBaiduBaikeConfig:
     """从 ConfigParser 加载 [cn_baidu_baike] + [institution] + [database] 配置."""
     institution_cfg = load_institution_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -354,7 +345,7 @@ def load_cn_baidu_baike_config(
     web_url = config.get("cn_baidu_baike", "web_url", fallback="")
     ignore_file = config.get("cn_baidu_baike", "ignore_file", fallback="")
 
-    cn_baidu_baike_config = CnBaiduBaikeConfig(
+    cn_baidu_baike_config = CNBaiduBaikeConfig(
         **asdict(institution_cfg),
         **asdict(db_cfg),
         **asdict(browser_cfg),
@@ -378,29 +369,29 @@ def load_cn_baidu_baike_config(
 def load_cn_classification_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> CleansingConfig:
+) -> CNClassificationConfig:
     """从 ConfigParser 加载 [cn_classification] + [institution] + [database] 配置."""
     institution_cfg = load_institution_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
     name = config.get("cn_classification", "name", fallback="中文机构分类")
-    log_filename = config.get("cn_classification", "log_filename", fallback="cn_classification.log")
     enabled = config.getboolean("cn_classification", "enabled", fallback=True)
     thread_count = config.getint("cn_classification", "thread_count", fallback=20)
+    similarity_followup_above = config.getfloat("cn_classification", "similarity_followup_above", fallback=0.0)
 
-    cleansing_config = CleansingConfig(
+    cleansing_config = CNClassificationConfig(
         **asdict(institution_cfg),
         **asdict(db_cfg),
         name=name,
-        log_filename=log_filename,
         enabled=enabled,
         thread_count=thread_count,
+        similarity_followup_above=similarity_followup_above,
     )
     if logger:
         logger.info("  任务名称: %s", cleansing_config.name)
-        logger.info("  日志文件名: %s", cleansing_config.log_filename)
         logger.info("  启用状态: %s", cleansing_config.enabled)
         logger.info("  并发线程数: %d", cleansing_config.thread_count)
+        logger.info("  相似度归类阈值 similarity_followup_above: %.4f", cleansing_config.similarity_followup_above)
     return cleansing_config
 
 

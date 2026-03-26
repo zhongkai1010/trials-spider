@@ -300,6 +300,66 @@ def bulk_update_by_clean_name(
         return 0
 
 
+def update_names_by_clean_name_to_standard(
+    db: SQLiteClient,
+    *,
+    old_clean_name: str,
+    new_clean_name: str,
+    country: Optional[str],
+    province: Optional[str],
+    city: Optional[str],
+    district: Optional[str],
+    address: Optional[str],
+    is_manual: int = 1,
+    auto_commit: bool = True,
+) -> int:
+    """把 trials_institution_names 中某个 clean_name 的记录同步到标准机构字段，并置 is_manual=1.
+
+    过滤条件:
+    - clean_name = old_clean_name
+    - is_manual = 0
+
+    Args:
+        auto_commit: 为 False 时仅执行 UPDATE，由调用方在同一连接上 commit/rollback
+
+    Returns:
+        受影响行数
+    """
+    o = (old_clean_name or "").strip()
+    if not o:
+        return 0
+    n = (new_clean_name or "").strip()
+    if not n:
+        return 0
+
+    sql = f"""
+        UPDATE {_TABLE}
+        SET
+            clean_name = ?,
+            country = ?,
+            province = ?,
+            city = ?,
+            district = ?,
+            address = ?,
+            is_manual = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE clean_name = ?
+          AND is_manual = 0
+        """
+    params = (n, country, province, city, district, address, is_manual, o)
+    if auto_commit:
+        db.execute_and_commit(sql, params)
+    else:
+        db.execute(sql, params)
+    rows = db.query("SELECT changes() AS n")
+    if not rows:
+        return 0
+    try:
+        return int(rows[0].get("n") or 0)
+    except (TypeError, ValueError, KeyError):
+        return 0
+
+
 def upsert_trials_institution_name(
     db: SQLiteClient,
     name: str,
