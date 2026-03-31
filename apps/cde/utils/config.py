@@ -40,13 +40,13 @@ def load_scraper_config(config: ConfigParser) -> ScraperConfig:
     browser_config["max_refresh_retries"] = config.getint("scraper", "max_refresh_retries", fallback=5)
     max_pages = config.getint("scraper", "max_pages", fallback=-1)
     thread_count = config.getint("scraper", "thread_count", fallback=10)
-    save_dir = config.get("scraper", "save_dir", fallback="D:/projects/spider-trials/data/cde")
+    save_dir = config.get("scraper", "save_dir", fallback="D:/projects/trials-spider/data/cde")
     file_batch_size = max(1, config.getint("scraper", "file_batch_size", fallback=100))
     name = config.get("scraper", "name")
     status_file = config.get(
         "scraper",
         "status_file",
-        fallback="D:/projects/spider-trials/data/cde/update_status.json",
+        fallback="D:/projects/trials-spider/data/cde/update_status.json",
     )
     # url 字段已不再使用，代码中直接使用 CDE_TARGET_URL 常量
     # 这里保留一个占位值以满足 ScraperConfig 类型要求
@@ -66,7 +66,7 @@ def load_parser_config(config: ConfigParser) -> Dict[str, Any]:
     """从 ConfigParser 加载解析配置（parser、database）。"""
     name = config.get("parser", "name")
     parser_dir_str = config.get("parser", "parser_dir", fallback="")
-    ignore_file_str = config.get("parser", "ignore_file", fallback="D:\\projects\\spider-trials\\data\\cde\\.ignore")
+    ignore_file_str = config.get("parser", "ignore_file", fallback="D:\\projects\\trials-spider\\data\\cde\\.ignore")
     thread_count = max(1, config.getint("parser", "thread_count", fallback=1))
     db_batch_size = max(1, config.getint("parser", "db_batch_size", fallback=100))
     file_batch_size = max(1, config.getint("parser", "file_batch_size", fallback=100))
@@ -195,11 +195,11 @@ def load_update_config(config: ConfigParser) -> Dict[str, Any]:
     name = config.get("update", "name", fallback="滚动更新")
     max_count = config.getint("update", "max_count", fallback=8000)
     thread_count = max(1, config.getint("update", "thread_count", fallback=1))
-    save_dir = config.get("update", "save_dir", fallback="D:/projects/spider-trials/data/cde")
+    save_dir = config.get("update", "save_dir", fallback="D:/projects/trials-spider/data/cde")
     status_file = config.get(
         "update",
         "status_file",
-        fallback="D:/projects/spider-trials/data/cde/update_status.json",
+        fallback="D:/projects/trials-spider/data/cde/update_status.json",
     )
     growth_factor = config.getfloat("update", "growth_factor", fallback=1.2)
     file_batch_size = max(1, config.getint("update", "file_batch_size", fallback=100))
@@ -226,16 +226,16 @@ def load_update_config(config: ConfigParser) -> Dict[str, Any]:
 def load_archive_config(config: ConfigParser) -> Dict[str, Any]:
     """从 ConfigParser 加载数据归档 worker 配置（archive、database）。"""
     name = config.get("archive", "name", fallback="数据归档")
-    download_path = config.get("archive", "download_path", fallback="D:/projects/spider-trials/data/cde")
+    download_path = config.get("archive", "download_path", fallback="D:/projects/trials-spider/data/cde")
     compare_path = config.get(
         "archive",
         "compare_path",
-        fallback="D:/projects/spider-trials/data/cde_compare",
+        fallback="D:/projects/trials-spider/data/cde_compare",
     )
     status_file = config.get(
         "archive",
         "status_file",
-        fallback="D:/projects/spider-trials/data/cde/archive_status.json",
+        fallback="D:/projects/trials-spider/data/cde/archive_status.json",
     )
     database_path_str = config.get("database", "database_path", fallback="")
     create_if_not_exists = config.getboolean("database", "create_if_not_exists", fallback=True)

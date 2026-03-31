@@ -50,7 +50,7 @@ def parse_config_to_dict(config: configparser.ConfigParser) -> Dict[str, Dict[st
         {
             'log': {
                 'level': 'INFO',
-                'log_dir': 'D:\\projects\\spider-trials\\logs'
+                'log_dir': 'D:\\projects\\trials-spider\\logs'
             },
             'browser': {
                 'headless': True,
@@ -127,7 +127,7 @@ def load_config_file_to_dict(config_path: Path, encoding: str = "utf-8") -> Dict
         >>> result = load_config_file_to_dict('config.ini')
         >>> print(result)
         {
-            'log': {'level': 'INFO', 'log_dir': 'D:\\projects\\spider-trials\\logs'},
+            'log': {'level': 'INFO', 'log_dir': 'D:\\projects\\trials-spider\\logs'},
             'browser': {'headless': True}
         }
     """

@@ -216,7 +216,7 @@ async def _run_async(logger: Any, config: ConfigParser) -> Dict[str, Any]:
             Path(cfg.status_file)
             if cfg.status_file
             else Path(
-                "D:/projects/spider-trials/data/cde/update_status.json",
+                "D:/projects/trials-spider/data/cde/update_status.json",
             )
         )
         logger.info("  使用状态文件: %s", status_file)
