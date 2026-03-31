@@ -75,15 +75,44 @@ def truncate_before_clinical_trial_center(text: str) -> str:
     return text
 
 
+def apply_separator_center(text: str) -> str:
+    """按最后一次出现的「中心」分割, 只保留分隔符及其之前部分.
+
+    与 `apply_separator_hospital` 类似: 用于去掉「中心」之后的科室/院区等尾缀.
+    含半角或全角左括号时本步不处理, 交由括号相关步骤统一处理.
+    若最后一次「中心」之后的文本以「医院」开头（如「中心医院分院」）, 视为机构名整体, 本步不裁剪.
+
+    示例:
+    - "北京大学医学中心医院分院" -> "北京大学医学中心医院分院" (「中心」后紧跟「医院」, 本步不处理)
+    - "某某医疗中心门诊部" -> "某某医疗中心"
+    - "三亚中心医院(海南省第三人民医院)" -> 原样返回 (含括号不在此步处理)
+    - "北京协和医院" -> "北京协和医院" (不含「中心」时保持不变)
+
+    Args:
+        text: 输入字符串.
+
+    Returns:
+        str: 截断后的字符串.
+    """
+    if not text or "中心" not in text:
+        return text
+    if "(" in text or "（" in text:
+        return text
+    parts = text.rsplit("中心", 1)
+    if len(parts) == 2 and parts[1].startswith("医院"):
+        return text
+    return parts[0] + "中心"
+
+
 def apply_separator_hospital(text: str) -> str:
     """按“医院”分割取首段 + 分隔符, 并处理紧跟的右括号.
 
     特殊规则:
-    - 若文本中包含“中心”, 视为整体实体, 跳过本步裁剪
+    - 若文本中含“中心”, 本步不处理（避免与“中心”类机构名冲突）.
 
     示例:
     - "上海市第一人民医院分院" -> "上海市第一人民医院"
-    - "北京大学医学中心医院分院" -> "北京大学医学中心医院分院" (因含“中心”不裁剪)
+    - "北京大学医学中心医院分院" -> "北京大学医学中心医院分院" (因含“中心”本步不处理)
     - "蚌埠医学院第一附属医院(蚌埠医学院附属肿瘤医院)" -> 原样返回 (因含括号不在此步处理)
     - "协和门诊部" -> "协和门诊部" (不含“医院”时保持不变)
     """
@@ -91,7 +120,7 @@ def apply_separator_hospital(text: str) -> str:
         return text
     if "中心" in text:
         return text
-    # 含括号的情况交由 truncate_parenthetical_hospital_suffix 统一处理, 本步直接跳过
+    # 含括号的情况交由后续括号截断步骤处理, 本步直接跳过
     if "(" in text or "（" in text:
         return text
     parts = text.rsplit("医院", 1)
@@ -150,9 +179,10 @@ def clean_cn_pure_name(clean_name: str) -> str:
       1. 去掉所有空白字符
       2. “○” 规范为 “〇”
       3. 针对“药物临床试验中心 / 临床试验中心”做截断
-      4. 按“医院”截断尾部科室/附属信息（含“中心”或括号的情况部分跳过）
-      5. 根据括号内文本长度决定是否按第一个括号截断
-      6. 再次按“医院”截断, 清理括号处理后可能残留的尾缀
+      4. 按最后一次“中心”截断尾部科室/院区等（含括号时本步跳过）
+      5. 按“医院”截断尾部科室/附属信息（含「中心」或括号时本步跳过）
+      6. 根据括号内文本长度决定是否按第一个括号截断
+      7. 再次按“医院”截断, 清理括号处理后可能残留的尾缀（含「中心」时本步同样跳过）
     - 若以上步骤得到空字符串（或仅空白）, 则退回为入参 `clean_name` 原文, 避免丢名.
 
     示例:
@@ -174,11 +204,13 @@ def clean_cn_pure_name(clean_name: str) -> str:
     result = normalize_special_symbols(result)
     # 3. 临床试验中心截断
     result = truncate_before_clinical_trial_center(result)
-    # 4. 按“医院”分割取首段 + 分隔符（含“中心”或括号的情况会跳过）
+    # 4. 按最后一次“中心”分割取前段 + “中心”
+    result = apply_separator_center(result)
+    # 5. 按“医院”分割取首段 + 分隔符（含「中心」或括号时本步跳过）
     result = apply_separator_hospital(result)
-    # 5. 若存在括号, 在第一个括号处（视括号内文本长度）截断为括号前部分
+    # 6. 若存在括号, 在第一个括号处（视括号内文本长度）截断为括号前部分
     result = truncate_at_first_parenthesis(result)
-    # 6. 再次按“医院”分割取首段, 去掉括号处理后可能残留的尾缀
+    # 7. 再次按“医院”分割取首段, 去掉括号处理后可能残留的尾缀（含「中心」时本步跳过）
     result = apply_separator_hospital(result)
     if not (result or "").strip():
         return clean_name

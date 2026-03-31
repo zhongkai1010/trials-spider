@@ -2,11 +2,12 @@
 
 职责：
 1. 加载配置和初始化
-2. 预加载 trials_standard_institutions 的名称, 并按标准机构 province+city 分桶
-3. 获取候选记录总数（trials_institution_names: category=cn_pure 且 is_manual=0）
-4. 根据线程数和处理条数划分任务范围
-5. 开启多线程池按任务范围处理
-6. 汇总结果
+2. 清空 trials_institution_similarity 表
+3. 预加载 trials_standard_institutions 的名称, 并按标准机构 province+city 分桶
+4. 获取候选记录总数（trials_institution_names: category=cn_pure 且 is_manual=0）
+5. 根据线程数和处理条数划分任务范围
+6. 开启多线程池按任务范围处理
+7. 汇总结果
 """
 
 import logging
@@ -20,6 +21,7 @@ from common.log import load_log_config, remove_console_handlers, restore_handler
 from common.thread import split_tasks
 from common.worker import worker_run
 from database.trials_institution_names import count_candidates
+from database.trials_institution_similarity import clear_trials_institution_similarity
 from database.trials_standard_institutions import fetch_all_standard_names_with_region_and_id
 from utils.config import load_cn_similarity_config
 from utils.similarity import build_cn_similarity_standard_indexes
@@ -49,9 +51,33 @@ def _run(
 
     # endregion
 
-    # region 步骤2: 获取需要处理的记录总数
+    # region 步骤2: 清空 trials_institution_similarity
 
-    logger.info("步骤2: 预加载 standard 名称与地区信息")
+    logger.info("步骤2: 清空 trials_institution_similarity 数据")
+    db = SQLiteClient(similarity_config.database_path, similarity_config)
+    try:
+        cleared = clear_trials_institution_similarity(db)
+        logger.info("  已清空记录数: %d", cleared)
+    except Exception as e:
+        logger.error("  清空失败: %s", e)
+        try:
+            db.close()
+        except Exception:
+            pass
+        return {"ok": False, "total": 0, "processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤3: 预加载 standard 名称与地区信息
+
+    logger.info("步骤3: 预加载 standard 名称与地区信息")
     db = SQLiteClient(similarity_config.database_path, similarity_config)
     try:
         standard_pairs = fetch_all_standard_names_with_region_and_id(db)
@@ -93,9 +119,9 @@ def _run(
 
     # endregion
 
-    # region 步骤3: 获取候选记录总数（cn_pure & is_manual=0）
+    # region 步骤4: 获取候选记录总数（cn_pure & is_manual=0）
 
-    logger.info("步骤3: 获取候选记录总数（category=cn_pure 且 is_manual=0）")
+    logger.info("步骤4: 获取候选记录总数（category=cn_pure 且 is_manual=0）")
     db = SQLiteClient(similarity_config.database_path, similarity_config)
     try:
         total_rows = count_candidates(db, category="cn_pure", is_manual=0)
@@ -120,9 +146,9 @@ def _run(
 
     # endregion
 
-    # region 步骤4: 根据线程数和处理条数划分任务范围
+    # region 步骤5: 根据线程数和处理条数划分任务范围
 
-    logger.info("步骤4: 根据线程数和处理条数划分任务范围")
+    logger.info("步骤5: 根据线程数和处理条数划分任务范围")
     thread_count = max(1, similarity_config.thread_count)
     logger.info("  线程数: %d", thread_count)
 
@@ -135,9 +161,9 @@ def _run(
 
     # endregion
 
-    # region 步骤5: 开启多线程池按任务范围处理
+    # region 步骤6: 开启多线程池按任务范围处理
 
-    logger.info("步骤5: 开启多线程池按任务范围处理")
+    logger.info("步骤6: 开启多线程池按任务范围处理")
     worker_name = getattr(similarity_config, "name", "") or "中文相似度匹配"
     remove_console_handlers(logger)
 
@@ -180,9 +206,9 @@ def _run(
 
     # endregion
 
-    # region 步骤6: 汇总结果
+    # region 步骤7: 汇总结果
 
-    logger.info("步骤6: 汇总结果")
+    logger.info("步骤7: 汇总结果")
     logger.info("  总处理条数: %d", total_rows)
     logger.info("  处理: %d", processed)
     logger.info("  写入相似度: %d", inserted)
