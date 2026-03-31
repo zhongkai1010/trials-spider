@@ -1,9 +1,9 @@
 ---
-name: spider-trials-python-code-style
-description: Enforce Python code style rules (docstrings, parameter docs, region blocks, flat control flow) in spider-trials.
+name: trials-spider-python-code-style
+description: Enforce Python code style rules (docstrings, parameter docs, region blocks, flat control flow) in trials-spider.
 ---
 
-# spider-trials Python 代码规范 Skill
+# trials-spider Python 代码规范 Skill
 
 用于约束该仓库中 Python 工具函数/模块的代码写法，重点提升可读性与一致性。
 

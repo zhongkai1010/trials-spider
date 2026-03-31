@@ -38,7 +38,7 @@ def load_cde_config(
     target_url = config.get(
         "cde", "target_url", fallback="http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml"
     )
-    download_dir = config.get("cde", "download_dir", fallback="D:/projects/spider-trials/data/cde")
+    download_dir = config.get("cde", "download_dir", fallback="D:/projects/trials-spider/data/cde")
     save_dir = config.get("cde", "save_dir", fallback="D:/药物临床试验登记与信息公示平台")
     status_file = config.get("cde", "status_file", fallback="status.json")
     cde_config = CDEConfig(

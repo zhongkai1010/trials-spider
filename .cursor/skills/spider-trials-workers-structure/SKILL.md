@@ -1,11 +1,11 @@
 ---
-name: spider-trials-workers-structure
-description: Define worker structure, naming, run/task responsibilities, logging, threading patterns, and app-level utils modules for worker helpers in spider-trials. Use when creating or modifying worker modules under apps/*/workers.
+name: trials-spider-workers-structure
+description: Define worker structure, naming, run/task responsibilities, logging, threading patterns, and app-level utils modules for worker helpers in trials-spider. Use when creating or modifying worker modules under apps/*/workers.
 ---
 
-# spider-trials workers 结构与命名规范 Skill
+# trials-spider workers 结构与命名规范 Skill
 
-本 Skill 用于指导在 spider-trials 仓库中新增或修改 `apps/*/workers/*` 相关代码时的统一结构、命名和职责划分，保证各应用 worker 风格一致、易维护。
+本 Skill 用于指导在 trials-spider 仓库中新增或修改 `apps/*/workers/*` 相关代码时的统一结构、命名和职责划分，保证各应用 worker 风格一致、易维护。
 
 ## Quick start
 
@@ -195,7 +195,7 @@ logger.info("步骤2: 获取总页数")
 
 ## 适用范围与触发条件
 
-当在 spider-trials 仓库中：
+当在 trials-spider 仓库中：
 
 - 新增一个 worker（例如新的抓取器、解析器等）。
 - 调整现有 worker 的结构、命名或并发模式。

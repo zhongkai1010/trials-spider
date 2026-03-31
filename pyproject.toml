@@ -3,7 +3,7 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "spider-trials"
+name = "trials-spider"
 version = "0.1.0"
 description = "临床试验数据采集和解析工具"
 requires-python = ">=3.9"

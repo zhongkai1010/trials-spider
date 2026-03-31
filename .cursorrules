@@ -1,4 +1,4 @@
-# 项目代码生成/修改约束（spider-trials）
+# 项目代码生成/修改约束（trials-spider）
 
 ## 1. 基础代码风格
 
@@ -185,7 +185,7 @@ total_processed += 1
   - 每个表的 CRUD 操作函数应放在对应的表文件中（如 `database/institution.py` 包含所有 `cfdi_institutions` 表的操作函数）。
 
 ### 3.4 数据库操作优先使用 MCP
-- 在 Cursor/Agent 会话中执行**数据库相关操作**（查表结构、查数据、建表、改表、执行 DDL/DML 等）时，应**优先使用项目已配置的 MCP SQLite 服务**（`.cursor/mcp.json` 中的 `mcp-sqlite-spider-cde`、`mcp-sqlite-spider-ctr`、`mcp-sqlite-spider-cfdi`、`mcp-sqlite-spider-trials` 等），通过对应 MCP 的 `read_query`、`write_query`、`list_tables`、`describe_table`、`create_table` 等工具完成，而不是优先编写一次性 Python 脚本或让用户自行执行 SQL。
+- 在 Cursor/Agent 会话中执行**数据库相关操作**（查表结构、查数据、建表、改表、执行 DDL/DML 等）时，应**优先使用项目已配置的 MCP SQLite 服务**（`.cursor/mcp.json` 中的 `mcp-sqlite-spider-cde`、`mcp-sqlite-spider-ctr`、`mcp-sqlite-spider-cfdi`、`mcp-sqlite-trials-spider` 等），通过对应 MCP 的 `read_query`、`write_query`、`list_tables`、`describe_table`、`create_table` 等工具完成，而不是优先编写一次性 Python 脚本或让用户自行执行 SQL。
 - 仅在 MCP 不可用（如工具未加载、目标库未配置）或必须与业务代码同进程（如 run/task 内的正式流程）时，再使用 `common.sqlite.SQLiteClient` 或项目内 database 模块。
 
 ### 3.5 建表与改表时的字段顺序

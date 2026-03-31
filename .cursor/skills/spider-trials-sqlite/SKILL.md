@@ -1,11 +1,11 @@
 ---
-name: spider-trials-sqlite
-description: Standardize SQLite usage, table design, audit fields, and MCP SQLite tools for spider-trials. Use when designing tables, writing SQL, or accessing SQLite databases in this repo.
+name: trials-spider-sqlite
+description: Standardize SQLite usage, table design, audit fields, and MCP SQLite tools for trials-spider. Use when designing tables, writing SQL, or accessing SQLite databases in this repo.
 ---
 
-# spider-trials SQLite 使用与建表规范 Skill
+# trials-spider SQLite 使用与建表规范 Skill
 
-本 Skill 用于指导在 spider-trials 仓库中使用 SQLite（包括建表、字段设计、读写方式）以及在 Cursor 中通过 MCP 工具访问数据库时的统一规范。
+本 Skill 用于指导在 trials-spider 仓库中使用 SQLite（包括建表、字段设计、读写方式）以及在 Cursor 中通过 MCP 工具访问数据库时的统一规范。
 
 ## Quick start
 
@@ -27,7 +27,7 @@ description: Standardize SQLite usage, table design, audit fields, and MCP SQLit
 在 Cursor/Agent 会话内需要执行 SQL 查询或建表时：
 
 - **优先使用项目已配置的 MCP SQLite 服务**：
-  - 如：`mcp-sqlite-spider-cde`、`mcp-sqlite-spider-ctr`、`mcp-sqlite-spider-cfdi`、`mcp-sqlite-spider-trials`。
+  - 如：`mcp-sqlite-spider-cde`、`mcp-sqlite-spider-ctr`、`mcp-sqlite-spider-cfdi`、`mcp-sqlite-trials-spider`。
   - 使用对应工具：
     - `list_tables`：查看当前库的所有表。
     - `describe_table`：查看指定表结构。
@@ -41,7 +41,7 @@ description: Standardize SQLite usage, table design, audit fields, and MCP SQLit
 
 ## Python 代码中的 SQLite 使用模式
 
-在 spider-trials 的业务代码中，与 SQLite 交互遵循以下统一模式：
+在 trials-spider 的业务代码中，与 SQLite 交互遵循以下统一模式：
 
 1. **统一配置对象**
    - 使用 `common.sqlite.DatabaseConfig` 描述数据库配置（路径、WAL、busy_timeout 等）。
@@ -128,7 +128,7 @@ total_processed += 1
 
 ## 在代码中新增数据库表时的步骤建议
 
-当需要在 spider-trials 中新增一张业务表时，推荐流程：
+当需要在 trials-spider 中新增一张业务表时，推荐流程：
 
 1. **设计表结构**
    - 明确主键与业务主键。
@@ -147,7 +147,7 @@ total_processed += 1
 
 ## 适用范围与触发条件
 
-当在 spider-trials 仓库中执行以下任务时，应参考本 Skill：
+当在 trials-spider 仓库中执行以下任务时，应参考本 Skill：
 
 - 设计或修改 SQLite 表结构。
 - 编写与 SQLite 交互的 Python 代码（包括 CRUD 和初始化）。

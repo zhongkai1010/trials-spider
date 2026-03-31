@@ -1,7 +1,7 @@
 """按 province 分 Sheet 导出 trials_standard_institutions 到 xlsx。
 
 脚本执行流程：
-1) 连接固定数据库: `data/spider-trials.db`
+1) 连接固定数据库: `data/trials-spider.db`
 2) 读取 `trials_standard_institutions` 全量数据
 3) 以 `province` 分组，每个省份生成一个 Sheet
 4) 每个 Sheet 写入同样的表头与对应分组数据
@@ -182,7 +182,7 @@ def main() -> None:
 
     # region 1: 路径与连接准备
     repo_root = Path(__file__).resolve().parents[3]
-    db_path = repo_root / "data" / "spider-trials.db"
+    db_path = repo_root / "data" / "trials-spider.db"
     output_path = Path(__file__).resolve().parent / "trials_standard_institutions_by_province.xlsx"
     table_name = "trials_standard_institutions"
 

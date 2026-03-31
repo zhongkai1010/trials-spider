@@ -1,12 +1,12 @@
 ---
 title: SQLite 字段设计与排序规则
-description: spider-trials 仓库中所有 SQLite 表的字段命名、分组与排序通用规范
+description: trials-spider 仓库中所有 SQLite 表的字段命名、分组与排序通用规范
 version: 1
 ---
 
 ## 适用范围
 
-- 本规则适用于 **spider-trials 仓库中所有 SQLite 表**，无论是通过 Python 代码建表，还是通过 MCP 工具直接修改表结构。
+- 本规则适用于 **trials-spider 仓库中所有 SQLite 表**，无论是通过 Python 代码建表，还是通过 MCP 工具直接修改表结构。
 - 任何新增 / 修改表结构（包括增加字段、重排字段顺序）时，都应遵循本规则。
 
 ## 字段分组与排序总原则

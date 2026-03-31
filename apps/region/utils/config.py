@@ -146,7 +146,7 @@ def load_generate_config(
     output_path = config.get(
         "generate",
         "output_path",
-        fallback="D:\\projects\\spider-trials\\data\\region\\address.json",
+        fallback="D:\\projects\\trials-spider\\data\\region\\address.json",
     )
     if logger:
         logger.info("  任务名称: %s", name)

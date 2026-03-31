@@ -51,7 +51,7 @@ def main() -> None:
 
     # region 1: 路径准备
     repo_root = Path(__file__).resolve().parents[3]
-    db_path = repo_root / "data" / "spider-trials.db"
+    db_path = repo_root / "data" / "trials-spider.db"
     xlsx_path = Path(__file__).resolve().parent / "trials_standard_institutions_by_province.xlsx"
     if not db_path.exists():
         raise FileNotFoundError(f"DB not found: {db_path}")
@@ -155,4 +155,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

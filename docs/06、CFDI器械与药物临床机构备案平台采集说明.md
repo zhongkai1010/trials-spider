@@ -290,7 +290,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `name`：任务名称
 - `enabled`：是否启用
 - `html_dir`：HTML 文件目录（下载的 HTML 文件存放路径）
-- `ignore_file`：过滤文件路径（已解析文件列表，用于跳过已解析的文件，默认：`D:\projects\spider-trials\data\cfdi\.ignore`）
+- `ignore_file`：过滤文件路径（已解析文件列表，用于跳过已解析的文件，默认：`D:\projects\trials-spider\data\cfdi\.ignore`）
 - `thread_count`：线程数（None 表示自动设置为 CPU 核心数）
 - `log_filename`：日志文件名
 

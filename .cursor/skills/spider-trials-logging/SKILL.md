@@ -1,11 +1,11 @@
 ---
-name: spider-trials-logging
-description: Define logging formats, step numbering, separators, and tqdm integration for spider-trials. Use when generating or modifying logs in main.py, run.py, task.py, or worker modules.
+name: trials-spider-logging
+description: Define logging formats, step numbering, separators, and tqdm integration for trials-spider. Use when generating or modifying logs in main.py, run.py, task.py, or worker modules.
 ---
 
-# spider-trials 日志规范 Skill
+# trials-spider 日志规范 Skill
 
-本 Skill 用于指导在 spider-trials 仓库中生成或修改日志相关代码时的统一规范，避免各应用、各 worker 日志风格不一致。
+本 Skill 用于指导在 trials-spider 仓库中生成或修改日志相关代码时的统一规范，避免各应用、各 worker 日志风格不一致。
 
 ## Quick start
 
@@ -19,7 +19,7 @@ description: Define logging formats, step numbering, separators, and tqdm integr
 
 ## 通用日志风格
 
-在 spider-trials 中生成日志相关代码时，遵循以下通用规则：
+在 trials-spider 中生成日志相关代码时，遵循以下通用规则：
 
 1. **语言与标点**
    - 日志内容使用简体中文。
@@ -113,7 +113,7 @@ description: Define logging formats, step numbering, separators, and tqdm integr
 
 ## 适用范围与触发条件
 
-当需要在 spider-trials 仓库中：
+当需要在 trials-spider 仓库中：
 
 - 新建或修改 `main.py`、`run.py`、`task.py`。
 - 为 worker 增加或调整日志输出。

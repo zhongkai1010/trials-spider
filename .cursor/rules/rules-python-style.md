@@ -1,12 +1,12 @@
 ---
 title: Python 编码与函数设计规则
-description: spider-trials 仓库中 Python 代码的结构化与函数拆分规范
+description: trials-spider 仓库中 Python 代码的结构化与函数拆分规范
 version: 1
 ---
 
 ## 适用范围
 
-- 本规则适用于 **spider-trials 仓库中所有 Python 文件**（包括应用代码、工具脚本、MCP 相关辅助脚本等）。
+- 本规则适用于 **trials-spider 仓库中所有 Python 文件**（包括应用代码、工具脚本、MCP 相关辅助脚本等）。
 - 在创建新模块 / 函数、或重构现有代码时，应优先遵循本规则。
 
 ## 函数结构与拆分

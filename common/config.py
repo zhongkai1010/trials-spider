@@ -17,7 +17,7 @@ def load_config(config_path: Path, encoding: str = "utf-8") -> configparser.Conf
         >>> result = load_config_file_to_dict('config.ini')
         >>> print(result)
         {
-            'log': {'level': 'INFO', 'log_dir': 'D:\\projects\\spider-trials\\logs'},
+            'log': {'level': 'INFO', 'log_dir': 'D:\\projects\\trials-spider\\logs'},
             'browser': {'headless': True}
         }
     """

@@ -18,7 +18,7 @@ from common.tqdm import create_tqdm  # noqa: E402
 
 # 源目录、目标目录（可按需修改）
 SOURCE_DIR = Path(r"D:\中国临床试验注册中心")
-TARGET_DIR = Path(r"D:\projects\spider-trials\data\ctr")
+TARGET_DIR = Path(r"D:\projects\trials-spider\data\ctr")
 THREAD_COUNT = 20
 ENCODING = "utf-8"
 # True=移动(删除源文件)，False=复制(保留源文件)
@@ -94,7 +94,7 @@ def main() -> None:
     if not source_dir.exists() or not source_dir.is_dir():
         print(f"源目录不存在或不是目录: {source_dir}")
         print("用法: python migrate_ctr_html.py <源目录> [目标目录]")
-        print("示例: python migrate_ctr_html.py D:\\中国临床试验注册中心目录 D:\\projects\\spider-trials\\data\\ctr")
+        print("示例: python migrate_ctr_html.py D:\\中国临床试验注册中心目录 D:\\projects\\trials-spider\\data\\ctr")
         return
     files = sorted(source_dir.glob("*.html"), key=lambda p: p.name)
     if not files:

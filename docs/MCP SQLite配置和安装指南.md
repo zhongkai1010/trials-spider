@@ -96,7 +96,7 @@ pip install mcp-server-sqlite
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\spiders\\cde\\data\\database.db"
+        "D:\\projects\\trials-spider\\spiders\\cde\\data\\database.db"
       ]
     },
     "mcp-sqlite-ctr": {
@@ -104,7 +104,7 @@ pip install mcp-server-sqlite
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\spiders\\ctr\\data\\database.db"
+        "D:\\projects\\trials-spider\\spiders\\ctr\\data\\database.db"
       ]
     }
   }
@@ -123,8 +123,8 @@ pip install mcp-server-sqlite
 **路径格式**:
 
 - Windows: 使用双反斜杠 `\\` 或正斜杠 `/`
-  - 示例: `D:\\projects\\spider-trials\\spiders\\cde\\data\\database.db`
-  - 或: `D:/projects/spider-trials/spiders/cde/data/database.db`
+  - 示例: `D:\\projects\\trials-spider\\spiders\\cde\\data\\database.db`
+  - 或: `D:/projects/trials-spider/spiders/cde/data/database.db`
 - Linux/macOS: 使用正斜杠 `/`
   - 示例: `/home/user/projects/database.db`
 
@@ -455,7 +455,7 @@ uv --version
 
    ```bash
    # Windows
-   dir "D:\projects\spider-trials\spiders\cde\data\database.db"
+   dir "D:\projects\trials-spider\spiders\cde\data\database.db"
 
    # Linux/macOS
    ls /path/to/database.db
@@ -543,7 +543,7 @@ uv --version
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\spiders\\cde\\data\\database.db"
+        "D:\\projects\\trials-spider\\spiders\\cde\\data\\database.db"
       ]
     },
     "mcp-sqlite-ctr": {
@@ -551,7 +551,7 @@ uv --version
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\spiders\\ctr\\data\\database.db"
+        "D:\\projects\\trials-spider\\spiders\\ctr\\data\\database.db"
       ]
     },
     "mcp-sqlite-custom": {
@@ -559,7 +559,7 @@ uv --version
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\data\\custom.db"
+        "D:\\projects\\trials-spider\\data\\custom.db"
       ]
     }
   }

@@ -1,7 +1,7 @@
 """按 `clean_name` 合并 trials_standard_institutions 的 aliases.
 
 脚本执行流程:
-1) 连接固定数据库: `data/spider-trials.db`
+1) 连接固定数据库: `data/trials-spider.db`
 2) 在 `trials_standard_institutions` 中找出重复 `clean_name` 组 (count > 1)
 3) 遍历每个重复组:
    - 以 `id` 最小的那条为基准行
@@ -84,7 +84,7 @@ def main() -> None:
     logger = logging.getLogger("merge_standard_aliases_by_clean_name")
 
     repo_root = Path(__file__).resolve().parents[3]
-    db_path = repo_root / "data" / "spider-trials.db"
+    db_path = repo_root / "data" / "trials-spider.db"
     if not db_path.exists():
         raise FileNotFoundError(f"DB not found: {db_path}")
 
@@ -147,9 +147,7 @@ def main() -> None:
                     other_aliases.extend(_parse_aliases(r["aliases"]))
 
                 # 关键点: 合并并去重 aliases (保序).
-                merged_aliases = _merge_aliases_preserve_order(
-                    base_aliases, other_aliases
-                )
+                merged_aliases = _merge_aliases_preserve_order(base_aliases, other_aliases)
                 merged_aliases_json = json.dumps(merged_aliases, ensure_ascii=False)
 
                 # Update base row and delete the rest of this clean_name group.
@@ -186,4 +184,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

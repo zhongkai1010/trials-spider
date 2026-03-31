@@ -147,12 +147,12 @@ def main() -> None:
     """脚本入口：读取 names.csv 并更新标准机构表 aliases。"""
     logger = setup_logger()
     # 当前文件路径示例：
-    # D:\projects\spider-trials\apps\script\institution\update_standard_aliases_from_csv.py
-    # parents[0] = institution, parents[1] = script, parents[2] = apps, parents[3] = spider-trials(项目根目录)
+    # D:\projects\trials-spider\apps\script\institution\update_standard_aliases_from_csv.py
+    # parents[0] = institution, parents[1] = script, parents[2] = apps, parents[3] = trials-spider(项目根目录)
     project_root = Path(__file__).resolve().parents[3]
 
-    # 数据库文件路径固定为 data/spider-trials.db（相对于项目根目录）
-    db_path = project_root / "data" / "spider-trials.db"
+    # 数据库文件路径固定为 data/trials-spider.db（相对于项目根目录）
+    db_path = project_root / "data" / "trials-spider.db"
     db_config = DatabaseConfig(
         database_path=str(db_path),
         create_if_not_exists=False,
