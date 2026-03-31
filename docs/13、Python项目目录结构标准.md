@@ -325,10 +325,10 @@ print("".join(nums))
 
 ## 📝 本项目的目录结构
 
-基于上述标准，本项目（spider-trials）的结构如下：
+基于上述标准，本项目（trials-spider）的结构如下：
 
 ```text
-spider-trials/
+trials-spider/
 ├── README.md              # 项目说明（待创建）
 ├── LICENSE                # 许可证（待创建）
 ├── requirements.txt       # 项目依赖

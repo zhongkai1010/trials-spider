@@ -31,6 +31,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **API 接口地址**：`https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do`
 
 **主要数据表**：
+
 - `cfdi_institutions`：机构备案主表
 - `cfdi_investigators`：研究者明细表
 - `cfdi_inspections`：监督检查明细表
@@ -45,6 +46,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：从 API 获取药品和器械列表数据，判断备案号是否存在，不存在则新增记录。
 
 **处理逻辑**：
+
 1. 通过 `https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do` 接口获取药品和器械列表数据
 2. 分别调用：
    - 药物接口：`method=handle06`
@@ -56,11 +58,13 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：单线程顺序处理
 
 **配置项**（`config.ini [scraper]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `log_filename`：日志文件名
 
 **相关配置**：
+
 - `[api]`：API 请求配置（base_url、timeout、retry_count 等）
 - `[drug]`：药物数据抓取配置（start_page、page_size）
 - `[medical_device]`：医疗器械数据抓取配置（start_page、page_size）
@@ -72,6 +76,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：检测并标记已注销的机构记录。
 
 **处理逻辑**：
+
 1. 通过 `https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do` 接口获取药品和器械列表数据
 2. 分别请求药物接口（`method=handle06`）和医疗器械接口（`method=handle05`），汇总所有备案号
 3. 取出 `cfdi_institutions` 表中所有备案号数据
@@ -80,6 +85,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：单线程顺序处理
 
 **配置项**（`config.ini [unregister]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `log_filename`：日志文件名
@@ -92,6 +98,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：下载机构备案详情页面 HTML 文件。
 
 **处理逻辑**：
+
 1. 获取 `cfdi_institutions` 表中 `is_download=0` 的所有记录
 2. 按 `registration_number` 升序排序
 3. 遍历所有记录，逐条通过记录中的 `companyId` 调用 `https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do` 下载文件
@@ -101,6 +108,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：支持多线程并发下载（可配置线程数）
 
 **配置项**（`config.ini [download]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `thread_count`：并发线程数（默认：5）
@@ -110,6 +118,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `log_filename`：日志文件名
 
 **优化特性**：
+
 - 支持限制每次执行的最大下载数量
 - 下载完成后自动检查并重置 `is_download` 标志（如果未下载记录数为 0）
 
@@ -120,6 +129,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：更新已有机构数据的详情页面 HTML 文件。
 
 **处理逻辑**：
+
 1. **步骤4：执行药物数据更新**
    - 查询 `cfdi_institutions` 表，筛选出 `is_update=0 & is_deleted=0 & registration_number LIKE '%药临床机构备%'` 的数据
    - 按 `registration_number` 升序排列
@@ -138,6 +148,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：支持多线程并发下载（可配置线程数）
 
 **配置项**（`config.ini [update]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `thread_count`：并发线程数（默认：5）
@@ -147,6 +158,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `log_filename`：日志文件名
 
 **与 download 的区别**：
+
 - **download**：处理 `is_download=0` 的记录，下载后设置 `is_download=1`（首次下载）
 - **update**：处理 `is_update=0 & is_deleted=0` 的记录，下载后设置 `is_update=1`（更新已有数据），分为药物和医疗器械两个部分处理
 
@@ -159,6 +171,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：校正 HTML 文件名与备案号的一致性。
 
 **处理逻辑**：
+
 1. **步骤1：加载配置**（处理目录、临时目录）
 2. **步骤2：处理目录**（统计文件总数）
 3. **步骤3：执行勘误任务**
@@ -172,6 +185,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：单线程顺序处理
 
 **配置项**（`config.ini [erratum]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `process_dir`：处理目录（直接处理此目录下的 HTML 文件）
@@ -179,6 +193,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `log_filename`：日志文件名
 
 **优化特性**：
+
 - 使用临时目录避免文件名冲突
 - 记录详细的重命名日志（文件名和备案号）
 
@@ -189,6 +204,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：解析 HTML 文件并更新数据库。
 
 **处理逻辑**：
+
 1. **步骤1：加载配置和初始化**
 2. **步骤2：数据库初始化**
 3. **步骤3：读取待解析文件**
@@ -220,14 +236,16 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：支持多线程并发解析（默认使用 CPU 核心数）
 
 **配置项**（`config.ini [parser]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `html_dir`：HTML 文件目录（下载的 HTML 文件存放路径）
-- `ignore_file`：过滤文件路径（已解析文件列表，用于跳过已解析的文件，默认：`D:\projects\spider-trials\data\cfdi\.ignore`）
+- `ignore_file`：过滤文件路径（已解析文件列表，用于跳过已解析的文件，默认：`D:\projects\trials-spider\data\cfdi\.ignore`）
 - `thread_count`：线程数（None 表示自动设置为 CPU 核心数）
 - `log_filename`：日志文件名
 
 **优化特性**：
+
 - 使用 `.ignore` 文件记录已解析的文件，支持断点续传
 - 只更新解析字段，不更新 `is_manual`、`is_update` 字段
 - 保存 `registered_specialty_and_principal_investigator` 和 `supervision_inspection_info` 到字段，但不同步明细表
@@ -240,6 +258,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：解析地址字段并补全省市区信息。
 
 **处理逻辑**：
+
 1. 获取所有 `is_parsed=1 & is_deleted=0 & is_manual=0` 的记录（只处理已解析的记录）
 2. 对每条记录的 `address` 字段进行地址解析，提取省、市、区信息
 3. 更新 `cfdi_institutions` 表的 `province`、`city`、`district` 字段
@@ -247,12 +266,14 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：支持多线程并发处理（可配置线程数）
 
 **配置项**（`config.ini [address]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `thread_count`：并发线程数（默认：4）
 - `log_filename`：日志文件名
 
 **说明**：
+
 - 此 worker 使用基础的地址解析规则，适用于标准格式的地址字符串
 - 只处理已解析的记录（`is_parsed=1`），确保数据已解析完成
 
@@ -263,6 +284,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：通过多种方式补全省市区信息。
 
 **处理逻辑**：
+
 1. 获取所有 `is_parsed=1 & is_deleted=0 & is_manual=0` 的记录（只处理已解析的记录）
 2. 依次尝试以下方式解析省市区：
    - **方式1**：使用 `institution_name + other_address` 解析
@@ -273,12 +295,14 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：支持多线程并发处理（可配置线程数）
 
 **配置项**（`config.ini [province]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `thread_count`：并发线程数（默认：4）
 - `log_filename`：日志文件名
 
 **说明**：
+
 - 此 worker 通过多种策略尝试补全省市区信息，适用于地址信息不完整的情况
 - 只处理已解析的记录（`is_parsed=1`），确保数据已解析完成
 
@@ -289,6 +313,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：通过腾讯地图 API 补全省市区信息。
 
 **处理逻辑**：
+
 1. 获取所有 `is_parsed=1 & is_deleted=0 & is_manual=0` 且省市区有空值的记录（只处理已解析的记录）
 2. 调用腾讯地图地理编码 API（`https://apis.map.qq.com/ws/geocoder/v1/`），根据地址解析省市区
 3. 更新 `cfdi_institutions` 表的省市区字段，并标记 `is_manual=1`（表示已手动更新）
@@ -296,12 +321,14 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：单线程顺序处理（避免 API 限流）
 
 **配置项**（`config.ini [geocoder]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `request_delay`：请求延迟（秒，默认：0.1）
 - `log_filename`：日志文件名
 
 **说明**：
+
 - 此 worker 作为最后的手段，用于补全无法通过其他方式解析的地址
 - 需要腾讯地图 API Key（代码中已配置）
 - 为避免 API 限流，使用单线程并配置请求延迟
@@ -314,6 +341,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：解析并同步研究者数据到明细表。
 
 **处理逻辑**：
+
 1. 获取所有 `is_parsed=1` 的记录（只处理已解析的记录）
 2. 解析每条记录的 `registered_specialty_and_principal_investigator` 字段（JSON 格式）
 3. 将解析出的研究者信息写入 `cfdi_investigators` 表
@@ -321,12 +349,14 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：支持多线程并发处理（可配置线程数）
 
 **配置项**（`config.ini [investigator]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `thread_count`：并发线程数（默认：3）
 - `log_filename`：日志文件名
 
 **数据表**：`cfdi_investigators`
+
 - `registration_number`：备案号
 - `institution_name`：机构名称
 - `specialty_name`：专业名称
@@ -335,6 +365,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `registration_time`：专业备案时间
 
 **说明**：
+
 - 只处理已解析的记录（`is_parsed=1`），确保数据已解析完成
 - 从 `registered_specialty_and_principal_investigator` 字段中解析并同步到明细表
 
@@ -345,6 +376,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：解析并同步监督检查数据到明细表。
 
 **处理逻辑**：
+
 1. 获取所有 `is_parsed=1` 的记录（只处理已解析的记录）
 2. 解析每条记录的 `supervision_inspection_info` 字段（JSON 格式）
 3. 将解析出的监督检查信息写入 `cfdi_inspections` 表
@@ -352,12 +384,14 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：支持多线程并发处理（可配置线程数）
 
 **配置项**（`config.ini [inspection]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `thread_count`：并发线程数（默认：3）
 - `log_filename`：日志文件名
 
 **数据表**：`cfdi_inspections`
+
 - `registration_number`：备案号
 - `institution_name`：机构名称
 - `inspection_date`：检查日期
@@ -366,6 +400,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `handling_status`：处理情况
 
 **说明**：
+
 - 只处理已解析的记录（`is_parsed=1`），确保数据已解析完成
 - 从 `supervision_inspection_info` 字段中解析并同步到明细表
 
@@ -376,6 +411,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：归档已处理的数据文件。
 
 **处理逻辑**：
+
 1. **步骤1：加载配置和初始化**（数据库路径、下载文件目录、比较目录）
 2. **步骤2：数据库初始化**
 3. **步骤3：检查未更新记录数**
@@ -393,6 +429,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：单线程顺序处理
 
 **配置项**（`config.ini [archive]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `download_path`：下载文件目录（需要归档的源文件目录）
@@ -400,6 +437,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `log_filename`：日志文件名
 
 **说明**：
+
 - 只有当所有记录都已处理完成（`is_update=0 & is_deleted=0` 的记录数为 0）时才会执行归档
 - 归档后会重置所有未删除记录的 `is_update=0` 和 `is_parsed=0`，为下一轮数据更新和解析做准备
 - 迁移文件后会删除下载文件目录下的所有其他文件，确保目录被清空
@@ -411,6 +449,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：比较不同日期版本的机构数据差异。
 
 **处理逻辑**：
+
 1. 获取比较目录中所有按日期命名的子目录（格式：`YYYYMMDD`）
 2. 按日期升序排序，相邻日期两两比较（如 `20260110` 与 `20260122`，`20260122` 与 `20260123`）
 3. 对每个备案号，比较两个版本的 HTML 文件，提取关键字段差异：
@@ -430,6 +469,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：单线程顺序处理
 
 **配置项**（`config.ini [change]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `compare_dir`：比较目录（根目录，包含按日期命名的子目录）
@@ -437,10 +477,12 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `log_filename`：日志文件名
 
 **优化特性**：
+
 - 支持跳过已比较的目录对（通过 `compared_file` 记录）
 - 只比较两边都存在的 HTML 文件（按备案号匹配）
 
 **数据表**：`cfdi_institution_changes`
+
 - `registration_number`：备案号
 - `source_time`：源版本日期（如 `20260110`）
 - `compare_time`：比较版本日期（如 `20260122`）
@@ -455,6 +497,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **功能**：合并多个子目录中的 HTML 文件到目标目录。
 
 **处理逻辑**：
+
 1. 获取比较目录中所有子目录的 HTML 文件
 2. 按子目录名称（日期）升序排序
 3. 逐个文件夹处理，每个文件夹内的文件按文件名降序排列（先复制旧文件）
@@ -463,6 +506,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 **并发方式**：单线程顺序处理
 
 **配置项**（`config.ini [merge]`）：
+
 - `name`：任务名称
 - `enabled`：是否启用
 - `merge_dir`：合并目录（源目录，包含多个子文件夹）
@@ -470,6 +514,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `log_filename`：日志文件名
 
 **说明**：
+
 - 文件按文件名降序排列，先复制旧文件（文件名大的先复制）
 - 如果目标文件已存在则跳过，保留已存在的文件
 
@@ -530,6 +575,7 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 所有 workers 共享以下配置：
 
 **`[log]`**：日志配置
+
 - `level`：日志级别（DEBUG/INFO/WARNING/ERROR/CRITICAL）
 - `log_dir`：日志文件目录
 - `log_filename`：日志文件名（默认）
@@ -538,12 +584,14 @@ CFDI（药物和医疗器械临床试验机构备案系统）数据采集系统�
 - `encoding`：日志文件编码
 
 **`[database]`**：数据库配置
+
 - `database_path`：SQLite 数据库文件路径
 - `create_if_not_exists`：数据库不存在时是否自动创建
 - `use_wal_mode`：是否启用 WAL 模式
 - `busy_timeout_ms`：数据库锁定等待超时（毫秒）
 
 **`[api]`**：API 请求配置
+
 - `base_url`：基础请求地址
 - `retry_count`：重试次数
 - `timeout`：请求超时时间（秒）

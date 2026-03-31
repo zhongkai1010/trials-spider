@@ -5,7 +5,7 @@
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\data\\database.db"
+        "D:\\projects\\trials-spider\\data\\database.db"
       ]
     }
   }

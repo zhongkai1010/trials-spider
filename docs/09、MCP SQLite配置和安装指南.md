@@ -96,7 +96,7 @@ pip install mcp-server-sqlite
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\spiders\\cde\\data\\database.db"
+        "D:\\projects\\trials-spider\\spiders\\cde\\data\\database.db"
       ]
     },
     "mcp-sqlite-ctr": {
@@ -104,7 +104,7 @@ pip install mcp-server-sqlite
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\spiders\\ctr\\data\\database.db"
+        "D:\\projects\\trials-spider\\spiders\\ctr\\data\\database.db"
       ]
     }
   }
@@ -123,8 +123,8 @@ pip install mcp-server-sqlite
 **路径格式**:
 
 - Windows: 使用双反斜杠 `\\` 或正斜杠 `/`
-  - 示例: `D:\\projects\\spider-trials\\spiders\\cde\\data\\database.db`
-  - 或: `D:/projects/spider-trials/spiders/cde/data/database.db`
+  - 示例: `D:\\projects\\trials-spider\\spiders\\cde\\data\\database.db`
+  - 或: `D:/projects/trials-spider/spiders/cde/data/database.db`
 - Linux/macOS: 使用正斜杠 `/`
   - 示例: `/home/user/projects/database.db`
 
@@ -455,7 +455,7 @@ uv --version
 
    ```bash
    # Windows
-   dir "D:\projects\spider-trials\spiders\cde\data\database.db"
+   dir "D:\projects\trials-spider\spiders\cde\data\database.db"
 
    # Linux/macOS
    ls /path/to/database.db
@@ -470,19 +470,16 @@ uv --version
 **解决方法**:
 
 1. **检查配置文件格式**:
-
    - 确保 JSON 格式正确
    - 检查引号和逗号
    - 验证路径格式
 
 2. **检查数据库路径**:
-
    - 使用绝对路径
    - Windows 路径使用 `\\` 或 `/`
    - 确保文件存在且有读写权限
 
 3. **重启 IDE**:
-
    - 完全关闭 Cursor/VS Code
    - 重新打开
    - 检查 MCP 连接状态（通常在状态栏或设置中）
@@ -521,7 +518,6 @@ uv --version
    ```
 
 2. **检查目录权限**:
-
    - 确保数据库文件所在目录有读取权限
    - 确保可以创建临时文件（WAL 模式需要）
 
@@ -543,7 +539,7 @@ uv --version
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\spiders\\cde\\data\\database.db"
+        "D:\\projects\\trials-spider\\spiders\\cde\\data\\database.db"
       ]
     },
     "mcp-sqlite-ctr": {
@@ -551,7 +547,7 @@ uv --version
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\spiders\\ctr\\data\\database.db"
+        "D:\\projects\\trials-spider\\spiders\\ctr\\data\\database.db"
       ]
     },
     "mcp-sqlite-custom": {
@@ -559,7 +555,7 @@ uv --version
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\spider-trials\\data\\custom.db"
+        "D:\\projects\\trials-spider\\data\\custom.db"
       ]
     }
   }
@@ -612,18 +608,15 @@ pip install --upgrade uv
 1. **项目已归档**: 根据 PyPI 页面，`mcp-server-sqlite` 项目已被维护者标记为已归档（archived），不再会有新版本发布。但这不影响当前使用。
 
 2. **数据库路径**:
-
    - 必须使用绝对路径
    - Windows 路径建议使用正斜杠或双反斜杠
    - 路径中的空格不需要特殊处理
 
 3. **并发访问**:
-
    - SQLite 支持多进程读取（使用 WAL 模式）
    - 建议在应用中使用 WAL 模式以提高并发性能
 
 4. **性能**:
-
    - 对于大型数据库，查询可能较慢
    - 建议使用索引优化查询性能
    - 复杂查询可能需要较长时间
@@ -651,18 +644,15 @@ pip install --upgrade uv
 ## 💡 使用技巧
 
 1. **使用描述性查询**:
-
    - "查询注册号为 CTR20130001 的临床试验详细信息"
    - "统计各个试验阶段的数量"
 
 2. **结合表结构文档**:
-
    - 参考 `docs/12、数据库表结构说明-chictr_trials.md`
    - 参考 `docs/13、数据库表结构说明-chictr_trials_details.md`
    - 参考 `docs/14、数据库表结构说明-clinical_trials.md`
 
 3. **JSON 字段处理**:
-
    - 某些字段存储为 JSON 字符串，需要解析
    - 使用 `json.loads()` 解析 JSON 字段
 
