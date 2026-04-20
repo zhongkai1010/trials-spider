@@ -74,7 +74,6 @@ def load_scraper_config(
     cfg = ScraperConfig(
         **asdict(cde_cfg),
         **asdict(db_cfg),
-        **asdict(browser_cfg),
         name=name,
         log_filename=log_filename,
         max_refresh_retries=max_refresh_retries,
@@ -82,6 +81,19 @@ def load_scraper_config(
         db_batch_size=db_batch_size,
         max_quantity=max_quantity,
     )
+    cfg.headless = browser_cfg.headless
+    cfg.slow_mo = browser_cfg.slow_mo
+    cfg.page_timeout = browser_cfg.page_timeout
+    cfg.viewport_width = browser_cfg.viewport_width
+    cfg.viewport_height = browser_cfg.viewport_height
+    cfg.locale = browser_cfg.locale
+    cfg.timezone = browser_cfg.timezone
+    cfg.permissions = list(browser_cfg.permissions)
+    cfg.os_platform = browser_cfg.os_platform
+    cfg.browser_version = browser_cfg.browser_version
+    cfg.user_agent = browser_cfg.user_agent
+    cfg.geolocation = browser_cfg.geolocation
+    cfg.ignore_https_errors = browser_cfg.ignore_https_errors
     if logger:
         logger.info("  任务名称: %s", cfg.name)
         logger.info("  日志文件名: %s", cfg.log_filename)
@@ -112,7 +124,6 @@ def load_update_config(
 
     cfg = UpdateConfig(
         **asdict(cde_cfg),
-        **asdict(browser_cfg),
         name=name,
         log_filename=log_filename,
         max_quantity=max_quantity,
@@ -122,6 +133,19 @@ def load_update_config(
         max_errors=max_errors,
         max_browser_restarts=max_browser_restarts,
     )
+    cfg.headless = browser_cfg.headless
+    cfg.slow_mo = browser_cfg.slow_mo
+    cfg.page_timeout = browser_cfg.page_timeout
+    cfg.viewport_width = browser_cfg.viewport_width
+    cfg.viewport_height = browser_cfg.viewport_height
+    cfg.locale = browser_cfg.locale
+    cfg.timezone = browser_cfg.timezone
+    cfg.permissions = list(browser_cfg.permissions)
+    cfg.os_platform = browser_cfg.os_platform
+    cfg.browser_version = browser_cfg.browser_version
+    cfg.user_agent = browser_cfg.user_agent
+    cfg.geolocation = browser_cfg.geolocation
+    cfg.ignore_https_errors = browser_cfg.ignore_https_errors
     if logger:
         logger.info("  任务名称: %s", cfg.name)
         logger.info("  日志文件名: %s", cfg.log_filename)
@@ -149,12 +173,24 @@ def load_erratum_config(
 
     cfg = ErratumConfig(
         **asdict(cde_cfg),
-        **asdict(browser_cfg),
         name=name,
         log_filename=log_filename,
         enabled=enabled,
         max_refresh_retries=max_refresh_retries,
     )
+    cfg.headless = browser_cfg.headless
+    cfg.slow_mo = browser_cfg.slow_mo
+    cfg.page_timeout = browser_cfg.page_timeout
+    cfg.viewport_width = browser_cfg.viewport_width
+    cfg.viewport_height = browser_cfg.viewport_height
+    cfg.locale = browser_cfg.locale
+    cfg.timezone = browser_cfg.timezone
+    cfg.permissions = list(browser_cfg.permissions)
+    cfg.os_platform = browser_cfg.os_platform
+    cfg.browser_version = browser_cfg.browser_version
+    cfg.user_agent = browser_cfg.user_agent
+    cfg.geolocation = browser_cfg.geolocation
+    cfg.ignore_https_errors = browser_cfg.ignore_https_errors
     if logger:
         logger.info("  任务名称: %s", cfg.name)
         logger.info("  日志文件名: %s", cfg.log_filename)
@@ -352,10 +388,22 @@ def load_unregister_config(
     cfg = UnregisterConfig(
         **asdict(cde_cfg),
         **asdict(db_cfg),
-        **asdict(browser_cfg),
         name=name,
         thread_count=thread_count,
     )
+    cfg.headless = browser_cfg.headless
+    cfg.slow_mo = browser_cfg.slow_mo
+    cfg.page_timeout = browser_cfg.page_timeout
+    cfg.viewport_width = browser_cfg.viewport_width
+    cfg.viewport_height = browser_cfg.viewport_height
+    cfg.locale = browser_cfg.locale
+    cfg.timezone = browser_cfg.timezone
+    cfg.permissions = list(browser_cfg.permissions)
+    cfg.os_platform = browser_cfg.os_platform
+    cfg.browser_version = browser_cfg.browser_version
+    cfg.user_agent = browser_cfg.user_agent
+    cfg.geolocation = browser_cfg.geolocation
+    cfg.ignore_https_errors = browser_cfg.ignore_https_errors
     if logger:
         logger.info("  比较目录: %s", cfg.save_dir)
         logger.info("  并发线程数: %d", cfg.thread_count)
