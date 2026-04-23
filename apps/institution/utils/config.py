@@ -17,7 +17,6 @@ from .types import (
     CleansingConfig,
     CNApiConfig,
     CNBaiduBaikeConfig,
-    CNClassificationConfig,
     CNMatchConfig,
     CNSimilarityConfig,
     CTRConfig,
@@ -365,35 +364,6 @@ def load_cn_baidu_baike_config(
         logger.info("  百度百科机构名称解析网址: %s", cn_baidu_baike_config.web_url)
         logger.info("  忽略文件路径: %s", cn_baidu_baike_config.ignore_file)
     return cn_baidu_baike_config
-
-
-def load_cn_classification_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> CNClassificationConfig:
-    """从 ConfigParser 加载 [cn_classification] + [institution] + [database] 配置."""
-    institution_cfg = load_institution_config(config, logger)
-    db_cfg = load_database_config(config, logger)
-
-    name = config.get("cn_classification", "name", fallback="中文机构分类")
-    enabled = config.getboolean("cn_classification", "enabled", fallback=True)
-    thread_count = config.getint("cn_classification", "thread_count", fallback=20)
-    similarity_followup_above = config.getfloat("cn_classification", "similarity_followup_above", fallback=0.0)
-
-    cleansing_config = CNClassificationConfig(
-        **asdict(institution_cfg),
-        **asdict(db_cfg),
-        name=name,
-        enabled=enabled,
-        thread_count=thread_count,
-        similarity_followup_above=similarity_followup_above,
-    )
-    if logger:
-        logger.info("  任务名称: %s", cleansing_config.name)
-        logger.info("  启用状态: %s", cleansing_config.enabled)
-        logger.info("  并发线程数: %d", cleansing_config.thread_count)
-        logger.info("  相似度归类阈值 similarity_followup_above: %.4f", cleansing_config.similarity_followup_above)
-    return cleansing_config
 
 
 def load_cn_api_config(

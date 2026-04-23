@@ -15,8 +15,7 @@
 9. cn_match - 中文匹配
 10. cn_baidu_baike - 百度百科机构名称解析
 11. cn_similarity - 中文相似度匹配
-12. cn_classification - 中文机构分类
-13. cn_api - 中文机构 API
+12. cn_api - 中文机构 API
 """
 
 import sys
@@ -36,8 +35,7 @@ _WORKER_MAP = {
     "cn_match": "9_cn_match",
     "cn_baidu_baike": "10_cn_baidu_baike",
     "cn_similarity": "11_cn_similarity",
-    "cn_classification": "12_cn_classification",
-    "cn_api": "13_cn_api",
+    "cn_api": "12_cn_api",
 }
 
 
@@ -107,11 +105,8 @@ cn_baidu_baike, cn_baidu_baike_run = _import_worker("cn_baidu_baike", "10_cn_bai
 # 11. cn_similarity（中文相似度匹配）
 cn_similarity, cn_similarity_run = _import_worker("cn_similarity", "11_cn_similarity")
 
-# 12. cn_classification（中文机构分类）
-cn_classification, cn_classification_run = _import_worker("cn_classification", "12_cn_classification")
-
-# 13. cn_api（中文机构 API）
-cn_api, cn_api_run = _import_worker("cn_api", "13_cn_api")
+# 12. cn_api（中文机构 API）
+cn_api, cn_api_run = _import_worker("cn_api", "12_cn_api")
 
 
 __all__ = [
@@ -126,7 +121,6 @@ __all__ = [
     "classify",
     "cn_similarity",
     "cn_baidu_baike",
-    "cn_classification",
     "cn_api",
     "standard_run",
     "cde_run",
@@ -139,6 +133,5 @@ __all__ = [
     "cn_match_run",
     "cn_similarity_run",
     "cn_baidu_baike_run",
-    "cn_classification_run",
     "cn_api_run",
 ]

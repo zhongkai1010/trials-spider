@@ -1,7 +1,7 @@
 """中文机构 API worker 单独运行入口。
 
 单独运行方式：在 apps/institution 目录下执行
-python -m workers.13_cn_api 或 python -m workers.13_cn_api.main。
+python -m workers.12_cn_api 或 python -m workers.12_cn_api.main。
 """
 
 from pathlib import Path

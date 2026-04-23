@@ -13,8 +13,7 @@
 9. 9_cn_match - 中文匹配
 10. 10_cn_address - 中文地址解析
 11. 11_cn_similarity - 中文相似度匹配
-12. 12_cn_classification - 中文机构分类
-13. 13_cn_api - 中文机构 API
+12. 12_cn_api - 中文机构 API
 """
 
 import os
@@ -34,7 +33,6 @@ from workers.cde import run as run_cde  # type: ignore
 from workers.classify import run as run_classify  # type: ignore
 from workers.cn_api import run as run_cn_api  # type: ignore
 from workers.cn_baidu_baike import run as run_cn_baidu_baike  # type: ignore
-from workers.cn_classification import run as run_cn_classification  # type: ignore
 from workers.cn_eng_mixed_cleansing import run as run_cn_eng_mixed_cleansing  # type: ignore
 from workers.cn_match import run as run_cn_match  # type: ignore
 from workers.cn_pure_cleansing import run as run_cn_pure_cleansing  # type: ignore
@@ -83,7 +81,6 @@ def main():
         ("cn_match", run_cn_match, True),
         ("cn_baidu_baike", run_cn_baidu_baike, True),
         ("cn_similarity", run_cn_similarity, True),
-        ("cn_classification", run_cn_classification, True),
         ("cn_api", run_cn_api, True),
     ]
 

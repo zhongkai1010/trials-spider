@@ -88,16 +88,6 @@ class CNSimilarityConfig(InstitutionConfig, DatabaseConfig):
 
 
 @dataclass
-class CNClassificationConfig(InstitutionConfig, DatabaseConfig):
-    """中文机构相似度归类配置 [cn_classification] + [institution] + [database]."""
-
-    name: str = "中文相似度归类"
-    enabled: bool = True
-    thread_count: int = 20
-    similarity_followup_above: float = 0.0
-
-
-@dataclass
 class CNMatchConfig(InstitutionConfig, DatabaseConfig):
     """中文匹配配置 [cn_match] + [institution] + [database]."""
 
