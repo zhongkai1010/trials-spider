@@ -1,6 +1,6 @@
 ---
 name: trials-spider-workers-structure
-description: Define worker structure, naming, run/task responsibilities, logging, threading patterns, and app-level utils modules for worker helpers in trials-spider. Use when creating or modifying worker modules under apps/*/workers.
+description: 定义 trials-spider 的 worker 目录结构、命名、run/task 职责、日志与并发模式，以及应用层 utils 辅助模块规范。适用于创建或修改 apps/*/workers 下的 worker 模块时。
 ---
 
 # trials-spider workers 结构与命名规范 Skill
@@ -131,11 +131,17 @@ logger.info("步骤2: 获取总页数")
     - 不创建线程池/进程池。
     - 不调用 `split_tasks` 或直接使用 `ThreadPoolExecutor` / `ProcessPoolExecutor`。
     - 不接受 `max_workers`、`thread_count` 等并发数量参数。
+  - **# region 折叠规范**：
+    - 当 `task.py` 中单个函数存在 3 个及以上明显步骤时，也必须使用 `# region 步骤N: ...` / `# endregion` 包裹，格式与 `run.py` 保持一致（region 下方与 endregion 上方各保留一个空行）。
   - `run.py` 负责：
     - 划分任务。
     - 创建并管理线程池/进程池。
     - 提交任务并汇总结果。
     - 管理进度条与日志处理器。
+  - **SQL 下沉规则（强制）**：
+    - `run.py`、`task.py` 中禁止直接写裸 SQL（`SELECT/INSERT/UPDATE/DELETE` 字符串）。
+    - 所有数据库读写语句必须放在 `apps/<app_name>/database/*.py` 的对应表模块中，由函数封装后供 worker 调用。
+    - `run.py`、`task.py` 仅负责流程编排、切片并发、日志汇总与调用 database 层函数。
 - **辅助函数放在哪里**：
   - 仅服务当前 `task.py` / `run.py`、且体量很小的逻辑，可保留在同文件内，仍以 `_` 前缀命名。
   - 辅助函数**较多**、或希望在多个 worker / 测试之间**复用**、或会明显拉长 `run.py` / `task.py` 时：应在**该应用的上级 `utils` 目录**中新增**独立模块**存放，而不是继续堆在 worker 子目录里。
@@ -207,4 +213,3 @@ logger.info("步骤2: 获取总页数")
 - worker 目录结构和命名有序。
 - `main.py` / `run.py` / `task.py` 职责清晰。
 - 并发逻辑与业务逻辑解耦；体量较大的纯业务辅助函数放在应用 `utils/` 独立模块，便于维护和复用。
-

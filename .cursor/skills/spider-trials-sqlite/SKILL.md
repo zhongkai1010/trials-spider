@@ -1,6 +1,6 @@
 ---
 name: trials-spider-sqlite
-description: Standardize SQLite usage, table design, audit fields, and MCP SQLite tools for trials-spider. Use when designing tables, writing SQL, or accessing SQLite databases in this repo.
+description: 统一 trials-spider 的 SQLite 使用方式、表结构设计、审计字段规范与 MCP SQLite 工具用法。适用于设计表、编写 SQL 或访问仓库内 SQLite 数据库时。
 ---
 
 # trials-spider SQLite 使用与建表规范 Skill

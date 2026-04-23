@@ -1,6 +1,6 @@
 ---
 name: trials-spider-python-code-style
-description: Enforce Python code style rules (docstrings, parameter docs, region blocks, flat control flow) in trials-spider.
+description: 约束 trials-spider 的 Python 代码风格规范（文档字符串、参数说明、region 分块与扁平化控制流）。
 ---
 
 # trials-spider Python 代码规范 Skill

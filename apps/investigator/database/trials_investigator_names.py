@@ -10,27 +10,156 @@ from common.str_utils import val
 _TABLE = "trials_investigator_names"
 
 
-def count_all_names(db: SQLiteClient) -> int:
-    """统计 trials_investigator_names 总记录数."""
-    rows = db.query(f"SELECT COUNT(*) AS count FROM {_TABLE}")
+def count_cde_trials_investigators(db: SQLiteClient) -> int:
+    """统计 cde_trials_investigators 的可处理记录数。"""
+    rows = db.query(
+        """
+        SELECT COUNT(*) AS count
+        FROM cde_trials_investigators
+        WHERE TRIM(COALESCE(registration_number, '')) != ''
+          AND TRIM(COALESCE(institution_name, '')) != ''
+          AND TRIM(COALESCE(name, '')) != ''
+        """
+    )
     if not rows:
         return 0
     try:
-        return int(rows[0]["count"])
+        return int(rows[0]["count"] or 0)
     except (TypeError, ValueError, KeyError):
         return 0
 
 
-def fetch_all_names_range(
+def fetch_cde_trials_investigators_range(
     db: SQLiteClient,
     offset: int,
     limit: int,
 ) -> List[Dict[str, Any]]:
-    """分页查询研究者记录（仅 is_manual=0）."""
+    """分页读取 cde_trials_investigators。"""
     rows = db.query(
-        f"""
+        """
         SELECT
             id,
+            registration_number,
+            institution_name,
+            name,
+            degree,
+            professional_title,
+            phone,
+            email,
+            country_or_region,
+            province,
+            city,
+            postal_address
+        FROM cde_trials_investigators
+        WHERE TRIM(COALESCE(registration_number, '')) != ''
+          AND TRIM(COALESCE(institution_name, '')) != ''
+          AND TRIM(COALESCE(name, '')) != ''
+        ORDER BY id
+        LIMIT ? OFFSET ?
+        """,
+        (limit, offset),
+    )
+    return rows if rows else []
+
+
+def count_ctr_trials_investigators(db: SQLiteClient) -> int:
+    """统计 ctr_trials_investigators 的可处理记录数。"""
+    rows = db.query(
+        """
+        SELECT COUNT(*) AS count
+        FROM ctr_trials_investigators
+        WHERE TRIM(COALESCE(registration_number, '')) != ''
+          AND TRIM(COALESCE(institution_name, '')) != ''
+          AND TRIM(COALESCE(investigator_name, '')) != ''
+        """
+    )
+    if not rows:
+        return 0
+    try:
+        return int(rows[0]["count"] or 0)
+    except (TypeError, ValueError, KeyError):
+        return 0
+
+
+def fetch_ctr_trials_investigators_range(
+    db: SQLiteClient,
+    offset: int,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """分页读取 ctr_trials_investigators。"""
+    rows = db.query(
+        """
+        SELECT
+            id,
+            registration_number,
+            institution_name,
+            investigator_name,
+            phone,
+            fax,
+            email,
+            country,
+            province,
+            city,
+            district,
+            address
+        FROM ctr_trials_investigators
+        WHERE TRIM(COALESCE(registration_number, '')) != ''
+          AND TRIM(COALESCE(institution_name, '')) != ''
+          AND TRIM(COALESCE(investigator_name, '')) != ''
+        ORDER BY id
+        LIMIT ? OFFSET ?
+        """,
+        (limit, offset),
+    )
+    return rows if rows else []
+
+
+def upsert_trials_investigator_name(
+    db: SQLiteClient,
+    *,
+    name: str,
+    source: str,
+    third_party_id: str,
+    institution_name: Optional[str] = None,
+    clean_name: Optional[str] = None,
+    institution_clean_name: Optional[str] = None,
+    degree: Optional[str] = None,
+    title: Optional[str] = None,
+    phone: Optional[str] = None,
+    email: Optional[str] = None,
+    specialty_name: Optional[str] = None,
+    category: Optional[str] = None,
+    country: Optional[str] = None,
+    province: Optional[str] = None,
+    city: Optional[str] = None,
+    district: Optional[str] = None,
+    address: Optional[str] = None,
+    is_manual: int = 0,
+) -> str:
+    """按 (name, institution_name, source, third_party_id) upsert 研究者记录.
+
+    Returns:
+        inserted | updated | skipped
+    """
+    n = (name or "").strip()
+    src = (source or "").strip()
+    third_id = (third_party_id or "").strip()
+    ins = (institution_name or "").strip()
+    if not n or not src or not third_id:
+        return "skipped"
+
+    existed = db.query(
+        f"""
+        SELECT 1
+        FROM {_TABLE}
+        WHERE name = ? AND institution_name = ? AND source = ? AND third_party_id = ?
+        LIMIT 1
+        """,
+        (n, val(ins), src, third_id),
+    )
+    db.execute_and_commit(
+        f"""
+        INSERT INTO {_TABLE} (
             name,
             clean_name,
             institution_name,
@@ -48,164 +177,77 @@ def fetch_all_names_range(
             city,
             district,
             address,
-            is_manual,
-            created_at,
-            updated_at
-        FROM {_TABLE}
-        WHERE is_manual = 0
-        ORDER BY id
-        LIMIT ? OFFSET ?
-        """,
-        (limit, offset),
-    )
-    return rows if rows else []
-
-
-def update_name_clean_name(
-    db: SQLiteClient,
-    record_id: int,
-    clean_name: str,
-) -> None:
-    """按 id 更新 clean_name."""
-    db.execute_and_commit(
-        f"""
-        UPDATE {_TABLE}
-        SET clean_name = ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-        """,
-        (clean_name, record_id),
-    )
-
-
-def update_name_clean_name_and_manual(
-    db: SQLiteClient,
-    record_id: int,
-    clean_name: str,
-    is_manual: int = 1,
-) -> None:
-    """按 id 更新 clean_name 和 is_manual."""
-    db.execute_and_commit(
-        f"""
-        UPDATE {_TABLE}
-        SET clean_name = ?,
-            is_manual = ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-        """,
-        (clean_name, is_manual, record_id),
-    )
-
-
-def upsert_trials_investigator_name(
-    db: SQLiteClient,
-    *,
-    name: str,
-    institution_name: Optional[str],
-    source: str,
-    third_party_id: str,
-    clean_name: Optional[str] = None,
-    institution_clean_name: Optional[str] = None,
-    degree: Optional[str] = None,
-    title: Optional[str] = None,
-    phone: Optional[str] = None,
-    email: Optional[str] = None,
-    specialty_name: Optional[str] = None,
-    category: Optional[str] = None,
-    country: Optional[str] = None,
-    province: Optional[str] = None,
-    city: Optional[str] = None,
-    district: Optional[str] = None,
-    address: Optional[str] = None,
-    is_manual: int = 0,
-) -> bool:
-    """按 (name, institution_name, source, third_party_id) upsert 研究者记录.
-
-    规则:
-    - 已存在且 is_manual=1 时，不覆盖字段。
-    - 已存在且 is_manual=0 时，用非空新值覆盖旧值。
-    """
-    n = (name or "").strip()
-    src = (source or "").strip()
-    third_id = (third_party_id or "").strip()
-    if not n or not src or not third_id:
-        return False
-
-    db.execute_and_commit(
-        f"""
-        INSERT INTO {_TABLE} (
-            name, clean_name, institution_name, institution_clean_name,
-            degree, title, phone, email, specialty_name,
-            category, source, third_party_id,
-            country, province, city, district, address,
             is_manual
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(name, institution_name, source, third_party_id) DO UPDATE SET
             clean_name = CASE
-                WHEN is_manual = 1 THEN clean_name
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.clean_name, '')), ''), clean_name)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.clean_name
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.clean_name, '')), ''), {_TABLE}.clean_name)
             END,
             institution_clean_name = CASE
-                WHEN is_manual = 1 THEN institution_clean_name
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.institution_clean_name, '')), ''), institution_clean_name)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.institution_clean_name
+                ELSE COALESCE(
+                    NULLIF(TRIM(COALESCE(excluded.institution_clean_name, '')), ''),
+                    {_TABLE}.institution_clean_name
+                )
             END,
             degree = CASE
-                WHEN is_manual = 1 THEN degree
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.degree, '')), ''), degree)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.degree
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.degree, '')), ''), {_TABLE}.degree)
             END,
             title = CASE
-                WHEN is_manual = 1 THEN title
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.title, '')), ''), title)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.title
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.title, '')), ''), {_TABLE}.title)
             END,
             phone = CASE
-                WHEN is_manual = 1 THEN phone
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.phone, '')), ''), phone)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.phone
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.phone, '')), ''), {_TABLE}.phone)
             END,
             email = CASE
-                WHEN is_manual = 1 THEN email
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.email, '')), ''), email)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.email
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.email, '')), ''), {_TABLE}.email)
             END,
             specialty_name = CASE
-                WHEN is_manual = 1 THEN specialty_name
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.specialty_name, '')), ''), specialty_name)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.specialty_name
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.specialty_name, '')), ''), {_TABLE}.specialty_name)
             END,
             category = CASE
-                WHEN is_manual = 1 THEN category
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.category, '')), ''), category)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.category
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.category, '')), ''), {_TABLE}.category)
             END,
             country = CASE
-                WHEN is_manual = 1 THEN country
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.country, '')), ''), country)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.country
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.country, '')), ''), {_TABLE}.country)
             END,
             province = CASE
-                WHEN is_manual = 1 THEN province
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.province, '')), ''), province)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.province
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.province, '')), ''), {_TABLE}.province)
             END,
             city = CASE
-                WHEN is_manual = 1 THEN city
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.city, '')), ''), city)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.city
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.city, '')), ''), {_TABLE}.city)
             END,
             district = CASE
-                WHEN is_manual = 1 THEN district
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.district, '')), ''), district)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.district
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.district, '')), ''), {_TABLE}.district)
             END,
             address = CASE
-                WHEN is_manual = 1 THEN address
-                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.address, '')), ''), address)
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.address
+                ELSE COALESCE(NULLIF(TRIM(COALESCE(excluded.address, '')), ''), {_TABLE}.address)
             END,
             is_manual = CASE
-                WHEN is_manual = 1 THEN 1
+                WHEN {_TABLE}.is_manual = 1 THEN 1
                 ELSE excluded.is_manual
             END,
             updated_at = CASE
-                WHEN is_manual = 1 THEN updated_at
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.updated_at
                 ELSE CURRENT_TIMESTAMP
             END
         """,
         (
             n,
             val(clean_name),
-            val(institution_name),
+            val(ins),
             val(institution_clean_name),
             val(degree),
             val(title),
@@ -223,4 +265,8 @@ def upsert_trials_investigator_name(
             1 if int(is_manual) == 1 else 0,
         ),
     )
-    return True
+    changed = db.query("SELECT changes() AS n")
+    num = int((changed[0]["n"] if changed else 0) or 0)
+    if num == 0:
+        return "skipped"
+    return "updated" if existed else "inserted"

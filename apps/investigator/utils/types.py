@@ -44,3 +44,13 @@ class CTRConfig(InvestigatorConfig, DatabaseConfig):
     log_filename: str = "investigator.ctr.log"
     enabled: bool = True
     thread_count: int = 20
+
+
+@dataclass
+class WorkerConfig(InvestigatorConfig, DatabaseConfig):
+    """通用 worker 配置（4~10）."""
+
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 20

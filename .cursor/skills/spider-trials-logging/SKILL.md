@@ -1,6 +1,6 @@
 ---
 name: trials-spider-logging
-description: Define logging formats, step numbering, separators, and tqdm integration for trials-spider. Use when generating or modifying logs in main.py, run.py, task.py, or worker modules.
+description: 定义 trials-spider 的日志格式、步骤编号、分隔线与 tqdm 集成规范。适用于在 main.py、run.py、task.py 或 worker 模块中生成或修改日志时。
 ---
 
 # trials-spider 日志规范 Skill

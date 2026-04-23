@@ -10,7 +10,7 @@ from typing import Optional
 
 from common.database import load_database_config
 
-from .types import CDEConfig, CTRConfig, InvestigatorConfig, StandardConfig
+from .types import CDEConfig, CTRConfig, InvestigatorConfig, StandardConfig, WorkerConfig
 
 
 def load_investigator_config(
@@ -148,3 +148,134 @@ def load_ctr_config(
         logger.info("  启用状态: %s", ctr_config.enabled)
         logger.info("  并发线程数: %d", ctr_config.thread_count)
     return ctr_config
+
+
+def _load_worker_config(
+    section: str,
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+    *,
+    default_name: str,
+    default_log_filename: str,
+) -> WorkerConfig:
+    """加载通用 worker 配置（4~10）."""
+    investigator_cfg = load_investigator_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get(section, "name", fallback=default_name)
+    log_filename = config.get(section, "log_filename", fallback=default_log_filename)
+    enabled = config.getboolean(section, "enabled", fallback=True)
+    thread_count = max(1, config.getint(section, "thread_count", fallback=20))
+
+    worker_config = WorkerConfig(
+        **asdict(investigator_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=thread_count,
+    )
+    if logger:
+        logger.info("  任务名称: %s", worker_config.name)
+        logger.info("  日志文件名: %s", worker_config.log_filename)
+        logger.info("  启用状态: %s", worker_config.enabled)
+        logger.info("  并发线程数: %d", worker_config.thread_count)
+    return worker_config
+
+
+def load_institution_name_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> WorkerConfig:
+    """加载 [institution_name] 配置。"""
+    return _load_worker_config(
+        "institution_name",
+        config,
+        logger,
+        default_name="机构名称规范化",
+        default_log_filename="investigator.institution_name.log",
+    )
+
+
+def load_cn_eng_mixed_cleansing_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> WorkerConfig:
+    """加载 [cn_eng_mixed_cleansing] 配置。"""
+    return _load_worker_config(
+        "cn_eng_mixed_cleansing",
+        config,
+        logger,
+        default_name="中英混合研究者名称清洗",
+        default_log_filename="investigator.cn_eng_mixed_cleansing.log",
+    )
+
+
+def load_cn_pure_cleansing_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> WorkerConfig:
+    """加载 [cn_pure_cleansing] 配置。"""
+    return _load_worker_config(
+        "cn_pure_cleansing",
+        config,
+        logger,
+        default_name="纯中文研究者名称清洗",
+        default_log_filename="investigator.cn_pure_cleansing.log",
+    )
+
+
+def load_eng_pure_cleansing_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> WorkerConfig:
+    """加载 [eng_pure_cleansing] 配置。"""
+    return _load_worker_config(
+        "eng_pure_cleansing",
+        config,
+        logger,
+        default_name="纯英文研究者名称清洗",
+        default_log_filename="investigator.eng_pure_cleansing.log",
+    )
+
+
+def load_none_lang_cleansing_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> WorkerConfig:
+    """加载 [none_lang_cleansing] 配置。"""
+    return _load_worker_config(
+        "none_lang_cleansing",
+        config,
+        logger,
+        default_name="无语言研究者名称清洗",
+        default_log_filename="investigator.none_lang_cleansing.log",
+    )
+
+
+def load_classify_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> WorkerConfig:
+    """加载 [classify] 配置。"""
+    return _load_worker_config(
+        "classify",
+        config,
+        logger,
+        default_name="研究者名称分类",
+        default_log_filename="investigator.classify.log",
+    )
+
+
+def load_cn_match_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> WorkerConfig:
+    """加载 [cn_match] 配置。"""
+    return _load_worker_config(
+        "cn_match",
+        config,
+        logger,
+        default_name="中文研究者名称匹配",
+        default_log_filename="investigator.cn_match.log",
+    )
