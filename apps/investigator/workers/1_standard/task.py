@@ -7,12 +7,14 @@ import logging
 from typing import Any, Dict, Optional
 
 from common.database import DatabaseConfig, SQLiteClient
+from database.trials_standard_institutions import find_sync_payload_for_institution_name
 from database.trials_standard_investigators import fetch_cfdi_groups_range, upsert_standard_investigator
 
 
 def task(
     *,
     standard_config,
+    standard_institution_rows,
     start: int,
     end: int,
     logger: logging.Logger,
@@ -22,6 +24,7 @@ def task(
 
     Args:
         standard_config: 标准任务配置对象，包含 cfdi_db_path / database_path 等字段。
+        standard_institution_rows: 标准机构全表数据（步骤2 读取结果）。
         start: 区间起始下标（闭区间）。
         end: 区间结束下标（闭区间）。
         logger: 日志器。
@@ -73,15 +76,34 @@ def task(
             specialty_values = [s.strip() for s in raw_specialty.split(",") if s and s.strip()]
             specialty_json = json.dumps(sorted(set(specialty_values)), ensure_ascii=False)
             specialty_name = specialty_json if specialty_values else None
+            sync_payload = find_sync_payload_for_institution_name(
+                standard_institution_rows,
+                institution_name,
+            )
+            canonical_institution_name = (
+                str(sync_payload.get("institution_clean_name") or "").strip()
+                if sync_payload
+                else institution_name
+            )
+            country = sync_payload.get("country") if sync_payload else None
+            province = sync_payload.get("province") if sync_payload else None
+            city = sync_payload.get("city") if sync_payload else None
+            district = sync_payload.get("district") if sync_payload else None
+            address = sync_payload.get("address") if sync_payload else None
 
             try:
                 result = upsert_standard_investigator(
                     write_db,
                     name=principal_investigator,
                     clean_name=principal_investigator,
-                    institution_name=institution_name,
-                    institution_clean_name=institution_name,
+                    institution_name=canonical_institution_name,
+                    institution_clean_name=canonical_institution_name,
                     specialty_name=specialty_name,
+                    country=country,
+                    province=province,
+                    city=city,
+                    district=district,
+                    address=address,
                     is_manual=0,
                 )
                 if result == "inserted":

@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, Optional
 
-from common.database import DatabaseConfig, SQLiteClient
 from apps.investigator.utils.name import classify_name
+from common.database import DatabaseConfig, SQLiteClient
 from database.trials_investigator_names import fetch_cde_trials_investigators_range, upsert_trials_investigator_name
 
 

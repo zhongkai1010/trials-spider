@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from common.database import SQLiteClient
 from common.str_utils import val
@@ -107,6 +107,11 @@ def upsert_standard_investigator(
     clean_name: Optional[str] = None,
     institution_clean_name: Optional[str] = None,
     specialty_name: Optional[str] = None,
+    country: Optional[str] = None,
+    province: Optional[str] = None,
+    city: Optional[str] = None,
+    district: Optional[str] = None,
+    address: Optional[str] = None,
     is_manual: int = 0,
 ) -> str:
     """按 (name, institution_name) upsert 标准研究者。
@@ -128,13 +133,23 @@ def upsert_standard_investigator(
             institution_name,
             institution_clean_name,
             specialty_name,
+            country,
+            province,
+            city,
+            district,
+            address,
             is_manual,
             updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(name, institution_name) DO UPDATE SET
             clean_name = excluded.clean_name,
             institution_clean_name = excluded.institution_clean_name,
             specialty_name = excluded.specialty_name,
+            country = excluded.country,
+            province = excluded.province,
+            city = excluded.city,
+            district = excluded.district,
+            address = excluded.address,
             updated_at = CURRENT_TIMESTAMP
         WHERE {_TABLE}.is_manual = 0
         """,
@@ -144,6 +159,11 @@ def upsert_standard_investigator(
             val(ins),
             val(institution_clean_name),
             val(specialty_name),
+            val(country),
+            val(province),
+            val(city),
+            val(district),
+            val(address),
             1 if int(is_manual) == 1 else 0,
         ),
     )
@@ -152,3 +172,141 @@ def upsert_standard_investigator(
     if changes == 0:
         return "skipped"
     return "updated" if existed else "inserted"
+
+
+def count_all_for_institution_name_sync(db: SQLiteClient) -> int:
+    """统计 trials_standard_investigators 总行数（机构名称同步 worker 用）。"""
+    rows = db.query(f"SELECT COUNT(*) AS count FROM {_TABLE}")
+    if not rows:
+        return 0
+    try:
+        return int(rows[0]["count"] or 0)
+    except (TypeError, ValueError, KeyError):
+        return 0
+
+
+def fetch_for_institution_name_sync_range(
+    db: SQLiteClient,
+    *,
+    offset: int,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """按 id 顺序分页读取 trials_standard_investigators（机构名称同步 worker 用）。
+
+    Args:
+        db: 主库客户端。
+        offset: SQL OFFSET（从 0 起）。
+        limit: SQL LIMIT。
+
+    Returns:
+        与 ``fetch_all_for_institution_name_sync`` 相同列结构的行列表。
+    """
+    rows = db.query(
+        f"""
+        SELECT
+            id,
+            name,
+            clean_name,
+            institution_name,
+            institution_clean_name,
+            country,
+            province,
+            city,
+            district,
+            address,
+            is_manual
+        FROM {_TABLE}
+        ORDER BY id
+        LIMIT ? OFFSET ?
+        """,
+        (max(0, int(limit)), max(0, int(offset))),
+    )
+    return rows if rows else []
+
+
+def fetch_all_for_institution_name_sync(db: SQLiteClient) -> List[Dict[str, Any]]:
+    """读取标准研究者全表，用于按机构名称与标准机构平铺索引同步行政区划等字段。
+
+    Args:
+        db: 主库客户端。
+
+    Returns:
+        含 id、name、clean_name、institution_name、institution_clean_name、country、province、
+        city、district、address、is_manual 的行列表。
+    """
+    rows = db.query(
+        f"""
+        SELECT
+            id,
+            name,
+            clean_name,
+            institution_name,
+            institution_clean_name,
+            country,
+            province,
+            city,
+            district,
+            address,
+            is_manual
+        FROM {_TABLE}
+        ORDER BY id
+        """
+    )
+    return rows if rows else []
+
+
+def update_investigator_institution_by_id(
+    db: SQLiteClient,
+    *,
+    row_id: int,
+    clean_name: Optional[str],
+    institution_clean_name: Optional[str],
+    country: Optional[str],
+    province: Optional[str],
+    city: Optional[str],
+    district: Optional[str],
+    address: Optional[str],
+) -> bool:
+    """按主键更新标准研究者的机构相关字段（仅 is_manual=0 时生效）。
+
+    Args:
+        db: 主库客户端。
+        row_id: trials_standard_investigators.id。
+        clean_name: 研究者规范名；与标准机构 clean_name 对齐时写入。
+        institution_clean_name: 机构规范名。
+        country, province, city, district, address: 行政区划与地址。
+
+    Returns:
+        是否实际更新了至少一行（changes()>0）。
+    """
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET
+            clean_name = ?,
+            institution_clean_name = ?,
+            country = ?,
+            province = ?,
+            city = ?,
+            district = ?,
+            address = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND is_manual = 0
+        """,
+        (
+            val(clean_name),
+            val(institution_clean_name),
+            val(country),
+            val(province),
+            val(city),
+            val(district),
+            val(address),
+            int(row_id),
+        ),
+    )
+    rows = db.query("SELECT changes() AS n")
+    try:
+        n = int((rows[0]["n"] if rows else 0) or 0)
+    except (TypeError, ValueError, KeyError):
+        n = 0
+    return n > 0

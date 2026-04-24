@@ -48,9 +48,15 @@ class CTRConfig(InvestigatorConfig, DatabaseConfig):
 
 @dataclass
 class WorkerConfig(InvestigatorConfig, DatabaseConfig):
-    """通用 worker 配置（4~10）."""
+    """串行 worker 配置（无并发线程参数）。"""
 
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
+
+
+@dataclass
+class ThreadWorkerConfig(WorkerConfig):
+    """并发 worker 配置（含线程数）。"""
+
     thread_count: int = 20

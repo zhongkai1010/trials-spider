@@ -10,7 +10,7 @@ from typing import Optional
 
 from common.database import load_database_config
 
-from .types import CDEConfig, CTRConfig, InvestigatorConfig, StandardConfig, WorkerConfig
+from .types import CDEConfig, CTRConfig, InvestigatorConfig, StandardConfig, ThreadWorkerConfig, WorkerConfig
 
 
 def load_investigator_config(
@@ -35,6 +35,8 @@ def load_investigator_config(
         cfdi_db_path=cfdi_db_path,
         ctr_db_path=ctr_db_path,
     )
+    # 与其他 load_xxx_config 一致，统一走 dataclass->dict 的路径，便于后续扩展字段时复用。
+    investigator_config = InvestigatorConfig(**asdict(investigator_config))
     if logger:
         logger.info("  CDE数据库路径: %s", investigator_config.cde_db_path)
         logger.info("  CFDI数据库路径: %s", investigator_config.cfdi_db_path)
@@ -158,7 +160,37 @@ def _load_worker_config(
     default_name: str,
     default_log_filename: str,
 ) -> WorkerConfig:
-    """加载通用 worker 配置（4~10）."""
+    """加载通用串行 worker 配置（无 thread_count）。"""
+    investigator_cfg = load_investigator_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get(section, "name", fallback=default_name)
+    log_filename = config.get(section, "log_filename", fallback=default_log_filename)
+    enabled = config.getboolean(section, "enabled", fallback=True)
+
+    worker_config = WorkerConfig(
+        **asdict(investigator_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+    )
+    if logger:
+        logger.info("  任务名称: %s", worker_config.name)
+        logger.info("  日志文件名: %s", worker_config.log_filename)
+        logger.info("  启用状态: %s", worker_config.enabled)
+    return worker_config
+
+
+def _load_thread_worker_config(
+    section: str,
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+    *,
+    default_name: str,
+    default_log_filename: str,
+) -> ThreadWorkerConfig:
+    """加载通用并发 worker 配置（含 thread_count）。"""
     investigator_cfg = load_investigator_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
@@ -167,7 +199,7 @@ def _load_worker_config(
     enabled = config.getboolean(section, "enabled", fallback=True)
     thread_count = max(1, config.getint(section, "thread_count", fallback=20))
 
-    worker_config = WorkerConfig(
+    worker_config = ThreadWorkerConfig(
         **asdict(investigator_cfg),
         **asdict(db_cfg),
         name=name,
@@ -186,9 +218,9 @@ def _load_worker_config(
 def load_institution_name_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> WorkerConfig:
+) -> ThreadWorkerConfig:
     """加载 [institution_name] 配置。"""
-    return _load_worker_config(
+    return _load_thread_worker_config(
         "institution_name",
         config,
         logger,
@@ -214,9 +246,9 @@ def load_cn_eng_mixed_cleansing_config(
 def load_cn_pure_cleansing_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> WorkerConfig:
+) -> ThreadWorkerConfig:
     """加载 [cn_pure_cleansing] 配置。"""
-    return _load_worker_config(
+    return _load_thread_worker_config(
         "cn_pure_cleansing",
         config,
         logger,

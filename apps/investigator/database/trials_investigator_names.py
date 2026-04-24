@@ -270,3 +270,364 @@ def upsert_trials_investigator_name(
     if num == 0:
         return "skipped"
     return "updated" if existed else "inserted"
+
+
+def count_trials_investigator_names(db: SQLiteClient) -> int:
+    """统计 trials_investigator_names 表总行数。"""
+    rows = db.query(
+        f"""
+        SELECT COUNT(*) AS count
+        FROM {_TABLE}
+        """
+    )
+    if not rows:
+        return 0
+    try:
+        return int(rows[0]["count"] or 0)
+    except (TypeError, ValueError, KeyError):
+        return 0
+
+
+def count_trials_investigator_names_by_category(
+    db: SQLiteClient,
+    *,
+    category: str,
+) -> int:
+    """按 category 统计 trials_investigator_names 行数。
+
+    Args:
+        db: 主库客户端。
+        category: category 字段精确匹配值（如 ``cn_eng_mixed``）。
+
+    Returns:
+        匹配行数。
+    """
+    cat = (category or "").strip()
+    if not cat:
+        return 0
+    rows = db.query(
+        f"""
+        SELECT COUNT(*) AS count
+        FROM {_TABLE}
+        WHERE category = ?
+        """,
+        (cat,),
+    )
+    if not rows:
+        return 0
+    try:
+        return int(rows[0]["count"] or 0)
+    except (TypeError, ValueError, KeyError):
+        return 0
+
+
+def fetch_trials_investigator_names_all_by_category(
+    db: SQLiteClient,
+    *,
+    category: str,
+) -> List[Dict[str, Any]]:
+    """按 category 读取 trials_investigator_names 全列（ORDER BY id）。
+
+    Args:
+        db: 主库客户端。
+        category: category 字段精确匹配值。
+
+    Returns:
+        行字典列表；category 为空时返回空列表。
+    """
+    cat = (category or "").strip()
+    if not cat:
+        return []
+    rows = db.query(
+        f"""
+        SELECT *
+        FROM {_TABLE}
+        WHERE category = ?
+        ORDER BY id
+        """,
+        (cat,),
+    )
+    return rows if rows else []
+
+
+def fetch_trials_investigator_names_range(
+    db: SQLiteClient,
+    *,
+    offset: int,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """按 id 顺序分页读取 trials_investigator_names（机构名称规范化用）。"""
+    rows = db.query(
+        f"""
+        SELECT
+            id,
+            institution_name,
+            institution_clean_name,
+            country,
+            province,
+            city,
+            district,
+            address,
+            is_manual
+        FROM {_TABLE}
+        ORDER BY id
+        LIMIT ? OFFSET ?
+        """,
+        (max(0, int(limit)), max(0, int(offset))),
+    )
+    return rows if rows else []
+
+
+def fetch_trials_investigator_names_for_classify_range(
+    db: SQLiteClient,
+    *,
+    offset: int,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """按 id 顺序分页读取分类所需字段。"""
+    rows = db.query(
+        f"""
+        SELECT
+            id,
+            clean_name,
+            category,
+            is_manual
+        FROM {_TABLE}
+        ORDER BY id
+        LIMIT ? OFFSET ?
+        """,
+        (max(0, int(limit)), max(0, int(offset))),
+    )
+    return rows if rows else []
+
+
+def fetch_trials_investigator_names_for_cn_match_range(
+    db: SQLiteClient,
+    *,
+    offset: int,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """按 id 顺序分页读取中文名称匹配所需字段。"""
+    rows = db.query(
+        f"""
+        SELECT
+            id,
+            clean_name,
+            institution_clean_name,
+            is_manual
+        FROM {_TABLE}
+        ORDER BY id
+        LIMIT ? OFFSET ?
+        """,
+        (max(0, int(limit)), max(0, int(offset))),
+    )
+    return rows if rows else []
+
+
+def update_investigator_name_institution_by_id(
+    db: SQLiteClient,
+    *,
+    row_id: int,
+    institution_clean_name: Optional[str],
+    country: Optional[str],
+    province: Optional[str],
+    city: Optional[str],
+    district: Optional[str],
+    address: Optional[str],
+) -> bool:
+    """按主键更新 trials_investigator_names 的机构与区划字段（仅 is_manual=0）。
+
+    Args:
+        db: 主库客户端。
+        row_id: trials_investigator_names.id。
+        institution_clean_name: 机构规范名。
+        country, province, city, district, address: 行政区划与地址。
+
+    Returns:
+        是否实际更新了至少一行。
+    """
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET
+            institution_clean_name = ?,
+            country = ?,
+            province = ?,
+            city = ?,
+            district = ?,
+            address = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND is_manual = 0
+        """,
+        (
+            val(institution_clean_name),
+            val(country),
+            val(province),
+            val(city),
+            val(district),
+            val(address),
+            int(row_id),
+        ),
+    )
+    changed = db.query("SELECT changes() AS n")
+    try:
+        num = int((changed[0]["n"] if changed else 0) or 0)
+    except (TypeError, ValueError, KeyError):
+        num = 0
+    return num > 0
+
+
+def update_trials_investigator_name_category_by_id(
+    db: SQLiteClient,
+    *,
+    row_id: int,
+    category: Optional[str],
+) -> bool:
+    """按主键更新 trials_investigator_names.category（仅 is_manual=0）。"""
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET
+            category = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND is_manual = 0
+        """,
+        (
+            val(category),
+            int(row_id),
+        ),
+    )
+    changed = db.query("SELECT changes() AS n")
+    try:
+        num = int((changed[0]["n"] if changed else 0) or 0)
+    except (TypeError, ValueError, KeyError):
+        num = 0
+    return num > 0
+
+
+def update_trials_investigator_name_is_manual_by_id(
+    db: SQLiteClient,
+    *,
+    row_id: int,
+    is_manual: int,
+) -> bool:
+    """按主键更新 trials_investigator_names.is_manual。"""
+    manual_value = 1 if int(is_manual) == 1 else 0
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET
+            is_manual = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+        """,
+        (
+            manual_value,
+            int(row_id),
+        ),
+    )
+    changed = db.query("SELECT changes() AS n")
+    try:
+        num = int((changed[0]["n"] if changed else 0) or 0)
+    except (TypeError, ValueError, KeyError):
+        num = 0
+    return num > 0
+
+
+def update_trials_investigator_name_clean_name_by_id(
+    db: SQLiteClient,
+    *,
+    row_id: int,
+    clean_name: Optional[str],
+) -> bool:
+    """按主键更新 trials_investigator_names.clean_name（仅 is_manual=0）。
+
+    Args:
+        db: 主库客户端。
+        row_id: trials_investigator_names.id。
+        clean_name: 规范化后的 clean_name。
+
+    Returns:
+        是否实际更新了至少一行。
+    """
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET
+            clean_name = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND is_manual = 0
+        """,
+        (
+            val(clean_name),
+            int(row_id),
+        ),
+    )
+    changed = db.query("SELECT changes() AS n")
+    try:
+        num = int((changed[0]["n"] if changed else 0) or 0)
+    except (TypeError, ValueError, KeyError):
+        num = 0
+    return num > 0
+
+
+def delete_trials_investigator_name_by_id(
+    db: SQLiteClient,
+    *,
+    row_id: int,
+) -> bool:
+    """按主键删除 trials_investigator_names 记录（仅 is_manual=0）。"""
+    db.execute_and_commit(
+        f"""
+        DELETE FROM {_TABLE}
+        WHERE id = ? AND is_manual = 0
+        """,
+        (int(row_id),),
+    )
+    changed = db.query("SELECT changes() AS n")
+    try:
+        num = int((changed[0]["n"] if changed else 0) or 0)
+    except (TypeError, ValueError, KeyError):
+        num = 0
+    return num > 0
+
+
+def update_trials_investigator_names_clean_name_by_category(
+    db: SQLiteClient,
+    *,
+    category: str,
+    clean_name: Optional[str],
+) -> int:
+    """按 category 批量更新 trials_investigator_names 的 clean_name（仅 is_manual=0）。
+
+    Args:
+        db: 主库客户端。
+        category: category 精确匹配值。
+        clean_name: 要写入的 clean_name。
+
+    Returns:
+        实际更新的行数。
+    """
+    cat = (category or "").strip()
+    if not cat:
+        return 0
+
+    db.execute_and_commit(
+        f"""
+        UPDATE {_TABLE}
+        SET
+            clean_name = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE category = ? AND is_manual = 0
+        """,
+        (
+            val(clean_name),
+            cat,
+        ),
+    )
+    changed = db.query("SELECT changes() AS n")
+    try:
+        num = int((changed[0]["n"] if changed else 0) or 0)
+    except (TypeError, ValueError, KeyError):
+        num = 0
+    return num

@@ -12,6 +12,7 @@ from common.log import load_log_config, remove_console_handlers, restore_handler
 from common.thread import split_tasks
 from common.tqdm import create_tqdm
 from common.worker import worker_run
+from database.trials_standard_institutions import fetch_all_trials_standard_institutions
 from database.trials_standard_investigators import count_cfdi_groups, fetch_cfdi_group_sample
 from utils.config import load_standard_config
 
@@ -35,9 +36,23 @@ def _run(
 
     # endregion
 
-    # region 步骤2: 查询待处理总数
+    # region 步骤2: 查询 trials_standard_institutions 基础数据
 
-    logger.info("步骤2: 从配置获取 cfdi_db_path 并查询待处理总数")
+    logger.info("步骤2: 查询 trials_standard_institutions 基础数据")
+    base_rows = []
+    db_step2 = SQLiteClient(standard_config.database_path, standard_config)
+    try:
+        base_rows = fetch_all_trials_standard_institutions(db_step2)
+        logger.info("  基础数据行数: %d", len(base_rows))
+    finally:
+        db_step2.close()
+    logger.info("-" * 60)
+
+    # endregion
+
+    # region 步骤3: 查询待处理总数
+
+    logger.info("步骤3: 从配置获取 cfdi_db_path 并查询待处理总数")
     logger.info("  cfdi_db_path: %s", standard_config.cfdi_db_path)
     read_cfg = DatabaseConfig(
         database_path=standard_config.cfdi_db_path,
@@ -60,18 +75,18 @@ def _run(
 
     # endregion
 
-    # region 步骤3: 根据线程数划分任务范围
+    # region 步骤4: 根据线程数划分任务范围
 
-    logger.info("步骤3: 根据线程数和处理条数划分任务范围")
+    logger.info("步骤4: 根据线程数和处理条数划分任务范围")
     ranges = split_tasks(total, thread_count, start_index=0)
     logger.info("  切片数量: %d", len(ranges))
     logger.info("-" * 60)
 
     # endregion
 
-    # region 步骤4: 多线程处理
+    # region 步骤5: 多线程处理
 
-    logger.info("步骤4: 开启多线程池按任务范围处理")
+    logger.info("步骤5: 开启多线程池按任务范围处理")
     inserted = 0
     updated = 0
     skipped = 0
@@ -99,6 +114,7 @@ def _run(
                     executor.submit(
                         task,
                         standard_config=standard_config,
+                        standard_institution_rows=base_rows,
                         start=start,
                         end=end,
                         logger=logger,
@@ -137,9 +153,9 @@ def _run(
 
     # endregion
 
-    # region 步骤5: 汇总结果
+    # region 步骤6: 汇总结果
 
-    logger.info("步骤5: 汇总结果")
+    logger.info("步骤6: 汇总结果")
     logger.info("  总处理条数: %d", processed)
     logger.info("  插入条数: %d", inserted)
     logger.info("  更新条数: %d", updated)
