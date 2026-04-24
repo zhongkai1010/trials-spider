@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, NamedTuple, Optional
 
 from common.database import DatabaseConfig, SQLiteClient
 from database.trials_investigator_names import (
@@ -16,6 +16,7 @@ from utils.name import (
     fullwidth_to_halfwidth,
     remove_space_between_single_cn_chars,
     remove_trial_institution_terms,
+    strip_clean_name_special_symbols,
 )
 from utils.types import WorkerConfig
 
@@ -101,6 +102,9 @@ def task_clean_name(
                 s = s.strip(";；")
                 # 8. 再次合并空白后写库
                 s = collapse_whitespace(s)
+                # 7. 去除首尾分隔符（半角/全角）
+                s = s.strip("/\\")
+
                 ok = update_trials_investigator_name_clean_name_by_id(
                     db,
                     row_id=row_id,
@@ -124,6 +128,124 @@ def task_clean_name(
     return {"total": total, "updated": updated, "skipped": skipped, "error": error}
 
 
+def task_strip_clean_name_special_symbols(
+    *,
+    worker_config: WorkerConfig,
+    rows: list[Dict[str, Any]],
+    start: int,
+    end: int,
+    logger: logging.Logger,
+    pbar: Optional[Any] = None,
+) -> Dict[str, int]:
+    """并发任务：去掉 clean_name 中杂符号并写回数据库（仅 is_manual=0）。
+
+    Args:
+        worker_config: worker 配置。
+        rows: 原始行列表。
+        start: 切片起始下标（含）。
+        end: 切片结束下标（含）。
+        logger: 日志器。
+        pbar: 可选进度条；每处理一行更新一次。
+
+    Returns:
+        含 total、updated、skipped、error 的统计结果。
+    """
+    # region 步骤1: 初始化数据库连接
+
+    db_cfg = DatabaseConfig(
+        database_path=worker_config.database_path,
+        create_if_not_exists=worker_config.create_if_not_exists,
+        use_wal_mode=worker_config.use_wal_mode,
+        busy_timeout_ms=worker_config.busy_timeout_ms,
+        db_max_retries=worker_config.db_max_retries,
+        db_retry_delay=worker_config.db_retry_delay,
+    )
+    db = SQLiteClient(worker_config.database_path, db_cfg)
+
+    # endregion
+
+    # region 步骤2: 去杂符号并写库
+
+    total = 0
+    updated = 0
+    skipped = 0
+    error = 0
+    safe_start = max(0, int(start))
+    safe_end = min(int(end), len(rows or []) - 1)
+    if safe_end < safe_start:
+        db.close()
+        return {"total": 0, "updated": 0, "skipped": 0, "error": 0}
+
+    try:
+        for idx in range(safe_start, safe_end + 1):
+            total += 1
+            if pbar is not None:
+                pbar.update(1)
+            row = rows[idx]
+            item = dict(row)
+            try:
+                raw_id = item.get("id")
+                if raw_id is None:
+                    skipped += 1
+                    continue
+                row_id = int(raw_id)
+                raw_clean = str(item.get("clean_name") or "").strip()
+                if not raw_clean:
+                    skipped += 1
+                    continue
+                s = strip_clean_name_special_symbols(raw_clean)
+                s = collapse_whitespace(s)
+                if s == raw_clean:
+                    skipped += 1
+                    continue
+                ok = update_trials_investigator_name_clean_name_by_id(
+                    db,
+                    row_id=row_id,
+                    clean_name=s,
+                )
+                if ok:
+                    updated += 1
+                else:
+                    skipped += 1
+            except Exception as e:  # noqa: BLE001
+                error += 1
+                logger.error("  清除 clean_name 杂符号失败 id=%s: %s", item.get("id"), e, exc_info=True)
+    except Exception as e:  # noqa: BLE001
+        logger.error("  批量清除 clean_name 杂符号失败: %s", e, exc_info=True)
+        error += max((safe_end - safe_start + 1) - total, 0)
+    finally:
+        db.close()
+
+    # endregion
+
+    return {"total": total, "updated": updated, "skipped": skipped, "error": error}
+
+
+class CleanNameSplitSpec(NamedTuple):
+    """单轮 clean_name 拆分配置（字段语义与 ``task_split_clean_name`` 一致）。
+
+    Attributes:
+        separator: 归一化后用于 ``split`` 的半角分隔符。
+        separator_aliases: 需先替换为 ``separator`` 的别名（如全角符号）。
+        log_label: 日志中的分隔符名称（简体中文）。
+    """
+
+    separator: str
+    separator_aliases: tuple[str, ...]
+    log_label: str
+
+
+# 纯中文清洗：多轮拆分顺序。增删或改顺序只改此元组；run 每轮拉库后并发调用 task_split_clean_name。
+CN_PURE_CLEAN_NAME_SPLIT_SPECS: tuple[CleanNameSplitSpec, ...] = (
+    CleanNameSplitSpec("/", ("／",), "斜杠"),
+    CleanNameSplitSpec(";", ("；",), "分号"),
+    CleanNameSplitSpec("&", ("＆",), "与符"),
+    CleanNameSplitSpec("、", ("、",), "顿号"),
+    CleanNameSplitSpec(" ", (" ",), "空格"),
+    CleanNameSplitSpec("\\", ("＼",), "反斜杠"),
+)
+
+
 def task_split_clean_name(
     *,
     worker_config: WorkerConfig,
@@ -136,7 +258,11 @@ def task_split_clean_name(
     separator_aliases: Optional[list[str]] = None,
     log_label: str = "分隔符",
 ) -> Dict[str, int]:
-    """并发任务：按指定分隔符拆分 clean_name，upsert 新记录并删除原记录。"""
+    """并发任务：按指定分隔符拆分 clean_name，upsert 新记录并删除原记录。
+
+    多分隔符场景下由 ``CN_PURE_CLEAN_NAME_SPLIT_SPECS`` 描述各轮配置，
+    ``run.py`` 对每条配置分别拉取数据并提交本任务。
+    """
     db_cfg = DatabaseConfig(
         database_path=worker_config.database_path,
         create_if_not_exists=worker_config.create_if_not_exists,
