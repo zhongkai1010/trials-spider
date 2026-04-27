@@ -41,6 +41,7 @@ def upsert_standard_institution(
     city: Optional[str] = None,
     district: Optional[str] = None,
     address: Optional[str] = None,
+    is_sync: int = 0,
 ) -> str:
     """插入或更新 trials_standard_institutions（按 name + clean_name 唯一）。
 
@@ -68,9 +69,9 @@ def upsert_standard_institution(
         INSERT INTO {_TABLE} (
             name, clean_name, aliases,
             country, province, city, district, address,
-            is_manual,
+            is_manual, is_sync,
             updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
         ON CONFLICT(name, clean_name) DO UPDATE SET
             aliases = excluded.aliases,
             province = excluded.province,
@@ -90,6 +91,7 @@ def upsert_standard_institution(
             val(district),
             val(address),
             1 if int(is_manual) == 1 else 0,
+            1 if int(is_sync) == 1 else 0,
         ),
     )
     rows = db.query("SELECT changes() AS n")

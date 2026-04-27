@@ -29,6 +29,7 @@ def create_ctr_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
         registration_time DATE,
         history_url TEXT,
         is_download INTEGER DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         is_update INTEGER NOT NULL DEFAULT 0,
@@ -192,6 +193,7 @@ def create_ctr_trials_details_table(db: SQLiteClient, logger: logging.Logger) ->
         data_management_en TEXT,
         safety_committee TEXT,
         safety_committee_en TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         is_parsed INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -275,6 +277,7 @@ def create_ctr_trials_institutions_table(db: SQLiteClient, logger: logging.Logge
         district TEXT,
         address TEXT,
         is_lead_unit INTEGER NOT NULL DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE (registration_number, institution_name)
@@ -349,6 +352,7 @@ def create_ctr_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
         city TEXT,
         district TEXT,
         address TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE (registration_number, institution_name, investigator_name)
@@ -511,6 +515,7 @@ def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Log
         data_management_en TEXT,
         safety_committee TEXT,
         safety_committee_en TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
@@ -586,6 +591,7 @@ def create_ctr_trials_changes_table(db: SQLiteClient, logger: logging.Logger) ->
         is_download INTEGER NOT NULL DEFAULT 0,
         file_url TEXT,
         diff_data TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )

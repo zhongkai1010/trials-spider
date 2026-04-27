@@ -135,6 +135,7 @@ def upsert_trials_investigator_name(
     district: Optional[str] = None,
     address: Optional[str] = None,
     is_manual: int = 0,
+    is_sync: int = 0,
 ) -> str:
     """按 (name, institution_name, source, third_party_id) upsert 研究者记录.
 
@@ -177,8 +178,9 @@ def upsert_trials_investigator_name(
             city,
             district,
             address,
-            is_manual
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            is_manual,
+            is_sync
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(name, institution_name, source, third_party_id) DO UPDATE SET
             clean_name = CASE
                 WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.clean_name
@@ -239,6 +241,10 @@ def upsert_trials_investigator_name(
                 WHEN {_TABLE}.is_manual = 1 THEN 1
                 ELSE excluded.is_manual
             END,
+            is_sync = CASE
+                WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.is_sync
+                ELSE excluded.is_sync
+            END,
             updated_at = CASE
                 WHEN {_TABLE}.is_manual = 1 THEN {_TABLE}.updated_at
                 ELSE CURRENT_TIMESTAMP
@@ -263,6 +269,7 @@ def upsert_trials_investigator_name(
             val(district),
             val(address),
             1 if int(is_manual) == 1 else 0,
+            1 if int(is_sync) == 1 else 0,
         ),
     )
     changed = db.query("SELECT changes() AS n")

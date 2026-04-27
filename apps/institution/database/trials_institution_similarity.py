@@ -20,6 +20,8 @@ def ensure_similarity_indexes(db: SQLiteClient) -> None:
 def insert_similarity_rows(
     db: SQLiteClient,
     rows: Iterable[Sequence[object]],
+    *,
+    is_sync: int = 0,
 ) -> int:
     """批量插入相似度结果。
 
@@ -37,7 +39,8 @@ def insert_similarity_rows(
     """
     # SQLiteClient.executemany 的类型签名要求 list[tuple|list|dict]。
     # 这里统一转成 tuple，避免 list[Sequence[object]] 的不兼容类型问题。
-    params: list[tuple[object, ...]] = [tuple(r) for r in rows]
+    is_sync_value = 1 if int(is_sync) == 1 else 0
+    params: list[tuple[object, ...]] = [tuple(r) + (is_sync_value,) for r in rows]
     if not params:
         return 0
 
@@ -56,8 +59,9 @@ def insert_similarity_rows(
             similarity,
             source,
             third_party_id,
-            target_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            target_id,
+            is_sync
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     def _op() -> None:

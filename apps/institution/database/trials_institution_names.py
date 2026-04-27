@@ -383,6 +383,7 @@ def upsert_trials_institution_name(
     district: Optional[str] = None,
     address: Optional[str] = None,
     is_manual: int = 0,
+    is_sync: int = 0,
 ) -> bool:
     """按 (name, third_party_id, source) upsert 到 trials_institution_names 表。
 
@@ -416,8 +417,8 @@ def upsert_trials_institution_name(
         INSERT INTO trials_institution_names (
             name, clean_name, category,
             country, province, city, district, address,
-            source, third_party_id, is_manual
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            source, third_party_id, is_manual, is_sync
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(name, third_party_id, source) DO UPDATE SET
             clean_name = CASE
                 WHEN is_manual = 1 THEN clean_name
@@ -466,11 +467,28 @@ def upsert_trials_institution_name(
                 WHEN is_manual = 1 THEN 1
                 ELSE excluded.is_manual
             END,
+            is_sync = CASE
+                WHEN is_manual = 1 THEN is_sync
+                ELSE excluded.is_sync
+            END,
             updated_at = CASE
                 WHEN is_manual = 1 THEN updated_at
                 ELSE CURRENT_TIMESTAMP
             END
         """,
-        (n, clean_name, category, country, province, city, district, address, source, third_party_id, is_manual),
+        (
+            n,
+            clean_name,
+            category,
+            country,
+            province,
+            city,
+            district,
+            address,
+            source,
+            third_party_id,
+            is_manual,
+            1 if int(is_sync) == 1 else 0,
+        ),
     )
     return True

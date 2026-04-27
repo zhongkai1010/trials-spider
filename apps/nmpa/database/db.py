@@ -21,6 +21,7 @@ def create_nmpa_accepted_table(db: SQLiteClient, logger: logging.Logger) -> None
         registration_class TEXT,
         company_name TEXT,
         acceptance_date TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -45,6 +46,7 @@ def create_nmpa_review_table(db: SQLiteClient, logger: logging.Logger) -> None:
         registration_class TEXT,
         company_name TEXT,
         acceptance_date TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -82,6 +84,7 @@ def create_nmpa_publicity_new_table(db: SQLiteClient, logger: logging.Logger) ->
         remark TEXT,
         review_task_class TEXT,
         publicity_type TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -121,6 +124,7 @@ def create_nmpa_publicity_supplement_table(db: SQLiteClient, logger: logging.Log
         publicity_type TEXT,
         review_department TEXT,
         type TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -151,6 +155,7 @@ def create_nmpa_publicity_direct_table(db: SQLiteClient, logger: logging.Logger)
         drug_type TEXT,
         acceptance_date TEXT,
         publicity_type TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -181,6 +186,7 @@ def create_nmpa_consultation_table(db: SQLiteClient, logger: logging.Logger) -> 
         meeting_type TEXT,
         received_time TEXT,
         current_status TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -218,6 +224,7 @@ def create_nmpa_priority_table(db: SQLiteClient, logger: logging.Logger) -> None
         specification TEXT,
         indication TEXT,
         reason TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -251,6 +258,7 @@ def create_nmpa_breakthrough_table(db: SQLiteClient, logger: logging.Logger) -> 
         is_rare_disease TEXT,
         indication TEXT,
         reason TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -281,6 +289,7 @@ def create_nmpa_implicit_table(db: SQLiteClient, logger: logging.Logger) -> None
         applicant_name TEXT,
         indication TEXT,
         registration_class TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )

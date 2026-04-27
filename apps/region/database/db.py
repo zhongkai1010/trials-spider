@@ -30,6 +30,7 @@ def create_region_xzqh_mca_table(db: SQLiteClient, logger: logging.Logger) -> No
             area_code TEXT,
             postal_code TEXT,
             admin_division_code TEXT,
+            is_sync INTEGER NOT NULL DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE (province, prefecture, county, seat, admin_level, type, population, area, area_code, postal_code, admin_division_code)
@@ -74,6 +75,7 @@ def create_region_dmfw_mca_table(db: SQLiteClient, logger: logging.Logger) -> No
             city TEXT,
             district TEXT,
             street TEXT,
+            is_sync INTEGER NOT NULL DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
@@ -107,6 +109,7 @@ def create_region_country_code_table(db: SQLiteClient, logger: logging.Logger) -
             domain_suffix TEXT,
             remark TEXT,
             icon TEXT,
+            is_sync INTEGER NOT NULL DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
@@ -161,6 +164,7 @@ def create_region_unified_flat_table(db: SQLiteClient, logger: logging.Logger) -
             postal_code TEXT,
             source_type TEXT,
             admin_type TEXT,
+            is_sync INTEGER NOT NULL DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )

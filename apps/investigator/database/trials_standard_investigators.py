@@ -113,6 +113,7 @@ def upsert_standard_investigator(
     district: Optional[str] = None,
     address: Optional[str] = None,
     is_manual: int = 0,
+    is_sync: int = 0,
 ) -> str:
     """按 (name, institution_name) upsert 标准研究者。
 
@@ -139,8 +140,9 @@ def upsert_standard_investigator(
             district,
             address,
             is_manual,
+            is_sync,
             updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(name, institution_name) DO UPDATE SET
             clean_name = excluded.clean_name,
             institution_clean_name = excluded.institution_clean_name,
@@ -165,6 +167,7 @@ def upsert_standard_investigator(
             val(district),
             val(address),
             1 if int(is_manual) == 1 else 0,
+            1 if int(is_sync) == 1 else 0,
         ),
     )
     rows = db.query("SELECT changes() AS n")

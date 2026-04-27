@@ -49,6 +49,7 @@ def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> 
         is_deleted INTEGER DEFAULT 0,
         is_update INTEGER DEFAULT 0,
         is_parsed INTEGER DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
@@ -118,6 +119,7 @@ def create_cfdi_investigators_table(db: SQLiteClient, logger: logging.Logger) ->
         principal_investigator TEXT NOT NULL,
         title TEXT,
         registration_time TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(registration_number, specialty_name, principal_investigator)
@@ -185,6 +187,7 @@ def create_cfdi_inspections_table(db: SQLiteClient, logger: logging.Logger) -> N
         inspection_category TEXT,
         inspection_result TEXT,
         handling_status TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(registration_number, inspection_date, inspection_category)
@@ -273,6 +276,7 @@ def create_cfdi_institution_changes_table(db: SQLiteClient, logger: logging.Logg
         registered_specialty_and_principal_investigator_new TEXT,
         supervision_inspection_info_old TEXT,
         supervision_inspection_info_new TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     """

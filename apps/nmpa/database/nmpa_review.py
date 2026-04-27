@@ -5,7 +5,12 @@ from typing import Any, Dict, Tuple
 from common.database import SQLiteClient, retry_on_database_lock
 
 
-def insert_nmpa_review(db: SQLiteClient, record: Dict[str, Any]) -> Tuple[int, int]:
+def insert_nmpa_review(
+    db: SQLiteClient,
+    record: Dict[str, Any],
+    *,
+    is_sync: int = 0,
+) -> Tuple[int, int]:
     """插入一条在审品种记录，acceptance_number 已存在则跳过。
 
     使用 INSERT ... WHERE NOT EXISTS，不依赖 UNIQUE 约束。
@@ -32,9 +37,9 @@ def insert_nmpa_review(db: SQLiteClient, record: Dict[str, Any]) -> Tuple[int, i
     sql = """
     INSERT INTO nmpa_review (
         acceptance_number, drug_name, drug_type, application_type,
-        registration_class, company_name, acceptance_date
+        registration_class, company_name, acceptance_date, is_sync
     )
-    SELECT ?, ?, ?, ?, ?, ?, ?
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?
     WHERE NOT EXISTS (SELECT 1 FROM nmpa_review WHERE acceptance_number = ?)
     """
 
@@ -49,6 +54,7 @@ def insert_nmpa_review(db: SQLiteClient, record: Dict[str, Any]) -> Tuple[int, i
                 registration_class,
                 company_name,
                 acceptance_date,
+                1 if int(is_sync) == 1 else 0,
                 acceptance_number,
             ),
         )

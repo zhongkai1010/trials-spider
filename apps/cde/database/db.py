@@ -17,13 +17,6 @@ def create_cde_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """
     table_name = "cde_trials"
 
-    # 检查表是否已存在
-    table_exists_before = db.table_exists(table_name)
-    if table_exists_before:
-        logger.info("  表 %s 已存在", table_name)
-    else:
-        logger.info("  表 %s 不存在，将创建", table_name)
-
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS cde_trials (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -89,26 +82,13 @@ def create_cde_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
         clinical_trial_results_summary TEXT,
         is_parsed INTEGER DEFAULT 0,
         delete_status INTEGER DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     """
-    # delete_status: 0=未确认, 1=存在, 2=已删除。已有表可通过 MCP 或手动执行：
-    # ALTER TABLE cde_trials ADD COLUMN delete_status INTEGER DEFAULT 0;
-    table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
-
-    # 记录表创建结果
-    if table_created:
-        logger.info("  表 %s 创建成功", table_name)
-    else:
-        logger.info("  表 %s 已存在，跳过创建", table_name)
-
-    # 验证表是否存在
-    table_exists_after = db.table_exists(table_name)
-    if table_exists_after:
-        logger.info("  表 %s 验证成功，已存在", table_name)
-    else:
-        logger.error("  表 %s 验证失败，表不存在", table_name)
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
 
     # 创建索引
     for index_sql, index_name in [
@@ -145,13 +125,6 @@ def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger
         logger: 日志对象
     """
     table_name = "cde_trials_change_logs"
-
-    # 检查表是否已存在
-    table_exists_before = db.table_exists(table_name)
-    if table_exists_before:
-        logger.info("  表 %s 已存在", table_name)
-    else:
-        logger.info("  表 %s 不存在，将创建", table_name)
 
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS cde_trials_change_logs (
@@ -201,16 +174,12 @@ def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger
         current_enrollment_domestic_new INTEGER,
         current_enrollment_foreign_old INTEGER,
         current_enrollment_foreign_new INTEGER,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TEXT DEFAULT (datetime('now','localtime'))
     )
     """
-    table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
-
-    # 记录表创建结果
-    if table_created:
-        logger.info("  表 %s 创建成功", table_name)
-    else:
-        logger.info("  表 %s 已存在，跳过创建", table_name)
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
 
     # 创建唯一索引（如果不存在），用于 ON CONFLICT 操作
     create_unique_index_sql = """
@@ -224,14 +193,6 @@ def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger
         # 如果索引已存在或其他错误，记录但不中断
         logger.debug("  创建唯一索引时出现异常（可能已存在）: %s", e)
 
-    # 验证表是否存在
-    table_exists_after = db.table_exists(table_name)
-    if table_exists_after:
-        logger.info("  表 %s 验证成功，已存在", table_name)
-    else:
-        logger.error("  表 %s 验证失败，表不存在", table_name)
-
-
 def create_cde_trials_institutions_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """创建 cde_trials_institutions 数据表（如果不存在）
 
@@ -243,13 +204,6 @@ def create_cde_trials_institutions_table(db: SQLiteClient, logger: logging.Logge
     """
     table_name = "cde_trials_institutions"
 
-    # 检查表是否已存在
-    table_exists_before = db.table_exists(table_name)
-    if table_exists_before:
-        logger.info("  表 %s 已存在", table_name)
-    else:
-        logger.info("  表 %s 不存在，将创建", table_name)
-
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS cde_trials_institutions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -260,25 +214,14 @@ def create_cde_trials_institutions_table(db: SQLiteClient, logger: logging.Logge
         city TEXT,
         postal_address TEXT,
         is_lead_unit INTEGER DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(registration_number, institution_name)
     )
     """
-    table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
-
-    # 记录表创建结果
-    if table_created:
-        logger.info("  表 %s 创建成功", table_name)
-    else:
-        logger.info("  表 %s 已存在，跳过创建", table_name)
-
-    # 验证表是否存在
-    table_exists_after = db.table_exists(table_name)
-    if table_exists_after:
-        logger.info("  表 %s 验证成功，已存在", table_name)
-    else:
-        logger.error("  表 %s 验证失败，表不存在", table_name)
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
 
     # 创建索引
     for index_sql, index_name in [
@@ -311,13 +254,6 @@ def create_cde_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
     """
     table_name = "cde_trials_investigators"
 
-    # 检查表是否已存在
-    table_exists_before = db.table_exists(table_name)
-    if table_exists_before:
-        logger.info("  表 %s 已存在", table_name)
-    else:
-        logger.info("  表 %s 不存在，将创建", table_name)
-
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS cde_trials_investigators (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -334,25 +270,14 @@ def create_cde_trials_investigators_table(db: SQLiteClient, logger: logging.Logg
         province TEXT,
         city TEXT,
         is_principal_investigator INTEGER NOT NULL DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(registration_number, institution_name, name)
     )
     """
-    table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
-
-    # 记录表创建结果
-    if table_created:
-        logger.info("  表 %s 创建成功", table_name)
-    else:
-        logger.info("  表 %s 已存在，跳过创建", table_name)
-
-    # 验证表是否存在
-    table_exists_after = db.table_exists(table_name)
-    if table_exists_after:
-        logger.info("  表 %s 验证成功，已存在", table_name)
-    else:
-        logger.error("  表 %s 验证失败，表不存在", table_name)
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
 
     # 创建索引
     for index_sql, index_name in [
@@ -389,13 +314,6 @@ def create_cde_trials_sponsors_table(db: SQLiteClient, logger: logging.Logger) -
     """
     table_name = "cde_trials_sponsors"
 
-    # 检查表是否已存在
-    table_exists_before = db.table_exists(table_name)
-    if table_exists_before:
-        logger.info("  表 %s 已存在", table_name)
-    else:
-        logger.info("  表 %s 不存在，将创建", table_name)
-
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS cde_trials_sponsors (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -407,25 +325,14 @@ def create_cde_trials_sponsors_table(db: SQLiteClient, logger: logging.Logger) -
         contact_email TEXT,
         contact_postal_address TEXT,
         contact_postal_code TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(registration_number, institution_name)
     )
     """
-    table_created = db.initialize_table(create_table_sql, table_name, if_not_exists=True)
-
-    # 记录表创建结果
-    if table_created:
-        logger.info("  表 %s 创建成功", table_name)
-    else:
-        logger.info("  表 %s 已存在，跳过创建", table_name)
-
-    # 验证表是否存在
-    table_exists_after = db.table_exists(table_name)
-    if table_exists_after:
-        logger.info("  表 %s 验证成功，已存在", table_name)
-    else:
-        logger.error("  表 %s 验证失败，表不存在", table_name)
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
 
     # 创建索引
     for index_sql, index_name in [
