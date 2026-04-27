@@ -20,7 +20,7 @@ sys.path.insert(0, str(CDE_ROOT))
 
 # 以下 import 依赖 sys.path 注入 apps/cde，故置于 path 设置之后
 from common.database import DatabaseConfig, SQLiteClient  # noqa: E402
-from database.institution import upsert_cde_trials_institution  # noqa: E402  # type: ignore
+from database.cde_trials_institutions import upsert_cde_trials_institution  # noqa: E402  # type: ignore
 from utils.extract import extract_institutions  # noqa: E402  # type: ignore
 
 # cde_trials_institutions 建表 SQL（与 apps/cde/database/db.py 一致）

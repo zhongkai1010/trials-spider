@@ -12,7 +12,7 @@ from common.browser_asyn import create_browser, create_context_and_goto
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 from constants import APP_NAME
-from database.trials import upsert_cde_trials_batch
+from database.cde_trials import upsert_cde_trials_batch
 from utils.browser import fetch_single_page_content
 from utils.types import ScraperConfig
 

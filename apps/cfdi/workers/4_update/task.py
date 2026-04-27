@@ -10,7 +10,7 @@ from typing import Dict
 from tqdm import tqdm
 
 from common.database import SQLiteClient
-from database.institution import (
+from database.cfdi_institutions import (
     get_cfdi_institutions_unupdated_data_drug,
     get_cfdi_institutions_unupdated_data_medical_device,
     update_cfdi_institution_is_update,

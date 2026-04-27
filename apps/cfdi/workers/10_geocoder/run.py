@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional
 from common.database import SQLiteClient
 from common.log import remove_console_handlers, restore_handlers_form_section
 from common.worker import worker_run
-from database.institution import get_institutions_without_city_or_district
+from database.cfdi_institutions import get_institutions_without_city_or_district
 from utils.config import load_geocoder_config
 
 from .task import task

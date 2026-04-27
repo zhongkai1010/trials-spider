@@ -11,8 +11,8 @@ from common.database import SQLiteClient
 from common.str_utils import val
 from common.tqdm import create_tqdm
 from constants import APP_NAME
-from database.sponsor import upsert_cde_trials_sponsor
-from database.trials import fetch_parsed_cde_trials_range
+from database.cde_trials_sponsors import upsert_cde_trials_sponsor
+from database.cde_trials import fetch_parsed_cde_trials_range
 from utils.extract import extract_sponsors
 from utils.types import SponsorConfig
 

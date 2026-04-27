@@ -10,7 +10,7 @@ from contextlib import closing
 from typing import Set
 
 from common.database import SQLiteClient
-from database.institution import get_all_registration_numbers, mark_institutions_deleted_by_registration_numbers
+from database.cfdi_institutions import get_all_registration_numbers, mark_institutions_deleted_by_registration_numbers
 from utils.types import UnregisterConfig
 
 

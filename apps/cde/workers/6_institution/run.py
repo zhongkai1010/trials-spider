@@ -24,7 +24,7 @@ from common.log import (
 )
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.trials import count_parsed_cde_trials
+from database.cde_trials import count_parsed_cde_trials
 from utils.config import load_institution_config
 
 from .task import task

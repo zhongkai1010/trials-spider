@@ -13,7 +13,7 @@ from tqdm import tqdm
 
 from common.database import SQLiteClient
 from common.file import get_file_content
-from database.institution import update_cfdi_institution_data
+from database.cfdi_institutions import update_cfdi_institution_data
 from utils.page import parse_from_html
 from utils.types import ParserConfig
 

@@ -18,7 +18,7 @@ from common.database import SQLiteClient
 from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.investigator import get_all_institutions_with_investigators
+from database.cfdi_investigators import get_all_institutions_with_investigators
 from utils.config import load_investigator_config
 
 from .task import task

@@ -21,7 +21,7 @@ from common.database import SQLiteClient
 from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.institution import get_all_institutions_with_address
+from database.cfdi_institutions import get_all_institutions_with_address
 from utils.config import load_address_config
 
 from .task import task

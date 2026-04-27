@@ -19,7 +19,7 @@ from common.database import SQLiteClient
 from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.trials import count_parsed_cde_trials
+from database.cde_trials import count_parsed_cde_trials
 from utils.config import load_sponsor_config
 
 from .task import task

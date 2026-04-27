@@ -11,7 +11,7 @@ from typing import Dict, Tuple
 
 from common.database import SQLiteClient
 from common.http import post_request
-from database.institution import batch_insert_cfdi_institutions
+from database.cfdi_institutions import batch_insert_cfdi_institutions
 from utils.types import ScraperConfig
 
 

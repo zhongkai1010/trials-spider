@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional
 
 from common.database import SQLiteClient
 from common.worker import worker_run
-from database.institution import get_cfdi_institutions_not_updated_not_deleted_count
+from database.cfdi_institutions import get_cfdi_institutions_not_updated_not_deleted_count
 from utils.config import load_change_config
 
 from .task import task

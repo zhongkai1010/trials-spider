@@ -21,7 +21,7 @@ from typing import Any, Dict, Optional
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 from common.worker import worker_run
-from database.institution import (
+from database.cfdi_institutions import (
     get_cfdi_institutions_not_updated_not_deleted_count,
     reset_all_institutions_is_update,
 )

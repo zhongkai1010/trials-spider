@@ -18,7 +18,7 @@ from common.database import SQLiteClient
 from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.inspection import get_all_institutions_with_inspections
+from database.cfdi_inspections import get_all_institutions_with_inspections
 from utils.config import load_inspection_config
 
 from .task import task

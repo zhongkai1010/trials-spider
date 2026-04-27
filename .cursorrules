@@ -268,8 +268,8 @@ total_processed += 1
         from constants import APP_NAME
         
         from common.sqlite import DatabaseConfig, SQLiteClient
-        from database.institution import upsert_cde_trials_institution
-        from database.trials import fetch_cde_trials_all_range
+        from database.cde_trials_institutions import upsert_cde_trials_institution
+        from database.cde_trials import fetch_cde_trials_all_range
         from common.str_utils import val
         from utils.extract import extract_institutions
         ```

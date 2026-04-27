@@ -14,7 +14,7 @@ from playwright.async_api import Browser, BrowserContext, Page, Playwright
 from common.browser_asyn import create_browser, create_browser_context
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.trials import update_delete_status_batch
+from database.cde_trials import update_delete_status_batch
 
 
 def _build_detail_url(target_url: str, registration_number: str) -> str:

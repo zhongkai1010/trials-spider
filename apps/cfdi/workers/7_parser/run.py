@@ -18,7 +18,7 @@ from common.database import SQLiteClient
 from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.institution import get_cfdi_institutions_not_updated_not_deleted_count
+from database.cfdi_institutions import get_cfdi_institutions_not_updated_not_deleted_count
 from utils.config import load_parser_config
 
 from .task import task

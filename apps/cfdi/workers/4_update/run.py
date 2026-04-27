@@ -17,7 +17,7 @@ from common.database import SQLiteClient
 from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.institution import (
+from database.cfdi_institutions import (
     get_cfdi_institutions_unupdated_count_drug,
     get_cfdi_institutions_unupdated_count_medical_device,
 )

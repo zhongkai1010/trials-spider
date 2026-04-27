@@ -10,7 +10,7 @@ from contextlib import closing
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.institution import update_institution_province_city_district
+from database.cfdi_institutions import update_institution_province_city_district
 from utils.geocoder import call_geocoder_api, extract_address_components
 from utils.types import GeocoderConfig
 

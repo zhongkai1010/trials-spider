@@ -13,7 +13,7 @@ from common.database import SQLiteClient
 from common.file import read_files_batch_async
 from common.tqdm import create_tqdm
 from constants import APP_NAME, FILE_ENCODING
-from database.trials import upsert_cde_trials_batch
+from database.cde_trials import upsert_cde_trials_batch
 from utils.page import parse_from_html
 
 

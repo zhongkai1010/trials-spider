@@ -10,7 +10,7 @@ from typing import List, Tuple
 from tqdm import tqdm
 
 from common.database import SQLiteClient
-from database.inspection import sync_inspections_from_json
+from database.cfdi_inspections import sync_inspections_from_json
 from utils.types import InspectionConfig
 
 

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from common.database import DatabaseConfig, SQLiteClient
-from database.change_log import upsert_cde_trials_change_log
+from database.cde_trials_change_logs import upsert_cde_trials_change_log
 from utils.file import parse_dir_html
 
 # 参与比对的字段（与 parse_from_html 的键及 cde_trials_change_logs 的 _old/_new 列对应）

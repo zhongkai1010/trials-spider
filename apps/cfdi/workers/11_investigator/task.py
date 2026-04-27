@@ -10,7 +10,7 @@ from typing import List, Tuple
 from tqdm import tqdm
 
 from common.database import SQLiteClient
-from database.investigator import sync_investigators_from_json
+from database.cfdi_investigators import sync_investigators_from_json
 from utils.types import InvestigatorConfig
 
 

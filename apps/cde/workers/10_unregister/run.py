@@ -19,7 +19,7 @@ from common.database import SQLiteClient
 from common.log import remove_console_handlers, restore_handlers_form_section
 from common.thread import split_tasks
 from common.worker import worker_run_async
-from database.trials import (
+from database.cde_trials import (
     count_unconfirmed_cde_trials,
     fetch_registration_numbers_unconfirmed,
 )

@@ -11,8 +11,8 @@ from common.database import SQLiteClient
 from common.str_utils import val
 from common.tqdm import create_tqdm
 from constants import APP_NAME
-from database.institution import upsert_cde_trials_institution
-from database.trials import fetch_parsed_cde_trials_range
+from database.cde_trials_institutions import upsert_cde_trials_institution
+from database.cde_trials import fetch_parsed_cde_trials_range
 from utils.extract import extract_institutions
 from utils.types import InstitutionConfig
 
