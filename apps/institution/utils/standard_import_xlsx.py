@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+import zipfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -104,13 +105,24 @@ def parse_standard_rows_from_xlsx(
     Returns:
         (standard_rows, error_code)；error_code 为 0/1
     """
+    # region 步骤1: 读取 xlsx；缺失/损坏时降级为空列表（不中断主流程）
     try:
         items = _read_standard_institutions_by_province_xlsx(xlsx_path, logger=logger)
+    except FileNotFoundError:
+        if logger:
+            logger.warning("  标准机构 xlsx 不存在，按空数据继续: %s", xlsx_path)
+        return [], 0
+    except (zipfile.BadZipFile, KeyError) as e:
+        if logger:
+            logger.warning("  标准机构 xlsx 非法或已损坏（将按空数据继续）: %s", e)
+        return [], 0
     except Exception as e:  # noqa: BLE001
         if logger:
             logger.error("  读取标准机构 xlsx 失败: %s", e, exc_info=True)
         return [], 1
+    # endregion
 
+    # region 步骤2: 扩展 aliases 并去重生成 standard_rows
     by_key: dict[tuple[str, str], dict] = {}
     for it in items:
         name = str(it.get("name") or "").strip()
@@ -154,4 +166,5 @@ def parse_standard_rows_from_xlsx(
         logger.info("  xlsx 扩展条目数: %d（去重后）", len(rows))
         logger.info("-" * 60)
     return rows, 0
+    # endregion
 

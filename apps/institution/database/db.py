@@ -36,6 +36,7 @@ def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logg
         source TEXT,
         third_party_id TEXT,
         is_manual INTEGER NOT NULL DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE (name, third_party_id, source)
@@ -53,6 +54,20 @@ def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logg
         logger.info("  表 %s 验证成功，已存在", table_name)
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
+
+    # 兼容旧库：补齐 is_sync 字段，避免 upsert 写入时报列不存在
+    try:
+        columns = db.query(f"PRAGMA table_info({table_name})")
+        has_is_sync = any((col.get("name") or "").strip() == "is_sync" for col in (columns or []))
+        if not has_is_sync:
+            db.execute_and_commit(
+                f"ALTER TABLE {table_name} ADD COLUMN is_sync INTEGER NOT NULL DEFAULT 0"
+            )
+            logger.info("  表 %s 缺失字段 is_sync，已自动补齐", table_name)
+        else:
+            logger.info("  表 %s 字段 is_sync 已存在", table_name)
+    except Exception as e:  # noqa: BLE001
+        logger.error("  表 %s 补齐字段 is_sync 失败: %s", table_name, e)
 
     # 创建唯一索引: (name, third_party_id, source)
     unique_index_sql = """
@@ -111,6 +126,7 @@ def create_trials_standard_institutions_table(db: SQLiteClient, logger: logging.
         district TEXT,
         address TEXT,
         is_manual INTEGER NOT NULL DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TEXT DEFAULT (datetime('now')),
         updated_at TEXT,
         UNIQUE (name, clean_name)
@@ -128,6 +144,20 @@ def create_trials_standard_institutions_table(db: SQLiteClient, logger: logging.
         logger.info("  表 %s 验证成功，已存在", table_name)
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
+
+    # 兼容旧库：补齐 is_sync 字段，避免 upsert 写入时报列不存在
+    try:
+        columns = db.query(f"PRAGMA table_info({table_name})")
+        has_is_sync = any((col.get("name") or "").strip() == "is_sync" for col in (columns or []))
+        if not has_is_sync:
+            db.execute_and_commit(
+                f"ALTER TABLE {table_name} ADD COLUMN is_sync INTEGER NOT NULL DEFAULT 0"
+            )
+            logger.info("  表 %s 缺失字段 is_sync，已自动补齐", table_name)
+        else:
+            logger.info("  表 %s 字段 is_sync 已存在", table_name)
+    except Exception as e:  # noqa: BLE001
+        logger.error("  表 %s 补齐字段 is_sync 失败: %s", table_name, e)
 
     # 常用索引：名称+简称（唯一）、地区组合
     indexes = [
@@ -180,6 +210,7 @@ def create_trials_institution_similarity_table(db: SQLiteClient, logger: logging
         similarity REAL,
         source TEXT,
         third_party_id TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP,
         target_id INTEGER
@@ -197,6 +228,20 @@ def create_trials_institution_similarity_table(db: SQLiteClient, logger: logging
         logger.info("  表 %s 验证成功，已存在", table_name)
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
+
+    # 兼容旧库：补齐 is_sync 字段，避免相似度批量写入时报列不存在
+    try:
+        columns = db.query(f"PRAGMA table_info({table_name})")
+        has_is_sync = any((col.get("name") or "").strip() == "is_sync" for col in (columns or []))
+        if not has_is_sync:
+            db.execute_and_commit(
+                f"ALTER TABLE {table_name} ADD COLUMN is_sync INTEGER NOT NULL DEFAULT 0"
+            )
+            logger.info("  表 %s 缺失字段 is_sync，已自动补齐", table_name)
+        else:
+            logger.info("  表 %s 字段 is_sync 已存在", table_name)
+    except Exception as e:  # noqa: BLE001
+        logger.error("  表 %s 补齐字段 is_sync 失败: %s", table_name, e)
 
     # 创建索引
     indexes = [

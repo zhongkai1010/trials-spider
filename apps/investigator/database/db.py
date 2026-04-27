@@ -42,6 +42,7 @@ def create_trials_investigator_names_table(db: SQLiteClient, logger: logging.Log
         district TEXT,
         address TEXT,
         is_manual INTEGER NOT NULL DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE (name, institution_name, source, third_party_id)
@@ -72,6 +73,10 @@ def create_trials_investigator_names_table(db: SQLiteClient, logger: logging.Log
         (
             "idx_tin_is_manual",
             "CREATE INDEX IF NOT EXISTS idx_tin_is_manual ON trials_investigator_names(is_manual)",
+        ),
+        (
+            "idx_tin_is_sync",
+            "CREATE INDEX IF NOT EXISTS idx_tin_is_sync ON trials_investigator_names(is_sync)",
         ),
         (
             "uq_tin_name_institution_source_third_party_id",
@@ -115,6 +120,7 @@ def create_trials_standard_investigators_table(db: SQLiteClient, logger: logging
         district TEXT,
         address TEXT,
         is_manual INTEGER NOT NULL DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE (name, institution_name)
@@ -144,6 +150,10 @@ def create_trials_standard_investigators_table(db: SQLiteClient, logger: logging
         (
             "idx_tsi_is_manual",
             "CREATE INDEX IF NOT EXISTS idx_tsi_is_manual ON trials_standard_investigators(is_manual)",
+        ),
+        (
+            "idx_tsi_is_sync",
+            "CREATE INDEX IF NOT EXISTS idx_tsi_is_sync ON trials_standard_investigators(is_sync)",
         ),
         (
             "uq_tsi_name_institution_name",

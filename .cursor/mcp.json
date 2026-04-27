@@ -47,6 +47,14 @@
         "--db-path",
         "D:\\projects\\trials-spider\\data\\spider-nmpa.db"
       ]
+    },
+    "mcp-sqlite-web-db": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "D:\\projects\\trials-web-api\\app.db"
+      ]
     }
   }
 }

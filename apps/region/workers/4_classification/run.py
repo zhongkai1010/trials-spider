@@ -21,7 +21,7 @@ from database.region_country_code import (
     get_region_country_code_basic_rows,
 )
 from database.region_standard_flat import (
-    get_region_standard_flat_id_by_path,
+    get_region_standard_flat_id_by_target_level_path,
     iter_region_standard_flat_city_and_district,
     update_region_standard_flat_code_and_type,
     update_region_standard_flat_postal_code,
@@ -145,10 +145,10 @@ def _run(
             step4_updated = 0
             step4_skipped = 0
             for r in dmfw_rows:
-                # 以路径作为匹配键，检查 unified_flat 中是否已存在
-                row_id = get_region_standard_flat_id_by_path(
+                # 按 target_level 使用对应层级路径键，检查 unified_flat 中是否已存在
+                row_id = get_region_standard_flat_id_by_target_level_path(
                     db,
-                    country_name=(r.get("country_name") or ""),
+                    target_level=(r.get("target_level") or "").strip(),
                     province_name=(r.get("province_name") or ""),
                     city_name=(r.get("city_name") or ""),
                     district_name=(r.get("district_name") or ""),

@@ -10,6 +10,13 @@ import json
 import logging
 from typing import Any, Dict
 
+from apps.region.constants import (
+    COUNTRY_NAME_CHINA,
+    TARGET_LEVEL_CITY,
+    TARGET_LEVEL_DISTRICT,
+    TARGET_LEVEL_PROVINCE,
+    TARGET_LEVEL_STREET,
+)
 from common.database import SQLiteClient
 
 
@@ -137,6 +144,92 @@ def get_region_standard_flat_id_by_path(
         """,
         (country_name, province_name, city_name, district_name, street_name),
     )
+    if not rows:
+        return None
+    return rows[0]["id"]
+
+
+def get_region_standard_flat_id_by_target_level_path(
+    db: SQLiteClient,
+    *,
+    target_level: str,
+    country_name: str = COUNTRY_NAME_CHINA,
+    province_name: str,
+    city_name: str,
+    district_name: str,
+    street_name: str,
+) -> int | None:
+    """按 target_level 的路径规则查询 region_standard_flat 的 id。
+
+    Args:
+        db: 打开的 SQLiteClient 实例。
+        target_level: 目标层级，支持 province/city/district/street。
+        country_name: 国家名称，默认中国。
+        province_name: 省名称。
+        city_name: 市名称。
+        district_name: 区县名称。
+        street_name: 街道名称。
+
+    Returns:
+        匹配行的 id；无匹配时返回 None。
+    """
+    if target_level == TARGET_LEVEL_PROVINCE:
+        sql = """
+        SELECT id
+        FROM region_standard_flat
+        WHERE country_name = ?
+          AND target_level = ?
+          AND province_name = ?
+        LIMIT 1
+        """
+        params = (country_name, target_level, province_name)
+    elif target_level == TARGET_LEVEL_CITY:
+        sql = """
+        SELECT id
+        FROM region_standard_flat
+        WHERE country_name = ?
+          AND target_level = ?
+          AND province_name = ?
+          AND city_name = ?
+        LIMIT 1
+        """
+        params = (country_name, target_level, province_name, city_name)
+    elif target_level == TARGET_LEVEL_DISTRICT:
+        sql = """
+        SELECT id
+        FROM region_standard_flat
+        WHERE country_name = ?
+          AND target_level = ?
+          AND province_name = ?
+          AND city_name = ?
+          AND district_name = ?
+        LIMIT 1
+        """
+        params = (country_name, target_level, province_name, city_name, district_name)
+    elif target_level == TARGET_LEVEL_STREET:
+        sql = """
+        SELECT id
+        FROM region_standard_flat
+        WHERE country_name = ?
+          AND target_level = ?
+          AND province_name = ?
+          AND city_name = ?
+          AND district_name = ?
+          AND street_name = ?
+        LIMIT 1
+        """
+        params = (
+            country_name,
+            target_level,
+            province_name,
+            city_name,
+            district_name,
+            street_name,
+        )
+    else:
+        return None
+
+    rows = db.query(sql, params)
     if not rows:
         return None
     return rows[0]["id"]

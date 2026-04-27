@@ -20,6 +20,7 @@ from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
+from database.db import create_trials_institution_similarity_table
 from database.trials_institution_names import count_candidates
 from database.trials_institution_similarity import clear_trials_institution_similarity
 from database.trials_standard_institutions import fetch_all_standard_names_with_region_and_id
@@ -56,6 +57,7 @@ def _run(
     logger.info("步骤2: 清空 trials_institution_similarity 数据")
     db = SQLiteClient(similarity_config.database_path, similarity_config)
     try:
+        create_trials_institution_similarity_table(db, logger)
         cleared = clear_trials_institution_similarity(db)
         logger.info("  已清空记录数: %d", cleared)
     except Exception as e:
