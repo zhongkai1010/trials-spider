@@ -1,0 +1,93 @@
+"""synchronize 共享 MySQL 辅助函数。"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from common.mysql import build_common_columns_ordered, connect_mysql, load_mysql_column_names
+
+
+def connect_web_mysql(cfg: Any):
+    """按 worker 配置连接 Web MySQL。"""
+    return connect_mysql(
+        host=cfg.web_db_host,
+        port=cfg.web_db_port,
+        user=cfg.web_db_user,
+        password=cfg.web_db_password,
+        database=cfg.web_db_database,
+    )
+
+
+def load_columns(conn: Any, table_name: str) -> list[str]:
+    """读取 MySQL 表列名。"""
+    return load_mysql_column_names(conn, table_name)
+
+
+def build_common_columns(target_cols: list[str], source_cols: list[str]) -> list[str]:
+    """按目标表顺序构建公共列。"""
+    return build_common_columns_ordered(target_cols, source_cols)
+
+
+def exists_one(cursor: Any, table_name: str, where_sql: str, params: tuple[Any, ...]) -> bool:
+    """判断是否存在满足 where 条件的记录。"""
+    cursor.execute(f"SELECT id FROM {table_name} WHERE {where_sql} LIMIT 1", params)
+    return cursor.fetchone() is not None
+
+
+def insert_row(cursor: Any, table_name: str, col_list: str, common_cols: list[str], row: dict[str, Any]) -> None:
+    """按公共列顺序插入单行。"""
+    placeholders = ", ".join(["%s"] * len(common_cols))
+    cursor.execute(
+        f"INSERT INTO {table_name} ({col_list}) VALUES ({placeholders})",
+        tuple(row[c] for c in common_cols),
+    )
+
+
+def insert_rows_ignore(
+    cursor: Any,
+    table_name: str,
+    col_list: str,
+    common_cols: list[str],
+    rows: list[dict[str, Any]],
+) -> int:
+    """批量插入多行（MySQL 侧去重）。
+
+    使用 ``INSERT IGNORE``，依赖目标表的唯一索引/约束实现去重。
+
+    Args:
+        cursor: MySQL cursor。
+        table_name: 目标表名。
+        col_list: 逗号分隔列名字符串（与 common_cols 顺序一致）。
+        common_cols: 公共列（按目标表列顺序）。
+        rows: 待插入行（dict）。
+
+    Returns:
+        实际插入行数（忽略重复的不计入）。
+    """
+    if not rows:
+        return 0
+
+    placeholders = ", ".join(["%s"] * len(common_cols))
+    sql = f"INSERT IGNORE INTO {table_name} ({col_list}) VALUES ({placeholders})"
+    params = [tuple(row.get(c) for c in common_cols) for row in rows]
+    cursor.executemany(sql, params)
+    # executemany 后 rowcount 通常为插入成功的总行数（IGNORE 的重复行不计入）
+    return int(getattr(cursor, "rowcount", 0) or 0)
+
+
+def insert_rows(
+    cursor: Any,
+    table_name: str,
+    col_list: str,
+    common_cols: list[str],
+    rows: list[dict[str, Any]],
+) -> int:
+    """批量插入多行（不做去重）。"""
+    if not rows:
+        return 0
+
+    placeholders = ", ".join(["%s"] * len(common_cols))
+    sql = f"INSERT INTO {table_name} ({col_list}) VALUES ({placeholders})"
+    params = [tuple(row.get(c) for c in common_cols) for row in rows]
+    cursor.executemany(sql, params)
+    return int(getattr(cursor, "rowcount", 0) or 0)

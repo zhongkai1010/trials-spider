@@ -55,20 +55,6 @@ def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logg
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 兼容旧库：补齐 is_sync 字段，避免 upsert 写入时报列不存在
-    try:
-        columns = db.query(f"PRAGMA table_info({table_name})")
-        has_is_sync = any((col.get("name") or "").strip() == "is_sync" for col in (columns or []))
-        if not has_is_sync:
-            db.execute_and_commit(
-                f"ALTER TABLE {table_name} ADD COLUMN is_sync INTEGER NOT NULL DEFAULT 0"
-            )
-            logger.info("  表 %s 缺失字段 is_sync，已自动补齐", table_name)
-        else:
-            logger.info("  表 %s 字段 is_sync 已存在", table_name)
-    except Exception as e:  # noqa: BLE001
-        logger.error("  表 %s 补齐字段 is_sync 失败: %s", table_name, e)
-
     # 创建唯一索引: (name, third_party_id, source)
     unique_index_sql = """
     CREATE UNIQUE INDEX IF NOT EXISTS idx_trials_institution_names_unique
@@ -95,6 +81,10 @@ def create_trials_institution_names_table(db: SQLiteClient, logger: logging.Logg
             "idx_trials_institution_names_third_party_id",
             "CREATE INDEX IF NOT EXISTS idx_trials_institution_names_third_party_id "
             "ON trials_institution_names(third_party_id)",
+        ),
+        (
+            "idx_trials_institution_names_is_sync",
+            "CREATE INDEX IF NOT EXISTS idx_trials_institution_names_is_sync ON trials_institution_names(is_sync)",
         ),
     ]:
         try:
@@ -145,20 +135,6 @@ def create_trials_standard_institutions_table(db: SQLiteClient, logger: logging.
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 兼容旧库：补齐 is_sync 字段，避免 upsert 写入时报列不存在
-    try:
-        columns = db.query(f"PRAGMA table_info({table_name})")
-        has_is_sync = any((col.get("name") or "").strip() == "is_sync" for col in (columns or []))
-        if not has_is_sync:
-            db.execute_and_commit(
-                f"ALTER TABLE {table_name} ADD COLUMN is_sync INTEGER NOT NULL DEFAULT 0"
-            )
-            logger.info("  表 %s 缺失字段 is_sync，已自动补齐", table_name)
-        else:
-            logger.info("  表 %s 字段 is_sync 已存在", table_name)
-    except Exception as e:  # noqa: BLE001
-        logger.error("  表 %s 补齐字段 is_sync 失败: %s", table_name, e)
-
     # 常用索引：名称+简称（唯一）、地区组合
     indexes = [
         (
@@ -174,6 +150,11 @@ def create_trials_standard_institutions_table(db: SQLiteClient, logger: logging.
         (
             "idx_tsi_clean_name",
             "CREATE INDEX IF NOT EXISTS idx_tsi_clean_name ON trials_standard_institutions(clean_name)",
+        ),
+        (
+            "idx_trials_standard_institutions_is_sync",
+            "CREATE INDEX IF NOT EXISTS idx_trials_standard_institutions_is_sync "
+            "ON trials_standard_institutions(is_sync)",
         ),
     ]
     for index_name, sql in indexes:
@@ -229,20 +210,6 @@ def create_trials_institution_similarity_table(db: SQLiteClient, logger: logging
     else:
         logger.error("  表 %s 验证失败，表不存在", table_name)
 
-    # 兼容旧库：补齐 is_sync 字段，避免相似度批量写入时报列不存在
-    try:
-        columns = db.query(f"PRAGMA table_info({table_name})")
-        has_is_sync = any((col.get("name") or "").strip() == "is_sync" for col in (columns or []))
-        if not has_is_sync:
-            db.execute_and_commit(
-                f"ALTER TABLE {table_name} ADD COLUMN is_sync INTEGER NOT NULL DEFAULT 0"
-            )
-            logger.info("  表 %s 缺失字段 is_sync，已自动补齐", table_name)
-        else:
-            logger.info("  表 %s 字段 is_sync 已存在", table_name)
-    except Exception as e:  # noqa: BLE001
-        logger.error("  表 %s 补齐字段 is_sync 失败: %s", table_name, e)
-
     # 创建索引
     indexes = [
         (
@@ -260,6 +227,10 @@ def create_trials_institution_similarity_table(db: SQLiteClient, logger: logging
         (
             f"idx_{table_name}_target_id",
             f"CREATE INDEX IF NOT EXISTS idx_{table_name}_target_id ON {table_name}(target_id)",
+        ),
+        (
+            f"idx_{table_name}_is_sync",
+            f"CREATE INDEX IF NOT EXISTS idx_{table_name}_is_sync ON {table_name}(is_sync)",
         ),
     ]
     for index_name, sql in indexes:

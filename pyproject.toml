@@ -26,6 +26,7 @@ dependencies = [
     "ddddocr",
     "openpyxl",
     "openai",
+    "pymysql",
 ]
 
 [tool.setuptools.packages.find]
