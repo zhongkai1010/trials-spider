@@ -10,11 +10,11 @@ from playwright.sync_api import Page, sync_playwright
 from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.tqdm import create_tqdm
-from database.nmpa_drug import (
+from database.nmpa_chemical_drug import (
     fetch_id_codes_pending_details,
-    insert_nmpa_drug_list_batch,
-    mark_nmpa_drug_downloaded,
-    update_nmpa_drug_detail,
+    insert_nmpa_chemical_drug_list_batch,
+    mark_nmpa_chemical_drug_downloaded,
+    update_nmpa_chemical_drug_detail,
 )
 from utils.browser import close_browser, restart_browser
 from utils.page_drug import (
@@ -44,7 +44,7 @@ def task_list(
     """处理列表页码区间 ``[start_page, end_page)``（与受理 worker 一致，右开）。
 
     按页码**降序**处理：从 ``end_page - 1`` 递减至 ``start_page``。若各页写入时累计跳过条数
-    （``insert_nmpa_drug_list_batch`` 返回的 skp 之和）达到
+    （``insert_nmpa_chemical_drug_list_batch`` 返回的 skp 之和）达到
     ``LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD``，则提前结束本线程列表任务。
     """
     _ = config
@@ -89,7 +89,7 @@ def task_list(
                         data = fetch_list_page_json(page, current_page, timeout_ms)
 
                         records = records_from_getlist_json(data)
-                        inc, skp = insert_nmpa_drug_list_batch(db, records)
+                        inc, skp = insert_nmpa_chemical_drug_list_batch(db, records)
                         inserted += inc
                         skipped += skp
 
@@ -226,7 +226,7 @@ def task_download(
                                     html = p.content()
                                     out_path = save_root / f"{idc.strip()}.html"
                                     out_path.write_text(html, encoding="utf-8")
-                                    u_mark, s_mark = mark_nmpa_drug_downloaded(db_write, idc)
+                                    u_mark, s_mark = mark_nmpa_chemical_drug_downloaded(db_write, idc)
                                     saved += 1
                                     skipped += s_mark
                                     if u_mark == 0:
@@ -284,7 +284,7 @@ def task_parse(
     config: Any,
     logger: logging.Logger,
 ) -> Dict[str, int]:
-    """扫描 ``save_dir`` 下 ``*.html``，解析后写入 ``nmpa_drug``（``update_nmpa_drug_detail``）。"""
+    """扫描 ``save_dir`` 下 ``*.html``，解析后写入 ``nmpa_chemical_drug``（``update_nmpa_chemical_drug_detail``）。"""
     _ = config
     save_dir = (getattr(drug_config, "save_dir", "") or "").strip()
     if not save_dir:
@@ -321,7 +321,7 @@ def task_parse(
                     try:
                         html = path.read_text(encoding="utf-8")
                         fields = extract_drug_detail_fields_from_html(html)
-                        u, s = update_nmpa_drug_detail(db, id_code, fields)
+                        u, s = update_nmpa_chemical_drug_detail(db, id_code, fields)
                         inserted += u
                         skipped += s
                     except Exception as e:

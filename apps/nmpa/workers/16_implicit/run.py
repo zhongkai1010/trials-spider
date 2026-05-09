@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
-from utils.config import load_implicit_config
+from utils.config import load_default_config
 from .task import task
 
 def _get_total_count(config: Any, logger: logging.Logger) -> int:
@@ -16,7 +16,7 @@ def _get_total_count(config: Any, logger: logging.Logger) -> int:
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     logger.info("步骤1: 加载配置和初始化")
     try:
-        worker_config = load_implicit_config(config, logger)
+        worker_config = load_default_config(config, logger)
     except Exception as e:
         logger.error("  加载配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}

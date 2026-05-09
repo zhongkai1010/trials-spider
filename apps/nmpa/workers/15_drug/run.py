@@ -4,7 +4,7 @@
 步骤2: 打开链接，获取处理的总页数
 步骤3: 根据总页数计算每个任务的处理范围（列表）
 步骤4: 根据任务范围处理列表数据（多线程，调用 task_list）
-步骤5: 获取 nmpa_drug 中 is_downloaded=0 的总条数
+步骤5: 获取 nmpa_chemical_drug 中 is_downloaded=0 的总条数
 步骤6: 根据待详情条数与线程数计算任务处理范围
 步骤7: 根据任务范围保存详情 HTML（多线程，调用 task_download，落盘后 is_downloaded=1）
 步骤8: 读取 save_dir 下 ``*.html`` 总数并打印
@@ -23,15 +23,17 @@ from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
-from database.nmpa_drug import count_nmpa_drug_pending_details
+from database.nmpa_chemical_drug import count_nmpa_chemical_drug_pending_details
 from utils.config import load_drug_config
 from utils.page_drug import get_drug_list_total_pages
 
-from .task import task_download, task_parse, task_list
+from .task import task_download, task_list, task_parse
 
 
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
+
     # region 步骤1: 加载配置和初始化
+
     logger.info("步骤1: 加载配置和初始化")
     try:
         drug_config = load_drug_config(config, logger)
@@ -47,9 +49,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     save_dir_s = (getattr(drug_config, "save_dir", "") or "").strip()
     log_config = load_log_config(config, section)
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤2: 打开链接，获取处理的总页数
+
     logger.info("步骤2: 打开链接，获取处理的总页数")
     total_pages = get_drug_list_total_pages(drug_config, target_url, logger=logger)
     max_pages = int(getattr(drug_config, "max_pages", -1) or -1)
@@ -60,9 +64,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.info("-" * 60)
         return {"ok": True, "inserted": 0, "skipped": 0, "error": 0}
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤3: 根据总页数计算每个任务的处理范围（列表）
+
     logger.info("步骤3: 根据总页数计算每个任务的处理范围（列表）")
     thread_count = max(1, int(getattr(drug_config, "thread_count", 5) or 5))
     list_ranges: List[Tuple[int, int]] = split_tasks(pages_to_process, thread_count, start_index=1)
@@ -77,9 +83,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             end_page - start_page + 1,
         )
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤4: 根据任务范围处理列表数据（多线程）
+
     logger.info("步骤4: 根据任务范围处理列表数据（多线程）")
     remove_console_handlers(logger)
     list_results: List[Dict[str, int]] = []
@@ -111,17 +119,21 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     finally:
         restore_handlers_from_config(logger, log_config)
     logger.info("-" * 60)
+
     # endregion
 
-    # region 步骤5: 获取 nmpa_drug 中 is_downloaded=0 的总条数
-    logger.info("步骤5: 获取 nmpa_drug 中 is_downloaded=0 的总条数")
+    # region 步骤5: 获取 nmpa_chemical_drug 中 is_downloaded=0 的总条数
+
+    logger.info("步骤5: 获取 nmpa_chemical_drug 中 is_downloaded=0 的总条数")
     with closing(SQLiteClient(drug_config.database_path, drug_config)) as db:
-        pending_detail = count_nmpa_drug_pending_details(db)
+        pending_detail = count_nmpa_chemical_drug_pending_details(db)
     logger.info("  待抓详情条数: %d", pending_detail)
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤6: 根据待详情条数与线程数计算任务处理范围
+
     logger.info("步骤6: 根据待详情条数与线程数计算任务处理范围")
     detail_results: List[Dict[str, int]] = []
     detail_ranges: List[Tuple[int, int]] = []
@@ -140,9 +152,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                 end_rank - start_rank + 1,
             )
         logger.info("-" * 60)
+
     # endregion
 
     # region 步骤7: 根据任务范围保存详情 HTML（多线程）
+
     if pending_detail > 0:
         if not save_dir_s:
             logger.error("  save_dir 未配置，无法保存详情 HTML，跳过步骤7")
@@ -178,9 +192,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             finally:
                 restore_handlers_from_config(logger, log_config)
             logger.info("-" * 60)
+
     # endregion
 
     # region 步骤8: save_dir 下 HTML 文件总数
+
     logger.info("步骤8: save_dir 下 HTML 文件总数")
     if not save_dir_s:
         html_total = 0
@@ -194,9 +210,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             html_total = len(list(html_dir.glob("*.html")))
     logger.info("  HTML 文件总数: %d (save_dir=%s)", html_total, save_dir_s or "(未配置)")
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤9: 读取 save_dir 中 HTML 解析写入数据库
+
     logger.info("步骤9: 读取 save_dir 中 HTML 并解析写入数据库")
     import_result: Dict[str, int] = {"inserted": 0, "skipped": 0, "error": 0}
     if save_dir_s and Path(save_dir_s).is_dir():
@@ -204,9 +222,11 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     else:
         logger.info("  跳过步骤9（save_dir 未配置或目录不存在）")
     logger.info("-" * 60)
+
     # endregion
 
     # region 步骤10: 汇总结果
+
     logger.info("步骤10: 汇总结果")
     li = sum(int(r.get("inserted", 0)) for r in list_results)
     ls = sum(int(r.get("skipped", 0)) for r in list_results)
@@ -232,6 +252,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     skipped = ls + isk + dsk
     error = le + de + ie
     ok = error == 0 and le == 0 and de == 0 and ie == 0
+
     # endregion
 
     return {

@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.nmpa_accepted import insert_nmpa_accepted_batch
+from database.nmpa_accept import insert_nmpa_accept_batch
 from utils.browser import close_browser, restart_browser
 from utils.page_accepted import (
     click_laypage_confirm,
@@ -20,31 +20,32 @@ from utils.page_accepted import (
     fill_page_input,
     set_year_dropdown,
 )
-from utils.types import AcceptedConfig
+from utils.types import AcceptConfig
 
 
 def task(
     start_page: int,
     end_page: int,
     thread_id: int,
-    accepted_config: AcceptedConfig,
+    accept_config: AcceptConfig,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """处理指定页码范围 [start_page, end_page) 的受理品种数据。
 
     流程：初始化浏览器 → 打开连接 → set_year_dropdown
-    → 循环：fill_page_input → click_laypage_confirm → 批量写入 nmpa_accepted
+    → 循环：fill_page_input → click_laypage_confirm → 批量写入 nmpa_accept
+    单页跳过数 skp 等于 10 时视为已无新数据, 关闭浏览器并提前结束本区间后续页.
     """
     # 校验 target_url
-    target_url = (accepted_config.target_url or "").strip()
+    target_url = (accept_config.target_url or "").strip()
     if not target_url:
         logger.warning("  线程 %d: target_url 未配置", thread_id)
         return {"inserted": 0, "skipped": 0, "error": 1}
 
     # 读取超时、年份、重启上限与 content 容器 id
-    timeout_ms = getattr(accepted_config, "page_timeout", 600000)
-    year_val = str(getattr(accepted_config, "year_range", "") or "").strip() or "全部"
-    max_restarts = max(1, int(getattr(accepted_config, "max_browser_restarts", 5) or 5))
+    timeout_ms = getattr(accept_config, "page_timeout", 600000)
+    year_val = str(getattr(accept_config, "year_range", "") or "").strip() or "全部"
+    max_restarts = max(1, int(getattr(accept_config, "max_browser_restarts", 5) or 5))
     content_id = content_id_from_url(target_url)
     if not content_id:
         logger.warning("  线程 %d: 无法解析 content_id", thread_id)
@@ -73,7 +74,7 @@ def task(
     try:
         # 启动 Playwright 与 SQLite 写库上下文
         with sync_playwright() as playwright:
-            with closing(SQLiteClient(accepted_config.database_path, accepted_config)) as db:
+            with closing(SQLiteClient(accept_config.database_path, accept_config)) as db:
                 # 按页循环直至 end_page
                 while current_page < end_page:
                     try:
@@ -81,7 +82,7 @@ def task(
                         if browser is None:
                             browser, context, page = restart_browser(
                                 playwright,
-                                accepted_config,
+                                accept_config,
                                 target_url,
                                 timeout_ms=timeout_ms,
                             )
@@ -103,14 +104,25 @@ def task(
                         data = click_laypage_confirm(content, page, timeout_ms=timeout_ms, logger=logger)
                         records = (data.get("data") or {}).get("records") or []
 
-                        # 批量写入 nmpa_accepted 并累加 inserted/skipped
-                        inc, skp = insert_nmpa_accepted_batch(db, records)
+                        # 批量写入 nmpa_accept 并累加 inserted/skipped
+                        inc, skp = insert_nmpa_accept_batch(db, records)
                         inserted += inc
                         skipped += skp
 
                         # 更新进度条与页码
                         pbar.update(1)
                         current_page += 1
+
+                        # 单页跳过 10 条(常见页大小)时视为已追上历史数据, 提前结束
+                        if skp == 10:
+                            logger.info(
+                                "  线程 %d: 第 %d 页跳过数等于 10, 提前结束页区间",
+                                thread_id,
+                                current_page - 1,
+                            )
+                            close_browser(browser, context)
+                            browser, context, page = None, None, None
+                            break
 
                     except Exception as e:
                         # 单页失败：打日志、关浏览器、累加重启次数，超限则放弃

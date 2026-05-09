@@ -2,7 +2,7 @@
 
 [database] 复用 common.database.load_database_config；
 [browser] 复用 common.browser.load_browser_config；
-各 worker 的 load_xxx_config 独立实现，便于后续按需扩展不同配置。
+各 worker 的 ``load_<目录后缀>_config`` 独立实现（与 ``workers`` 目录名对齐），便于后续按需扩展不同配置。
 """
 
 import logging
@@ -14,23 +14,23 @@ from common.browser import load_browser_config
 from common.database import load_database_config
 
 from .types import (
-    AcceptedConfig,
+    AcceptConfig,
+    AcceptReviewConfig,
     BreakthroughConfig,
     ConditionalConfig,
     ConsultationConfig,
+    DefaultConfig,
     DrugConfig,
-    ImplicitConfig,
     MarketConfig,
     MaterialApiConfig,
-    MaterialCertificateConfig,
-    MaterialPackageConfig,
+    MaterialExcipientConfig,
+    MaterialPackagingConfig,
     NMPAConfig,
     PriorityConfig,
     ProblemConfig,
-    PublicityDirectConfig,
-    PublicityNewConfig,
-    PublicitySupplementConfig,
-    ReviewConfig,
+    ReviewDirectConfig,
+    ReviewNewConfig,
+    ReviewSupplementConfig,
 )
 
 
@@ -43,18 +43,18 @@ def load_nmpa_config(
     return NMPAConfig()
 
 
-def load_accepted_config(
+def load_accept_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> AcceptedConfig:
-    """加载 ``[accept]`` + [nmpa] + [browser] + [database] 配置。"""
+) -> AcceptConfig:
+    """加载 ``[accept]`` + [nmpa] + [browser] + [database] 配置（worker ``1_accept``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
     sec = "accept"
     name = config.get(sec, "name", fallback="采集受理品种目录")
-    log_filename = config.get(sec, "log_filename", fallback="nmpa_accepted.log")
+    log_filename = config.get(sec, "log_filename", fallback="nmpa_accept.log")
     enabled = config.getboolean(sec, "enabled", fallback=True)
     thread_count = config.getint(sec, "thread_count", fallback=5)
     target_url = config.get(sec, "target_url", fallback="")
@@ -62,7 +62,7 @@ def load_accepted_config(
     max_browser_restarts = config.getint(sec, "max_browser_restarts", fallback=5)
     max_pages = config.getint(sec, "max_pages", fallback=-1)
 
-    cfg = AcceptedConfig(
+    cfg = AcceptConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -82,15 +82,17 @@ def load_accepted_config(
     return cfg
 
 
-def load_review_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ReviewConfig:
-    """加载 ``[accept_review]`` + [nmpa] + [browser] + [database] 配置。"""
+def load_accept_review_config(
+    config: ConfigParser, logger: Optional[logging.Logger] = None
+) -> AcceptReviewConfig:
+    """加载 ``[accept_review]`` + [nmpa] + [browser] + [database] 配置（worker ``2_accept_review``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
     sec = "accept_review"
     name = config.get(sec, "name", fallback="采集在审品种目录")
-    log_filename = config.get(sec, "log_filename", fallback="nmpa_review.log")
+    log_filename = config.get(sec, "log_filename", fallback="nmpa_accept_review.log")
     enabled = config.getboolean(sec, "enabled", fallback=True)
     thread_count = config.getint(sec, "thread_count", fallback=5)
     target_url = config.get(sec, "target_url", fallback="")
@@ -98,7 +100,7 @@ def load_review_config(config: ConfigParser, logger: Optional[logging.Logger] = 
     max_browser_restarts = config.getint(sec, "max_browser_restarts", fallback=5)
     max_pages = config.getint(sec, "max_pages", fallback=-1)
 
-    cfg = ReviewConfig(
+    cfg = AcceptReviewConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -117,20 +119,22 @@ def load_review_config(config: ConfigParser, logger: Optional[logging.Logger] = 
     return cfg
 
 
-def load_publicity_new_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> PublicityNewConfig:
-    """加载 ``[review_new]`` + [nmpa] + [browser] + [database] 配置。"""
+def load_review_new_config(
+    config: ConfigParser, logger: Optional[logging.Logger] = None
+) -> ReviewNewConfig:
+    """加载 ``[review_new]`` + [nmpa] + [browser] + [database] 配置（worker ``3_review_new``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
     sec = "review_new"
     name = config.get(sec, "name", fallback="新报品种公示")
-    log_filename = config.get(sec, "log_filename", fallback="nmpa_publicity_new.log")
+    log_filename = config.get(sec, "log_filename", fallback="nmpa_review_new.log")
     enabled = config.getboolean(sec, "enabled", fallback=True)
     thread_count = config.getint(sec, "thread_count", fallback=5)
     target_url = config.get(sec, "target_url", fallback="")
 
-    cfg = PublicityNewConfig(
+    cfg = ReviewNewConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -146,22 +150,22 @@ def load_publicity_new_config(config: ConfigParser, logger: Optional[logging.Log
     return cfg
 
 
-def load_publicity_supplement_config(
+def load_review_supplement_config(
     config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> PublicitySupplementConfig:
-    """加载 ``[review_supplement]`` + [nmpa] + [browser] + [database] 配置。"""
+) -> ReviewSupplementConfig:
+    """加载 ``[review_supplement]`` + [nmpa] + [browser] + [database] 配置（worker ``4_review_supplement``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
     sec = "review_supplement"
     name = config.get(sec, "name", fallback="补充申请公示")
-    log_filename = config.get(sec, "log_filename", fallback="nmpa_publicity_supplement.log")
+    log_filename = config.get(sec, "log_filename", fallback="nmpa_review_supplement.log")
     enabled = config.getboolean(sec, "enabled", fallback=True)
     thread_count = config.getint(sec, "thread_count", fallback=5)
     target_url = config.get(sec, "target_url", fallback="")
 
-    return PublicitySupplementConfig(
+    return ReviewSupplementConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -173,22 +177,22 @@ def load_publicity_supplement_config(
     )
 
 
-def load_publicity_direct_config(
+def load_review_direct_config(
     config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> PublicityDirectConfig:
-    """加载 ``[review_direct]`` + [nmpa] + [browser] + [database] 配置。"""
+) -> ReviewDirectConfig:
+    """加载 ``[review_direct]`` + [nmpa] + [browser] + [database] 配置（worker ``5_review_direct``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
     sec = "review_direct"
     name = config.get(sec, "name", fallback="直接审批公示")
-    log_filename = config.get(sec, "log_filename", fallback="nmpa_publicity_direct.log")
+    log_filename = config.get(sec, "log_filename", fallback="nmpa_review_direct.log")
     enabled = config.getboolean(sec, "enabled", fallback=True)
     thread_count = config.getint(sec, "thread_count", fallback=5)
     target_url = config.get(sec, "target_url", fallback="")
 
-    return PublicityDirectConfig(
+    return ReviewDirectConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -201,7 +205,7 @@ def load_publicity_direct_config(
 
 
 def load_consultation_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ConsultationConfig:
-    """加载 [consultation] + [nmpa] + [browser] + [database] 配置。"""
+    """加载 [consultation] + [nmpa] + [browser] + [database] 配置（worker ``6_consultation``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -225,7 +229,7 @@ def load_consultation_config(config: ConfigParser, logger: Optional[logging.Logg
 
 
 def load_priority_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> PriorityConfig:
-    """加载 [priority] + [nmpa] + [browser] + [database] 配置。"""
+    """加载 [priority] + [nmpa] + [browser] + [database] 配置（worker ``7_priority``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -249,7 +253,7 @@ def load_priority_config(config: ConfigParser, logger: Optional[logging.Logger] 
 
 
 def load_breakthrough_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> BreakthroughConfig:
-    """加载 [breakthrough] + [nmpa] + [browser] + [database] 配置。"""
+    """加载 [breakthrough] + [nmpa] + [browser] + [database] 配置（worker ``8_breakthrough``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -273,7 +277,7 @@ def load_breakthrough_config(config: ConfigParser, logger: Optional[logging.Logg
 
 
 def load_problem_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ProblemConfig:
-    """加载 [problem] + [nmpa] + [browser] + [database] 配置。"""
+    """加载 [problem] + [nmpa] + [browser] + [database] 配置（worker ``9_problem``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -296,8 +300,8 @@ def load_problem_config(config: ConfigParser, logger: Optional[logging.Logger] =
     )
 
 
-def load_implicit_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ImplicitConfig:
-    """加载 [implicit] + [nmpa] + [browser] + [database] 配置。"""
+def load_default_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> DefaultConfig:
+    """加载 [implicit] + [nmpa] + [browser] + [database] 配置（worker ``10_default`` / ``16_implicit``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -308,7 +312,7 @@ def load_implicit_config(config: ConfigParser, logger: Optional[logging.Logger] 
     thread_count = config.getint("implicit", "thread_count", fallback=5)
     target_url = config.get("implicit", "target_url", fallback="")
 
-    return ImplicitConfig(
+    return DefaultConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -321,7 +325,7 @@ def load_implicit_config(config: ConfigParser, logger: Optional[logging.Logger] 
 
 
 def load_market_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> MarketConfig:
-    """加载 [market] + [nmpa] + [browser] + [database] 配置。"""
+    """加载 [market] + [nmpa] + [browser] + [database] 配置（worker ``11_market``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -345,7 +349,7 @@ def load_market_config(config: ConfigParser, logger: Optional[logging.Logger] = 
 
 
 def load_material_api_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> MaterialApiConfig:
-    """加载 [material_api] + [nmpa] + [browser] + [database] 配置。"""
+    """加载 [material_api] + [nmpa] + [browser] + [database] 配置（worker ``12_material_api``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -368,10 +372,10 @@ def load_material_api_config(config: ConfigParser, logger: Optional[logging.Logg
     )
 
 
-def load_material_certificate_config(
+def load_material_excipient_config(
     config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> MaterialCertificateConfig:
-    """加载 [material_certificate] + [nmpa] + [browser] + [database] 配置（药用辅料）。"""
+) -> MaterialExcipientConfig:
+    """加载 [material_certificate] + [nmpa] + [browser] + [database] 配置（worker ``13_material_excipient``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -382,7 +386,7 @@ def load_material_certificate_config(
     thread_count = config.getint("material_certificate", "thread_count", fallback=5)
     target_url = config.get("material_certificate", "target_url", fallback="")
 
-    return MaterialCertificateConfig(
+    return MaterialExcipientConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -394,10 +398,10 @@ def load_material_certificate_config(
     )
 
 
-def load_material_package_config(
+def load_material_packaging_config(
     config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> MaterialPackageConfig:
-    """加载 [material_package] + [nmpa] + [browser] + [database] 配置（药包材）。"""
+) -> MaterialPackagingConfig:
+    """加载 [material_package] + [nmpa] + [browser] + [database] 配置（worker ``14_material_packaging``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -408,7 +412,7 @@ def load_material_package_config(
     thread_count = config.getint("material_package", "thread_count", fallback=5)
     target_url = config.get("material_package", "target_url", fallback="")
 
-    return MaterialPackageConfig(
+    return MaterialPackagingConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -421,13 +425,13 @@ def load_material_package_config(
 
 
 def load_drug_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> DrugConfig:
-    """加载 [drug] + [nmpa] + [browser] + [database] 配置。"""
+    """加载 [drug] + [nmpa] + [browser] + [database] 配置（worker ``15_drug``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
     name = config.get("drug", "name", fallback="药品目录级信息")
-    log_filename = config.get("drug", "log_filename", fallback="nmpa_drug.log")
+    log_filename = config.get("drug", "log_filename", fallback="nmpa_chemical_drug.log")
     enabled = config.getboolean("drug", "enabled", fallback=True)
     thread_count = config.getint("drug", "thread_count", fallback=5)
     target_url = config.get("drug", "target_url", fallback="")
@@ -456,7 +460,7 @@ def load_drug_config(config: ConfigParser, logger: Optional[logging.Logger] = No
 
 
 def load_conditional_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ConditionalConfig:
-    """加载 [conditional] + [nmpa] + [browser] + [database] 配置。"""
+    """加载 [conditional] + [nmpa] + [browser] + [database] 配置（worker ``15_conditional``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)

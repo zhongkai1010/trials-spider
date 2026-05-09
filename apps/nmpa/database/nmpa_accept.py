@@ -1,11 +1,11 @@
-"""nmpa_accepted 表：受理品种数据新增，acceptance_number 相同则跳过（ON CONFLICT）。"""
+"""nmpa_accept 表：受理品种数据新增，acceptance_number 相同则跳过（ON CONFLICT）。"""
 
 from typing import Any, Dict, List, Tuple
 
 from common.database import SQLiteClient, retry_on_database_lock
 
 _SQL = """
-INSERT INTO nmpa_accepted (
+INSERT INTO nmpa_accept (
     acceptance_number, drug_name, drug_type, application_type,
     registration_class, company_name, acceptance_date, is_sync
  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -30,7 +30,7 @@ def _extract_row(record: Dict[str, Any], *, is_sync: int = 0) -> tuple | None:
     )
 
 
-def insert_nmpa_accepted(db: SQLiteClient, record: Dict[str, Any], *, is_sync: int = 0) -> Tuple[int, int]:
+def insert_nmpa_accept(db: SQLiteClient, record: Dict[str, Any], *, is_sync: int = 0) -> Tuple[int, int]:
     """插入一条受理品种记录，acceptance_number 已存在则跳过。
 
     Args:
@@ -49,12 +49,12 @@ def insert_nmpa_accepted(db: SQLiteClient, record: Dict[str, Any], *, is_sync: i
         db.execute(_SQL, row)
         db.commit()
 
-    retry_on_database_lock(_op, "insert_nmpa_accepted")
+    retry_on_database_lock(_op, "insert_nmpa_accept")
     rows = db.cursor.rowcount
     return (1, 0) if rows > 0 else (0, 1)
 
 
-def insert_nmpa_accepted_batch(
+def insert_nmpa_accept_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
@@ -83,5 +83,5 @@ def insert_nmpa_accepted_batch(
             skipped += 1 if db.cursor.rowcount == 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_nmpa_accepted_batch")
+    retry_on_database_lock(_op, "insert_nmpa_accept_batch")
     return inserted, skipped

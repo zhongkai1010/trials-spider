@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.nmpa_review import insert_nmpa_review
+from database.nmpa_accept_review import insert_nmpa_accept_review
 from utils.browser import close_browser, restart_browser
 from utils.page_review import (
     click_laypage_confirm,
@@ -22,31 +22,32 @@ from utils.page_review import (
     set_year_dropdown,
     switch_to_review,
 )
-from utils.types import ReviewConfig
+from utils.types import AcceptReviewConfig
 
 
 def task(
     start_page: int,
     end_page: int,
     thread_id: int,
-    review_config: ReviewConfig,
+    accept_review_config: AcceptReviewConfig,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """处理指定页码范围 [start_page, end_page) 的在审品种数据。
 
     流程：初始化浏览器 → 打开连接 → switch_to_review → set_year_dropdown
-    → 循环：fill_page_input → click_laypage_confirm → 解析 records 写入 nmpa_review → 延时5秒
+    → 循环：fill_page_input → click_laypage_confirm → 解析 records 写入 nmpa_accept_review → 延时5秒
+    累计 skipped 大于 10 时关闭浏览器并提前结束本区间后续页.
     """
     # 校验 target_url
-    target_url = (review_config.target_url or "").strip()
+    target_url = (accept_review_config.target_url or "").strip()
     if not target_url:
         logger.warning("  线程 %d: target_url 未配置", thread_id)
         return {"inserted": 0, "skipped": 0, "error": 1}
 
     # 读取超时、年份、重启上限与 content 容器 id
-    timeout_ms = getattr(review_config, "page_timeout", 60000)
-    year_val = str(getattr(review_config, "year_range", "") or "").strip() or "全部"
-    max_restarts = max(1, int(getattr(review_config, "max_browser_restarts", 5) or 5))
+    timeout_ms = getattr(accept_review_config, "page_timeout", 60000)
+    year_val = str(getattr(accept_review_config, "year_range", "") or "").strip() or "全部"
+    max_restarts = max(1, int(getattr(accept_review_config, "max_browser_restarts", 5) or 5))
     content_id = content_id_from_url(target_url)
     if not content_id:
         logger.warning("  线程 %d: 无法解析 content_id", thread_id)
@@ -75,7 +76,7 @@ def task(
     try:
         # 启动 Playwright 与 SQLite 写库上下文
         with sync_playwright() as playwright:
-            with closing(SQLiteClient(review_config.database_path, review_config)) as db:
+            with closing(SQLiteClient(accept_review_config.database_path, accept_review_config)) as db:
                 # 按页循环直至 end_page
                 while current_page < end_page:
                     try:
@@ -83,14 +84,14 @@ def task(
                         if browser is None:
                             browser, context, page = restart_browser(
                                 playwright,
-                                review_config,
+                                accept_review_config,
                                 target_url,
                                 timeout_ms=timeout_ms,
                             )
                             content = page.locator(f"#{content_id}")
                             content.wait_for(state="attached", timeout=10000)
                             # 切换到在审品种目录浏览选项卡
-                            switch_to_review(review_config, content, page, logger)
+                            switch_to_review(accept_review_config, content, page, logger)
                             # 按配置设置年份下拉
                             set_year_dropdown(content, year_val, logger)
                             logger.info(
@@ -104,13 +105,22 @@ def task(
                         fill_page_input(content, str(current_page), logger)
                         data = click_laypage_confirm(content, page, logger, timeout_ms=timeout_ms)
                         records = (data.get("data") or {}).get("records") or []
-                        # 逐条写入 nmpa_review 并累加 inserted/skipped
+                        # 逐条写入 nmpa_accept_review 并累加 inserted/skipped
                         for rec in records:
-                            inc, skp = insert_nmpa_review(db, rec)
+                            inc, skp = insert_nmpa_accept_review(db, rec)
                             inserted += inc
                             skipped += skp
                         pbar.update(1)
                         current_page += 1
+                        if skipped > 10:
+                            logger.info(
+                                "  线程 %d: 累计跳过数 %d, 已超过 10, 提前结束页区间",
+                                thread_id,
+                                skipped,
+                            )
+                            close_browser(browser, context)
+                            browser, context, page = None, None, None
+                            break
                     except Exception as e:
                         # 单页失败：打日志、关浏览器、累加重启次数，超限则放弃
                         logger.error(

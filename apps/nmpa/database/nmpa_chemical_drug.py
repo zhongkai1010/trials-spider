@@ -1,11 +1,11 @@
-"""nmpa_drug 表：药品目录列表与详情写入。"""
+"""nmpa_chemical_drug 表：化学药品目录列表与详情写入。"""
 
 from typing import Any, Dict, List, Tuple
 
 from common.database import SQLiteClient, retry_on_database_lock
 
 _LIST_INSERT_SQL = """
-INSERT OR IGNORE INTO nmpa_drug (
+INSERT OR IGNORE INTO nmpa_chemical_drug (
     id_code, approval_number, drug_name, dosage_form, strength,
     is_reference_listed, approval_date, manufacturer, marketing_authorization_holder,
     is_sync, is_downloaded
@@ -32,7 +32,7 @@ def _list_row_from_record(rec: Dict[str, Any]) -> tuple | None:
     )
 
 
-def insert_nmpa_drug_list_batch(
+def insert_nmpa_chemical_drug_list_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
 ) -> Tuple[int, int]:
@@ -58,12 +58,12 @@ def insert_nmpa_drug_list_batch(
                 skipped += 1
         db.commit()
 
-    retry_on_database_lock(_op, "insert_nmpa_drug_list_batch")
+    retry_on_database_lock(_op, "insert_nmpa_chemical_drug_list_batch")
     return inserted, skipped
 
 
 _DETAIL_UPDATE_SQL = """
-UPDATE nmpa_drug SET
+UPDATE nmpa_chemical_drug SET
     active_ingredient = ?,
     active_ingredient_en = ?,
     drug_name = ?,
@@ -122,12 +122,12 @@ def detail_row_tuple(id_code: str, fields: Dict[str, str]) -> tuple:
 
 
 _MARK_DOWNLOADED_SQL = """
-UPDATE nmpa_drug SET is_downloaded = 1, updated_at = CURRENT_TIMESTAMP
+UPDATE nmpa_chemical_drug SET is_downloaded = 1, updated_at = CURRENT_TIMESTAMP
 WHERE id_code = ?
 """
 
 
-def mark_nmpa_drug_downloaded(db: SQLiteClient, id_code: str) -> Tuple[int, int]:
+def mark_nmpa_chemical_drug_downloaded(db: SQLiteClient, id_code: str) -> Tuple[int, int]:
     """HTML 已落盘时将 ``is_downloaded`` 置为 1（不修改其它详情列）。
 
     Returns:
@@ -141,12 +141,12 @@ def mark_nmpa_drug_downloaded(db: SQLiteClient, id_code: str) -> Tuple[int, int]
         db.execute(_MARK_DOWNLOADED_SQL, (key,))
         db.commit()
 
-    retry_on_database_lock(_op, "mark_nmpa_drug_downloaded")
+    retry_on_database_lock(_op, "mark_nmpa_chemical_drug_downloaded")
     rows = db.cursor.rowcount
     return (1, 0) if rows > 0 else (0, 1)
 
 
-def update_nmpa_drug_detail(db: SQLiteClient, id_code: str, fields: Dict[str, str]) -> Tuple[int, int]:
+def update_nmpa_chemical_drug_detail(db: SQLiteClient, id_code: str, fields: Dict[str, str]) -> Tuple[int, int]:
     """按 ``id_code`` 更新详情字段并置 ``is_downloaded=1``。
 
     Returns:
@@ -158,14 +158,14 @@ def update_nmpa_drug_detail(db: SQLiteClient, id_code: str, fields: Dict[str, st
         db.execute(_DETAIL_UPDATE_SQL, params)
         db.commit()
 
-    retry_on_database_lock(_op, "update_nmpa_drug_detail")
+    retry_on_database_lock(_op, "update_nmpa_chemical_drug_detail")
     rows = db.cursor.rowcount
     return (1, 0) if rows > 0 else (0, 1)
 
 
-def count_nmpa_drug_pending_details(db: SQLiteClient) -> int:
+def count_nmpa_chemical_drug_pending_details(db: SQLiteClient) -> int:
     """``is_downloaded = 0`` 的条数（待抓详情）。"""
-    rows = db.query("SELECT COUNT(*) AS c FROM nmpa_drug WHERE is_downloaded = 0")
+    rows = db.query("SELECT COUNT(*) AS c FROM nmpa_chemical_drug WHERE is_downloaded = 0")
     if not rows:
         return 0
     return int(rows[0].get("c") or 0)
@@ -179,7 +179,7 @@ def fetch_id_codes_pending_details(
 ) -> List[str]:
     """按 ``id`` 升序分页取待处理 ``id_code``。"""
     sql = """
-    SELECT id_code FROM nmpa_drug
+    SELECT id_code FROM nmpa_chemical_drug
     WHERE is_downloaded = 0
     ORDER BY id ASC
     LIMIT ? OFFSET ?

@@ -9,5 +9,16 @@
   "stubPath": "",
   "venvPath": ".",
   "venv": ".venv",
-  "pythonPlatform": "All"
+  "pythonPlatform": "All",
+  "executionEnvironments": [
+    {
+      "root": ".",
+      "extraPaths": [
+        ".venv/Lib/site-packages",
+        ".venv/lib/python3.14/site-packages",
+        ".venv/lib/python3.13/site-packages",
+        ".venv/lib/python3.12/site-packages"
+      ]
+    }
+  ]
 }

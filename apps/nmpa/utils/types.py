@@ -2,6 +2,7 @@
 
 各 worker 配置类均继承 NMPAConfig + BrowserConfig + DatabaseConfig，
 由 config 加载时合并 [nmpa]、[browser]、[database] 及 section 自身参数。
+类型名与 ``apps/nmpa/workers`` 下目录名（去掉数字前缀）对齐，如 ``1_accept`` -> ``AcceptConfig``。
 """
 
 from dataclasses import dataclass
@@ -30,7 +31,7 @@ class NMPAWorkerConfigBase(NMPAConfig, BrowserConfig, DatabaseConfig):
 
 
 @dataclass
-class AcceptedConfig(NMPAWorkerConfigBase):
+class AcceptConfig(NMPAWorkerConfigBase):
     """受理品种目录抓取配置 ``[accept]``（worker 目录 ``1_accept``）。"""
 
     year_range: str = ""
@@ -39,7 +40,7 @@ class AcceptedConfig(NMPAWorkerConfigBase):
 
 
 @dataclass
-class ReviewConfig(NMPAWorkerConfigBase):
+class AcceptReviewConfig(NMPAWorkerConfigBase):
     """审评进度配置 ``[accept_review]``（worker 目录 ``2_accept_review``）。"""
 
     year_range: str = ""
@@ -48,80 +49,80 @@ class ReviewConfig(NMPAWorkerConfigBase):
 
 
 @dataclass
-class PublicityNewConfig(NMPAWorkerConfigBase):
+class ReviewNewConfig(NMPAWorkerConfigBase):
     """新报品种公示配置 ``[review_new]``（worker 目录 ``3_review_new``）。"""
     pass
 
 
 @dataclass
-class PublicitySupplementConfig(NMPAWorkerConfigBase):
+class ReviewSupplementConfig(NMPAWorkerConfigBase):
     """补充申请公示配置 ``[review_supplement]``（worker 目录 ``4_review_supplement``）。"""
     pass
 
 
 @dataclass
-class PublicityDirectConfig(NMPAWorkerConfigBase):
+class ReviewDirectConfig(NMPAWorkerConfigBase):
     """直接审批公示配置 ``[review_direct]``（worker 目录 ``5_review_direct``）。"""
     pass
 
 
 @dataclass
 class ConsultationConfig(NMPAWorkerConfigBase):
-    """沟通交流配置 [consultation]。"""
+    """沟通交流配置 ``[consultation]``（worker 目录 ``6_consultation``）。"""
     pass
 
 
 @dataclass
 class PriorityConfig(NMPAWorkerConfigBase):
-    """优先审评配置 [priority]。"""
+    """优先审评配置 ``[priority]``（worker 目录 ``7_priority``）。"""
     pass
 
 
 @dataclass
 class BreakthroughConfig(NMPAWorkerConfigBase):
-    """突破性治疗配置 [breakthrough]。"""
+    """突破性治疗配置 ``[breakthrough]``（worker 目录 ``8_breakthrough``）。"""
     pass
 
 
 @dataclass
 class ProblemConfig(NMPAWorkerConfigBase):
-    """共性问题公示配置 [problem]。"""
+    """共性问题公示配置 ``[problem]``（worker 目录 ``9_problem``）。"""
     pass
 
 
 @dataclass
-class ImplicitConfig(NMPAWorkerConfigBase):
-    """临床试验默示许可配置 [implicit]。"""
+class DefaultConfig(NMPAWorkerConfigBase):
+    """临床试验默示许可配置 ``[implicit]``（worker 目录 ``10_default`` 或 ``16_implicit``）。"""
     pass
 
 
 @dataclass
 class MarketConfig(NMPAWorkerConfigBase):
-    """上市药品配置 [market]。"""
+    """上市药品配置 ``[market]``（worker 目录 ``11_market``）。"""
     pass
 
 
 @dataclass
 class MaterialApiConfig(NMPAWorkerConfigBase):
-    """原料药登记配置 [material_api]。"""
+    """原料药登记配置 ``[material_api]``（worker 目录 ``12_material_api``）。"""
     pass
 
 
 @dataclass
-class MaterialCertificateConfig(NMPAWorkerConfigBase):
-    """药用辅料登记配置 [material_certificate]。"""
+class MaterialExcipientConfig(NMPAWorkerConfigBase):
+    """药用辅料登记配置 ``[material_certificate]``（worker 目录 ``13_material_excipient``）。"""
     pass
 
 
 @dataclass
-class MaterialPackageConfig(NMPAWorkerConfigBase):
-    """药包材登记配置 [material_package]。"""
+class MaterialPackagingConfig(NMPAWorkerConfigBase):
+    """药包材登记配置 ``[material_package]``（worker 目录 ``14_material_packaging``）。"""
     pass
 
 
 @dataclass
 class DrugConfig(NMPAWorkerConfigBase):
-    """药品目录配置 [drug]。"""
+    """药品目录配置 ``[drug]``（worker 目录 ``15_drug``）。"""
 
     max_browser_restarts: int = 5
     max_pages: int = -1
@@ -131,7 +132,7 @@ class DrugConfig(NMPAWorkerConfigBase):
 
 @dataclass
 class ConditionalConfig(NMPAWorkerConfigBase):
-    """附条件批准品种配置 [conditional]。"""
+    """附条件批准品种配置 ``[conditional]``（worker 目录 ``15_conditional``）。"""
     pass
 
 

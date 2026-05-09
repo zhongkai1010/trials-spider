@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
-from utils.config import load_accepted_config
+from utils.config import load_accept_config
 from utils.page_accepted import get_accepted_total_count
 
 from .task import task
@@ -26,15 +26,16 @@ from .task import task
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
     """受理品种目录抓取主流程。"""
 
-    # 步骤1: 加载配置和初始化
+    # region 步骤1: 加载配置和初始化
+
     logger.info("步骤1: 加载配置和初始化")
     try:
-        accepted_config = load_accepted_config(config, logger)
+        accept_config = load_accept_config(config, logger)
     except Exception as e:
         logger.error("  加载配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    target_url = (accepted_config.target_url or "").strip()
+    target_url = (accept_config.target_url or "").strip()
     if not target_url:
         logger.warning("  target_url 未配置，跳过抓取")
         return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
@@ -42,15 +43,18 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     log_config = load_log_config(config, section)
     logger.info("-" * 60)
 
-    # 步骤2: 获取总页数
+    # endregion
+
+    # region 步骤2: 获取总页数
+
     logger.info("步骤2: 获取总页数")
     total_pages = get_accepted_total_count(
-        browser_config=accepted_config,
+        browser_config=accept_config,
         target_url=target_url,
-        year_range=accepted_config.year_range or "",
+        year_range=accept_config.year_range or "",
         logger=logger,
     )
-    max_pages = getattr(accepted_config, "max_pages", -1)
+    max_pages = getattr(accept_config, "max_pages", -1)
     pages_to_process = total_pages if max_pages == -1 else min(max_pages, total_pages)
     logger.info("  总页数: %d, 实际处理页数: %d", total_pages, pages_to_process)
     if pages_to_process <= 0:
@@ -59,10 +63,13 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
     logger.info("-" * 60)
 
-    # 步骤3: 计算每个任务的处理范围（按页划分）
+    # endregion
+
+    # region 步骤3: 计算每个任务的处理范围（按页划分）
+
     logger.info("步骤3: 计算每个任务的处理范围（按页划分）")
     # 原逻辑（按总页数自动分片）已注释，改为按图片进度写死的未完成范围
-    thread_count = max(1, int(getattr(accepted_config, "thread_count", 5) or 5))
+    thread_count = max(1, int(getattr(accept_config, "thread_count", 5) or 5))
     task_ranges: List[Tuple[int, int]] = split_tasks(pages_to_process, thread_count, start_index=1)
     # 未完成范围规则：新起始 = 原起始 + 已完成数，结束值不变（与图片中 [页Start-End) 对应）
     # task_ranges: List[Tuple[int, int]] = [
@@ -83,7 +90,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.info("    任务 %d: 页码 [%d, %d] (页数: %d)", i, start_page, end_page, end_page - start_page + 1)
     logger.info("-" * 60)
 
-    # 步骤4: 根据任务范围处理任务（多线程）
+    # endregion
+
+    # region 步骤4: 根据任务范围处理任务（多线程）
+
     logger.info("步骤4: 根据任务范围处理任务（多线程）")
     remove_console_handlers(logger)
     results: List[Dict[str, int]] = []
@@ -97,7 +107,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                         start_page,
                         end_page + 1,
                         i,
-                        accepted_config,
+                        accept_config,
                         logger,
                     )
                 )
@@ -115,7 +125,10 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         restore_handlers_from_config(logger, log_config)
     logger.info("-" * 60)
 
-    # 步骤5: 汇总结果
+    # endregion
+
+    # region 步骤5: 汇总结果
+
     logger.info("步骤5: 汇总结果")
     total_inserted = sum(int(r.get("inserted", 0)) for r in results)
     total_skipped = sum(int(r.get("skipped", 0)) for r in results)
@@ -129,6 +142,8 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         total_error,
     )
     logger.info("-" * 60)
+
+    # endregion
 
     return {
         "ok": total_error == 0,

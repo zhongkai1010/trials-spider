@@ -2,14 +2,14 @@
 import logging
 from typing import Any, Dict
 
-from utils.types import ImplicitConfig
+from utils.types import DefaultConfig
 
 
 def task(
     start_index: int,
     end_index: int,
     thread_id: int,
-    worker_config: ImplicitConfig,
+    worker_config: DefaultConfig,
     config: Any,
     logger: logging.Logger,
 ) -> Dict[str, int]:

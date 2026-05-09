@@ -1,11 +1,11 @@
-"""nmpa_review 表：审评进度（在审品种）数据新增，acceptance_number 相同则跳过。"""
+"""nmpa_accept_review 表：审评进度（在审品种）数据新增，acceptance_number 相同则跳过。"""
 
 from typing import Any, Dict, Tuple
 
 from common.database import SQLiteClient, retry_on_database_lock
 
 
-def insert_nmpa_review(
+def insert_nmpa_accept_review(
     db: SQLiteClient,
     record: Dict[str, Any],
     *,
@@ -35,12 +35,12 @@ def insert_nmpa_review(
     acceptance_date = (record.get("createdate") or "").strip()
 
     sql = """
-    INSERT INTO nmpa_review (
+    INSERT INTO nmpa_accept_review (
         acceptance_number, drug_name, drug_type, application_type,
         registration_class, company_name, acceptance_date, is_sync
     )
     SELECT ?, ?, ?, ?, ?, ?, ?, ?
-    WHERE NOT EXISTS (SELECT 1 FROM nmpa_review WHERE acceptance_number = ?)
+    WHERE NOT EXISTS (SELECT 1 FROM nmpa_accept_review WHERE acceptance_number = ?)
     """
 
     def _op() -> None:
@@ -60,6 +60,6 @@ def insert_nmpa_review(
         )
         db.commit()
 
-    retry_on_database_lock(_op, "insert_nmpa_review")
+    retry_on_database_lock(_op, "insert_nmpa_accept_review")
     rows = db.cursor.rowcount
     return (1, 0) if rows > 0 else (0, 1)
