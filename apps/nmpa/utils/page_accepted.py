@@ -1,26 +1,101 @@
 """NMPA 受理品种目录页面解析与操作。
 
-封装获取页面总数等逻辑，供 worker 1_accepted 使用。
-公共函数在 page 模块。
+自包含 URL 解析、年份下拉、分页填写、接口监听与受理查询, 供 worker 1_accepted 与 get_accepted_total_count 使用。
 """
 
 import logging
 from typing import Optional
+from urllib.parse import urlparse
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Locator, Page, sync_playwright
 
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 
-from .page import (
-    click_and_get_response_data,
-    content_id_from_url,
-    set_year_dropdown,
-)
+PAGE_ID = "acceptVarietyInfoPage"
+
+
+def content_id_from_url(target_url: str) -> str:
+    """从 target_url 提取 content 容器 id。如 listpage/xxx -> content_xxx。"""
+    parsed = urlparse(target_url)
+    path = parsed.path.rstrip("/")
+    segment = path.split("/")[-1] if path else ""
+    return f"content_{segment}" if segment else ""
+
+
+def set_year_dropdown(content: Locator, value: str, logger: Optional[logging.Logger] = None) -> None:
+    """在 content 下设置年份。模拟点击：先点击下拉框展开，再点击 dl 下对应 dd 选项。"""
+    year_form = content.locator("select#year ~ .layui-form-select")
+    year_input = year_form.locator(".layui-input.layui-unselect")
+    year_input.wait_for(state="attached", timeout=50000)
+    year_input.click(force=True)
+    option = year_form.locator("dl.layui-anim dd").get_by_text(value, exact=True)
+    option.wait_for(state="visible", timeout=50000)
+    option.click(force=True)
+    if logger:
+        logger.info("  已设置 year 为: %s", value)
+
+
+def click_and_get_response_data(
+    content: Locator,
+    page: Page,
+    button_selector: str,
+    response_url_pattern: str,
+    timeout_ms: int = 60000,
+    logger: Optional[logging.Logger] = None,
+) -> dict:
+    """点击按钮，监听指定请求返回，解析并返回响应 JSON。"""
+    btn = content.locator(button_selector)
+    with page.expect_response(response_url_pattern, timeout=timeout_ms) as response_info:
+        btn.click(force=True)
+    if logger:
+        logger.info("  已点击按钮: %s", button_selector)
+    response = response_info.value
+    return response.json()
+
+
+def fill_page_input(
+    content: Locator,
+    value: str,
+    page_id: str = PAGE_ID,
+    logger: Optional[logging.Logger] = None,
+) -> None:
+    """在 content 下分页区填写页码输入框。"""
+    info_page = content.locator(f"#{page_id}")
+    input_el = info_page.locator(".layui-input")
+    input_el.wait_for(state="attached", timeout=50000)
+    input_el.fill(value)
+    if logger:
+        logger.debug("  已填写页码输入框: %s", value)
+
+
+def click_laypage_confirm(
+    content: Locator,
+    page: Page,
+    page_id: str = PAGE_ID,
+    timeout_ms: int = 60000,
+    logger: Optional[logging.Logger] = None,
+) -> dict:
+    """点击分页确认按钮，监听 getMenuListHc 请求返回，解析并返回响应 JSON。"""
+    info_page = content.locator(f"#{page_id}")
+    btn_el = info_page.locator(".layui-laypage-btn")
+    btn_el.wait_for(state="attached", timeout=50000)
+    with page.expect_response("**/main/xxgk/getMenuListHc*", timeout=timeout_ms) as response_info:
+        btn_el.click(force=True)
+    if logger:
+        logger.debug("  已点击分页确认按钮")
+    response = response_info.value
+    data = response.json()
+    if logger:
+        logger.debug("  分页请求完成 (状态: %s)", response.status)
+    return data
 
 
 def search_and_get_response_data(
-    content, page, timeout_ms: int = 600000, logger: Optional[logging.Logger] = None
+    content: Locator,
+    page: Page,
+    timeout_ms: int = 600000,
+    logger: Optional[logging.Logger] = None,
 ) -> dict:
     """点击受理品种查询按钮，监听 getMenuListHc 请求返回，解析并返回响应 JSON。"""
     return click_and_get_response_data(
@@ -42,13 +117,13 @@ def get_accepted_total_count(
     """打开受理品种目录页面，设置年份并查询，从 API 响应 data.data.pages 解析总页数。
 
     Args:
-        browser_config: 浏览器配置（含 headless、page_timeout 等）
-        target_url: CDE 受理品种列表页 URL
-        year_range: 年份筛选，如 "2026"、"2015及以前"，空或"全部"表示不筛选
-        logger: 可选日志
+        browser_config: 浏览器配置 (含 headless, page_timeout 等).
+        target_url: CDE 受理品种列表页 URL.
+        year_range: 年份筛选, 如 "2026", "2015及以前", 空或 "全部" 表示不筛选.
+        logger: 可选日志.
 
     Returns:
-        解析得到的总页数，失败返回 0
+        解析得到的总页数, 失败返回 0.
     """
     timeout_ms = getattr(browser_config, "page_timeout", 600000)
     if logger:

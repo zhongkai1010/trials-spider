@@ -16,8 +16,8 @@ from tqdm import tqdm
 
 from common.database import SQLiteClient
 from common.file import get_file_content
-from database.cfdi_institutions import get_institution_for_change_compare
 from database.cfdi_institution_changes import upsert_institution_change
+from database.cfdi_institutions import get_institution_for_change_compare
 from utils.page import parse_from_html
 from utils.types import ChangeConfig
 

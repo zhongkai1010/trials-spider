@@ -1,21 +1,22 @@
 """NMPA 国家药品监督管理局药品审评中心公开信息采集。
 
 执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一加载配置、创建 logger、执行任务）。
-1. accepted - 受理品种目录抓取
-2. review - 审评进度
-3. publicity_new - 新报品种公示
-4. publicity_supplement - 补充申请公示
-5. publicity_direct - 直接审批公示
+1. accept - 受理品种目录抓取（``1_accept``）
+2. accept_review - 审评进度（``2_accept_review``）
+3. review_new - 新报品种公示（``3_review_new``）
+4. review_supplement - 补充申请公示（``4_review_supplement``）
+5. review_direct - 直接审批公示（``5_review_direct``）
 6. consultation - 沟通交流
 7. priority - 优先审评
 8. breakthrough - 突破性治疗
-9. implicit - 临床试验默示许可
-10. market - 上市药品
-11. material_api - 原料药登记
-12. material_excipient - 药用辅料登记
-13. material_packaging - 药包材登记
-14. drug - 药品目录
-15. conditional - 附条件批准品种
+9. problem - 共性问题公示
+10. implicit - 临床试验默示许可
+11. market - 上市药品
+12. material_api - 原料药登记
+13. material_excipient - 药用辅料登记
+14. material_packaging - 药包材登记
+15. drug - 药品目录
+16. conditional - 附条件批准品种
 """
 
 import os

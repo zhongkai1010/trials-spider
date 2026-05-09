@@ -1,0 +1,323 @@
+<div id="content_9f9c74c73e0f8f56a8bfbc646055026d" class="orgcontent disnone" style="display: block;">
+    <div class="layui-tab layui-tab-card" lay-filter="acceptTaskTab">
+        <ul class="layui-tab-title">
+            <li class="">受理品种目录浏览</li>
+            <li class="layui-this">在审品种目录浏览</li>
+        </ul>
+        <div class="layui-tab-content" style="height: auto">
+            <div class="layui-tab-item layui-show">
+                <form onsubmit="return false">
+                    <div class="acceptSearchBox layui-form" lay-filter="acceptVarietyForm">
+                        <input type="hidden" name="statenow" id="statenow" value="1">
+                        <div class="searchInput">
+                            <div class="layui-row">
+                                <div class="layui-col-sm10">
+                                    <div class="layui-row">
+                                        <div class="layui-col-sm4">
+                                            <label class="layui-form-label">年&nbsp;&nbsp;&nbsp;度：</label>
+                                            <div class="layui-input-block">
+                                                <select name="year" id="year" lay-filter="year">
+                                                    <option value="">全部</option>
+                                                    <option value="2026">2026</option>
+                                                    <option value="2025">2025</option>
+                                                    <option value="2024">2024</option>
+                                                    <option value="2023">2023</option>
+                                                    <option value="2022">2022</option>
+                                                    <option value="2021">2021</option>
+                                                    <option value="2020">2020</option>
+                                                    <option value="2019">2019</option>
+                                                    <option value="2018">2018</option>
+                                                    <option value="2017">2017</option>
+                                                    <option value="2016">2016</option>
+                                                    <option value="2015及以前">2015及以前 </option>
+                                                </select>
+                                                <div class="layui-unselect layui-form-select">
+                                                    <div class="layui-select-title"><input type="text" placeholder="全部"
+                                                            value="2026" readonly=""
+                                                            class="layui-input layui-unselect"><i
+                                                            class="layui-edge"></i></div>
+                                                    <dl class="layui-anim layui-anim-upbit" style="">
+                                                        <dd lay-value="" class="layui-select-tips">全部</dd>
+                                                        <dd lay-value="2026" class="">2026</dd>
+                                                        <dd lay-value="2025" class="">2025</dd>
+                                                        <dd lay-value="2024" class="">2024</dd>
+                                                        <dd lay-value="2023" class="">2023</dd>
+                                                        <dd lay-value="2022" class="">2022</dd>
+                                                        <dd lay-value="2021" class="">2021</dd>
+                                                        <dd lay-value="2020" class="layui-this">2020</dd>
+                                                        <dd lay-value="2019" class="">2019</dd>
+                                                        <dd lay-value="2018" class="">2018</dd>
+                                                        <dd lay-value="2017" class="">2017</dd>
+                                                        <dd lay-value="2016" class="">2016</dd>
+                                                        <dd lay-value="2015及以前" class="">2015及以前</dd>
+                                                    </dl>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="layui-col-sm4">
+                                            <label class="layui-form-label">药品类型：</label>
+                                            <div class="layui-input-block">
+                                                <select name="drugtype" id="drugtype">
+                                                    <option value="">全部</option>
+                                                    <option value="zy">中药</option>
+                                                    <option value="hy">化药</option>
+                                                    <option value="swzp">生物制品</option>
+                                                    <option value="twsj">体外试剂</option>
+                                                </select>
+                                                <div class="layui-unselect layui-form-select">
+                                                    <div class="layui-select-title"><input type="text" placeholder="全部"
+                                                            value="" readonly="" class="layui-input layui-unselect"><i
+                                                            class="layui-edge"></i></div>
+                                                    <dl class="layui-anim layui-anim-upbit">
+                                                        <dd lay-value="" class="layui-select-tips">全部</dd>
+                                                        <dd lay-value="zy" class="">中药</dd>
+                                                        <dd lay-value="hy" class="">化药</dd>
+                                                        <dd lay-value="swzp" class="">生物制品</dd>
+                                                        <dd lay-value="twsj" class="">体外试剂</dd>
+                                                    </dl>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="layui-col-sm4">
+                                            <label class="layui-form-label">申请类型：</label>
+                                            <div class="layui-input-block">
+                                                <select name="applytype" id="applytype">
+                                                    <option value="">全部</option>
+                                                    <option value="xy">新药</option>
+                                                    <option value="jk">进口</option>
+                                                    <option value="jkzzc">进口再注册</option>
+                                                    <option value="fz">仿制&amp;已有国家标准</option>
+                                                    <option value="bcsq">补充申请</option>
+                                                </select>
+                                                <div class="layui-unselect layui-form-select">
+                                                    <div class="layui-select-title"><input type="text" placeholder="全部"
+                                                            value="" readonly="" class="layui-input layui-unselect"><i
+                                                            class="layui-edge"></i></div>
+                                                    <dl class="layui-anim layui-anim-upbit">
+                                                        <dd lay-value="" class="layui-select-tips">全部</dd>
+                                                        <dd lay-value="xy" class="">新药</dd>
+                                                        <dd lay-value="jk" class="">进口</dd>
+                                                        <dd lay-value="jkzzc" class="">进口再注册</dd>
+                                                        <dd lay-value="fz" class="">仿制&amp;已有国家标准</dd>
+                                                        <dd lay-value="bcsq" class="">补充申请</dd>
+                                                    </dl>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="layui-row">
+                                        <div class="layui-col-sm4">
+                                            <label class="layui-form-label">受理号：</label>
+                                            <div class="layui-input-block">
+                                                <input type="text" name="acceptid" placeholder="请输入受理号" maxlength="100"
+                                                    class="layui-input" id="acceptid"
+                                                    onkeydown="defaultObj.methods.getListEnter(event, 1)">
+                                            </div>
+                                        </div>
+                                        <div class="layui-col-sm4">
+                                            <label class="layui-form-label">药品名称：</label>
+                                            <div class="layui-input-block">
+                                                <input type="text" name="drugname" placeholder="请输入药品名称" maxlength="100"
+                                                    class="layui-input" id="drugname"
+                                                    onkeydown="defaultObj.methods.getListEnter(event, 1)">
+                                            </div>
+                                        </div>
+                                        <div class="layui-col-sm4">
+                                            <label class="layui-form-label">企业名称：</label>
+                                            <div class="layui-input-block">
+                                                <input type="text" name="company" placeholder="请输入企业名称" maxlength="100"
+                                                    class="layui-input" id="company"
+                                                    onkeydown="defaultObj.methods.getListEnter(event, 1)">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="layui-col-sm2 txt-center  mt20">
+                                    <button type="button" class="layui-btn layui-btn-normal layui-btn-sm searchBtn"
+                                        onclick="defaultObj.methods.getAcceptList()">查询
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+                <div>
+                    <table class="layui-table txt-center">
+                        <thead>
+                            <tr>
+                                <td width="60">序号</td>
+                                <td width="100">受理号</td>
+                                <td width="150">药品名称</td>
+                                <td width="80">药品类型</td>
+                                <td width="80">申请类型</td>
+                                <td width="80">注册分类</td>
+                                <td width="150">企业名称</td>
+                                <td width="100">承办日期</td>
+                            </tr>
+                        </thead>
+                        <tbody id="acceptVarietyInfoTbody">
+
+
+                            <tr>
+                                <td>1</td>
+                                <td>CYHB2010498</td>
+                                <td>铝镁二甲硅油咀嚼片</td>
+                                <td>化药</td>
+                                <td>补充申请</td>
+                                <td></td>
+                                <td>德全药品（江苏）股份有限公司;德全药品（江苏）股份有限公司;</td>
+                                <td>2020-12-14</td>
+                            </tr>
+
+                            <tr>
+                                <td>2</td>
+                                <td>CYHB2050631</td>
+                                <td>匹多莫德片</td>
+                                <td>化药</td>
+                                <td>补充申请</td>
+                                <td>原4</td>
+                                <td>华润三九（唐山）药业有限公司;华润三九（唐山）药业有限公司;</td>
+                                <td>2020-10-20</td>
+                            </tr>
+
+                            <tr>
+                                <td>3</td>
+                                <td>CYHB2007265</td>
+                                <td>盐酸雷尼替丁片</td>
+                                <td>化药</td>
+                                <td>补充申请</td>
+                                <td></td>
+                                <td>瑞阳制药有限公司;瑞阳制药有限公司;</td>
+                                <td>2020-09-25</td>
+                            </tr>
+
+                            <tr>
+                                <td>4</td>
+                                <td>JXHS2000143</td>
+                                <td>盐酸吉西他滨氯化钠注射液</td>
+                                <td>化药</td>
+                                <td>进口</td>
+                                <td>5.1</td>
+                                <td>Sun Pharmaceutical Industries Limited;Sun Pharmaceutical Industries Limited;</td>
+                                <td>2020-09-23</td>
+                            </tr>
+
+                            <tr>
+                                <td>5</td>
+                                <td>JXHS2000142</td>
+                                <td>盐酸吉西他滨氯化钠注射液</td>
+                                <td>化药</td>
+                                <td>进口</td>
+                                <td>5.1</td>
+                                <td>Sun Pharmaceutical Industries Limited;Sun Pharmaceutical Industries Limited;</td>
+                                <td>2020-09-23</td>
+                            </tr>
+
+                            <tr>
+                                <td>6</td>
+                                <td>JXHS2000141</td>
+                                <td>盐酸吉西他滨氯化钠注射液</td>
+                                <td>化药</td>
+                                <td>进口</td>
+                                <td>5.1</td>
+                                <td>Sun Pharmaceutical Industries Limited;Sun Pharmaceutical Industries Limited;</td>
+                                <td>2020-09-23</td>
+                            </tr>
+
+                            <tr>
+                                <td>7</td>
+                                <td>JXHS2000140</td>
+                                <td>盐酸吉西他滨氯化钠注射液</td>
+                                <td>化药</td>
+                                <td>进口</td>
+                                <td>5.1</td>
+                                <td>Sun Pharmaceutical Industries Limited;Sun Pharmaceutical Industries Limited;</td>
+                                <td>2020-09-23</td>
+                            </tr>
+
+                            <tr>
+                                <td>8</td>
+                                <td>JXHS2000139</td>
+                                <td>盐酸吉西他滨氯化钠注射液</td>
+                                <td>化药</td>
+                                <td>进口</td>
+                                <td>5.1</td>
+                                <td>Sun Pharmaceutical Industries Limited;Sun Pharmaceutical Industries Limited;</td>
+                                <td>2020-09-23</td>
+                            </tr>
+
+                            <tr>
+                                <td>9</td>
+                                <td>JXHS2000138</td>
+                                <td>盐酸吉西他滨氯化钠注射液</td>
+                                <td>化药</td>
+                                <td>进口</td>
+                                <td>5.1</td>
+                                <td>Sun Pharmaceutical Industries Limited;Sun Pharmaceutical Industries Limited;</td>
+                                <td>2020-09-23</td>
+                            </tr>
+
+                            <tr>
+                                <td>10</td>
+                                <td>JXHS2000137</td>
+                                <td>盐酸吉西他滨氯化钠注射液</td>
+                                <td>化药</td>
+                                <td>进口</td>
+                                <td>5.1</td>
+                                <td>Sun Pharmaceutical Industries Limited;Sun Pharmaceutical Industries Limited;</td>
+                                <td>2020-09-23</td>
+                            </tr>
+
+
+
+                        </tbody>
+                    </table>
+                    <div id="acceptVarietyInfoPage">
+                        <div class="layui-box layui-laypage layui-laypage-default" id="layui-laypage-26"><span
+                                class="layui-laypage-count">共 30 条</span><a href="javascript:;"
+                                class="layui-laypage-prev layui-disabled" data-page="0">上一页</a><span
+                                class="layui-laypage-curr"><em class="layui-laypage-em"></em><em>1</em></span><a
+                                href="javascript:;" data-page="2">2</a><a href="javascript:;" data-page="3">3</a><a
+                                href="javascript:;" class="layui-laypage-next" data-page="2">下一页</a><span
+                                class="layui-laypage-limits"><select lay-ignore="">
+                                    <option value="10" selected="">10 条/页</option>
+                                    <option value="20">20 条/页</option>
+                                    <option value="30">30 条/页</option>
+                                    <option value="40">40 条/页</option>
+                                    <option value="50">50 条/页</option>
+                                </select></span><a href="javascript:;" data-page="1" class="layui-laypage-refresh"><i
+                                    class="layui-icon layui-icon-refresh"></i></a><span
+                                class="layui-laypage-skip">到第<input type="text" min="1" value="1"
+                                    class="layui-input">页<button type="button"
+                                    class="layui-laypage-btn">确定</button></span></div>
+                    </div>
+                    <div>
+                        <script id="acceptVarietyInfoTpl" type="text/html">
+                            {{if records.length > 0}}
+                            {{each records}}
+                            <tr>
+                                <td>{{$value.ROW_ID}}</td>
+                                <td>{{$value.acceptid}}</td>
+                                <td>{{$value.drgnamecn}}</td>
+                                <td>{{$value.drugtype}}</td>
+                                <td>{{$value.applytype}}</td>
+                                <td>{{$value.registerkind}}</td>
+                                <td>{{$value.companys}}</td>
+                                <td>{{$value.createdate}}</td>
+                            </tr>
+                            {{/each}}
+                            {{/if}}
+                            {{if records.length === 0}}
+                            <tr>
+                                <td class="txt-center" colspan="8">
+                                    暂无内容
+                                </td>
+                            </tr>
+                            {{/if}}
+                        </script>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

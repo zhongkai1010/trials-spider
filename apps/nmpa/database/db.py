@@ -5,6 +5,7 @@
 """
 
 import logging
+import re
 
 from common.database import SQLiteClient
 
@@ -309,6 +310,202 @@ def create_nmpa_implicit_table(db: SQLiteClient, logger: logging.Logger) -> None
         logger.debug("  索引 idx_nmpa_implicit_acceptance_number 已存在或创建跳过: %s", e)
 
 
+def _nmpa_drug_ddl_has_approval_unique(table_sql: str) -> bool:
+    """旧版建表在 approval_number 上带 UNIQUE，需整表迁移后才能改为普通索引。"""
+    if not table_sql:
+        return False
+    return re.search(r"approval_number\s+TEXT\s+UNIQUE", table_sql, flags=re.IGNORECASE) is not None
+
+
+def _rebuild_nmpa_drug_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """去掉 approval_number 的 UNIQUE 约束，并保证存在 id_code 等业务列（数据原样保留）。"""
+    cols = {row["name"] for row in db.query("PRAGMA table_info(nmpa_drug)")}
+    id_code_src = "id_code" if "id_code" in cols else "NULL"
+    is_sync_src = "is_sync" if "is_sync" in cols else "0"
+    is_downloaded_src = "is_downloaded" if "is_downloaded" in cols else "0"
+    logger.info("  表 nmpa_drug 将重建以调整 approval_number 唯一约束 / 补齐 id_code 列顺序")
+    create_new = """
+    CREATE TABLE nmpa_drug__new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id_code TEXT,
+        approval_number TEXT,
+        active_ingredient TEXT,
+        active_ingredient_en TEXT,
+        drug_name TEXT,
+        drug_name_en TEXT,
+        product_name TEXT,
+        product_name_en TEXT,
+        dosage_form TEXT,
+        route_of_administration TEXT,
+        strength TEXT,
+        is_reference_listed TEXT,
+        atc_code TEXT,
+        approval_date TEXT,
+        marketing_authorization_holder TEXT,
+        manufacturer TEXT,
+        marketing_status TEXT,
+        inclusion_category TEXT,
+        package_insert TEXT,
+        review_report TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
+        is_downloaded INTEGER NOT NULL DEFAULT 0,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+    """
+    insert_sql = f"""
+    INSERT INTO nmpa_drug__new (
+        id, id_code, approval_number, active_ingredient, active_ingredient_en,
+        drug_name, drug_name_en, product_name, product_name_en,
+        dosage_form, route_of_administration, strength, is_reference_listed,
+        atc_code, approval_date, marketing_authorization_holder, manufacturer,
+        marketing_status, inclusion_category, package_insert, review_report,
+        is_sync, is_downloaded, created_at, updated_at
+    )
+    SELECT
+        id,
+        {id_code_src},
+        approval_number,
+        active_ingredient,
+        active_ingredient_en,
+        drug_name,
+        drug_name_en,
+        product_name,
+        product_name_en,
+        dosage_form,
+        route_of_administration,
+        strength,
+        is_reference_listed,
+        atc_code,
+        approval_date,
+        marketing_authorization_holder,
+        manufacturer,
+        marketing_status,
+        inclusion_category,
+        package_insert,
+        review_report,
+        {is_sync_src},
+        {is_downloaded_src},
+        created_at,
+        updated_at
+    FROM nmpa_drug
+    """
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(create_new)
+        db.execute(insert_sql)
+        db.execute("DROP TABLE nmpa_drug")
+        db.execute("ALTER TABLE nmpa_drug__new RENAME TO nmpa_drug")
+        db.commit()
+        logger.info("  表 nmpa_drug 重建完成")
+    except Exception:
+        db.rollback()
+        raise
+
+
+def create_nmpa_drug_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建中国上市药品目录表：id_code 唯一、活性成分、批准文号（普通索引）、持有人及同步/下载标记等。"""
+    create_sql = """
+    CREATE TABLE IF NOT EXISTS nmpa_drug (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id_code TEXT,
+        approval_number TEXT,
+        active_ingredient TEXT,
+        active_ingredient_en TEXT,
+        drug_name TEXT,
+        drug_name_en TEXT,
+        product_name TEXT,
+        product_name_en TEXT,
+        dosage_form TEXT,
+        route_of_administration TEXT,
+        strength TEXT,
+        is_reference_listed TEXT,
+        atc_code TEXT,
+        approval_date TEXT,
+        marketing_authorization_holder TEXT,
+        manufacturer TEXT,
+        marketing_status TEXT,
+        inclusion_category TEXT,
+        package_insert TEXT,
+        review_report TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
+        is_downloaded INTEGER NOT NULL DEFAULT 0,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+    """
+    if db.table_exists("nmpa_drug"):
+        logger.info("  表 nmpa_drug 已存在")
+        master_rows = db.query("SELECT sql FROM sqlite_master WHERE type='table' AND name='nmpa_drug'")
+        table_sql = (master_rows[0]["sql"] if master_rows else "") or ""
+        cols = {row["name"] for row in db.query("PRAGMA table_info(nmpa_drug)")}
+        if _nmpa_drug_ddl_has_approval_unique(table_sql):
+            _rebuild_nmpa_drug_table(db, logger)
+            cols = {row["name"] for row in db.query("PRAGMA table_info(nmpa_drug)")}
+        if "is_sync" not in cols:
+            logger.info("  表 nmpa_drug 缺少 is_sync，将补充列")
+            db.execute_and_commit(
+                "ALTER TABLE nmpa_drug ADD COLUMN is_sync INTEGER NOT NULL DEFAULT 0"
+            )
+            cols.add("is_sync")
+        if "is_downloaded" not in cols:
+            logger.info("  表 nmpa_drug 缺少 is_downloaded，将补充列")
+            db.execute_and_commit(
+                "ALTER TABLE nmpa_drug ADD COLUMN is_downloaded INTEGER NOT NULL DEFAULT 0"
+            )
+            cols.add("is_downloaded")
+        if "id_code" not in cols:
+            logger.info("  表 nmpa_drug 缺少 id_code，将补充列")
+            db.execute_and_commit("ALTER TABLE nmpa_drug ADD COLUMN id_code TEXT")
+    else:
+        logger.info("  表 nmpa_drug 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "nmpa_drug", if_not_exists=True)
+        logger.info("  表 nmpa_drug %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_nmpa_drug_id_code ON nmpa_drug(id_code)"
+        )
+        logger.info("  唯一索引 idx_nmpa_drug_id_code 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  唯一索引 idx_nmpa_drug_id_code 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_drug_approval_number ON nmpa_drug(approval_number)"
+        )
+        logger.info("  索引 idx_nmpa_drug_approval_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_drug_approval_number 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_drug_drug_name ON nmpa_drug(drug_name)"
+        )
+        logger.info("  索引 idx_nmpa_drug_drug_name 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_drug_drug_name 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_drug_marketing_authorization_holder "
+            "ON nmpa_drug(marketing_authorization_holder)"
+        )
+        logger.info("  索引 idx_nmpa_drug_marketing_authorization_holder 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_drug_marketing_authorization_holder 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_drug_marketing_status ON nmpa_drug(marketing_status)"
+        )
+        logger.info("  索引 idx_nmpa_drug_marketing_status 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_drug_marketing_status 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_nmpa_drug_inclusion_category ON nmpa_drug(inclusion_category)"
+        )
+        logger.info("  索引 idx_nmpa_drug_inclusion_category 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_nmpa_drug_inclusion_category 已存在或创建跳过: %s", e)
+
+
 # 供 common.worker.run_with_database 调用的表创建函数列表
 table_creators = [
     create_nmpa_accepted_table,
@@ -320,4 +517,5 @@ table_creators = [
     create_nmpa_priority_table,
     create_nmpa_breakthrough_table,
     create_nmpa_implicit_table,
+    create_nmpa_drug_table,
 ]

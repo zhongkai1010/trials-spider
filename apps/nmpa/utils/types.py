@@ -31,7 +31,7 @@ class NMPAWorkerConfigBase(NMPAConfig, BrowserConfig, DatabaseConfig):
 
 @dataclass
 class AcceptedConfig(NMPAWorkerConfigBase):
-    """受理品种目录抓取配置 [accepted]。"""
+    """受理品种目录抓取配置 ``[accept]``（worker 目录 ``1_accept``）。"""
 
     year_range: str = ""
     max_browser_restarts: int = 5
@@ -40,7 +40,7 @@ class AcceptedConfig(NMPAWorkerConfigBase):
 
 @dataclass
 class ReviewConfig(NMPAWorkerConfigBase):
-    """审评进度配置 [review]。"""
+    """审评进度配置 ``[accept_review]``（worker 目录 ``2_accept_review``）。"""
 
     year_range: str = ""
     max_browser_restarts: int = 5
@@ -49,19 +49,19 @@ class ReviewConfig(NMPAWorkerConfigBase):
 
 @dataclass
 class PublicityNewConfig(NMPAWorkerConfigBase):
-    """新报品种公示配置 [publicity_new]。"""
+    """新报品种公示配置 ``[review_new]``（worker 目录 ``3_review_new``）。"""
     pass
 
 
 @dataclass
 class PublicitySupplementConfig(NMPAWorkerConfigBase):
-    """补充申请公示配置 [publicity_supplement]。"""
+    """补充申请公示配置 ``[review_supplement]``（worker 目录 ``4_review_supplement``）。"""
     pass
 
 
 @dataclass
 class PublicityDirectConfig(NMPAWorkerConfigBase):
-    """直接审批公示配置 [publicity_direct]。"""
+    """直接审批公示配置 ``[review_direct]``（worker 目录 ``5_review_direct``）。"""
     pass
 
 
@@ -80,6 +80,12 @@ class PriorityConfig(NMPAWorkerConfigBase):
 @dataclass
 class BreakthroughConfig(NMPAWorkerConfigBase):
     """突破性治疗配置 [breakthrough]。"""
+    pass
+
+
+@dataclass
+class ProblemConfig(NMPAWorkerConfigBase):
+    """共性问题公示配置 [problem]。"""
     pass
 
 
@@ -116,7 +122,11 @@ class MaterialPackageConfig(NMPAWorkerConfigBase):
 @dataclass
 class DrugConfig(NMPAWorkerConfigBase):
     """药品目录配置 [drug]。"""
-    pass
+
+    max_browser_restarts: int = 5
+    max_pages: int = -1
+    #: 详情页 HTML 保存目录（步骤 7 落盘；步骤 9 解析入库）
+    save_dir: str = ""
 
 
 @dataclass

@@ -1,35 +1,156 @@
-"""NMPA 审评进度（在审品种）页面解析与操作。
+"""NMPA 审评进度 (在审品种) 页面解析与操作。
 
-封装获取页面总数等逻辑，供 worker 2_review 使用。
-公共函数在 page 模块。在审品种使用 getReviewList 查询按钮。
+自包含 URL 解析、切 tab、年份下拉、分页与在审查询。
+公开函数名与 tests/nmpa/accept/test_open_review_list 对齐, 供 worker 2_review 与 get_review_total_count 使用。
 """
 
 import logging
-from typing import Optional
+from typing import Any, Dict, List
+from urllib.parse import urlparse
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Locator, Page, sync_playwright
 
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 
-from .page import (
-    click_and_get_response_data,
-    content_id_from_url,
-    set_year_dropdown,
-)
+PAGE_ID = "acceptVarietyInfoPage"
 
 
-def search_and_get_response_data(
-    content, page, timeout_ms: int = 60000, logger: Optional[logging.Logger] = None
-) -> dict:
-    """点击在审品种查询按钮（getReviewList），监听 getMenuListHc 请求返回。"""
-    return click_and_get_response_data(
-        content,
-        page,
-        button_selector='button.searchBtn[onclick*="getReviewList"]',
-        response_url_pattern="**/main/xxgk/getMenuListHc*",
-        timeout_ms=timeout_ms,
-        logger=logger,
+def content_id_from_url(target_url: str) -> str:
+    """从 target_url 提取 content 容器 id。如 listpage/xxx -> content_xxx。"""
+    parsed = urlparse(target_url)
+    path = parsed.path.rstrip("/")
+    segment = path.split("/")[-1] if path else ""
+    return f"content_{segment}" if segment else ""
+
+
+def set_year_dropdown(content: Locator, value: str, logger: logging.Logger) -> None:
+    """在 content 下设置年份。模拟点击：先点击下拉框展开，再点击 dl 下对应 dd 选项。
+
+    Args:
+        content: 列表页 content 容器定位器.
+        value: 年份显示文本, 如 "2026", "2015及以前", "全部".
+        logger: 日志器, 必填.
+    """
+    year_form = content.locator("select#year ~ .layui-form-select")
+    year_input = year_form.locator(".layui-input.layui-unselect")
+    year_input.wait_for(state="attached", timeout=50000)
+    year_input.click(force=True)
+    option = year_form.locator("dl.layui-anim dd").get_by_text(value, exact=True)
+    option.wait_for(state="visible", timeout=50000)
+    option.click(force=True)
+    logger.info("  已设置 year 为: %s", value)
+
+
+def fill_page_input(
+    content: Locator,
+    value: str,
+    logger: logging.Logger,
+    page_id: str = PAGE_ID,
+) -> None:
+    """在 content 下分页区填写页码输入框。
+
+    Args:
+        content: 列表页 content 容器定位器.
+        value: 目标页码字符串.
+        logger: 日志器, 必填.
+        page_id: 分页外层 div 的 id, 默认 acceptVarietyInfoPage.
+    """
+    info_page = content.locator(f"#{page_id}")
+    input_el = info_page.locator(".layui-input")
+    input_el.wait_for(state="attached", timeout=50000)
+    input_el.fill(value)
+    logger.debug("  已填写页码输入框: %s", value)
+
+
+def click_laypage_confirm(
+    content: Locator,
+    page: Page,
+    logger: logging.Logger,
+    timeout_ms: int = 60000,
+) -> Dict[str, Any]:
+    """在 layui-show 面板内点击分页「确定」, 监听 getMenuListHc。
+
+    选择器与 test_open_review_list.click_laypage_confirm 一致,
+    使用 .layui-laypage-skip .layui-laypage-btn。
+
+    Args:
+        content: 列表页 content 容器定位器.
+        page: Playwright Page.
+        logger: 日志器, 必填.
+        timeout_ms: 等待响应超时毫秒.
+    """
+    btn_el = content.locator(".layui-laypage-skip .layui-laypage-btn")
+    btn_el.wait_for(state="attached", timeout=50000)
+    with page.expect_response("**/main/xxgk/getMenuListHc*", timeout=timeout_ms) as response_info:
+        btn_el.click(force=True)
+    logger.info("  已点击分页确认按钮, 已收到 getMenuListHc 响应")
+    response = response_info.value
+    data = response.json()
+    logger.info("  分页接口 HTTP 状态: %s", response.status)
+    return data
+
+
+def click_search_button(
+    content: Locator,
+    page: Page,
+    logger: logging.Logger,
+    timeout_ms: int = 60000,
+) -> Dict[str, Any]:
+    """在 layui-show 面板内点击在审查询 (getReviewList), 监听 getMenuListHc。
+
+    与 tests/nmpa/accept/test_open_review_list.click_search_button 同名同职责; 生产侧使用 getReviewList.
+
+    Args:
+        content: 列表页 content 容器定位器.
+        page: Playwright Page.
+        logger: 日志器, 必填.
+        timeout_ms: 等待响应超时毫秒.
+    """
+    search_btn = content.locator('button.searchBtn[onclick*="getAcceptList"]')
+    search_btn.wait_for(state="attached", timeout=50000)
+    logger.info("  已定位在审查询按钮")
+    with page.expect_response("**/main/xxgk/getMenuListHc*", timeout=timeout_ms) as response_info:
+        search_btn.click(force=True)
+    logger.info("  已点击在审查询按钮, 已收到 getMenuListHc 响应")
+    response = response_info.value
+    data = response.json()
+    logger.info("  查询接口 HTTP 状态: %s", response.status)
+    return data
+
+
+def switch_to_review(
+    browser_config: BrowserConfig,
+    content: Locator,
+    page: Page,
+    logger: logging.Logger,
+) -> None:
+    """在 content 下点击「在审品种目录浏览」选项卡, 并等待 getMenuListHc 响应后再视为切换成功。
+
+    Args:
+        browser_config: 浏览器配置 (读取 page_timeout).
+        content: 列表页 content 容器定位器.
+        page: Playwright Page.
+        logger: 日志器, 必填.
+    """
+    timeout_ms = getattr(browser_config, "page_timeout", 60000)
+    tab_title = content.locator("div.layui-tab.layui-tab-card ul.layui-tab-title")
+    tab_title.wait_for(state="attached", timeout=10000)
+    review_tab = tab_title.locator("li").filter(has_text="在审品种目录浏览")
+    review_tab.wait_for(state="visible", timeout=10000)
+    with page.expect_response("**/main/xxgk/getMenuListHc*", timeout=timeout_ms) as response_info:
+        review_tab.click(force=True)
+    response = response_info.value
+    logger.info("  切换在审 tab 后 getMenuListHc HTTP 状态: %s", response.status)
+    logger.info("  已切换到在审品种目录浏览选项卡")
+
+
+def get_year_dropdown_options(content: Locator) -> List[dict]:
+    """在 content 下获取 id=year 下拉选项，返回 [{value, text}, ...]。"""
+    year_select = content.locator("#year")
+    year_select.wait_for(state="attached", timeout=10000)
+    return year_select.locator("option").evaluate_all(
+        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
     )
 
 
@@ -37,60 +158,72 @@ def get_review_total_count(
     browser_config: BrowserConfig,
     target_url: str,
     year_range: str,
-    logger: Optional[logging.Logger] = None,
+    logger: logging.Logger,
 ) -> int:
-    """打开在审品种页面，设置年份并查询，从 API 响应 data.data.pages 解析总页数。"""
+    """打开在审品种页面，设置年份并查询，从 API 响应 data.data.pages 解析总页数。
+
+    Args:
+        browser_config: 浏览器配置 (含 page_timeout, headless 等).
+        target_url: CDE 列表页 URL.
+        year_range: 年份筛选字符串.
+        logger: 日志器, 必填, 用于步骤与异常记录.
+    """
     timeout_ms = getattr(browser_config, "page_timeout", 60000)
-    if logger:
-        logger.info(
-            "  获取在审品种总页数: target_url=%s, year_range=%r, timeout_ms=%d",
-            target_url,
-            year_range,
-            timeout_ms,
-        )
+    logger.info(
+        "  获取在审品种总页数: target_url=%s, year_range=%r, timeout_ms=%d",
+        target_url,
+        year_range,
+        timeout_ms,
+    )
 
     content_id = content_id_from_url(target_url)
     if not content_id:
-        if logger:
-            logger.warning("  无法从 target_url 解析 content_id: %s", target_url)
+        logger.warning("  无法从 target_url 解析 content_id: %s", target_url)
         return 0
 
     try:
         with sync_playwright() as playwright:
-            if logger:
-                logger.info("  创建浏览器实例 (headless=%s)", getattr(browser_config, "headless", True))
+            logger.info("  创建浏览器实例 (headless=%s)", getattr(browser_config, "headless", True))
             browser = create_browser(playwright, browser_config)
             context = create_browser_context(browser, browser_config)
             page = create_browser_page(context)
             page.set_default_timeout(timeout_ms)
 
-            if logger:
-                logger.info("  加载页面: %s", target_url)
+            logger.info("  加载页面: %s", target_url)
             page.goto(target_url, timeout=timeout_ms)
             page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
             page.wait_for_load_state("networkidle", timeout=timeout_ms)
 
+            # 在 id=content_xxx 容器内检索
             content = page.locator(f"#{content_id}")
             content.wait_for(state="attached", timeout=10000)
+            logger.info("  已定位 content: %s", content_id)
 
+            # 切换到在审品种目录浏览选项卡
+            switch_to_review(browser_config, content, page, logger)
+
+            # 获取年份下拉选项
+            options = get_year_dropdown_options(content)
+            for opt in options:
+                logger.info("  下拉选项（年份）: value=%r, text=%r", opt["value"], opt["text"])
+
+            # 设置年份筛选
             year_val = str(year_range).strip() if year_range else "全部"
             if year_val:
-                if logger:
-                    logger.info("  设置年份筛选: %s", year_val)
+                logger.info("  设置年份筛选: %s", year_val)
                 set_year_dropdown(content, year_val, logger)
 
-            data = search_and_get_response_data(content, page, timeout_ms, logger)
+            # 点击查询按钮, 等待 getMenuListHc 响应
+            data = click_search_button(content, page, logger, timeout_ms)
+            # 解析响应 JSON，获取总页数
             inner = data.get("data") or {}
             pages = int(inner.get("pages", 0) or 0)
-            if logger:
-                logger.info("  API 响应: pages=%d", pages)
+            logger.info("  API 响应: pages=%d", pages)
 
             context.close()
             browser.close()
-            if logger:
-                logger.info("  获取在审品种总页数完成: %d", pages)
+            logger.info("  获取在审品种总页数完成: %d", pages)
             return pages
     except Exception as e:
-        if logger:
-            logger.error("  获取在审品种总页数失败: %s", e, exc_info=True)
+        logger.error("  获取在审品种总页数失败: %s", e, exc_info=True)
         return 0

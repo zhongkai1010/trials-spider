@@ -12,8 +12,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from common.database import SQLiteClient
 from common.file import read_files_batch_async
 from common.tqdm import create_tqdm
-from database.cde_trials_change_logs import upsert_cde_trials_change_log_batch
 from database.cde_trials import fetch_cde_trial_for_compare
+from database.cde_trials_change_logs import upsert_cde_trials_change_log_batch
 from utils.compare import build_change_log_row_db_compare, has_diff
 from utils.page import parse_from_html
 
