@@ -9,7 +9,6 @@
 
 import logging
 from configparser import ConfigParser
-from datetime import datetime
 from typing import Any, Dict, Optional, Set
 
 from common.http import post_request

@@ -1,432 +1,483 @@
-"""CDE 配置加载：仅加载 config.ini 各节点自身参数，返回对应配置类；返回前可打印配置。
+"""NMPA 配置加载：从 config.ini 各节点加载参数，返回对应配置类。
 
-复用本模块 load_cde_config；[database] 复用 common.database.load_database_config；
-[browser] 复用 common.browser.load_browser_config。合并基类配置时使用 asdict 展开，与 CFDI 一致。
+[database] 复用 common.database.load_database_config；
+[browser] 复用 common.browser.load_browser_config；
+各 worker 的 ``load_<目录后缀>_config`` 独立实现（与 ``workers`` 目录名对齐），便于后续按需扩展不同配置。
 """
 
 import logging
 from configparser import ConfigParser
 from dataclasses import asdict
-from pathlib import Path
 from typing import Optional
 
 from common.browser import load_browser_config
 from common.database import load_database_config
 
 from .types import (
-    ArchiveConfig,
-    CDEConfig,
-    CheckConfig,
-    CompareConfig,
-    ErratumConfig,
-    InstitutionConfig,
-    InvestigatorConfig,
-    MergeConfig,
-    ParserConfig,
-    ScraperConfig,
-    SponsorConfig,
-    UnregisterConfig,
-    UpdateConfig,
+    AcceptConfig,
+    AcceptReviewConfig,
+    BreakthroughConfig,
+    ConditionalConfig,
+    ConsultationConfig,
+    DefaultConfig,
+    DrugConfig,
+    MarketConfig,
+    MaterialApiConfig,
+    MaterialExcipientConfig,
+    MaterialPackagingConfig,
+    NMPAConfig,
+    PriorityConfig,
+    ProblemConfig,
+    ReviewDirectConfig,
+    ReviewNewConfig,
+    ReviewSupplementConfig,
 )
 
 
-def load_cde_config(
+def load_nmpa_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> CDEConfig:
-    """从 ConfigParser 加载 [cde] 配置。"""
-    target_url = config.get(
-        "cde", "target_url", fallback="http://www.chinadrugtrials.org.cn/clinicaltrials.searchlistdetail.dhtml"
-    )
-    download_dir = config.get("cde", "download_dir", fallback="D:/projects/trials-spider/data/cde")
-    save_dir = config.get("cde", "save_dir", fallback="D:/药物临床试验登记与信息公示平台")
-    status_file = config.get("cde", "status_file", fallback="status.json")
-    cde_config = CDEConfig(
-        target_url=target_url,
-        download_dir=download_dir,
-        save_dir=save_dir,
-        status_file=status_file,
-    )
-    if logger:
-        logger.info("  目标网址: %s", cde_config.target_url)
-        logger.info("  下载目录: %s", cde_config.download_dir)
-        logger.info("  保存目录: %s", cde_config.save_dir)
-        logger.info("  状态文件: %s", cde_config.status_file)
-    return cde_config
+) -> NMPAConfig:
+    """从 ConfigParser 加载 [nmpa] 配置。"""
+    # TODO: 按 [nmpa] 节点字段补充
+    return NMPAConfig()
 
 
-def load_scraper_config(
+def load_accept_config(
     config: ConfigParser,
     logger: Optional[logging.Logger] = None,
-) -> ScraperConfig:
-    """从 ConfigParser 加载 [scraper] 配置，并聚合 [cde]/[database]/[browser]，返回一份完整 ScraperConfig。"""
-    cde_cfg = load_cde_config(config, logger)
+) -> AcceptConfig:
+    """加载 ``[accept]`` + [nmpa] + [browser] + [database] 配置（worker ``1_accept``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
-    browser_cfg = load_browser_config(config, logger)
 
-    name = config.get("scraper", "name", fallback="数据抓取")
-    log_filename = config.get("scraper", "log_filename", fallback="cde_scraper.log")
-    max_refresh_retries = config.getint("scraper", "max_refresh_retries", fallback=5)
-    thread_count = config.getint("scraper", "thread_count", fallback=10)
-    db_batch_size = max(1, config.getint("scraper", "db_batch_size", fallback=100))
-    max_quantity = config.getint("scraper", "max_quantity", fallback=-1)
+    sec = "accept"
+    name = config.get(sec, "name", fallback="采集受理品种目录")
+    log_filename = config.get(sec, "log_filename", fallback="cde_accept.log")
+    enabled = config.getboolean(sec, "enabled", fallback=True)
+    thread_count = config.getint(sec, "thread_count", fallback=5)
+    target_url = config.get(sec, "target_url", fallback="")
+    year_range = config.get(sec, "year_range", fallback="")
+    max_browser_restarts = config.getint(sec, "max_browser_restarts", fallback=5)
+    max_pages = config.getint(sec, "max_pages", fallback=-1)
 
-    cfg = ScraperConfig(
-        **asdict(cde_cfg),
+    cfg = AcceptConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
         **asdict(db_cfg),
-        name=name,
-        log_filename=log_filename,
-        max_refresh_retries=max_refresh_retries,
-        thread_count=thread_count,
-        db_batch_size=db_batch_size,
-        max_quantity=max_quantity,
-    )
-    cfg.headless = browser_cfg.headless
-    cfg.slow_mo = browser_cfg.slow_mo
-    cfg.page_timeout = browser_cfg.page_timeout
-    cfg.viewport_width = browser_cfg.viewport_width
-    cfg.viewport_height = browser_cfg.viewport_height
-    cfg.locale = browser_cfg.locale
-    cfg.timezone = browser_cfg.timezone
-    cfg.permissions = list(browser_cfg.permissions)
-    cfg.os_platform = browser_cfg.os_platform
-    cfg.browser_version = browser_cfg.browser_version
-    cfg.user_agent = browser_cfg.user_agent
-    cfg.geolocation = browser_cfg.geolocation
-    cfg.ignore_https_errors = browser_cfg.ignore_https_errors
-    if logger:
-        logger.info("  任务名称: %s", cfg.name)
-        logger.info("  日志文件名: %s", cfg.log_filename)
-        logger.info("  最大刷新重试次数: %d", cfg.max_refresh_retries)
-        logger.info("  并发数: %d", cfg.thread_count)
-        logger.info("  数据库批量提交条数: %d", cfg.db_batch_size)
-        logger.info("  处理最大页数: %d（-1 表示动态获取）", cfg.max_quantity)
-
-    return cfg
-
-
-def load_update_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> UpdateConfig:
-    """从 ConfigParser 加载 [update] 配置，并聚合 [cde]/[browser]，返回一份完整 UpdateConfig。"""
-    cde_cfg = load_cde_config(config, logger)
-    browser_cfg = load_browser_config(config, logger)
-
-    name = config.get("update", "name", fallback="滚动更新")
-    log_filename = config.get("update", "log_filename", fallback="cde_update.log")
-    max_quantity = config.getint("update", "max_quantity", fallback=8000)
-    thread_count = max(1, config.getint("update", "thread_count", fallback=1))
-    file_batch_size = max(1, config.getint("update", "file_batch_size", fallback=100))
-    max_refresh_retries = config.getint("update", "max_refresh_retries", fallback=2)
-    max_errors = config.getint("update", "max_errors", fallback=20)
-    max_browser_restarts = config.getint("update", "max_browser_restarts", fallback=3)
-
-    cfg = UpdateConfig(
-        **asdict(cde_cfg),
-        name=name,
-        log_filename=log_filename,
-        max_quantity=max_quantity,
-        thread_count=thread_count,
-        file_batch_size=file_batch_size,
-        max_refresh_retries=max_refresh_retries,
-        max_errors=max_errors,
-        max_browser_restarts=max_browser_restarts,
-    )
-    cfg.headless = browser_cfg.headless
-    cfg.slow_mo = browser_cfg.slow_mo
-    cfg.page_timeout = browser_cfg.page_timeout
-    cfg.viewport_width = browser_cfg.viewport_width
-    cfg.viewport_height = browser_cfg.viewport_height
-    cfg.locale = browser_cfg.locale
-    cfg.timezone = browser_cfg.timezone
-    cfg.permissions = list(browser_cfg.permissions)
-    cfg.os_platform = browser_cfg.os_platform
-    cfg.browser_version = browser_cfg.browser_version
-    cfg.user_agent = browser_cfg.user_agent
-    cfg.geolocation = browser_cfg.geolocation
-    cfg.ignore_https_errors = browser_cfg.ignore_https_errors
-    if logger:
-        logger.info("  任务名称: %s", cfg.name)
-        logger.info("  日志文件名: %s", cfg.log_filename)
-        logger.info("  最大记录数: %d", cfg.max_quantity)
-        logger.info("  并发数: %d", cfg.thread_count)
-        logger.info("  文件批量保存条数: %d", cfg.file_batch_size)
-        logger.info("  最大刷新重试次数: %d", cfg.max_refresh_retries)
-        logger.info("  最大错误数: %d", cfg.max_errors)
-        logger.info("  浏览器重启次数: %d", cfg.max_browser_restarts)
-    return cfg
-
-
-def load_erratum_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> ErratumConfig:
-    """从 ConfigParser 加载 [erratum] 配置，并聚合 [cde]/[browser]，返回一份完整 ErratumConfig。"""
-    cde_cfg = load_cde_config(config, logger)
-    browser_cfg = load_browser_config(config, logger)
-
-    name = config.get("erratum", "name", fallback="勘误处理")
-    log_filename = config.get("erratum", "log_filename", fallback="cde_erratum.log")
-    enabled = config.getboolean("erratum", "enabled", fallback=False)
-    max_refresh_retries = config.getint("erratum", "max_refresh_retries", fallback=2)
-
-    cfg = ErratumConfig(
-        **asdict(cde_cfg),
         name=name,
         log_filename=log_filename,
         enabled=enabled,
-        max_refresh_retries=max_refresh_retries,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
+        year_range=year_range,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
-    cfg.headless = browser_cfg.headless
-    cfg.slow_mo = browser_cfg.slow_mo
-    cfg.page_timeout = browser_cfg.page_timeout
-    cfg.viewport_width = browser_cfg.viewport_width
-    cfg.viewport_height = browser_cfg.viewport_height
-    cfg.locale = browser_cfg.locale
-    cfg.timezone = browser_cfg.timezone
-    cfg.permissions = list(browser_cfg.permissions)
-    cfg.os_platform = browser_cfg.os_platform
-    cfg.browser_version = browser_cfg.browser_version
-    cfg.user_agent = browser_cfg.user_agent
-    cfg.geolocation = browser_cfg.geolocation
-    cfg.ignore_https_errors = browser_cfg.ignore_https_errors
     if logger:
         logger.info("  任务名称: %s", cfg.name)
-        logger.info("  日志文件名: %s", cfg.log_filename)
-        logger.info("  是否启用: %s", cfg.enabled)
+        logger.info("  目标网址: %s", cfg.target_url or "(未配置)")
+        logger.info("  年份范围: %s", cfg.year_range or "全部")
     return cfg
 
 
-def load_compare_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> CompareConfig:
-    """从 ConfigParser 加载 [compare] 配置，并聚合 [cde]/[database]。
-    比较目录与已比较记录文件使用 [cde] 的 save_dir、status_file。"""
-    cde_cfg = load_cde_config(config, logger)
+def load_accept_review_config(
+    config: ConfigParser, logger: Optional[logging.Logger] = None
+) -> AcceptReviewConfig:
+    """加载 ``[accept_review]`` + [nmpa] + [browser] + [database] 配置（worker ``2_accept_review``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("compare", "name", fallback="数据对比")
-    thread_count = max(1, config.getint("compare", "thread_count", fallback=1))
-    db_batch_size = max(1, config.getint("compare", "db_batch_size", fallback=1000))
-    file_batch_size = max(1, config.getint("compare", "file_batch_size", fallback=50))
+    sec = "accept_review"
+    name = config.get(sec, "name", fallback="采集在审品种目录")
+    log_filename = config.get(sec, "log_filename", fallback="cde_accept_review.log")
+    enabled = config.getboolean(sec, "enabled", fallback=True)
+    thread_count = config.getint(sec, "thread_count", fallback=5)
+    target_url = config.get(sec, "target_url", fallback="")
+    year_range = config.get(sec, "year_range", fallback="")
+    max_browser_restarts = config.getint(sec, "max_browser_restarts", fallback=5)
+    max_pages = config.getint(sec, "max_pages", fallback=-1)
 
-    cfg = CompareConfig(
-        **asdict(cde_cfg),
+    cfg = AcceptReviewConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
         **asdict(db_cfg),
         name=name,
-        thread_count=thread_count,
-        db_batch_size=db_batch_size,
-        file_batch_size=file_batch_size,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
+        year_range=year_range,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
     if logger:
-        logger.info("  并发线程数: %d", cfg.thread_count)
-        logger.info("  数据库批量提交条数: %d", cfg.db_batch_size)
-        logger.info("  文件批量打开数量: %d", cfg.file_batch_size)
-
+        logger.info("  任务名称: %s", cfg.name)
+        logger.info("  目标网址: %s", cfg.target_url or "(未配置)")
     return cfg
 
 
-def load_parser_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> ParserConfig:
-    """从 ConfigParser 加载 [parser] 配置，并聚合 [cde]/[database]。
-
-    解析目录为 [cde] download_dir，忽略文件为 download_dir / ignore_file。
-    """
-    cde_cfg = load_cde_config(config, logger)
+def load_review_new_config(
+    config: ConfigParser, logger: Optional[logging.Logger] = None
+) -> ReviewNewConfig:
+    """加载 ``[review_new]`` + [nmpa] + [browser] + [database] 配置（worker ``3_review_new``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("parser", "name", fallback="数据解析")
-    thread_count = max(1, config.getint("parser", "thread_count", fallback=20))
-    db_batch_size = max(1, config.getint("parser", "db_batch_size", fallback=100))
-    file_batch_size = max(1, config.getint("parser", "file_batch_size", fallback=100))
+    sec = "review_new"
+    name = config.get(sec, "name", fallback="新报品种公示")
+    log_filename = config.get(sec, "log_filename", fallback="cde_review_new.log")
+    enabled = config.getboolean(sec, "enabled", fallback=True)
+    thread_count = config.getint(sec, "thread_count", fallback=5)
+    target_url = config.get(sec, "target_url", fallback="")
 
-    cfg = ParserConfig(
-        **asdict(cde_cfg),
+    cfg = ReviewNewConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
         **asdict(db_cfg),
         name=name,
-        thread_count=thread_count,
-        db_batch_size=db_batch_size,
-        file_batch_size=file_batch_size,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
     )
     if logger:
-        logger.info("  解析目录: %s", cfg.download_dir)
-        logger.info("  并发线程数: %d", cfg.thread_count)
-        logger.info("  数据库批量提交条数: %d", cfg.db_batch_size)
-        logger.info("  文件批量处理条数: %d", cfg.file_batch_size)
+        logger.info("  任务名称: %s", cfg.name)
+        logger.info("  目标网址: %s", cfg.target_url or "(未配置)")
     return cfg
 
 
-def load_institution_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> InstitutionConfig:
-    """从 ConfigParser 加载 [institution] 配置，并聚合 [database]，返回一份完整 InstitutionConfig。"""
+def load_review_supplement_config(
+    config: ConfigParser, logger: Optional[logging.Logger] = None
+) -> ReviewSupplementConfig:
+    """加载 ``[review_supplement]`` + [nmpa] + [browser] + [database] 配置（worker ``4_review_supplement``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("institution", "name", fallback="机构提取")
-    thread_count = max(1, config.getint("institution", "thread_count", fallback=1))
-    batch_size = max(1, config.getint("institution", "batch_size", fallback=100))
+    sec = "review_supplement"
+    name = config.get(sec, "name", fallback="补充申请公示")
+    log_filename = config.get(sec, "log_filename", fallback="cde_review_supplement.log")
+    enabled = config.getboolean(sec, "enabled", fallback=True)
+    thread_count = config.getint(sec, "thread_count", fallback=5)
+    target_url = config.get(sec, "target_url", fallback="")
 
-    cfg = InstitutionConfig(
+    return ReviewSupplementConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
         **asdict(db_cfg),
         name=name,
-        thread_count=thread_count,
-        batch_size=batch_size,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
     )
-    if logger:
-        logger.info("  并发线程数: %d", cfg.thread_count)
-        logger.info("  批量提交条数: %d", cfg.batch_size)
-    return cfg
 
 
-def load_investigator_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> InvestigatorConfig:
-    """从 ConfigParser 加载 [investigator] 配置，并聚合 [database]，返回一份完整 InvestigatorConfig。"""
+def load_review_direct_config(
+    config: ConfigParser, logger: Optional[logging.Logger] = None
+) -> ReviewDirectConfig:
+    """加载 ``[review_direct]`` + [nmpa] + [browser] + [database] 配置（worker ``5_review_direct``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("investigator", "name", fallback="研究者提取")
-    thread_count = max(1, config.getint("investigator", "thread_count", fallback=1))
-    batch_size = max(1, config.getint("investigator", "batch_size", fallback=100))
+    sec = "review_direct"
+    name = config.get(sec, "name", fallback="直接审批公示")
+    log_filename = config.get(sec, "log_filename", fallback="cde_review_direct.log")
+    enabled = config.getboolean(sec, "enabled", fallback=True)
+    thread_count = config.getint(sec, "thread_count", fallback=5)
+    target_url = config.get(sec, "target_url", fallback="")
 
-    cfg = InvestigatorConfig(
+    return ReviewDirectConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
         **asdict(db_cfg),
         name=name,
-        thread_count=thread_count,
-        batch_size=batch_size,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
     )
-    if logger:
-        logger.info("  并发线程数: %d", cfg.thread_count)
-        logger.info("  批量提交条数: %d", cfg.batch_size)
-    return cfg
 
 
-def load_sponsor_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> SponsorConfig:
-    """从 ConfigParser 加载 [sponsor] 配置，并聚合 [database]，返回一份完整 SponsorConfig。"""
+def load_consultation_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ConsultationConfig:
+    """加载 [consultation] + [nmpa] + [browser] + [database] 配置（worker ``6_consultation``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("sponsor", "name", fallback="申办方提取")
-    thread_count = max(1, config.getint("sponsor", "thread_count", fallback=1))
-    batch_size = max(1, config.getint("sponsor", "batch_size", fallback=100))
+    name = config.get("consultation", "name", fallback="沟通交流")
+    log_filename = config.get("consultation", "log_filename", fallback="cde_consultation.log")
+    enabled = config.getboolean("consultation", "enabled", fallback=True)
+    thread_count = config.getint("consultation", "thread_count", fallback=5)
+    target_url = config.get("consultation", "target_url", fallback="")
 
-    cfg = SponsorConfig(
+    return ConsultationConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
         **asdict(db_cfg),
         name=name,
-        thread_count=thread_count,
-        batch_size=batch_size,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
     )
-    if logger:
-        logger.info("  并发线程数: %d", cfg.thread_count)
-        logger.info("  批量提交条数: %d", cfg.batch_size)
-    return cfg
 
 
-def load_check_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> CheckConfig:
-    """从 ConfigParser 加载 [check] 配置，并聚合 [cde]。检查目录与记录文件使用 [cde] 的 save_dir、status_file。"""
-    cde_cfg = load_cde_config(config, logger)
-
-    name = config.get("check", "name", fallback="文件完整性检查")
-    thread_count = max(1, config.getint("check", "thread_count", fallback=10))
-
-    check_config = CheckConfig(
-        **asdict(cde_cfg),
-        name=name,
-        thread_count=thread_count,
-    )
-    if logger:
-        logger.info("  检查目录: %s", check_config.save_dir)
-        logger.info("  并发线程数: %d", check_config.thread_count)
-        logger.info("  检查记录文件: %s", check_config.status_file)
-    return check_config
-
-
-def load_archive_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> ArchiveConfig:
-    """从 ConfigParser 加载 [archive] 配置，并聚合 [cde]/[database]。下载/归档目录与状态文件使用 [cde]。"""
-    cde_cfg = load_cde_config(config, logger)
+def load_priority_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> PriorityConfig:
+    """加载 [priority] + [nmpa] + [browser] + [database] 配置（worker ``7_priority``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("archive", "name", fallback="数据归档")
+    name = config.get("priority", "name", fallback="优先审评")
+    log_filename = config.get("priority", "log_filename", fallback="cde_priority.log")
+    enabled = config.getboolean("priority", "enabled", fallback=True)
+    thread_count = config.getint("priority", "thread_count", fallback=5)
+    target_url = config.get("priority", "target_url", fallback="")
 
-    cfg = ArchiveConfig(
-        **asdict(cde_cfg),
+    return PriorityConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
         **asdict(db_cfg),
         name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
     )
-    if logger:
-        logger.info("  下载目录: %s", cfg.download_dir)
-        logger.info("  归档目录: %s", cfg.save_dir)
-        logger.info("  状态文件: %s", cfg.status_file)
-    return cfg
 
 
-def load_unregister_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> UnregisterConfig:
-    """从 ConfigParser 加载 [unregister] 配置，并聚合 [cde]/[database]/[browser]。"""
-    cde_cfg = load_cde_config(config, logger=None)
+def load_breakthrough_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> BreakthroughConfig:
+    """加载 [breakthrough] + [nmpa] + [browser] + [database] 配置（worker ``8_breakthrough``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
-    browser_cfg = load_browser_config(config, logger=None)
 
-    name = config.get("unregister", "name", fallback="注销记录检测")
-    thread_count = max(1, config.getint("unregister", "thread_count", fallback=20))
+    name = config.get("breakthrough", "name", fallback="突破性治疗")
+    log_filename = config.get("breakthrough", "log_filename", fallback="cde_breakthrough.log")
+    enabled = config.getboolean("breakthrough", "enabled", fallback=True)
+    thread_count = config.getint("breakthrough", "thread_count", fallback=5)
+    target_url = config.get("breakthrough", "target_url", fallback="")
 
-    cfg = UnregisterConfig(
-        **asdict(cde_cfg),
+    return BreakthroughConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
         **asdict(db_cfg),
         name=name,
-        thread_count=thread_count,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
     )
-    cfg.headless = browser_cfg.headless
-    cfg.slow_mo = browser_cfg.slow_mo
-    cfg.page_timeout = browser_cfg.page_timeout
-    cfg.viewport_width = browser_cfg.viewport_width
-    cfg.viewport_height = browser_cfg.viewport_height
-    cfg.locale = browser_cfg.locale
-    cfg.timezone = browser_cfg.timezone
-    cfg.permissions = list(browser_cfg.permissions)
-    cfg.os_platform = browser_cfg.os_platform
-    cfg.browser_version = browser_cfg.browser_version
-    cfg.user_agent = browser_cfg.user_agent
-    cfg.geolocation = browser_cfg.geolocation
-    cfg.ignore_https_errors = browser_cfg.ignore_https_errors
+
+
+def load_problem_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ProblemConfig:
+    """加载 [problem] + [nmpa] + [browser] + [database] 配置（worker ``9_problem``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("problem", "name", fallback="采集共性问题公示")
+    log_filename = config.get("problem", "log_filename", fallback="cde_problem.log")
+    enabled = config.getboolean("problem", "enabled", fallback=True)
+    thread_count = config.getint("problem", "thread_count", fallback=5)
+    target_url = config.get("problem", "target_url", fallback="")
+
+    return ProblemConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
+    )
+
+
+def load_default_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> DefaultConfig:
+    """加载 [implicit] + [nmpa] + [browser] + [database] 配置（worker ``10_default`` / ``16_implicit``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("implicit", "name", fallback="临床试验默示许可")
+    log_filename = config.get("implicit", "log_filename", fallback="cde_implicit.log")
+    enabled = config.getboolean("implicit", "enabled", fallback=True)
+    thread_count = config.getint("implicit", "thread_count", fallback=5)
+    target_url = config.get("implicit", "target_url", fallback="")
+
+    return DefaultConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
+    )
+
+
+def load_market_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> MarketConfig:
+    """加载 [market] + [nmpa] + [browser] + [database] 配置（worker ``11_market``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("market", "name", fallback="采集上市药品信息")
+    log_filename = config.get("market", "log_filename", fallback="cde_market.log")
+    enabled = config.getboolean("market", "enabled", fallback=True)
+    thread_count = config.getint("market", "thread_count", fallback=5)
+    target_url = config.get("market", "target_url", fallback="")
+
+    return MarketConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
+    )
+
+
+def load_material_api_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> MaterialApiConfig:
+    """加载 [material_api] + [nmpa] + [browser] + [database] 配置（worker ``12_material_api``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("material_api", "name", fallback="采集原料药登记数据")
+    log_filename = config.get("material_api", "log_filename", fallback="cde_material_api.log")
+    enabled = config.getboolean("material_api", "enabled", fallback=True)
+    thread_count = config.getint("material_api", "thread_count", fallback=5)
+    target_url = config.get("material_api", "target_url", fallback="")
+
+    return MaterialApiConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
+    )
+
+
+def load_material_excipient_config(
+    config: ConfigParser, logger: Optional[logging.Logger] = None
+) -> MaterialExcipientConfig:
+    """加载 [material_certificate] + [nmpa] + [browser] + [database] 配置（worker ``13_material_excipient``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("material_certificate", "name", fallback="采集药用辅料登记数据")
+    log_filename = config.get("material_certificate", "log_filename", fallback="cde_material_certificate.log")
+    enabled = config.getboolean("material_certificate", "enabled", fallback=True)
+    thread_count = config.getint("material_certificate", "thread_count", fallback=5)
+    target_url = config.get("material_certificate", "target_url", fallback="")
+
+    return MaterialExcipientConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
+    )
+
+
+def load_material_packaging_config(
+    config: ConfigParser, logger: Optional[logging.Logger] = None
+) -> MaterialPackagingConfig:
+    """加载 [material_package] + [nmpa] + [browser] + [database] 配置（worker ``14_material_packaging``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("material_package", "name", fallback="采集药包材登记数据")
+    log_filename = config.get("material_package", "log_filename", fallback="cde_material_package.log")
+    enabled = config.getboolean("material_package", "enabled", fallback=True)
+    thread_count = config.getint("material_package", "thread_count", fallback=5)
+    target_url = config.get("material_package", "target_url", fallback="")
+
+    return MaterialPackagingConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
+    )
+
+
+def load_drug_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> DrugConfig:
+    """加载 [drug] + [nmpa] + [browser] + [database] 配置（worker ``15_drug``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("drug", "name", fallback="药品目录级信息")
+    log_filename = config.get("drug", "log_filename", fallback="cde_chemical_drug.log")
+    enabled = config.getboolean("drug", "enabled", fallback=True)
+    thread_count = config.getint("drug", "thread_count", fallback=5)
+    target_url = config.get("drug", "target_url", fallback="")
+    max_browser_restarts = config.getint("drug", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("drug", "max_pages", fallback=-1)
+    save_dir = config.get("drug", "save_dir", fallback="").strip()
+
+    cfg = DrugConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
+        **asdict(db_cfg),
+        name=name,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
+        save_dir=save_dir,
+    )
     if logger:
-        logger.info("  比较目录: %s", cfg.save_dir)
-        logger.info("  并发线程数: %d", cfg.thread_count)
+        logger.info("  任务名称: %s", cfg.name)
+        logger.info("  目标网址: %s", cfg.target_url or "(未配置)")
+        logger.info("  详情 HTML 目录 (save_dir): %s", cfg.save_dir or "(未配置)")
     return cfg
 
 
-def load_merge_config(
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> MergeConfig:
-    """从 ConfigParser 加载 [merge] 配置，并聚合 [cde]。合并目录使用 [cde] 的 save_dir。"""
-    cde_cfg = load_cde_config(config, logger)
+def load_conditional_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ConditionalConfig:
+    """加载 [conditional] + [nmpa] + [browser] + [database] 配置（worker ``15_conditional``）。"""
+    nmpa_cfg = load_nmpa_config(config, logger)
+    browser_cfg = load_browser_config(config, logger)
+    db_cfg = load_database_config(config, logger)
 
-    name = config.get("merge", "name", fallback="文件合并")
-    target_dir_str = config.get("merge", "target_dir", fallback="")
-    target_dir = Path(target_dir_str) if target_dir_str else None
+    name = config.get("conditional", "name", fallback="采集附条件批准品种")
+    log_filename = config.get("conditional", "log_filename", fallback="cde_conditional.log")
+    enabled = config.getboolean("conditional", "enabled", fallback=True)
+    thread_count = config.getint("conditional", "thread_count", fallback=5)
+    target_url = config.get("conditional", "target_url", fallback="")
 
-    merge_config = MergeConfig(
-        **asdict(cde_cfg),
+    return ConditionalConfig(
+        **asdict(nmpa_cfg),
+        **asdict(browser_cfg),
+        **asdict(db_cfg),
         name=name,
-        target_dir=target_dir,
+        log_filename=log_filename,
+        enabled=enabled,
+        thread_count=max(1, thread_count),
+        target_url=target_url,
     )
-    if logger:
-        logger.info("  合并目录: %s", merge_config.save_dir)
-        logger.info("  目标目录: %s", merge_config.target_dir)
-    return merge_config

@@ -1,0 +1,354 @@
+"""CDE 数据库基础：重试、初始化及建表。
+
+注意：本模块不使用外键约束，所有表之间通过业务逻辑维护数据一致性。
+"""
+
+import logging
+
+from common.database import SQLiteClient
+
+
+def create_cde_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 cde_trials 数据表（如果不存在）
+
+    Args:
+        db: SQLite 客户端对象
+        logger: 日志对象
+    """
+    table_name = "cde_trials"
+
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS cde_trials (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_number TEXT UNIQUE NOT NULL,
+        first_public_info_date TEXT,
+        related_registration_number TEXT,
+        drug_name TEXT,
+        former_name TEXT,
+        drug_type TEXT,
+        acceptance_number TEXT,
+        indication TEXT,
+        professional_title TEXT,
+        popular_title TEXT,
+        trial_protocol_number TEXT,
+        latest_protocol_version TEXT,
+        version_date TEXT,
+        combined_medication TEXT,
+        applicant_name TEXT,
+        contact_name TEXT,
+        contact_landline TEXT,
+        contact_mobile TEXT,
+        contact_email TEXT,
+        contact_address TEXT,
+        contact_zip_code TEXT,
+        trial_purpose TEXT,
+        trial_classification TEXT,
+        trial_phase TEXT,
+        design_type TEXT,
+        randomization TEXT,
+        blinding TEXT,
+        trial_scope TEXT,
+        age TEXT,
+        gender TEXT,
+        healthy_volunteers TEXT,
+        inclusion_criteria TEXT,
+        exclusion_criteria TEXT,
+        test_drug TEXT,
+        control_drug TEXT,
+        primary_endpoints TEXT,
+        secondary_endpoints TEXT,
+        data_monitoring_committee TEXT,
+        insurance_for_subjects TEXT,
+        principal_investigator_info TEXT,
+        participating_institutions_info TEXT,
+        ethics_committee_info TEXT,
+        trial_status TEXT,
+        trial_status_desc TEXT,
+        target_enrollment_domestic INTEGER,
+        target_enrollment_foreign INTEGER,
+        current_enrollment_domestic INTEGER,
+        current_enrollment_foreign INTEGER,
+        total_actual_enrollment_domestic INTEGER,
+        total_actual_enrollment_foreign INTEGER,
+        target_enrollment TEXT,
+        current_enrollment TEXT,
+        total_actual_enrollment TEXT,
+        first_consent_date_domestic TEXT,
+        first_consent_date_foreign TEXT,
+        first_enrollment_date_domestic TEXT,
+        first_enrollment_date_foreign TEXT,
+        completion_date_domestic TEXT,
+        completion_date_foreign TEXT,
+        clinical_trial_results_summary TEXT,
+        is_parsed INTEGER DEFAULT 0,
+        delete_status INTEGER DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+    """
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
+
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_is_parsed ON cde_trials(is_parsed)",
+            "idx_cde_trials_is_parsed",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_delete_status ON cde_trials(delete_status)",
+            "idx_cde_trials_delete_status",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_registration_number ON cde_trials(registration_number)",
+            "idx_cde_trials_registration_number",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
+
+def create_cde_trials_change_logs_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 cde_trials_change_logs 数据表（如果不存在）
+
+    用于存储试验数据变更记录。表内不含 source_file_path、compare_file_path 列。
+    若库中已存在旧表且含该两列，可通过 MCP 或手动执行（SQLite 3.35+）：
+    ALTER TABLE cde_trials_change_logs DROP COLUMN source_file_path;
+    ALTER TABLE cde_trials_change_logs DROP COLUMN compare_file_path;
+
+    Args:
+        db: SQLite 客户端对象
+        logger: 日志对象
+    """
+    table_name = "cde_trials_change_logs"
+
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS cde_trials_change_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_number TEXT NOT NULL,
+        source_date TEXT NOT NULL,
+        compare_date TEXT NOT NULL,
+        related_registration_number_old TEXT,
+        related_registration_number_new TEXT,
+        former_name_old TEXT,
+        former_name_new TEXT,
+        popular_title_old TEXT,
+        popular_title_new TEXT,
+        trial_protocol_dup_reason_old TEXT,
+        trial_protocol_dup_reason_new TEXT,
+        latest_protocol_version_old TEXT,
+        latest_protocol_version_new TEXT,
+        version_date_old TEXT,
+        version_date_new TEXT,
+        contact_name_old TEXT,
+        contact_name_new TEXT,
+        contact_landline_old TEXT,
+        contact_landline_new TEXT,
+        contact_mobile_old TEXT,
+        contact_mobile_new TEXT,
+        contact_email_old TEXT,
+        contact_email_new TEXT,
+        contact_address_old TEXT,
+        contact_address_new TEXT,
+        contact_zip_code_old TEXT,
+        contact_zip_code_new TEXT,
+        funding_source_old TEXT,
+        funding_source_new TEXT,
+        inclusion_criteria_old TEXT,
+        inclusion_criteria_new TEXT,
+        exclusion_criteria_old TEXT,
+        exclusion_criteria_new TEXT,
+        insurance_for_subjects_old TEXT,
+        insurance_for_subjects_new TEXT,
+        principal_investigator_info_old TEXT,
+        principal_investigator_info_new TEXT,
+        participating_institutions_info_old TEXT,
+        participating_institutions_info_new TEXT,
+        trial_status_old TEXT,
+        trial_status_new TEXT,
+        current_enrollment_domestic_old INTEGER,
+        current_enrollment_domestic_new INTEGER,
+        current_enrollment_foreign_old INTEGER,
+        current_enrollment_foreign_new INTEGER,
+        is_sync INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    )
+    """
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
+
+    # 创建唯一索引（如果不存在），用于 ON CONFLICT 操作
+    create_unique_index_sql = """
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cde_trials_change_logs_unique
+    ON cde_trials_change_logs (registration_number, source_date, compare_date)
+    """
+    try:
+        db.execute(create_unique_index_sql)
+        db.commit()
+    except Exception as e:
+        # 如果索引已存在或其他错误，记录但不中断
+        logger.debug("  创建唯一索引时出现异常（可能已存在）: %s", e)
+
+def create_cde_trials_institutions_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 cde_trials_institutions 数据表（如果不存在）
+
+    用于存储参与机构的明细数据。
+
+    Args:
+        db: SQLite 客户端对象
+        logger: 日志对象
+    """
+    table_name = "cde_trials_institutions"
+
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS cde_trials_institutions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_number TEXT NOT NULL,
+        institution_name TEXT,
+        country_or_region TEXT,
+        province TEXT,
+        city TEXT,
+        postal_address TEXT,
+        is_lead_unit INTEGER DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(registration_number, institution_name)
+    )
+    """
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
+
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_institutions_registration_number "
+            "ON cde_trials_institutions(registration_number)",
+            "idx_cde_trials_institutions_registration_number",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_institutions_institution_name "
+            "ON cde_trials_institutions(institution_name)",
+            "idx_cde_trials_institutions_institution_name",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
+
+def create_cde_trials_investigators_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 cde_trials_investigators 数据表（如果不存在）
+
+    用于存储研究者的明细数据。
+
+    Args:
+        db: SQLite 客户端对象
+        logger: 日志对象
+    """
+    table_name = "cde_trials_investigators"
+
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS cde_trials_investigators (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_number TEXT NOT NULL,
+        institution_name TEXT NOT NULL,
+        name TEXT,
+        degree TEXT,
+        professional_title TEXT,
+        phone TEXT,
+        email TEXT,
+        postal_address TEXT,
+        postal_code TEXT,
+        country_or_region TEXT,
+        province TEXT,
+        city TEXT,
+        is_principal_investigator INTEGER NOT NULL DEFAULT 0,
+        is_sync INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(registration_number, institution_name, name)
+    )
+    """
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
+
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_registration_number "
+            "ON cde_trials_investigators(registration_number)",
+            "idx_cde_trials_investigators_registration_number",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_institution_name "
+            "ON cde_trials_investigators(institution_name)",
+            "idx_cde_trials_investigators_institution_name",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_investigators_name ON cde_trials_investigators(name)",
+            "idx_cde_trials_investigators_name",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
+
+def create_cde_trials_sponsors_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 cde_trials_sponsors 数据表（如果不存在）
+
+    用于存储申办方的明细数据。
+
+    Args:
+        db: SQLite 客户端对象
+        logger: 日志对象
+    """
+    table_name = "cde_trials_sponsors"
+
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS cde_trials_sponsors (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        registration_number TEXT NOT NULL,
+        institution_name TEXT NOT NULL,
+        contact_name TEXT,
+        contact_landline TEXT,
+        contact_mobile TEXT,
+        contact_email TEXT,
+        contact_postal_address TEXT,
+        contact_postal_code TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(registration_number, institution_name)
+    )
+    """
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
+
+    # 创建索引
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_sponsors_registration_number "
+            "ON cde_trials_sponsors(registration_number)",
+            "idx_cde_trials_sponsors_registration_number",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_sponsors_institution_name "
+            "ON cde_trials_sponsors(institution_name)",
+            "idx_cde_trials_sponsors_institution_name",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)

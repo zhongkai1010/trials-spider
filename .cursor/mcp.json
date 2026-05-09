@@ -1,11 +1,11 @@
 {
   "mcpServers": {
-    "mcp-sqlite-spider-cde": {
+    "mcp-sqlite-spider-cde-trial": {
       "command": "uvx",
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\trials-spider\\data\\spider-cde.db"
+        "D:\\projects\\trials-spider\\data\\spider-cde-trial.db"
       ]
     },
     "mcp-sqlite-spider-ctr": {
@@ -40,12 +40,12 @@
         "D:\\projects\\trials-spider\\data\\spider-region.db"
       ]
     },
-    "mcp-sqlite-spider-nmpa": {
+    "mcp-sqlite-spider-cde": {
       "command": "uvx",
       "args": [
         "mcp-server-sqlite",
         "--db-path",
-        "D:\\projects\\trials-spider\\data\\spider-nmpa.db"
+        "D:\\projects\\trials-spider\\data\\spider-cde.db"
       ]
     },
     "mcp-mysql-web-db": {

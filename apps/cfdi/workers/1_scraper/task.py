@@ -6,7 +6,6 @@
 import logging
 import sqlite3
 from contextlib import closing
-from datetime import datetime
 from typing import Dict, Tuple
 
 from common.database import SQLiteClient

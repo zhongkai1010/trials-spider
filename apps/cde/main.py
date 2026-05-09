@@ -1,88 +1,54 @@
-"""
-CDE 临床试验数据采集
+"""NMPA 国家药品监督管理局药品审评中心公开信息采集。
 
 执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一加载配置、创建 logger、执行任务）。
-1. scraper - 数据抓取
-2. update - 滚动更新
-3. erratum - 勘误 / 错误处理（占位）
-4. parser - 数据解析
-5. institution - 机构提取
-6. investigator - 研究者提取
-7. sponsor - 申办方提取
-8. compare - 数据比较
-9. archive - 数据归档
-10. unregister - 注销记录检测
+1. accept - 受理品种目录抓取（``1_accept``）
+2. accept_review - 审评进度（``2_accept_review``）
+3. review_new - 新报品种公示（``3_review_new``）
+4. review_supplement - 补充申请公示（``4_review_supplement``）
+5. review_direct - 直接审批公示（``5_review_direct``）
+6. consultation - 沟通交流
+7. priority - 优先审评
+8. breakthrough - 突破性治疗
+9. problem - 共性问题公示
+10. implicit - 临床试验默示许可
+11. market - 上市药品
+12. material_api - 原料药登记
+13. material_excipient - 药用辅料登记
+14. material_packaging - 药包材登记
+15. drug - 药品目录
+16. conditional - 附条件批准品种
 """
 
 import os
 import sys
 from pathlib import Path
 
-from apps.cde.database.db import (
-    create_cde_trials_change_logs_table,
-    create_cde_trials_institutions_table,
-    create_cde_trials_investigators_table,
-    create_cde_trials_sponsors_table,
-    create_cde_trials_table,
-)
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
-from workers.archive import run as run_archive  # type: ignore
-from workers.compare import run as run_compare  # type: ignore
-from workers.erratum import run as run_erratum  # type: ignore
-from workers.institution import run as run_institution  # type: ignore
-from workers.investigator import run as run_investigator  # type: ignore
-from workers.parser import run as run_parser  # type: ignore
-from workers.scraper import run as run_scraper  # type: ignore
-from workers.sponsor import run as run_sponsor  # type: ignore
-from workers.unregister import run as run_unregister  # type: ignore
-from workers.update import run as run_update  # type: ignore
+from database.db import table_creators
+from workers import WORKERS
 
 
-def main():
+def main() -> None:
     """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
-
-    # 加载配置文件
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
-    # 获取日志配置
     log_config = load_log_config(config)
     app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)
-    logger.info(f"{app_name} 任务开始执行")
+    logger.info("%s 任务开始执行", app_name)
     logger.info("=" * 60)
 
-    # 获取数据库配置
-    table_creators = [
-        create_cde_trials_table,
-        create_cde_trials_change_logs_table,
-        create_cde_trials_institutions_table,
-        create_cde_trials_investigators_table,
-        create_cde_trials_sponsors_table,
-    ]
     logger.info("  初始化数据库表结构")
     run_with_database(config, table_creators, logger)
     logger.info("  数据库表结构初始化完成")
 
-    workers = [
-        ("scraper", run_scraper, True),
-        ("update", run_update, True),
-        ("erratum", run_erratum, True),
-        ("compare", run_compare, True),
-        ("parser", run_parser, True),
-        ("institution", run_institution, True),
-        ("investigator", run_investigator, True),
-        ("sponsor", run_sponsor, True),
-        ("archive", run_archive, True),
-        ("unregister", run_unregister, False),
-    ]
-
-    for section, run_func, add_blank_lines in workers:
+    for section, run_func, add_blank_lines in WORKERS:
         worker_mian_run(
             section=section,
             run_func=run_func,
@@ -92,7 +58,7 @@ def main():
         )
 
     logger.info("=" * 60)
-    logger.info(f"{app_name} 任务结束执行")
+    logger.info("%s 任务结束执行", app_name)
     logger.info("=" * 60)
 
 

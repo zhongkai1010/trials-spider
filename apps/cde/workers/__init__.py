@@ -1,121 +1,182 @@
-"""CDE Workers 包
+"""NMPA Workers 包。
 
 提供所有 workers 的统一导入接口。
-目录已按执行顺序重命名（1_scraper, 2_update, 3_erratum 等），
-但通过此文件保持原有的导入路径不变。
+物理目录按执行顺序命名（如 ``1_accept``、``2_accept_review``）；配置节名为 ``accept``、
+``accept_review`` 等（见 ``config.ini``）。本模块以配置节名注册 ``sys.modules``，并保留
+旧逻辑名（``accepted``、``review`` 等）别名。
 
-执行顺序：
-1. scraper（数据抓取）
-2. update（滚动更新）
-3. erratum（勘误 / 错误处理，占位）
-4 compare（数据比较）
-5 parser（数据解析）
-6. institution（机构数据提取）
-7. investigator（研究者数据提取）
-8. sponsor（申办方数据提取）
-9. archive（数据归档）
-10. unregister（注销记录检测）
+执行顺序（``WORKERS`` 中配置节名 / 兼容导入名）：
+1. accept / accepted - 受理品种目录抓取
+2. accept_review / review - 审评进度
+3. review_new / publicity_new - 新报品种公示
+4. review_supplement / publicity_supplement - 补充申请公示
+5. review_direct / publicity_direct - 直接审批公示
+6. consultation - 沟通交流
+7. priority - 优先审评
+8. breakthrough - 突破性治疗
+9. problem - 共性问题公示
+10. implicit - 临床试验默示许可（目录 ``10_default`` 或 ``9_implicit``）
+11. market - 上市药品
+12. material_api - 原料药登记
+13. material_excipient - 药用辅料登记
+14. material_packaging - 药包材登记
+15. drug - 药品目录
+16. conditional - 附条件批准品种
 """
 
 import sys
 from importlib import import_module
 from pathlib import Path
-
-# Worker 名称映射：旧名称 -> 新目录名（按执行顺序）
-_WORKER_MAP = {
-    "scraper": "1_scraper",
-    "update": "2_update",
-    "erratum": "3_erratum",
-    "compare": "4_compare",
-    "parser": "5_parser",
-    "institution": "6_institution",
-    "investigator": "7_investigator",
-    "sponsor": "8_sponsor",
-    "archive": "9_archive",
-    "unregister": "10_unregister",
-}
+from types import ModuleType
+from typing import Callable, Tuple
 
 
-def _import_worker(old_name: str, new_dir: str):
-    """导入 worker 模块，支持新旧目录名，并注册到 sys.modules"""
+def _import_worker(old_name: str, new_dir: str) -> Tuple[ModuleType, Callable]:
+    """导入 worker 模块，支持新旧目录名，并注册到 sys.modules。"""
     workers_dir = Path(__file__).parent
-
-    # 检查新目录是否存在（已重命名）
     new_dir_path = workers_dir / new_dir
     old_dir_path = workers_dir / old_name
 
     if new_dir_path.exists():
-        # 目录已重命名，从新目录导入
         try:
             new_module = import_module(f".{new_dir}", package="workers")
-            # 将模块注册到 sys.modules，使用旧名称作为键，这样 from workers.scraper import run 就能工作
-            sys.modules[f"workers.{old_name}"] = new_module
-            # 同时注册新名称，以防万一
-            sys.modules[f"workers.{new_dir}"] = new_module
-            return new_module, new_module.run
         except ImportError as e:
-            raise ImportError(f"无法从新目录导入 worker: {old_name} ({new_dir}) - {e}")
-    elif old_dir_path.exists():
-        # 目录未重命名，从旧目录导入
+            raise ImportError(f"无法从新目录导入 worker: {old_name} ({new_dir}) - {e}") from e
+        sys.modules[f"workers.{old_name}"] = new_module
+        sys.modules[f"workers.{new_dir}"] = new_module
+        return new_module, getattr(new_module, "run")
+
+    if old_dir_path.exists():
         try:
             old_module = import_module(f".{old_name}", package="workers")
-            return old_module, old_module.run
         except ImportError as e:
-            raise ImportError(f"无法从旧目录导入 worker: {old_name} - {e}")
-    else:
-        raise ImportError(f"Worker 目录不存在: {old_name} 或 {new_dir}")
+            raise ImportError(f"无法从旧目录导入 worker: {old_name} - {e}") from e
+        return old_module, getattr(old_module, "run")
+
+    raise ImportError(f"Worker 目录不存在: {old_name} 或 {new_dir}")
 
 
-# 按执行顺序导入所有 workers
-# 1. scraper（数据抓取）
-scraper, scraper_run = _import_worker("scraper", "1_scraper")
+def _import_worker_first(logical_name: str, *dir_names: str) -> Tuple[ModuleType, Callable]:
+    """按候选目录顺序导入第一个存在的 worker 包。"""
+    workers_dir = Path(__file__).parent
+    for d in dir_names:
+        if (workers_dir / d).exists():
+            return _import_worker(logical_name, d)
+    raise ImportError(f"Worker 目录不存在: {logical_name}，候选: {', '.join(dir_names)}")
 
-# 2. update（滚动更新）
-update, update_run = _import_worker("update", "2_update")
 
-# 3. erratum（勘误 / 错误处理，占位）
-erratum, erratum_run = _import_worker("erratum", "3_erratum")
+# region 与 config.ini 节名一致的主注册 + 旧逻辑名别名
 
-# 4. compare（数据比较）
-compare, compare_run = _import_worker("compare", "4_compare")
+accept, accept_run = _import_worker_first("accept", "1_accept", "1_accepted")
+sys.modules["workers.accepted"] = accept
+accepted, accepted_run = accept, accept_run
 
-# 5. parser（数据解析）
-parser, parser_run = _import_worker("parser", "5_parser")
+accept_review, accept_review_run = _import_worker_first(
+    "accept_review", "2_accept_review", "2_review"
+)
+sys.modules["workers.review"] = accept_review
+review, review_run = accept_review, accept_review_run
 
-# 6. institution（机构数据提取）
-institution, institution_run = _import_worker("institution", "6_institution")
+review_new, review_new_run = _import_worker_first(
+    "review_new", "3_review_new", "3_publicity_new"
+)
+sys.modules["workers.publicity_new"] = review_new
+publicity_new, publicity_new_run = review_new, review_new_run
 
-# 7. investigator（研究者数据提取）
-investigator, investigator_run = _import_worker("investigator", "7_investigator")
+review_supplement, review_supplement_run = _import_worker_first(
+    "review_supplement", "4_review_supplement", "4_publicity_supplement"
+)
+sys.modules["workers.publicity_supplement"] = review_supplement
+publicity_supplement, publicity_supplement_run = review_supplement, review_supplement_run
 
-# 8. sponsor（申办方数据提取）
-sponsor, sponsor_run = _import_worker("sponsor", "8_sponsor")
+review_direct, review_direct_run = _import_worker_first(
+    "review_direct", "5_review_direct", "5_publicity_direct"
+)
+sys.modules["workers.publicity_direct"] = review_direct
+publicity_direct, publicity_direct_run = review_direct, review_direct_run
 
-# 9. archive（数据归档）
-archive, archive_run = _import_worker("archive", "9_archive")
+# endregion
 
-# 10. unregister（注销记录检测）
-unregister, unregister_run = _import_worker("unregister", "10_unregister")
+consultation, consultation_run = _import_worker("consultation", "6_consultation")
+priority, priority_run = _import_worker("priority", "7_priority")
+breakthrough, breakthrough_run = _import_worker("breakthrough", "8_breakthrough")
+problem, problem_run = _import_worker("problem", "9_problem")
+implicit, implicit_run = _import_worker_first("implicit", "10_default", "9_implicit", "16_implicit")
+market, market_run = _import_worker_first("market", "11_market", "10_market")
+material_api, material_api_run = _import_worker_first(
+    "material_api", "12_material_api", "11_material_api"
+)
+material_excipient, material_excipient_run = _import_worker_first(
+    "material_excipient", "13_material_excipient", "12_material_excipient"
+)
+material_packaging, material_packaging_run = _import_worker_first(
+    "material_packaging", "14_material_packaging", "13_material_packaging"
+)
+drug, drug_run = _import_worker_first("drug", "15_drug", "14_drug")
+conditional, conditional_run = _import_worker("conditional", "15_conditional")
+
+# 供 main.py 使用的 worker 列表：(config section, run 函数, 是否在日志间加空行)
+WORKERS = [
+    ("accept", accept_run, True),
+    ("accept_review", accept_review_run, True),
+    ("review_new", review_new_run, True),
+    ("review_supplement", review_supplement_run, True),
+    ("review_direct", review_direct_run, True),
+    ("consultation", consultation_run, True),
+    ("priority", priority_run, True),
+    ("breakthrough", breakthrough_run, True),
+    ("problem", problem_run, True),
+    ("implicit", implicit_run, True),
+    ("market", market_run, True),
+    ("material_api", material_api_run, True),
+    ("material_certificate", material_excipient_run, True),
+    ("material_package", material_packaging_run, True),
+    ("drug", drug_run, True),
+    ("conditional", conditional_run, False),
+]
 
 __all__ = [
-    "scraper",
-    "update",
-    "erratum",
-    "parser",
-    "institution",
-    "investigator",
-    "sponsor",
-    "archive",
-    "compare",
-    "unregister",
-    "scraper_run",
-    "update_run",
-    "erratum_run",
-    "parser_run",
-    "institution_run",
-    "investigator_run",
-    "sponsor_run",
-    "archive_run",
-    "compare_run",
-    "unregister_run",
+    "accept",
+    "accept_run",
+    "accept_review",
+    "accept_review_run",
+    "review_new",
+    "review_new_run",
+    "review_supplement",
+    "review_supplement_run",
+    "review_direct",
+    "review_direct_run",
+    "accepted",
+    "review",
+    "publicity_new",
+    "publicity_supplement",
+    "publicity_direct",
+    "accepted_run",
+    "review_run",
+    "publicity_new_run",
+    "publicity_supplement_run",
+    "publicity_direct_run",
+    "consultation",
+    "priority",
+    "breakthrough",
+    "problem",
+    "implicit",
+    "consultation_run",
+    "priority_run",
+    "breakthrough_run",
+    "problem_run",
+    "implicit_run",
+    "market",
+    "material_api",
+    "material_excipient",
+    "material_packaging",
+    "drug",
+    "conditional",
+    "market_run",
+    "material_api_run",
+    "material_excipient_run",
+    "material_packaging_run",
+    "drug_run",
+    "conditional_run",
+    "WORKERS",
 ]
