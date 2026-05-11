@@ -11,7 +11,7 @@ project_root = Path(__file__).resolve().parent.parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from apps.cde.utils.check import (  # noqa: E402, I001
+from apps.cde_trial.utils.check import (  # noqa: E402, I001
     check_html_completeness,
     get_missing_sections,
     is_html_complete,
@@ -93,6 +93,7 @@ def test_check_html_files():
             error_files += 1
             print(f"  错误: 校验失败: {e}")
             import traceback
+
             traceback.print_exc()
 
         print("-" * 80)

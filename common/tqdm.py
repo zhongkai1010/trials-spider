@@ -9,7 +9,7 @@ def create_tqdm(
     total: int,
     desc: str,
     unit: str,
-    ncols: int = 100,
+    ncols: int = 200,
     leave: bool = True,
     position: int = 0,
     **kwargs: Any,

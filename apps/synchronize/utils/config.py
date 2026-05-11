@@ -6,7 +6,7 @@
 - **不** 使用 ``TypeVar``、联合类型分发表或「按 section 字符串动态加载」的集中入口，避免与上述应用
   的 utils 风格分叉。
 
-与 ``.cursor/skills/spider-trials-workers-structure/SKILL.md`` 的对应关系：
+与 ``.cursor/skills/trials-spider-workers-structure/SKILL.md`` 的对应关系：
 - 各 worker 使用 **独立** 配置加载函数（本模块），不在 ``run.py`` 内散落 ``config.get``；
 - 合并后的类型定义在 ``utils.types``，本模块只负责解析与可选日志。
 """

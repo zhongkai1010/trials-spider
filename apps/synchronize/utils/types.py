@@ -7,7 +7,7 @@
   节点字段（与 apps/institution、apps/region 的 utils.types 分层方式一致）。
 - 命名约定：缩略语 **CFDI**、**CDE**、**CHICTR** 在类名中保持全大写，便于与 config 节名及业务简称对齐。
 
-与 worker 结构约定（见仓库 ``.cursor/skills/spider-trials-workers-structure/SKILL.md``）：
+与 worker 结构约定（见仓库 ``.cursor/skills/trials-spider-workers-structure/SKILL.md``）：
 - 配置对象仅描述数据；具体加载与日志打印在 ``utils.config`` 的各 ``load_syn_*_worker_config`` 中完成，
   不在 ``run.py`` 内重复解析 ``ConfigParser`` 字段。
 """

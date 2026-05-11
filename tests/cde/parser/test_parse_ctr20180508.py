@@ -12,7 +12,7 @@ project_root = Path(__file__).resolve().parent.parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from apps.cde.utils.page import parse_from_html  # noqa: E402, I001
+from apps.cde_trial.utils.page import parse_from_html  # noqa: E402, I001
 from common.file import get_file_content  # noqa: E402
 
 # 字段名到中文的映射
