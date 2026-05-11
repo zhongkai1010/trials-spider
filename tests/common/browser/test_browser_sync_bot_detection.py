@@ -5,11 +5,17 @@
 """
 
 import logging
+import sys
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from common.browser import BrowserConfig
-from common.browser_sync import create_browser, create_browser_context, create_browser_page
+_project_root = Path(__file__).resolve().parent.parent.parent.parent
+if str(_project_root) not in sys.path:
+    sys.path.insert(0, str(_project_root))
+
+from common.browser import BrowserConfig  # noqa: E402
+from common.browser_sync import create_browser, create_browser_context, create_browser_page  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
