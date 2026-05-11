@@ -74,12 +74,14 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
     mem = max(2, min(64, mem))
     plat = _ua_ch_platform_from_config(cfg)
     plat_ver = _ua_ch_platform_version_from_config(cfg)
-    full_ver = f"{major}.0.0.0"
+    full_ver = _chrome_full_version_from_config(cfg)
     nav_ua = json.dumps(_effective_user_agent(cfg))
     major_s = json.dumps(major)
     full_s = json.dumps(full_ver)
     plat_s = json.dumps(plat)
     plat_ver_s = json.dumps(plat_ver)
+    grease_major_s = json.dumps("99")
+    grease_full_s = json.dumps("99.0.0.0")
     gpu_vendor_s, gpu_device_s = _webgpu_mock_adapter_vendor_device_json(cfg)
 
     early = """
@@ -93,12 +95,12 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
     var brandsStatic = [
         { brand: 'Google Chrome', version: __MAJOR_S__ },
         { brand: 'Chromium', version: __MAJOR_S__ },
-        { brand: 'Not_A Brand', version: '24' }
+        { brand: 'Not_A Brand', version: __GREASE_MAJOR_S__ }
     ];
     var fullBrandList = [
         { brand: 'Google Chrome', version: __FULL_S__ },
         { brand: 'Chromium', version: __FULL_S__ },
-        { brand: 'Not_A Brand', version: '24.0.0.0' }
+        { brand: 'Not_A Brand', version: __GREASE_FULL_S__ }
     ];
     try {
         Object.defineProperty(navigator, 'userAgentData', {
@@ -108,8 +110,8 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
                     brands: brandsStatic,
                     mobile: false,
                     platform: __PLAT_S__,
-                    getHighEntropyValues: function() {
-                        return Promise.resolve({
+                    getHighEntropyValues: function(hints) {
+                        var full = {
                             architecture: 'x86',
                             bitness: '64',
                             brands: brandsStatic,
@@ -121,7 +123,29 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
                             uaFullVersion: __FULL_S__,
                             fullVersion: __FULL_S__,
                             wow64: false
-                        });
+                        };
+                        if (!hints || typeof hints[Symbol.iterator] !== 'function') {
+                            return Promise.resolve(full);
+                        }
+                        var arr = [];
+                        try {
+                            for (var it = hints[Symbol.iterator](), st; !(st = it.next()).done; ) {
+                                arr.push(st.value);
+                            }
+                        } catch (eh) {
+                            return Promise.resolve(full);
+                        }
+                        if (arr.length === 0) {
+                            return Promise.resolve(full);
+                        }
+                        var out = {};
+                        for (var i = 0; i < arr.length; i++) {
+                            var k = arr[i];
+                            if (Object.prototype.hasOwnProperty.call(full, k)) {
+                                out[k] = full[k];
+                            }
+                        }
+                        return Promise.resolve(out);
                     },
                     toJSON: function() {
                         return { brands: brandsStatic, mobile: false, platform: __PLAT_S__ };
@@ -223,6 +247,8 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
         .replace("__FULL_S__", full_s)
         .replace("__PLAT_S__", plat_s)
         .replace("__PLAT_VER_S__", plat_ver_s)
+        .replace("__GREASE_MAJOR_S__", grease_major_s)
+        .replace("__GREASE_FULL_S__", grease_full_s)
         .replace("__WEBGPU_VENDOR__", gpu_vendor_s)
         .replace("__WEBGPU_DEVICE__", gpu_device_s)
         .replace("__CORES__", str(cores))
@@ -244,6 +270,8 @@ CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT: Tuple[str, ...] = (
     "--enable-features=WebGPU",
     # 减轻部分 headless 字体/子资源差异 (与自动化站点隔离策略相关)
     "--disable-features=IsolateOrigins,site-per-process",
+    # 尝试弱化 Chrome UA reduction 与自动化组合下的异常 Client Hints 画像 (无效时 Chromium 会忽略未知项)
+    "--disable-features=UserAgentReduction",
 )
 
 DEFAULT_PAGE_HEADERS = {
@@ -269,6 +297,7 @@ class BrowserConfig:
     指纹相关字段与 CreepJS 类检测的常见红区说明见 ``tests/common/browser/creepjs.md``;
     若需模拟 Windows 11 的 Client Hints ``platformVersion=15``, 请在 ``os_platform`` 中显式包含
     ``windows 11`` 或 ``win11`` (默认 ``Windows NT 10.0; Win64; x64`` 对应 ``platformVersion`` 为 10.x).
+    ``browser_version`` 宜为四段式 (如 ``131.0.6778.86``), 以便 UA / ``userAgentData`` / CDP 元数据一致.
     """
 
     """是否无头模式运行浏览器"""
@@ -349,6 +378,25 @@ def _chrome_major_from_config(cfg: BrowserConfig) -> str:
     if parts and parts[0].isdigit():
         return parts[0]
     return "120"
+
+
+def _chrome_full_version_from_config(cfg: BrowserConfig) -> str:
+    """Chrome 四段完整版本, 优先 ``browser_version``, 次从 UA 的 ``Chrome/w.x.y.z`` 解析, 否则 ``major.0.0.0``."""
+    bv = (cfg.browser_version or "").strip()
+    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", bv):
+        return bv
+    ua = _effective_user_agent(cfg)
+    m = re.search(r"Chrome/(\d+\.\d+\.\d+\.\d+)", ua, re.IGNORECASE)
+    if m:
+        return m.group(1)
+    major = _chrome_major_from_config(cfg)
+    return f"{major}.0.0.0"
+
+
+def _cfg_implies_windows_11(cfg: BrowserConfig) -> bool:
+    """是否按配置模拟 Windows 11 (用于 platformVersion 与 GPU 桩档位)."""
+    o = (cfg.os_platform or "").lower()
+    return "windows 11" in o or "win11" in o
 
 
 def _coherent_device_memory_gb(cores: int, mem: int) -> int:
@@ -529,16 +577,27 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
     mem = max(2, min(64, mem))
     plat = _ua_ch_platform_from_config(cfg)
     plat_ver_s = json.dumps(_ua_ch_platform_version_from_config(cfg))
-    full_ver = f"{major}.0.0.0"
+    full_ver = _chrome_full_version_from_config(cfg)
     nav_ua = json.dumps(_effective_user_agent(cfg))
     major_s = json.dumps(major)
     full_s = json.dumps(full_ver)
     plat_s = json.dumps(plat)
+    grease_major_s = json.dumps("99")
+    grease_full_s = json.dumps("99.0.0.0")
     gpu_vendor_s, gpu_device_s = _webgpu_mock_adapter_vendor_device_json(cfg)
     body = r"""
 (function() {
     var root = typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this);
     if (!root.navigator) { return; }
+    try {
+        delete Object.getPrototypeOf(root.navigator).webdriver;
+    } catch (w00) {}
+    try {
+        delete root.navigator.webdriver;
+    } catch (w01) {}
+    try {
+        delete root.navigator.__proto__.webdriver;
+    } catch (w1) {}
     try {
         Object.defineProperty(root.navigator, 'webdriver', {
             get: function() { return false; },
@@ -546,9 +605,6 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
             enumerable: false
         });
     } catch (w0) {}
-    try {
-        delete root.navigator.__proto__.webdriver;
-    } catch (w1) {}
     try {
         Object.defineProperty(root.navigator, 'userAgent', {
             get: function() { return __NAV_UA__; },
@@ -558,12 +614,12 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
     var brandsStatic = [
         { brand: 'Google Chrome', version: __MAJOR_S__ },
         { brand: 'Chromium', version: __MAJOR_S__ },
-        { brand: 'Not_A Brand', version: '24' }
+        { brand: 'Not_A Brand', version: __GREASE_MAJOR_S__ }
     ];
     var fullBrandList = [
         { brand: 'Google Chrome', version: __FULL_S__ },
         { brand: 'Chromium', version: __FULL_S__ },
-        { brand: 'Not_A Brand', version: '24.0.0.0' }
+        { brand: 'Not_A Brand', version: __GREASE_FULL_S__ }
     ];
     try {
         Object.defineProperty(root.navigator, 'userAgentData', {
@@ -573,8 +629,8 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
                     brands: brandsStatic,
                     mobile: false,
                     platform: __PLAT_S__,
-                    getHighEntropyValues: function() {
-                        return Promise.resolve({
+                    getHighEntropyValues: function(hints) {
+                        var full = {
                             architecture: 'x86',
                             bitness: '64',
                             brands: brandsStatic,
@@ -586,7 +642,29 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
                             uaFullVersion: __FULL_S__,
                             fullVersion: __FULL_S__,
                             wow64: false
-                        });
+                        };
+                        if (!hints || typeof hints[Symbol.iterator] !== 'function') {
+                            return Promise.resolve(full);
+                        }
+                        var arr = [];
+                        try {
+                            for (var it = hints[Symbol.iterator](), st; !(st = it.next()).done; ) {
+                                arr.push(st.value);
+                            }
+                        } catch (eh) {
+                            return Promise.resolve(full);
+                        }
+                        if (arr.length === 0) {
+                            return Promise.resolve(full);
+                        }
+                        var out = {};
+                        for (var i = 0; i < arr.length; i++) {
+                            var k = arr[i];
+                            if (Object.prototype.hasOwnProperty.call(full, k)) {
+                                out[k] = full[k];
+                            }
+                        }
+                        return Promise.resolve(out);
                     },
                     toJSON: function() {
                         return { brands: brandsStatic, mobile: false, platform: __PLAT_S__ };
@@ -674,6 +752,8 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
         .replace("__FULL_S__", full_s)
         .replace("__PLAT_S__", plat_s)
         .replace("__PLAT_VER_S__", plat_ver_s)
+        .replace("__GREASE_MAJOR_S__", grease_major_s)
+        .replace("__GREASE_FULL_S__", grease_full_s)
         .replace("__WEBGPU_VENDOR__", gpu_vendor_s)
         .replace("__WEBGPU_DEVICE__", gpu_device_s)
         .replace("__CORES__", str(cores))
@@ -815,18 +895,19 @@ def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> Dict[str,
     """供 CDP ``Network.setUserAgentOverride`` 的参数 (camelCase 与 CDP JSON 一致)."""
     ua = _effective_user_agent(cfg)
     major = _chrome_major_from_config(cfg)
-    full_ver = f"{major}.0.0.0"
+    full_ver = _chrome_full_version_from_config(cfg)
+    grease_full = "99.0.0.0"
     plat = _ua_ch_platform_from_config(cfg)
     meta: Dict[str, Any] = {
         "brands": [
             {"brand": "Google Chrome", "version": major},
             {"brand": "Chromium", "version": major},
-            {"brand": "Not_A Brand", "version": "24"},
+            {"brand": "Not_A Brand", "version": "99"},
         ],
         "fullVersionList": [
             {"brand": "Google Chrome", "version": full_ver},
             {"brand": "Chromium", "version": full_ver},
-            {"brand": "Not_A Brand", "version": "24.0.0.0"},
+            {"brand": "Not_A Brand", "version": grease_full},
         ],
         "fullVersion": full_ver,
         "platform": plat,
@@ -843,14 +924,15 @@ def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> Dict[str,
 def chromium_client_hint_headers(cfg: BrowserConfig) -> Dict[str, str]:
     """与 UA 一致的 Client Hints 请求头, 用于 ``Browser.new_context(extra_http_headers=...)``."""
     major = _chrome_major_from_config(cfg)
-    full_ver = f"{major}.0.0.0"
+    full_ver = _chrome_full_version_from_config(cfg)
+    grease_full = "99.0.0.0"
     plat = _ua_ch_platform_from_config(cfg)
     plat_hdr = json.dumps(plat)
     pv = _ua_ch_platform_version_from_config(cfg)
     pv_hdr = json.dumps(pv)
-    sec_ch_ua = f'"Google Chrome";v="{major}", "Chromium";v="{major}", "Not_A Brand";v="24"'
+    sec_ch_ua = f'"Google Chrome";v="{major}", "Chromium";v="{major}", "Not_A Brand";v="99"'
     sec_ch_ua_full = (
-        f'"Google Chrome";v="{full_ver}", "Chromium";v="{full_ver}", "Not_A Brand";v="24.0.0.0"'
+        f'"Google Chrome";v="{full_ver}", "Chromium";v="{full_ver}", "Not_A Brand";v="{grease_full}"'
     )
     return {
         "Sec-CH-UA": sec_ch_ua,
@@ -874,6 +956,7 @@ def _ua_ch_platform_from_config(cfg: BrowserConfig) -> str:
 def _ua_ch_platform_version_from_config(cfg: BrowserConfig) -> str:
     """Client Hints / userAgentData.platformVersion, 与 UA 中 Windows 代际线索一致.
 
+    仅返回内核式单值 (如 ``10.0.0`` / ``15.0.0``), 不含发行代号或 ``|`` 范围串, 以免被判定为指纹库占位符.
     缓解 CreepJS 等将「UA 含 Windows NT 10.0」与「platformVersion=15 (Win11)」判为伪造的红标;
     仅在 os_platform 显式含 Win11 线索时使用 15.x, 否则对 Windows 使用 10.x.
     """
@@ -897,17 +980,20 @@ def _webgpu_mock_adapter_vendor_device_json(cfg: BrowserConfig) -> tuple[str, st
     plat = _ua_ch_platform_from_config(cfg)
     if plat == "Windows":
         vendor = "Google Inc. (Intel)"
-        device = (
-            "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
-        )
+        if _cfg_implies_windows_11(cfg):
+            device = (
+                "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
+            )
+        else:
+            device = (
+                "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)"
+            )
     elif plat == "macOS":
         vendor = "Google Inc. (Apple)"
         device = "ANGLE (Apple, Apple GPU, Metal 3)"
     else:
         vendor = "Google Inc. (Google)"
-        device = (
-            "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
-        )
+        device = "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)"
     return json.dumps(vendor), json.dumps(device)
 
 
@@ -938,13 +1024,15 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
         mem = 8
     mem = max(2, min(64, mem))
     plat = _ua_ch_platform_from_config(cfg)
-    full_ver = f"{major}.0.0.0"
+    full_ver = _chrome_full_version_from_config(cfg)
     nav_ua_js = json.dumps(_effective_user_agent(cfg))
 
     major_js = json.dumps(major)
     full_ver_js = json.dumps(full_ver)
     plat_js = json.dumps(plat)
     plat_ver_js = json.dumps(_ua_ch_platform_version_from_config(cfg))
+    grease_major_js = json.dumps("99")
+    grease_full_js = json.dumps("99.0.0.0")
     gpu_vendor_js, gpu_device_js = _webgpu_mock_adapter_vendor_device_json(cfg)
 
     # 占位符仅由本函数替换, 避免 f-string 与 JS 花括号冲突
@@ -1110,14 +1198,18 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
         }
     } catch (e5) {}
 
+    const GREASE_MAJOR = __GREASE_MAJOR__;
+    const GREASE_FULL_VERSION = __GREASE_FULL_VERSION__;
     const brandsStatic = [
         { brand: 'Google Chrome', version: CHROME_MAJOR },
         { brand: 'Chromium', version: CHROME_MAJOR },
-        { brand: 'Not_A Brand', version: '24' }
+        { brand: 'Not_A Brand', version: GREASE_MAJOR }
     ];
-    const fullBrandList = brandsStatic.map(function(b) {
-        return { brand: b.brand, version: UA_FULL_VERSION };
-    });
+    const fullBrandList = [
+        { brand: 'Google Chrome', version: UA_FULL_VERSION },
+        { brand: 'Chromium', version: UA_FULL_VERSION },
+        { brand: 'Not_A Brand', version: GREASE_FULL_VERSION }
+    ];
 
     try {
         const uadShim = {
@@ -1125,7 +1217,7 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
             mobile: false,
             platform: UACH_PLATFORM,
             getHighEntropyValues: function(hints) {
-                return Promise.resolve({
+                const full = {
                     architecture: 'x86',
                     bitness: '64',
                     brands: brandsStatic,
@@ -1137,7 +1229,29 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
                     uaFullVersion: UA_FULL_VERSION,
                     fullVersion: UA_FULL_VERSION,
                     wow64: false
-                });
+                };
+                if (!hints || typeof hints[Symbol.iterator] !== 'function') {
+                    return Promise.resolve(full);
+                }
+                const arr = [];
+                try {
+                    for (const it = hints[Symbol.iterator](), st; !(st = it.next()).done; ) {
+                        arr.push(st.value);
+                    }
+                } catch (eh) {
+                    return Promise.resolve(full);
+                }
+                if (arr.length === 0) {
+                    return Promise.resolve(full);
+                }
+                const out = {};
+                for (let i = 0; i < arr.length; i++) {
+                    const k = arr[i];
+                    if (Object.prototype.hasOwnProperty.call(full, k)) {
+                        out[k] = full[k];
+                    }
+                }
+                return Promise.resolve(out);
             },
             toJSON: function() {
                 return { brands: brandsStatic, mobile: false, platform: UACH_PLATFORM };
@@ -1316,6 +1430,10 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
         "__UACH_PLATFORM__", plat_js
     ).replace(
         "__PLAT_VER_S__", plat_ver_js
+    ).replace(
+        "__GREASE_MAJOR__", grease_major_js
+    ).replace(
+        "__GREASE_FULL_VERSION__", grease_full_js
     ).replace(
         "__WEBGPU_VENDOR__", gpu_vendor_js
     ).replace(

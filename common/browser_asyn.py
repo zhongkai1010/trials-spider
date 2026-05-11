@@ -137,6 +137,7 @@ async def create_browser_context(
     normalize_browser_hardware_fields(browser_config)
     context_options: Dict[str, Any] = {
         "viewport": {"width": browser_config.viewport_width, "height": browser_config.viewport_height},
+        "device_scale_factor": 1,
         "user_agent": browser_config.user_agent,
         "locale": browser_config.locale,
         "timezone_id": browser_config.timezone,
