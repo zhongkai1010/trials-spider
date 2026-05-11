@@ -1,7 +1,7 @@
-"""使用 common.browser_sync 打开 BrowserScan 机器人检测页面的测试.
+"""使用 common.browser_sync 在有头模式下打开 CreepJS 并保存页面 HTML.
 
-验证 sync_playwright + create_browser/create_browser_context/create_browser_page
-能正常打开 https://www.browserscan.net/zh/bot-detection 并加载页面.
+将渲染后的 DOM 写入 ``tests/common/browser/creepjs_page_snapshot.html``,
+供离线查看或 diff; 终端按 **Enter** 后关闭浏览器并退出 (非 pytest 断言用例, 需显式运行脚本).
 """
 
 import logging
@@ -20,34 +20,39 @@ from common.browser_sync import create_browser, create_browser_context, create_b
 logger = logging.getLogger(__name__)
 
 BOT_DETECTION_URL = "https://abrahamjuliot.github.io/creepjs/"
-PAGE_TIMEOUT_MS = 30000
+PAGE_TIMEOUT_MS = 120_000
+SAVED_HTML_NAME = "creepjs_page_snapshot.html"
 
 
-def test_browser_sync_open_bot_detection():
-    """使用 browser_sync 打开机器人检测页面 (有头模式, 不关闭)."""
+def test_browser_sync_open_bot_detection() -> None:
+    """有头打开 CreepJS, 保存 HTML 后等待终端 Enter 再关闭浏览器."""
+    _here = Path(__file__).resolve().parent
+    out_path = _here / SAVED_HTML_NAME
+
     config = BrowserConfig(
         headless=False,
-        slow_mo=0,
         page_timeout=PAGE_TIMEOUT_MS,
-        user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        geolocation={"latitude": 39.90872, "longitude": 116.39749},
-        permissions=["geolocation"],
-        os_platform="Windows NT 10.0; Win64; x64",
-        browser_version="120.0.0.0",
-        locale="zh-CN",
-        timezone="Asia/Shanghai",
-        viewport_width=1920,
-        viewport_height=1080,
     )
     with sync_playwright() as playwright:
         browser = create_browser(playwright, config)
-        context = create_browser_context(browser, config)
-        page = create_browser_page(context)
-        page.goto(BOT_DETECTION_URL, timeout=config.page_timeout)
-        page.wait_for_load_state("domcontentloaded", timeout=PAGE_TIMEOUT_MS)
-        page.wait_for_load_state("networkidle", timeout=PAGE_TIMEOUT_MS)
-        logger.info("页面与所有连接已加载完成")
-        input("按 Enter 关闭浏览器...")
+        try:
+            context = create_browser_context(browser, config)
+            page = create_browser_page(context)
+            page.goto(BOT_DETECTION_URL, timeout=config.page_timeout)
+            page.wait_for_load_state("domcontentloaded", timeout=PAGE_TIMEOUT_MS)
+            try:
+                page.wait_for_load_state("networkidle", timeout=PAGE_TIMEOUT_MS)
+            except Exception:
+                logger.warning("networkidle 超时, 仍保存当前 DOM")
+            html = page.content()
+            out_path.write_text(html, encoding="utf-8")
+            logger.info("已保存页面 HTML (%d 字节): %s", len(html.encode("utf-8")), out_path)
+        finally:
+            try:
+                input("按 Enter 关闭浏览器并退出...")
+            except EOFError:
+                pass
+            browser.close()
 
 
 if __name__ == "__main__":

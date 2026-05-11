@@ -1,10 +1,12 @@
 # 与 common.browser 中 create_browser_context 的 add_init_script 一致
+# region 导入与依赖
+import asyncio
+import json
 import logging
+import re
 from configparser import ConfigParser
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
-
-from playwright.sync_api import Browser, BrowserContext, Page
+from typing import Any, Dict, List, Optional, Tuple
 
 from common.constants import (
     BROWSER_HEADLESS,
@@ -20,182 +22,25 @@ from common.constants import (
     BROWSER_VIEWPORT_WIDTH,
 )
 
-ANTIDETECT_INIT_SCRIPT = """
-// ============ WebDriver 反检测脚本 ============
-// 注意：这个脚本在 CDP 注入之后执行，作为双重保护
+# endregion
 
-// 1. 移除 webdriver 标识（关键：必须设置为 false，不能是 undefined）
-const webdriverDesc = Object.getOwnPropertyDescriptor(navigator, 'webdriver');
-if (!webdriverDesc || webdriverDesc.get) {
-    Object.defineProperty(navigator, 'webdriver', {
-        get: () => false,
-        configurable: true,
-        enumerable: false
-    });
-}
-
-// 2. 删除 webdriver 属性（多种方式）
-try {
-    delete navigator.__proto__.webdriver;
-    delete navigator.webdriver;
-    if (window.navigator) {
-        delete window.navigator.webdriver;
-    }
-} catch (e) {}
-
-// 3. 防止通过 Object.prototype 检测
-Object.defineProperty(Object.prototype, '__webdriver', {
-    get: () => false,
-    configurable: true,
-    enumerable: false
-});
-
-// 4. 修改 window.navigator.webdriver（如果存在）
-if (window.navigator.webdriver !== undefined) {
-    delete window.navigator.webdriver;
-}
-
-// 5. 删除 __webdriver_evaluate, __selenium_unwrapped, __webdriver_script_fn 等特征
-Object.keys(window).forEach(key => {
-    if (key.toLowerCase().includes('selenium') ||
-        key.toLowerCase().includes('webdriver') ||
-        key.toLowerCase().includes('driver')) {
-        try {
-            delete window[key];
-        } catch (e) {}
-    }
-});
-
-// 6. 修改 Chrome 对象（添加完整的 chrome 对象）
-window.chrome = {
-    runtime: {},
-    loadTimes: function() {
-        return {
-            commitLoadTime: Date.now() / 1000,
-            connectionInfo: 'http/1.1',
-            finishDocumentLoadTime: Date.now() / 1000,
-            finishLoadTime: Date.now() / 1000,
-            firstPaintAfterLoadTime: 0,
-            firstPaintTime: Date.now() / 1000,
-            navigationType: 'Other',
-            npnNegotiatedProtocol: 'unknown',
-            requestTime: Date.now() / 1000,
-            startLoadTime: Date.now() / 1000,
-            wasAlternateProtocolAvailable: false,
-            wasFetchedViaSpdy: false,
-            wasNpnNegotiated: false
-        };
-    },
-    csi: function() {
-        return {
-            startE: Date.now(),
-            onloadT: Date.now(),
-            pageT: Date.now(),
-            tran: 15
-        };
-    },
-    app: { isInstalled: false }
-};
-
-// 7. 修改 permissions（处理 Notification）
-const originalQuery = window.navigator.permissions.query;
-window.navigator.permissions.query = (parameters) => {
-    if (parameters.name === 'notifications') {
-        if (typeof window.Notification !== 'undefined') {
-            return Promise.resolve({ state: window.Notification.permission || 'default' });
-        }
-        return Promise.resolve({ state: 'default' });
-    }
-    return originalQuery(parameters);
-};
-
-// 9. 修改 navigator.languages
-Object.defineProperty(navigator, 'languages', {
-    get: () => ['zh-CN', 'zh', 'en', 'en-US'],
-    configurable: true
-});
-
-// 9a. 修改 navigator.plugins
-Object.defineProperty(navigator, 'plugins', {
-    get: () => [1, 2, 3, 4, 5],
-    configurable: true,
-    enumerable: true
-});
-
-// 10. 防止通过 document.$cdc_ 或 document.$chrome_asyncScriptInfo 检测
-Object.defineProperty(document, '$cdc_', { get: () => undefined, configurable: true });
-Object.defineProperty(document, '$chrome_asyncScriptInfo', { get: () => undefined, configurable: true });
-
-// 11. 防止通过 window.navigator.driver 检测
-if (window.navigator.driver) {
-    delete window.navigator.driver;
-}
-
-// 12. 再次确认 webdriver 为 false
-Object.defineProperty(navigator, 'webdriver', {
-    get: () => false,
-    configurable: true,
-    enumerable: false,
-    writable: false
-});
-
-// 13. 重写 Object.getOwnPropertyDescriptor 来隐藏 webdriver 的描述符
-const originalGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-Object.getOwnPropertyDescriptor = function(obj, prop) {
-    if (obj === navigator && (prop === 'webdriver' || prop === 'WebDriver')) {
-        return { value: false, writable: false, enumerable: false, configurable: true };
-    }
-    return originalGetOwnPropertyDescriptor.call(this, obj, prop);
-};
-
-// 14. 重写 Object.getOwnPropertyNames 来隐藏 webdriver
-const originalGetOwnPropertyNames = Object.getOwnPropertyNames;
-Object.getOwnPropertyNames = function(obj) {
-    const names = originalGetOwnPropertyNames.call(this, obj);
-    if (obj === navigator) {
-        return names.filter(name => name !== 'webdriver' && name !== 'WebDriver');
-    }
-    return names;
-};
-
-// 15. 重写 Object.keys 来隐藏 webdriver
-const originalKeys = Object.keys;
-Object.keys = function(obj) {
-    const keys = originalKeys.call(this, obj);
-    if (obj === navigator) {
-        return keys.filter(key => key !== 'webdriver' && key !== 'WebDriver');
-    }
-    return keys;
-};
-
-// 16. 防止通过 'webDriver' (驼峰命名) 检测
-if ('webDriver' in navigator) {
-    Object.defineProperty(navigator, 'webDriver', { get: () => false, configurable: true, enumerable: false });
-}
-// 17. 防止通过 'WebDriver' 检测
-if ('WebDriver' in navigator) {
-    Object.defineProperty(navigator, 'WebDriver', { get: () => false, configurable: true, enumerable: false });
-}
-"""
-
-# CDP 层级注入脚本（Page.addScriptToEvaluateOnNewDocument 的 source），在 JS 执行前注入
+# region CDP 静态脚本与 build_antidetect_cdp_evaluate_script
 ANTIDETECT_CDP_SCRIPT = """
-// CDP 层级注入 - 最高优先级，在 JavaScript 执行前
+// CDP 层级注入脚本（Page.addScriptToEvaluateOnNewDocument 的 source），在 JS 执行前注入
 (function() {
-    // 立即移除 webdriver
-    Object.defineProperty(navigator, 'webdriver', {
-        get: () => false,
-        configurable: true,
-        enumerable: false
-    });
-    
-    // 删除所有相关属性
     try {
-        delete navigator.__proto__.webdriver;
+        delete Object.getPrototypeOf(navigator).webdriver;
+    } catch (e0) {}
+    try {
         delete navigator.webdriver;
-    } catch(e) {}
-    
-    // 防止通过 document 检测
+    } catch (e1) {}
+    try {
+        Object.defineProperty(navigator, 'webdriver', {
+            get: function() { return false; },
+            configurable: true,
+            enumerable: false
+        });
+    } catch (e2) {}
     Object.defineProperty(document, '$cdc_', {
         get: () => undefined,
         configurable: true
@@ -207,7 +52,200 @@ ANTIDETECT_CDP_SCRIPT = """
 })();
 """
 
-# 页面默认请求头（与常见浏览器一致）
+
+def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
+    """供 CDP ``Page.addScriptToEvaluateOnNewDocument``, 在页面最早阶段覆盖 UA / UA-CH / 硬件 / GPU.
+
+    Chromium 上 ``navigator.userAgentData`` 常在 init_script 阶段已不可改, 故与 webdriver 同走 CDP 注入.
+    """
+    normalize_browser_hardware_fields(cfg)
+    major = _chrome_major_from_config(cfg)
+    if not major.isdigit():
+        major = "120"
+    try:
+        cores = int(cfg.hardware_concurrency)
+    except (TypeError, ValueError):
+        cores = 8
+    cores = max(1, min(256, cores))
+    try:
+        mem = int(cfg.device_memory_gb)
+    except (TypeError, ValueError):
+        mem = 8
+    mem = max(2, min(64, mem))
+    plat = _ua_ch_platform_from_config(cfg)
+    plat_ver = _ua_ch_platform_version_from_config(cfg)
+    full_ver = f"{major}.0.0.0"
+    nav_ua = json.dumps(_effective_user_agent(cfg))
+    major_s = json.dumps(major)
+    full_s = json.dumps(full_ver)
+    plat_s = json.dumps(plat)
+    plat_ver_s = json.dumps(plat_ver)
+    gpu_vendor_s, gpu_device_s = _webgpu_mock_adapter_vendor_device_json(cfg)
+
+    early = """
+(function() {
+    try {
+        Object.defineProperty(navigator, 'userAgent', {
+            get: function() { return __NAV_UA__; },
+            configurable: true
+        });
+    } catch (e0) {}
+    var brandsStatic = [
+        { brand: 'Google Chrome', version: __MAJOR_S__ },
+        { brand: 'Chromium', version: __MAJOR_S__ },
+        { brand: 'Not_A Brand', version: '24' }
+    ];
+    var fullBrandList = [
+        { brand: 'Google Chrome', version: __FULL_S__ },
+        { brand: 'Chromium', version: __FULL_S__ },
+        { brand: 'Not_A Brand', version: '24.0.0.0' }
+    ];
+    try {
+        Object.defineProperty(navigator, 'userAgentData', {
+            configurable: true,
+            get: function() {
+                return {
+                    brands: brandsStatic,
+                    mobile: false,
+                    platform: __PLAT_S__,
+                    getHighEntropyValues: function() {
+                        return Promise.resolve({
+                            architecture: 'x86',
+                            bitness: '64',
+                            brands: brandsStatic,
+                            fullVersionList: fullBrandList,
+                            formFactors: ['Desktop'],
+                            model: '',
+                            platform: __PLAT_S__,
+                            platformVersion: __PLAT_VER_S__,
+                            uaFullVersion: __FULL_S__,
+                            fullVersion: __FULL_S__,
+                            wow64: false
+                        });
+                    },
+                    toJSON: function() {
+                        return { brands: brandsStatic, mobile: false, platform: __PLAT_S__ };
+                    }
+                };
+            }
+        });
+    } catch (e1) {}
+    try {
+        Object.defineProperty(Object.getPrototypeOf(navigator), 'hardwareConcurrency', {
+            get: function() { return __CORES__; },
+            configurable: true
+        });
+    } catch (e2) {}
+    try {
+        Object.defineProperty(Object.getPrototypeOf(navigator), 'deviceMemory', {
+            get: function() { return __MEM__; },
+            configurable: true
+        });
+    } catch (e3) {}
+    setTimeout(function() {
+        try {
+            Object.defineProperty(Object.getPrototypeOf(navigator), 'hardwareConcurrency', {
+                get: function() { return __CORES__; },
+                configurable: true
+            });
+        } catch (s1) {}
+        try {
+            Object.defineProperty(Object.getPrototypeOf(navigator), 'deviceMemory', {
+                get: function() { return __MEM__; },
+                configurable: true
+            });
+        } catch (s2) {}
+    }, 0);
+    function trialsSpiderPatchHwAfterBlink() {
+        try {
+            Object.defineProperty(Object.getPrototypeOf(navigator), 'hardwareConcurrency', {
+                get: function() { return __CORES__; },
+                configurable: true
+            });
+        } catch (h1) {}
+        try {
+            Object.defineProperty(Object.getPrototypeOf(navigator), 'deviceMemory', {
+                get: function() { return __MEM__; },
+                configurable: true
+            });
+        } catch (h2) {}
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', trialsSpiderPatchHwAfterBlink);
+    } else {
+        trialsSpiderPatchHwAfterBlink();
+    }
+    try {
+        if (typeof window.GPU === 'undefined') {
+            window.GPU = function GPU() {};
+        }
+        try { delete Navigator.prototype.gpu; } catch (d0) {}
+        try { delete navigator.gpu; } catch (dg) {}
+        var lim = { maxTextureDimension2D: 8192, maxTextureDimension1D: 8192, maxBindGroups: 4 };
+        var feat = new Set(['depth-clip-control', 'texture-compression-bc']);
+        var ad = {
+            isFallbackAdapter: false,
+            features: feat,
+            limits: lim,
+            requestAdapterInfo: function() {
+                return Promise.resolve({
+                    vendor: __WEBGPU_VENDOR__,
+                    architecture: 'x86_64',
+                    device: __WEBGPU_DEVICE__,
+                    description: ''
+                });
+            },
+            requestDevice: function() {
+                return Promise.resolve({
+                    features: new Set(),
+                    limits: lim,
+                    lost: new Promise(function() {}),
+                    queue: { submit: function() {}, onSubmittedWorkDone: function() { return Promise.resolve(); } },
+                    destroy: function() {}
+                });
+            }
+        };
+        var gpuIface = {
+            wgslLanguageFeatures: new Set(['readonly_and_readwrite_storage_textures']),
+            getPreferredCanvasFormat: function() { return 'bgra8unorm'; },
+            requestAdapter: function() { return Promise.resolve(ad); }
+        };
+        Object.defineProperty(Navigator.prototype, 'gpu', {
+            configurable: true,
+            get: function() { return gpuIface; }
+        });
+    } catch (e4) {}
+})();
+"""
+    early = (
+        early.replace("__NAV_UA__", nav_ua)
+        .replace("__MAJOR_S__", major_s)
+        .replace("__FULL_S__", full_s)
+        .replace("__PLAT_S__", plat_s)
+        .replace("__PLAT_VER_S__", plat_ver_s)
+        .replace("__WEBGPU_VENDOR__", gpu_vendor_s)
+        .replace("__WEBGPU_DEVICE__", gpu_device_s)
+        .replace("__CORES__", str(cores))
+        .replace("__MEM__", str(mem))
+    )
+    return ANTIDETECT_CDP_SCRIPT.strip() + "\n" + early
+
+
+# endregion
+
+# region Chromium 启动参数与默认 HTTP 请求头
+# Playwright 默认会带 ``--enable-automation``, 促使 ``navigator.webdriver === true`` 等自动化标记;
+# 从默认启动参数中排除后, 再结合 init/CDP 脚本, 更易使 CreepJS ``webDriverIsOn`` 等为 false (仍受 CDP 管道等影响).
+CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS: Tuple[str, ...] = ("--enable-automation",)
+
+# Chromium 启动附加参数: WebGPU、headless 字体/站点隔离等指纹相关缓解
+CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT: Tuple[str, ...] = (
+    "--enable-unsafe-webgpu",
+    "--enable-features=WebGPU",
+    # 减轻部分 headless 字体/子资源差异 (与自动化站点隔离策略相关)
+    "--disable-features=IsolateOrigins,site-per-process",
+)
+
 DEFAULT_PAGE_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
@@ -221,10 +259,17 @@ DEFAULT_PAGE_HEADERS = {
     "Sec-Fetch-User": "?1",
 }
 
+# endregion
 
+# region BrowserConfig 数据类
 @dataclass
 class BrowserConfig:
-    """浏览器配置"""
+    """浏览器配置.
+
+    指纹相关字段与 CreepJS 类检测的常见红区说明见 ``tests/common/browser/creepjs.md``;
+    若需模拟 Windows 11 的 Client Hints ``platformVersion=15``, 请在 ``os_platform`` 中显式包含
+    ``windows 11`` 或 ``win11`` (默认 ``Windows NT 10.0; Win64; x64`` 对应 ``platformVersion`` 为 10.x).
+    """
 
     """是否无头模式运行浏览器"""
     headless: bool = True
@@ -256,10 +301,17 @@ class BrowserConfig:
     """浏览器版本"""
     browser_version: str = "120.0.0.0"
 
-    """用户代理"""
+    """用户代理（默认与 os_platform / browser_version 默认值一致）"""
     user_agent: str = (
-        f"Mozilla/5.0 ({os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{browser_version} Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/120.0.0.0 Safari/537.36"
     )
+
+    """逻辑 CPU 数, 与 device_memory_gb 搭配宜合理 (如 8 核 + 8GB)"""
+    hardware_concurrency: int = 8
+
+    """Chrome navigator.deviceMemory 档位 (GB 整数, 常见 8)"""
+    device_memory_gb: int = 8
 
     """地理位置信息"""
     geolocation: Optional[Dict[str, Any]] = None
@@ -268,6 +320,1099 @@ class BrowserConfig:
     ignore_https_errors: bool = False
 
 
+# endregion
+
+# region UA / Chrome 主版本 / 内存与核数辅助函数
+def _effective_user_agent(cfg: BrowserConfig) -> str:
+    """返回非空 UA: 优先 cfg.user_agent, 否则按 browser_version 拼 Chrome UA."""
+    ua = (cfg.user_agent or "").strip()
+    if ua:
+        return ua
+    bv = (cfg.browser_version or "120.0.0.0").strip()
+    return (
+        f"Mozilla/5.0 ({cfg.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{bv} Safari/537.36"
+    )
+
+
+def _chrome_major_from_user_agent(ua: str) -> str:
+    """从 UA 字符串解析 Chrome 主版本, 无则返回空串."""
+    m = re.search(r"Chrome/(\d+)", (ua or "").strip(), re.IGNORECASE)
+    return m.group(1) if m else ""
+
+
+def _chrome_major_from_config(cfg: BrowserConfig) -> str:
+    """从有效 UA 或 browser_version 解析 Chrome 主版本号 (数字字符串)。"""
+    m = _chrome_major_from_user_agent(_effective_user_agent(cfg))
+    if m:
+        return m
+    parts = (cfg.browser_version or "120.0.0.0").strip().split(".")
+    if parts and parts[0].isdigit():
+        return parts[0]
+    return "120"
+
+
+def _coherent_device_memory_gb(cores: int, mem: int) -> int:
+    """拉高 deviceMemory 下限, 避免高核数配过低内存 (如 20 核 + 8GB)."""
+    cores = max(1, min(256, cores))
+    mem = max(2, min(64, mem))
+    if cores >= 24:
+        floor = 32
+    elif cores >= 20:
+        floor = 32
+    elif cores >= 16:
+        floor = 16
+    elif cores >= 12:
+        floor = 16
+    elif cores >= 8:
+        floor = 8
+    else:
+        floor = 4
+    return max(mem, floor)
+
+
+def _plausible_core_cap_for_memory_gb(mem_gb: int) -> int:
+    """按常见整机配置限制逻辑核上限, 避免「多核 + 低内存」组合 (Cloudflare 等会直接判假)."""
+    mem_gb = max(2, min(64, int(mem_gb)))
+    if mem_gb <= 4:
+        return 4
+    if mem_gb <= 8:
+        return 8
+    if mem_gb <= 16:
+        return 16
+    if mem_gb <= 32:
+        return 24
+    return 32
+
+
+# endregion
+
+# region 硬件归一、主线程/Worker 指纹与 Service Worker 挂钩
+def normalize_browser_hardware_fields(cfg: BrowserConfig) -> None:
+    """原地修正 CPU / 内存档位, 使配置自洽 (与脚本内 HW 占位一致).
+
+    先按声明内存限制核数, 再按核数抬高内存下限, 最后再按新内存收紧核数.
+    """
+    try:
+        c = int(cfg.hardware_concurrency)
+    except (TypeError, ValueError):
+        c = 8
+    try:
+        m = int(cfg.device_memory_gb)
+    except (TypeError, ValueError):
+        m = 8
+    c = max(1, min(256, c))
+    m = max(2, min(64, m))
+    c = min(c, _plausible_core_cap_for_memory_gb(m))
+    m = _coherent_device_memory_gb(c, m)
+    c = min(c, _plausible_core_cap_for_memory_gb(m))
+    cfg.hardware_concurrency = c
+    cfg.device_memory_gb = m
+
+
+def _browser_type_name_is_chromium(browser: Any) -> bool:
+    return getattr(getattr(browser, "browser_type", None), "name", "") == "chromium"
+
+
+def build_chromium_navigator_hardware_patch_evaluate_source(cfg: BrowserConfig) -> str:
+    """生成可在主世界 ``page.evaluate`` 执行的硬件补丁脚本.
+
+    Chromium 可能在文档生命周期内再次写回 ``Navigator.prototype.hardwareConcurrency``;
+    CDP / init 阶段对原型链的修改不一定持久, 故在每次 ``domcontentloaded`` 后由 Playwright 再执行一次.
+
+    Args:
+        cfg: 浏览器配置; 本函数会原地 ``normalize_browser_hardware_fields``.
+
+    Returns:
+        无参数、立即执行的 IIFE 源码字符串.
+    """
+    normalize_browser_hardware_fields(cfg)
+    try:
+        cores = int(cfg.hardware_concurrency)
+    except (TypeError, ValueError):
+        cores = 8
+    cores = max(1, min(256, cores))
+    try:
+        mem = int(cfg.device_memory_gb)
+    except (TypeError, ValueError):
+        mem = 8
+    mem = max(2, min(64, mem))
+    return f"""(() => {{
+  const _cores = {cores};
+  const _mem = {mem};
+  const np = Object.getPrototypeOf(navigator);
+  try {{
+    Object.defineProperty(np, "hardwareConcurrency", {{ get: () => _cores, configurable: true }});
+  }} catch (e0) {{}}
+  try {{
+    Object.defineProperty(np, "deviceMemory", {{ get: () => _mem, configurable: true }});
+  }} catch (e1) {{}}
+}})();"""
+
+
+def wire_chromium_navigator_hardware_patch_listeners_sync(
+    page: Any,
+    browser: Any,
+    browser_config: BrowserConfig,
+) -> None:
+    """Chromium 系: 注册 ``domcontentloaded`` 后同步 ``evaluate`` 硬件补丁, 并立即对当前文档执行一次.
+
+    Args:
+        page: Playwright 同步 ``Page``.
+        browser: 所属 ``Browser``; 非 chromium 时不注册.
+        browser_config: 与上下文一致的 ``BrowserConfig``.
+    """
+    if not _browser_type_name_is_chromium(browser):
+        return
+    if getattr(page, "_trials_spider_hw_patch_wired", False):
+        return
+    setattr(page, "_trials_spider_hw_patch_wired", True)
+    js = build_chromium_navigator_hardware_patch_evaluate_source(browser_config)
+
+    def _patch_hw(_: Any = None) -> None:
+        try:
+            page.evaluate(js)
+        except Exception:
+            pass
+
+    page.on("domcontentloaded", _patch_hw)
+    _patch_hw()
+
+
+async def wire_chromium_navigator_hardware_patch_listeners_async(
+    page: Any,
+    browser: Any,
+    browser_config: BrowserConfig,
+) -> None:
+    """Chromium 系: 异步 API 下与 ``wire_chromium_navigator_hardware_patch_listeners_sync`` 等价."""
+    if not _browser_type_name_is_chromium(browser):
+        return
+    if getattr(page, "_trials_spider_hw_patch_wired", False):
+        return
+    setattr(page, "_trials_spider_hw_patch_wired", True)
+    js = build_chromium_navigator_hardware_patch_evaluate_source(browser_config)
+
+    async def _patch_hw(_: Any = None) -> None:
+        try:
+            await page.evaluate(js)
+        except Exception:
+            pass
+
+    page.on("domcontentloaded", _patch_hw)
+    await _patch_hw()
+
+
+def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -> str:
+    """生成在 Dedicated Worker / Service Worker 内 ``evaluate`` 的补丁脚本.
+
+    无 ``window`` / ``document``, 仅 ``globalThis`` + ``navigator``, 与主文档 UA / UA-CH / 硬件 / WebGPU 桩对齐,
+    避免 CreepJS 等库在 Worker 内仍读到 HeadlessChrome 与真实 hardwareConcurrency.
+
+    Args:
+        cfg: 浏览器配置; 会原地 ``normalize_browser_hardware_fields``.
+
+    Returns:
+        立即执行的 IIFE 源码 (无外层引号).
+    """
+    normalize_browser_hardware_fields(cfg)
+    major = _chrome_major_from_config(cfg)
+    if not major.isdigit():
+        major = "120"
+    try:
+        cores = int(cfg.hardware_concurrency)
+    except (TypeError, ValueError):
+        cores = 8
+    cores = max(1, min(256, cores))
+    try:
+        mem = int(cfg.device_memory_gb)
+    except (TypeError, ValueError):
+        mem = 8
+    mem = max(2, min(64, mem))
+    plat = _ua_ch_platform_from_config(cfg)
+    plat_ver_s = json.dumps(_ua_ch_platform_version_from_config(cfg))
+    full_ver = f"{major}.0.0.0"
+    nav_ua = json.dumps(_effective_user_agent(cfg))
+    major_s = json.dumps(major)
+    full_s = json.dumps(full_ver)
+    plat_s = json.dumps(plat)
+    gpu_vendor_s, gpu_device_s = _webgpu_mock_adapter_vendor_device_json(cfg)
+    body = r"""
+(function() {
+    var root = typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this);
+    if (!root.navigator) { return; }
+    try {
+        Object.defineProperty(root.navigator, 'webdriver', {
+            get: function() { return false; },
+            configurable: true,
+            enumerable: false
+        });
+    } catch (w0) {}
+    try {
+        delete root.navigator.__proto__.webdriver;
+    } catch (w1) {}
+    try {
+        Object.defineProperty(root.navigator, 'userAgent', {
+            get: function() { return __NAV_UA__; },
+            configurable: true
+        });
+    } catch (w2) {}
+    var brandsStatic = [
+        { brand: 'Google Chrome', version: __MAJOR_S__ },
+        { brand: 'Chromium', version: __MAJOR_S__ },
+        { brand: 'Not_A Brand', version: '24' }
+    ];
+    var fullBrandList = [
+        { brand: 'Google Chrome', version: __FULL_S__ },
+        { brand: 'Chromium', version: __FULL_S__ },
+        { brand: 'Not_A Brand', version: '24.0.0.0' }
+    ];
+    try {
+        Object.defineProperty(root.navigator, 'userAgentData', {
+            configurable: true,
+            get: function() {
+                return {
+                    brands: brandsStatic,
+                    mobile: false,
+                    platform: __PLAT_S__,
+                    getHighEntropyValues: function() {
+                        return Promise.resolve({
+                            architecture: 'x86',
+                            bitness: '64',
+                            brands: brandsStatic,
+                            fullVersionList: fullBrandList,
+                            formFactors: ['Desktop'],
+                            model: '',
+                            platform: __PLAT_S__,
+                            platformVersion: __PLAT_VER_S__,
+                            uaFullVersion: __FULL_S__,
+                            fullVersion: __FULL_S__,
+                            wow64: false
+                        });
+                    },
+                    toJSON: function() {
+                        return { brands: brandsStatic, mobile: false, platform: __PLAT_S__ };
+                    }
+                };
+            }
+        });
+    } catch (w3) {}
+    try {
+        Object.defineProperty(Object.getPrototypeOf(root.navigator), 'hardwareConcurrency', {
+            get: function() { return __CORES__; },
+            configurable: true
+        });
+    } catch (w4) {}
+    try {
+        Object.defineProperty(Object.getPrototypeOf(root.navigator), 'deviceMemory', {
+            get: function() { return __MEM__; },
+            configurable: true
+        });
+    } catch (w5) {}
+    setTimeout(function() {
+        try {
+            Object.defineProperty(Object.getPrototypeOf(root.navigator), 'hardwareConcurrency', {
+                get: function() { return __CORES__; },
+                configurable: true
+            });
+        } catch (t1) {}
+        try {
+            Object.defineProperty(Object.getPrototypeOf(root.navigator), 'deviceMemory', {
+                get: function() { return __MEM__; },
+                configurable: true
+            });
+        } catch (t2) {}
+    }, 0);
+    try {
+        if (typeof root.GPU === 'undefined') {
+            root.GPU = function GPU() {};
+        }
+        try { delete Navigator.prototype.gpu; } catch (d1) {}
+        try { delete root.navigator.gpu; } catch (dg) {}
+        var lim = { maxTextureDimension2D: 8192, maxTextureDimension1D: 8192, maxBindGroups: 4 };
+        var feat = new Set(['depth-clip-control', 'texture-compression-bc']);
+        var ad = {
+            isFallbackAdapter: false,
+            features: feat,
+            limits: lim,
+            requestAdapterInfo: function() {
+                return Promise.resolve({
+                    vendor: __WEBGPU_VENDOR__,
+                    architecture: 'x86_64',
+                    device: __WEBGPU_DEVICE__,
+                    description: ''
+                });
+            },
+            requestDevice: function() {
+                return Promise.resolve({
+                    features: new Set(),
+                    limits: lim,
+                    lost: new Promise(function() {}),
+                    queue: { submit: function() {}, onSubmittedWorkDone: function() { return Promise.resolve(); } },
+                    destroy: function() {}
+                });
+            }
+        };
+        var gpuIface = {
+            wgslLanguageFeatures: new Set(['readonly_and_readwrite_storage_textures']),
+            getPreferredCanvasFormat: function() { return 'bgra8unorm'; },
+            requestAdapter: function() { return Promise.resolve(ad); }
+        };
+        Object.defineProperty(Navigator.prototype, 'gpu', {
+            configurable: true,
+            get: function() { return gpuIface; }
+        });
+    } catch (w6) {}
+    try {
+        if (typeof root.chrome === 'undefined') {
+            root.chrome = { runtime: {}, loadTimes: function() { return {}; }, csi: function() { return {}; }, app: {} };
+        }
+    } catch (w7) {}
+})();
+"""
+    return (
+        body.replace("__NAV_UA__", nav_ua)
+        .replace("__MAJOR_S__", major_s)
+        .replace("__FULL_S__", full_s)
+        .replace("__PLAT_S__", plat_s)
+        .replace("__PLAT_VER_S__", plat_ver_s)
+        .replace("__WEBGPU_VENDOR__", gpu_vendor_s)
+        .replace("__WEBGPU_DEVICE__", gpu_device_s)
+        .replace("__CORES__", str(cores))
+        .replace("__MEM__", str(mem))
+    )
+
+
+def inject_chromium_worker_fingerprint_sync(worker: Any, browser_config: BrowserConfig) -> None:
+    """在 Playwright Worker 对象上执行 Worker 域指纹补丁 (同步 API).
+
+    Args:
+        worker: ``playwright.sync_api.Worker``.
+        browser_config: 与主上下文一致的配置.
+    """
+    try:
+        src = build_chromium_worker_scope_antidetect_evaluate_source(browser_config)
+        worker.evaluate(src)
+    except Exception:
+        pass
+
+
+async def inject_chromium_worker_fingerprint_async(worker: Any, browser_config: BrowserConfig) -> None:
+    """异步 API 下与 ``inject_chromium_worker_fingerprint_sync`` 等价."""
+    try:
+        src = build_chromium_worker_scope_antidetect_evaluate_source(browser_config)
+        await worker.evaluate(src)
+    except Exception:
+        pass
+
+
+def register_chromium_context_serviceworker_fingerprint_sync(
+    context: Any,
+    browser: Any,
+    browser_config: BrowserConfig,
+) -> None:
+    """Chromium: 为 Service Worker 注册指纹注入, 并尝试处理已存在的 ``context.service_workers``."""
+    if not _browser_type_name_is_chromium(browser):
+        return
+    if getattr(context, "_trials_spider_sw_fingerprint_registered", False):
+        return
+    setattr(context, "_trials_spider_sw_fingerprint_registered", True)
+
+    def _on_sw(worker: Any) -> None:
+        inject_chromium_worker_fingerprint_sync(worker, browser_config)
+
+    context.on("serviceworker", _on_sw)
+    try:
+        for w in context.service_workers:
+            _on_sw(w)
+    except Exception:
+        pass
+
+
+def wire_chromium_page_dedicated_worker_fingerprint_sync(page: Any, browser_config: BrowserConfig) -> None:
+    """Chromium: 为页面后续创建的 Dedicated Worker 注册指纹注入."""
+    if getattr(page, "_trials_spider_dedicated_worker_wired", False):
+        return
+    setattr(page, "_trials_spider_dedicated_worker_wired", True)
+
+    def _on_worker(worker: Any) -> None:
+        inject_chromium_worker_fingerprint_sync(worker, browser_config)
+
+    page.on("worker", _on_worker)
+
+
+async def register_chromium_context_serviceworker_fingerprint_async(
+    context: Any,
+    browser: Any,
+    browser_config: BrowserConfig,
+) -> None:
+    """异步 API 下注册 Service Worker 指纹注入."""
+    if not _browser_type_name_is_chromium(browser):
+        return
+    if getattr(context, "_trials_spider_sw_fingerprint_registered", False):
+        return
+    setattr(context, "_trials_spider_sw_fingerprint_registered", True)
+
+    async def _on_sw(worker: Any) -> None:
+        await inject_chromium_worker_fingerprint_async(worker, browser_config)
+
+    def _schedule_sw(worker: Any) -> None:
+        asyncio.create_task(_on_sw(worker))
+
+    context.on("serviceworker", _schedule_sw)
+    try:
+        for w in context.service_workers:
+            await _on_sw(w)
+    except Exception:
+        pass
+
+
+async def wire_chromium_page_dedicated_worker_fingerprint_async(page: Any, browser_config: BrowserConfig) -> None:
+    """异步 API 下为 Dedicated Worker 注册指纹注入."""
+    if getattr(page, "_trials_spider_dedicated_worker_wired", False):
+        return
+    setattr(page, "_trials_spider_dedicated_worker_wired", True)
+
+    async def _on_worker(worker: Any) -> None:
+        await inject_chromium_worker_fingerprint_async(worker, browser_config)
+
+    def _schedule(worker: Any) -> None:
+        asyncio.create_task(_on_worker(worker))
+
+    page.on("worker", _schedule)
+
+
+# endregion
+
+# region Chromium UA 对齐与 Client Hints / UA-CH
+def align_browser_config_to_chromium_engine(browser: Any, cfg: BrowserConfig) -> None:
+    """Chromium 内核下将 cfg 的 UA / browser_version 与 Playwright 自带内核主版本对齐.
+
+    解决 config 写 Chrome/120 而引擎为 145 时, navigator 与 userAgentData 分裂的问题.
+    非 chromium (如 firefox) 不修改.
+    """
+    bt = getattr(getattr(browser, "browser_type", None), "name", "") or ""
+    if bt != "chromium":
+        return
+    raw = (getattr(browser, "version", None) or "").strip()
+    if not raw:
+        return
+    m = re.match(r"^(\d+)", raw)
+    pw_major = m.group(1) if m else ""
+    if not pw_major.isdigit():
+        return
+    cur = _chrome_major_from_config(cfg)
+    if cur == pw_major:
+        return
+    rest = (cfg.browser_version or "").split(".", 1)
+    tail = rest[1] if len(rest) > 1 else "0.0.0"
+    cfg.browser_version = f"{pw_major}.{tail}"
+    cfg.user_agent = (
+        f"Mozilla/5.0 ({cfg.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) "
+        f"Chrome/{cfg.browser_version} Safari/537.36"
+    )
+
+
+def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> Dict[str, Any]:
+    """供 CDP ``Network.setUserAgentOverride`` 的参数 (camelCase 与 CDP JSON 一致)."""
+    ua = _effective_user_agent(cfg)
+    major = _chrome_major_from_config(cfg)
+    full_ver = f"{major}.0.0.0"
+    plat = _ua_ch_platform_from_config(cfg)
+    meta: Dict[str, Any] = {
+        "brands": [
+            {"brand": "Google Chrome", "version": major},
+            {"brand": "Chromium", "version": major},
+            {"brand": "Not_A Brand", "version": "24"},
+        ],
+        "fullVersionList": [
+            {"brand": "Google Chrome", "version": full_ver},
+            {"brand": "Chromium", "version": full_ver},
+            {"brand": "Not_A Brand", "version": "24.0.0.0"},
+        ],
+        "fullVersion": full_ver,
+        "platform": plat,
+        "platformVersion": _ua_ch_platform_version_from_config(cfg),
+        "architecture": "x86",
+        "model": "",
+        "mobile": False,
+        "bitness": "64",
+        "wow64": False,
+    }
+    return {"userAgent": ua, "userAgentMetadata": meta}
+
+
+def chromium_client_hint_headers(cfg: BrowserConfig) -> Dict[str, str]:
+    """与 UA 一致的 Client Hints 请求头, 用于 ``Browser.new_context(extra_http_headers=...)``."""
+    major = _chrome_major_from_config(cfg)
+    full_ver = f"{major}.0.0.0"
+    plat = _ua_ch_platform_from_config(cfg)
+    plat_hdr = json.dumps(plat)
+    pv = _ua_ch_platform_version_from_config(cfg)
+    pv_hdr = json.dumps(pv)
+    sec_ch_ua = f'"Google Chrome";v="{major}", "Chromium";v="{major}", "Not_A Brand";v="24"'
+    sec_ch_ua_full = (
+        f'"Google Chrome";v="{full_ver}", "Chromium";v="{full_ver}", "Not_A Brand";v="24.0.0.0"'
+    )
+    return {
+        "Sec-CH-UA": sec_ch_ua,
+        "Sec-CH-UA-Mobile": "?0",
+        "Sec-CH-UA-Platform": plat_hdr,
+        "Sec-CH-UA-Platform-Version": pv_hdr,
+        "Sec-CH-UA-Full-Version-List": sec_ch_ua_full,
+    }
+
+
+def _ua_ch_platform_from_config(cfg: BrowserConfig) -> str:
+    """userAgentData.platform 用简短平台名."""
+    o = (cfg.os_platform or "").lower()
+    if "mac" in o:
+        return "macOS"
+    if "linux" in o:
+        return "Linux"
+    return "Windows"
+
+
+def _ua_ch_platform_version_from_config(cfg: BrowserConfig) -> str:
+    """Client Hints / userAgentData.platformVersion, 与 UA 中 Windows 代际线索一致.
+
+    缓解 CreepJS 等将「UA 含 Windows NT 10.0」与「platformVersion=15 (Win11)」判为伪造的红标;
+    仅在 os_platform 显式含 Win11 线索时使用 15.x, 否则对 Windows 使用 10.x.
+    """
+    o = (cfg.os_platform or "").lower()
+    if "mac" in o or "darwin" in o:
+        return "14.5.0"
+    if "linux" in o:
+        return "6.5.0"
+    if "windows 11" in o or "win11" in o:
+        return "15.0.0"
+    if "windows" in o or "win64" in o or "win32" in o:
+        return "10.0.0"
+    return "10.0.0"
+
+
+def _webgpu_mock_adapter_vendor_device_json(cfg: BrowserConfig) -> tuple[str, str]:
+    """WebGPU ``requestAdapterInfo`` 桩的 vendor / device JSON 字面量, 与 UA-CH 平台常见 ANGLE 画像对齐.
+
+    缓解 CreepJS 等将 WebGL 实机渲染器与 WebGPU 桩里 SwiftShader 文案交叉比对判假的问题.
+    """
+    plat = _ua_ch_platform_from_config(cfg)
+    if plat == "Windows":
+        vendor = "Google Inc. (Intel)"
+        device = (
+            "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        )
+    elif plat == "macOS":
+        vendor = "Google Inc. (Apple)"
+        device = "ANGLE (Apple, Apple GPU, Metal 3)"
+    else:
+        vendor = "Google Inc. (Google)"
+        device = (
+            "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+        )
+    return json.dumps(vendor), json.dumps(device)
+
+
+# endregion
+
+# region Init 指纹脚本与 ANTIDETECT_INIT_SCRIPT
+def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
+    """生成页面 init 脚本: WebDriver 隐藏 + 指纹补强 (plugins, UA-CH, 硬件, dnt/gpc, WebGPU 占位).
+
+    Args:
+        cfg: 浏览器配置, 用于对齐 Chrome 主版本与 hardwareConcurrency/deviceMemory.
+
+    Returns:
+        可传给 Playwright ``add_init_script`` 的完整 JS 源码字符串.
+    """
+    normalize_browser_hardware_fields(cfg)
+    major = _chrome_major_from_config(cfg)
+    if not major.isdigit():
+        major = "120"
+    try:
+        cores = int(cfg.hardware_concurrency)
+    except (TypeError, ValueError):
+        cores = 8
+    cores = max(1, min(256, cores))
+    try:
+        mem = int(cfg.device_memory_gb)
+    except (TypeError, ValueError):
+        mem = 8
+    mem = max(2, min(64, mem))
+    plat = _ua_ch_platform_from_config(cfg)
+    full_ver = f"{major}.0.0.0"
+    nav_ua_js = json.dumps(_effective_user_agent(cfg))
+
+    major_js = json.dumps(major)
+    full_ver_js = json.dumps(full_ver)
+    plat_js = json.dumps(plat)
+    plat_ver_js = json.dumps(_ua_ch_platform_version_from_config(cfg))
+    gpu_vendor_js, gpu_device_js = _webgpu_mock_adapter_vendor_device_json(cfg)
+
+    # 占位符仅由本函数替换, 避免 f-string 与 JS 花括号冲突
+    fingerprint = r"""
+// ---------- 指纹补强 (plugins / UA-CH / 硬件 / DNT / WebGPU) ----------
+(function() {
+    try {
+        Object.defineProperty(navigator, 'userAgent', {
+            get: function() { return __NAV_USER_AGENT__; },
+            configurable: true
+        });
+    } catch (uaLock) {}
+    const CHROME_MAJOR = __CHROME_MAJOR__;
+    const UA_FULL_VERSION = __UA_FULL_VERSION__;
+    const UACH_PLATFORM = __UACH_PLATFORM__;
+    const HW_CORES = __HW_CORES__;
+    const HW_MEM = __HW_MEM__;
+
+    function buildPluginMimeSurface() {
+        const pluginsData = [
+            { name: 'PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format',
+              mimeTypes: [{ type: 'application/pdf', description: 'Portable Document Format', suffixes: 'pdf' }] },
+            { name: 'Chrome PDF Plugin', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: 'Portable Document Format',
+              mimeTypes: [{ type: 'application/pdf', description: '', suffixes: 'pdf' }] },
+            { name: 'Chromium PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: '',
+              mimeTypes: [{ type: 'application/pdf', description: '', suffixes: 'pdf' }] },
+            { name: 'Native Client', filename: 'internal-nacl-plugin', description: '',
+              mimeTypes: [
+                { type: 'application/x-nacl', description: 'Native Client module', suffixes: '' },
+                { type: 'application/x-pnacl', description: 'Portable Native Client executable', suffixes: '' }
+              ] }
+        ];
+        const pluginInstances = [];
+        const mimeList = [];
+        pluginsData.forEach((pd) => {
+            const mimes = [];
+            pd.mimeTypes.forEach((md) => {
+                const mime = {
+                    type: md.type,
+                    description: md.description,
+                    suffixes: md.suffixes,
+                    enabledPlugin: null
+                };
+                mimes.push(mime);
+                mimeList.push(mime);
+            });
+            const plugin = {
+                name: pd.name,
+                filename: pd.filename,
+                description: pd.description,
+                length: mimes.length,
+                item: function(i) { return mimes[i] || null; },
+                namedItem: function() { return null; }
+            };
+            for (let i = 0; i < mimes.length; i++) {
+                plugin[i] = mimes[i];
+                mimes[i].enabledPlugin = plugin;
+            }
+            pluginInstances.push(plugin);
+        });
+        const pluginArray = [];
+        for (let i = 0; i < pluginInstances.length; i++) {
+            pluginArray[i] = pluginInstances[i];
+        }
+        pluginArray.length = pluginInstances.length;
+        pluginArray.item = function(i) { return pluginInstances[i] || null; };
+        pluginArray.namedItem = function(name) {
+            for (let j = 0; j < pluginInstances.length; j++) {
+                if (pluginInstances[j].name === name) { return pluginInstances[j]; }
+            }
+            return null;
+        };
+        pluginArray.refresh = function() {};
+        pluginArray[Symbol.iterator] = Array.prototype[Symbol.iterator];
+
+        const mimeTypeArray = [];
+        for (let i = 0; i < mimeList.length; i++) {
+            mimeTypeArray[i] = mimeList[i];
+        }
+        mimeTypeArray.length = mimeList.length;
+        mimeTypeArray.item = function(i) { return mimeList[i] || null; };
+        mimeTypeArray.namedItem = function(type) {
+            for (let j = 0; j < mimeList.length; j++) {
+                if (mimeList[j].type === type) { return mimeList[j]; }
+            }
+            return null;
+        };
+        mimeTypeArray[Symbol.iterator] = Array.prototype[Symbol.iterator];
+
+        if (typeof Plugin !== 'undefined' && Plugin.prototype) {
+            pluginInstances.forEach(function(p) {
+                try { Object.setPrototypeOf(p, Plugin.prototype); } catch (pe) {}
+            });
+        }
+        if (typeof MimeType !== 'undefined' && MimeType.prototype) {
+            mimeList.forEach(function(m) {
+                try { Object.setPrototypeOf(m, MimeType.prototype); } catch (me) {}
+            });
+        }
+        try {
+            if (typeof PluginArray !== 'undefined' && PluginArray.prototype) {
+                Object.setPrototypeOf(pluginArray, PluginArray.prototype);
+            }
+        } catch (pae) {}
+        try {
+            if (typeof MimeTypeArray !== 'undefined' && MimeTypeArray.prototype) {
+                Object.setPrototypeOf(mimeTypeArray, MimeTypeArray.prototype);
+            }
+        } catch (mae) {}
+
+        return { pluginArray: pluginArray, mimeTypeArray: mimeTypeArray };
+    }
+
+    const built = buildPluginMimeSurface();
+    Object.defineProperty(navigator, 'plugins', {
+        get: function() { return built.pluginArray; },
+        configurable: true,
+        enumerable: true
+    });
+    Object.defineProperty(navigator, 'mimeTypes', {
+        get: function() { return built.mimeTypeArray; },
+        configurable: true,
+        enumerable: true
+    });
+
+    try {
+        Object.defineProperty(Object.getPrototypeOf(navigator), 'hardwareConcurrency', {
+            get: function() { return HW_CORES; },
+            configurable: true
+        });
+    } catch (e1) {}
+
+    try {
+        Object.defineProperty(Object.getPrototypeOf(navigator), 'deviceMemory', {
+            get: function() { return HW_MEM; },
+            configurable: true
+        });
+    } catch (e2) {}
+
+    try {
+        Object.defineProperty(navigator, 'doNotTrack', {
+            get: function() { return '1'; },
+            configurable: true
+        });
+    } catch (e3) {}
+
+    try {
+        if (typeof globalThis !== 'undefined') {
+            Object.defineProperty(globalThis, 'globalPrivacyControl', {
+                value: false,
+                configurable: true,
+                writable: true
+            });
+        }
+    } catch (e4) {}
+
+    try {
+        if (navigator.globalPrivacyControl === undefined) {
+            Object.defineProperty(navigator, 'globalPrivacyControl', {
+                get: function() { return false; },
+                configurable: true
+            });
+        }
+    } catch (e5) {}
+
+    const brandsStatic = [
+        { brand: 'Google Chrome', version: CHROME_MAJOR },
+        { brand: 'Chromium', version: CHROME_MAJOR },
+        { brand: 'Not_A Brand', version: '24' }
+    ];
+    const fullBrandList = brandsStatic.map(function(b) {
+        return { brand: b.brand, version: UA_FULL_VERSION };
+    });
+
+    try {
+        const uadShim = {
+            brands: brandsStatic,
+            mobile: false,
+            platform: UACH_PLATFORM,
+            getHighEntropyValues: function(hints) {
+                return Promise.resolve({
+                    architecture: 'x86',
+                    bitness: '64',
+                    brands: brandsStatic,
+                    fullVersionList: fullBrandList,
+                    formFactors: ['Desktop'],
+                    model: '',
+                    platform: UACH_PLATFORM,
+                    platformVersion: __PLAT_VER_S__,
+                    uaFullVersion: UA_FULL_VERSION,
+                    fullVersion: UA_FULL_VERSION,
+                    wow64: false
+                });
+            },
+            toJSON: function() {
+                return { brands: brandsStatic, mobile: false, platform: UACH_PLATFORM };
+            }
+        };
+        Object.defineProperty(navigator, 'userAgentData', {
+            get: function() { return uadShim; },
+            configurable: true
+        });
+    } catch (e6) {}
+
+    (function installNavigatorGpuShim() {
+        try {
+            if (typeof window.GPU === 'undefined') {
+                window.GPU = function GPU() {};
+            }
+            try {
+                delete Navigator.prototype.gpu;
+            } catch (d0) {}
+            try {
+                delete navigator.gpu;
+            } catch (dg) {}
+            const limits = {
+                maxTextureDimension1D: 8192,
+                maxTextureDimension2D: 8192,
+                maxTextureDimension3D: 2048,
+                maxTextureArrayLayers: 2048,
+                maxBindGroups: 4,
+                maxBindingsPerBindGroup: 1000,
+                maxDynamicUniformBuffersPerPipelineLayout: 10,
+                maxDynamicStorageBuffersPerPipelineLayout: 8,
+                maxSampledTexturesPerShaderStage: 16,
+                maxSamplersPerShaderStage: 16,
+                maxStorageBuffersPerShaderStage: 10,
+                maxStorageTexturesPerShaderStage: 8,
+                maxUniformBuffersPerShaderStage: 12,
+                maxUniformBufferBindingSize: 65536,
+                maxStorageBufferBindingSize: 134217728,
+                minUniformBufferOffsetAlignment: 256,
+                minStorageBufferOffsetAlignment: 256,
+                maxVertexBuffers: 8,
+                maxBufferSize: 268435456,
+                maxVertexAttributes: 16,
+                maxVertexBufferArrayStride: 2048,
+                maxInterStageShaderVariables: 16,
+                maxColorAttachments: 8,
+                maxComputeWorkgroupStorageSize: 32768,
+                maxComputeInvocationsPerWorkgroup: 256,
+                maxComputeWorkgroupSizeX: 256,
+                maxComputeWorkgroupSizeY: 256,
+                maxComputeWorkgroupSizeZ: 64,
+                maxComputeWorkgroupsPerDimension: 65535
+            };
+            const features = new Set([
+                'depth-clip-control',
+                'depth32float-stencil8',
+                'texture-compression-bc',
+                'timestamp-query',
+                'indirect-first-instance',
+                'shader-f16',
+                'rg11b10ufloat-renderable',
+                'bgra8unorm-storage',
+                'float32-filterable'
+            ]);
+            const adapter = {
+                isFallbackAdapter: false,
+                features: features,
+                limits: limits,
+                requestAdapterInfo: function() {
+                    return Promise.resolve({
+                        vendor: __WEBGPU_VENDOR__,
+                        architecture: 'x86_64',
+                        device: __WEBGPU_DEVICE__,
+                        description: ''
+                    });
+                },
+                requestDevice: function() {
+                    return Promise.resolve({
+                        features: new Set(),
+                        limits: limits,
+                        lost: new Promise(function() {}),
+                        queue: {
+                            submit: function() {},
+                            onSubmittedWorkDone: function() { return Promise.resolve(); }
+                        },
+                        destroy: function() {}
+                    });
+                }
+            };
+            const gpuInterface = {
+                wgslLanguageFeatures: new Set(['readonly_and_readwrite_storage_textures']),
+                getPreferredCanvasFormat: function() {
+                    return 'bgra8unorm';
+                },
+                requestAdapter: function() {
+                    return Promise.resolve(adapter);
+                }
+            };
+            Object.defineProperty(Navigator.prototype, 'gpu', {
+                configurable: true,
+                get: function() {
+                    return gpuInterface;
+                }
+            });
+        } catch (e7) {}
+    })();
+
+    setTimeout(function() {
+        try {
+            Object.defineProperty(Object.getPrototypeOf(navigator), 'hardwareConcurrency', {
+                get: function() { return HW_CORES; },
+                configurable: true
+            });
+        } catch (sh1) {}
+        try {
+            Object.defineProperty(Object.getPrototypeOf(navigator), 'deviceMemory', {
+                get: function() { return HW_MEM; },
+                configurable: true
+            });
+        } catch (sh2) {}
+    }, 0);
+    function trialsSpiderPatchHwInit() {
+        try {
+            Object.defineProperty(Object.getPrototypeOf(navigator), 'hardwareConcurrency', {
+                get: function() { return HW_CORES; },
+                configurable: true
+            });
+        } catch (ih1) {}
+        try {
+            Object.defineProperty(Object.getPrototypeOf(navigator), 'deviceMemory', {
+                get: function() { return HW_MEM; },
+                configurable: true
+            });
+        } catch (ih2) {}
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', trialsSpiderPatchHwInit);
+    } else {
+        trialsSpiderPatchHwInit();
+    }
+
+    const originalQuery = window.navigator.permissions && window.navigator.permissions.query;
+    if (typeof originalQuery === 'function') {
+        window.navigator.permissions.query = function(parameters) {
+            const name = parameters && parameters.name;
+            if (name === 'notifications') {
+                if (typeof window.Notification !== 'undefined') {
+                    return Promise.resolve({ state: window.Notification.permission || 'default', onchange: null });
+                }
+                return Promise.resolve({ state: 'default', onchange: null });
+            }
+            if (name === 'push' || name === 'midi' || name === 'clipboard-read' || name === 'clipboard-write') {
+                return Promise.resolve({ state: 'prompt', onchange: null });
+            }
+            try {
+                const p = originalQuery.call(window.navigator.permissions, parameters);
+                if (p && typeof p.then === 'function') {
+                    return p.catch(function() {
+                        return { state: 'prompt', onchange: null };
+                    });
+                }
+                return p;
+            } catch (err) {
+                return Promise.resolve({ state: 'prompt', onchange: null });
+            }
+        };
+    }
+})();
+""".replace(
+        "__NAV_USER_AGENT__", nav_ua_js
+    ).replace(
+        "__CHROME_MAJOR__", major_js
+    ).replace(
+        "__UA_FULL_VERSION__", full_ver_js
+    ).replace(
+        "__UACH_PLATFORM__", plat_js
+    ).replace(
+        "__PLAT_VER_S__", plat_ver_js
+    ).replace(
+        "__WEBGPU_VENDOR__", gpu_vendor_js
+    ).replace(
+        "__WEBGPU_DEVICE__", gpu_device_js
+    ).replace(
+        "__HW_CORES__", str(cores)
+    ).replace(
+        "__HW_MEM__", str(mem)
+    )
+
+    webdriver_block = """
+// ============ WebDriver 反检测脚本 ============
+// 先删原型/实例上的 webdriver, 再挂 getter 返回 false; 勿在 ``webdriver === false`` 后再 delete（否则变 undefined, CreepJS webDriverIsOn 仍 true）
+try {
+    delete Object.getPrototypeOf(navigator).webdriver;
+} catch (e0) {}
+try {
+    delete navigator.webdriver;
+} catch (e1) {}
+try {
+    if (window.navigator) {
+        try {
+            delete Object.getPrototypeOf(window.navigator).webdriver;
+        } catch (e2) {}
+        try {
+            delete window.navigator.webdriver;
+        } catch (e3) {}
+    }
+} catch (e4) {}
+Object.keys(window).forEach(key => {
+    if (key.toLowerCase().includes('selenium') ||
+        key.toLowerCase().includes('webdriver') ||
+        key.toLowerCase().includes('driver')) {
+        try {
+            delete window[key];
+        } catch (e) {}
+    }
+});
+window.chrome = {
+    runtime: {},
+    loadTimes: function() {
+        return {
+            commitLoadTime: Date.now() / 1000,
+            connectionInfo: 'http/1.1',
+            finishDocumentLoadTime: Date.now() / 1000,
+            finishLoadTime: Date.now() / 1000,
+            firstPaintAfterLoadTime: 0,
+            firstPaintTime: Date.now() / 1000,
+            navigationType: 'Other',
+            npnNegotiatedProtocol: 'unknown',
+            requestTime: Date.now() / 1000,
+            startLoadTime: Date.now() / 1000,
+            wasAlternateProtocolAvailable: false,
+            wasFetchedViaSpdy: false,
+            wasNpnNegotiated: false
+        };
+    },
+    csi: function() {
+        return {
+            startE: Date.now(),
+            onloadT: Date.now(),
+            pageT: Date.now(),
+            tran: 15
+        };
+    },
+    app: { isInstalled: false }
+};
+Object.defineProperty(navigator, 'languages', {
+    get: () => ['zh-CN', 'zh', 'en', 'en-US'],
+    configurable: true
+});
+Object.defineProperty(document, '$cdc_', { get: () => undefined, configurable: true });
+Object.defineProperty(document, '$chrome_asyncScriptInfo', { get: () => undefined, configurable: true });
+if (window.navigator.driver) {
+    delete window.navigator.driver;
+}
+Object.defineProperty(navigator, 'webdriver', {
+    get: function() { return false; },
+    configurable: true,
+    enumerable: false
+});
+if ('webDriver' in navigator) {
+    Object.defineProperty(navigator, 'webDriver', { get: () => false, configurable: true, enumerable: false });
+}
+if ('WebDriver' in navigator) {
+    Object.defineProperty(navigator, 'WebDriver', { get: () => false, configurable: true, enumerable: false });
+}
+"""
+
+    return webdriver_block + fingerprint
+
+
+ANTIDETECT_INIT_SCRIPT = build_antidetect_init_script_from_config(BrowserConfig())
+
+# endregion
+
+# region config.ini 加载 BrowserConfig
 def load_browser_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> BrowserConfig:
     """从 ConfigParser 构建 BrowserConfig，用于兼容传入 ConfigParser 的调用方。"""
     browser_config = BrowserConfig()
@@ -282,23 +1427,15 @@ def load_browser_config(config: ConfigParser, logger: Optional[logging.Logger] =
     _perms = config.get(BROWSER_SECTION, BROWSER_PERMISSIONS, fallback="geolocation")
     browser_config.permissions = [s.strip() for s in _perms.split(",") if s.strip()] if _perms else ["geolocation"]
     browser_config.user_agent = config.get(BROWSER_SECTION, BROWSER_USER_AGENT, fallback="")
+    if not (browser_config.user_agent or "").strip():
+        bv = (browser_config.browser_version or "120.0.0.0").strip()
+        browser_config.user_agent = (
+            f"Mozilla/5.0 ({browser_config.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) "
+            f"Chrome/{bv} Safari/537.36"
+        )
     browser_config.ignore_https_errors = config.getboolean(
         BROWSER_SECTION, BROWSER_IGNORE_HTTPS_ERRORS, fallback=False
     )
-    # _geo = config.get(BROWSER_SECTION, BROWSER_GEOLOCATION, fallback=None)
-    # if _geo and _geo.strip():
-    #     try:
-    #         geo = json.loads(_geo)
-    #         if isinstance(geo, dict) and geo.get("latitude") is not None and geo.get("longitude") is not None:
-    #             float(geo["latitude"])
-    #             float(geo["longitude"])
-    #             browser_config.geolocation = geo
-    #         else:
-    #             browser_config.geolocation = None
-    #     except (json.JSONDecodeError, TypeError, ValueError):
-    #         browser_config.geolocation = None
-    # else:
-    #     browser_config.geolocation = None
     if logger:
         logger.info("  无头模式: %s", browser_config.headless)
         logger.info("  慢速模式: %d ms", browser_config.slow_mo)
@@ -312,3 +1449,6 @@ def load_browser_config(config: ConfigParser, logger: Optional[logging.Logger] =
         logger.info("  地理位置: %s", browser_config.geolocation)
 
     return browser_config
+
+
+# endregion
