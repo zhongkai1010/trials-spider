@@ -3,11 +3,14 @@ import logging
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from configparser import ConfigParser
 from typing import Any, Dict, List, Optional, Tuple
+
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.thread import split_tasks
 from common.worker import worker_run
 from utils.config import load_consultation_config
+
 from .task import task
+
 
 def _get_total_count(config: Any, logger: logging.Logger) -> int:
     """TODO: 获取待处理总条数。"""

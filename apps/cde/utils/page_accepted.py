@@ -4,13 +4,12 @@
 """
 
 import logging
-from typing import Optional
+from typing import Dict, List, Optional
 from urllib.parse import urlparse
-
-from playwright.sync_api import Locator, Page, sync_playwright
 
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from playwright.sync_api import Locator, Page, sync_playwright
 
 PAGE_ID = "acceptVarietyInfoPage"
 
@@ -21,6 +20,58 @@ def content_id_from_url(target_url: str) -> str:
     path = parsed.path.rstrip("/")
     segment = path.split("/")[-1] if path else ""
     return f"content_{segment}" if segment else ""
+
+
+def get_year_dropdown_options(content: Locator) -> List[Dict[str, str]]:
+    """读取 content 下年份下拉框的原生 option 列表。
+
+    Args:
+        content: 列表页 content 容器定位器。
+
+    Returns:
+        年份选项列表，每项包含 ``value`` 与 ``text``。
+    """
+    year_select = content.locator("#year")
+    year_select.wait_for(state="attached", timeout=10000)
+    options = year_select.locator("option").evaluate_all(
+        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
+    )
+    return [
+        {"value": str(option.get("value") or ""), "text": str(option.get("text") or "")}
+        for option in options
+        if isinstance(option, dict)
+    ]
+
+
+def ensure_year_dropdown_option(
+    content: Locator,
+    value: str,
+    logger: Optional[logging.Logger] = None,
+) -> None:
+    """校验年份下拉框已加载且包含目标选项。
+
+    Args:
+        content: 列表页 content 容器定位器。
+        value: 目标年份显示文本，例如 ``"2026"``、``"全部"``。
+        logger: 可选日志器；提供时记录下拉选项内容与失败原因。
+
+    Raises:
+        RuntimeError: 年份下拉选项为空，或目标年份不存在。
+    """
+    options = get_year_dropdown_options(content)
+    option_texts = [item["text"] for item in options if item.get("text")]
+    if logger:
+        logger.info("  year 下拉选项: %s", "、".join(option_texts) if option_texts else "(空)")
+    if not option_texts:
+        message = "year 下拉选项为空，页面可能未加载完成"
+        if logger:
+            logger.error("  %s", message)
+        raise RuntimeError(message)
+    if value not in option_texts:
+        message = f"year 下拉选项中不存在配置值: {value}"
+        if logger:
+            logger.error("  %s，可用选项: %s", message, "、".join(option_texts))
+        raise RuntimeError(message)
 
 
 def set_year_dropdown(content: Locator, value: str, logger: Optional[logging.Logger] = None) -> None:

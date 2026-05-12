@@ -8,15 +8,15 @@ import logging
 from contextlib import closing
 from typing import Dict
 
-from playwright.sync_api import sync_playwright
-
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 from database.cde_accept import insert_cde_accept_batch
+from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
 from utils.page_accepted import (
     click_laypage_confirm,
     content_id_from_url,
+    ensure_year_dropdown_option,
     fill_page_input,
     set_year_dropdown,
 )
@@ -88,6 +88,8 @@ def task(
                             )
                             content = page.locator(f"#{content_id}")
                             content.wait_for(state="attached", timeout=10000)
+                            # 先确认年份选项已加载，失败时进入异常分支重启浏览器
+                            ensure_year_dropdown_option(content, year_val, logger)
                             # 按配置设置年份下拉
                             set_year_dropdown(content, year_val, logger)
                             if logger:

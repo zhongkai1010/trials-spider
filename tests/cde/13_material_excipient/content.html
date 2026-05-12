@@ -1,0 +1,356 @@
+<div id="content_ba7aed094c29ae31467c0a35463a716e" class="orgcontent disnone" style="display: block;">
+    <div class="layui-tab layui-tab-card" lay-filter="yfbInfoTab">
+        <ul class="layui-tab-title">
+            <li class="layui-this">原料药登记数据</li>
+            <li>药用辅料登记数据</li>
+            <li>药包材登记数据</li>
+            <li>原辅包登记</li>
+        </ul>
+        <div class="layui-tab-content" style="height: auto">
+            <div class="layui-tab-item layui-show">
+                <div>
+                    <form onsubmit="return false">
+                        <div class="yfbSearch singleRowSearch layui-form" lay-filter="yfbInfoForm">
+                            <input type="hidden" name="yfbtype" id="yfbtype" value="原料药">
+                            <div class="searchInput">
+                                <div class="layui-row">
+                                    <div class="layui-col-sm5">
+                                        <label class="layui-form-label">数据范围：</label>
+                                        <div class="layui-input-block noticeTag">
+                                            <input type="radio" name="noticeTag" value="10" title="全部" checked="">
+                                            <div class="layui-unselect layui-form-radio layui-form-radioed"><i
+                                                    class="layui-anim layui-icon"></i>
+                                                <div>全部</div>
+                                            </div>
+                                            <input type="radio" name="noticeTag" value="0" title="已激活">
+                                            <div class="layui-unselect layui-form-radio"><i
+                                                    class="layui-anim layui-icon"></i>
+                                                <div>已激活</div>
+                                            </div>
+                                            <input type="radio" name="noticeTag" value="1" title="未激活">
+                                            <div class="layui-unselect layui-form-radio"><i
+                                                    class="layui-anim layui-icon"></i>
+                                                <div>未激活</div>
+                                            </div>
+                                            <input type="radio" name="noticeTag" value="2" title="已注销">
+                                            <div class="layui-unselect layui-form-radio"><i
+                                                    class="layui-anim layui-icon"></i>
+                                                <div>已注销</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-sm5">
+                                        <label class="layui-form-label">查询条件：</label>
+                                        <div class="layui-input-block">
+                                            <input type="text" name="condition" placeholder="请输入查询条件" maxlength="100"
+                                                class="layui-input" id="condition"
+                                                onkeydown="defaultObj.methods.getListEnter(event, 18)">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-sm2 txt-center">
+                                        <button type="button" class="layui-btn layui-btn-normal layui-btn-sm searchBtn"
+                                            onclick="defaultObj.methods.getYfbInfoList()">查询
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                    <div>
+                        <div class="yfbInfoTableBox mt10">
+                            <table class="layui-table txt-center yfbInfoTable">
+                                <thead>
+                                    <tr>
+                                        <td width="90">登记号</td>
+                                        <td width="90">品种名称</td>
+                                        <td width="90">企业名称</td>
+                                        <td width="90">企业地址</td>
+                                        <td width="80">产品来源</td>
+                                        <td width="90">包装规格</td>
+                                        <td width="85">规格</td>
+                                        <td width="95" id="td-date">更新日期</td>
+                                        <td width="70">与制剂共同审评审批结果</td>
+                                        <td id="sfthead" width="95" style="display: none;">省份</td>
+                                        <td id="wjyxqV" width="95">有效期</td>
+                                        <td width="80">备注</td>
+                                    </tr>
+                                </thead>
+                                <tbody id="yfbInfoTbody">
+
+
+                                    <tr>
+                                        <td><span title="Y20260000386">Y20260000386</span></td>
+                                        <td><span title="酒石酸呫诺美林">酒石酸呫诺美林</span></td>
+                                        <td><span title="江苏恩华药业股份有限公司">江苏恩华药业股份有限公司</span></td>
+                                        <td><span title="徐州工业园区天永路6号">徐州工业园区天永路6号</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="25kg/袋/桶">25kg/袋/桶</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-12">2026-05-12</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+                                    <tr>
+                                        <td><span title="Y20260000323">Y20260000323</span></td>
+                                        <td><span title="酮咯酸氨丁三醇">酮咯酸氨丁三醇</span></td>
+                                        <td><span title="重庆圣华曦药业股份有限公司">重庆圣华曦药业股份有限公司</span></td>
+                                        <td><span title="重庆市南岸区江桥路8号">重庆市南岸区江桥路8号</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="10kg/桶">10kg/桶</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-11">2026-05-11</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+                                    <tr>
+                                        <td><span title="Y20260000327">Y20260000327</span></td>
+                                        <td><span title="艾瑞昔布">艾瑞昔布</span></td>
+                                        <td><span title="湖南方盛制药股份有限公司">湖南方盛制药股份有限公司</span></td>
+                                        <td><span title="湖南省长沙市麓松路789号">湖南省长沙市麓松路789号</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="10kg/袋/桶">10kg/袋/桶</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-11">2026-05-11</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+                                    <tr>
+                                        <td><span title="Y20260000212">Y20260000212</span></td>
+                                        <td><span title="巴瑞替尼">巴瑞替尼</span></td>
+                                        <td><span title="山东道合药业有限公司">山东道合药业有限公司</span></td>
+                                        <td><span title="山东省东营市利津县滨海新区银海二路69号">山东省东营市利津县滨海新区银海二路69号</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="0.5kg/桶，1kg/桶，2kg/桶，5kg/桶">0.5kg/桶，1kg/桶，2kg/桶，5kg/桶</span>
+                                        </td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-11">2026-05-11</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+                                    <tr>
+                                        <td><span title="Y20260000336">Y20260000336</span></td>
+                                        <td><span title="甲苯磺酸托氟沙星">甲苯磺酸托氟沙星</span></td>
+                                        <td><span title="河北国龙制药有限公司">河北国龙制药有限公司</span></td>
+                                        <td><span title="河北省石家庄经济技术开发区兴业街9号">河北省石家庄经济技术开发区兴业街9号</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="20kg/桶">20kg/桶</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-11">2026-05-11</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+                                    <tr>
+                                        <td><span title="Y20260000343">Y20260000343</span></td>
+                                        <td><span title="铝碳酸镁">铝碳酸镁</span></td>
+                                        <td><span title="河南优凯制药有限公司">河南优凯制药有限公司</span></td>
+                                        <td><span title="驻马店市清河大道8号">驻马店市清河大道8号</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="25kg/桶">25kg/桶</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-11">2026-05-11</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+                                    <tr>
+                                        <td><span title="Y20260000339">Y20260000339</span></td>
+                                        <td><span title="咪唑斯汀">咪唑斯汀</span></td>
+                                        <td><span title="河北国龙制药有限公司">河北国龙制药有限公司</span></td>
+                                        <td><span title="河北省石家庄经济技术开发区兴业街9号">河北省石家庄经济技术开发区兴业街9号</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="10kg/桶">10kg/桶</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-11">2026-05-11</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+                                    <tr>
+                                        <td><span title="Y20260000307">Y20260000307</span></td>
+                                        <td><span title="甲苯磺酸卢美哌隆">甲苯磺酸卢美哌隆</span></td>
+                                        <td><span title="成都奥邦药业有限公司">成都奥邦药业有限公司</span></td>
+                                        <td><span title="邛崃市羊安镇羊安工业园区羊横四路22号">邛崃市羊安镇羊安工业园区羊横四路22号</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="15kg/袋">15kg/袋</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-09">2026-05-09</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+                                    <tr>
+                                        <td><span title="Y20260000294">Y20260000294</span></td>
+                                        <td><span title="钆特醇">钆特醇</span></td>
+                                        <td><span title="江西司太立制药有限公司">江西司太立制药有限公司</span></td>
+                                        <td><span title="江西省樟树市盐化基地">江西省樟树市盐化基地</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="15kg/件">15kg/件</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-09">2026-05-09</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+                                    <tr>
+                                        <td><span title="Y20260000202">Y20260000202</span></td>
+                                        <td><span title="盐酸甲氧氯普胺">盐酸甲氧氯普胺</span></td>
+                                        <td><span title="上海万巷制药有限公司">上海万巷制药有限公司</span></td>
+                                        <td><span title="上海市金山区华创路298号">上海市金山区华创路298号</span></td>
+                                        <td><span title="境内生产">境内生产</span></td>
+                                        <td><span title="5公斤/桶">5公斤/桶</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title="2026-05-09">2026-05-09</span>
+                                        </td>
+                                        <td><span title="I">I</span></td>
+                                        <td><span title=""></span></td>
+                                        <td><span title=""></span></td>
+                                    </tr>
+
+
+
+                                </tbody>
+                            </table>
+                        </div>
+                        <div id="yfbInfoPage">
+                            <div class="layui-box layui-laypage layui-laypage-default" id="layui-laypage-1"><span
+                                    class="layui-laypage-count">共 19556 条</span><a href="javascript:;"
+                                    class="layui-laypage-prev layui-disabled" data-page="0">上一页</a><span
+                                    class="layui-laypage-curr"><em class="layui-laypage-em"></em><em>1</em></span><a
+                                    href="javascript:;" data-page="2">2</a><a href="javascript:;" data-page="3">3</a><a
+                                    href="javascript:;" data-page="4">4</a><a href="javascript:;"
+                                    data-page="5">5</a><span class="layui-laypage-spr">…</span><a href="javascript:;"
+                                    class="layui-laypage-last" title="尾页" data-page="1956">至末页</a><a href="javascript:;"
+                                    class="layui-laypage-next" data-page="2">下一页</a><span
+                                    class="layui-laypage-limits"><select lay-ignore="">
+                                        <option value="10" selected="">10 条/页</option>
+                                        <option value="20">20 条/页</option>
+                                        <option value="30">30 条/页</option>
+                                        <option value="40">40 条/页</option>
+                                        <option value="50">50 条/页</option>
+                                    </select></span><a href="javascript:;" data-page="1"
+                                    class="layui-laypage-refresh"><i class="layui-icon layui-icon-refresh"></i></a><span
+                                    class="layui-laypage-skip">到第<input type="text" min="1" value="1"
+                                        class="layui-input">页<button type="button"
+                                        class="layui-laypage-btn">确定</button></span></div>
+                        </div>
+                        <blockquote id="yly" class="layui-elem-quote tipText">
+                            <p>
+                                注：“与制剂共同审评审批结果”释义：
+                            </p>
+                            <p>
+                                <b>
+                                    <span class="pdl10">符号</span>
+                                    <span class="pdl10">代表含义</span>
+                                </b>
+                            </p>
+                            <p>
+                                <span class="ml20">A</span>
+                                <span class="pdl10">&nbsp;已批准在上市制剂使用的原料/辅料/包材。</span>
+                            </p>
+                            <p>
+                                <span class="ml20">I </span>
+                                <span class="ml20">尚未通过与制剂共同审评审批的原料/辅料/包材。</span>
+                            </p>
+                        </blockquote>
+                        <blockquote id="flbc" class="layui-elem-quote tipText" style="display:none">
+                            <p>
+                                说明：
+                            </p>
+                            <p>
+                                <span class="ml20">1. 数据范围“全部”，不包含“已注销”</span>
+                            </p>
+                            <p>
+                                <span class="ml20">2. “与制剂共同审评审批结果”：A表示 已批准在上市制剂使用的原料/辅料/包材。I表示
+                                    尚未通过与制剂共同审评审批的原料/辅料/包材。</span>
+                            </p>
+                        </blockquote>
+                        <div>
+                            <script id="yfbInfoTpl" type="text/html">
+                                {{if records.length > 0}}
+                                {{each records}}
+                                <tr>
+                                    <td><span title="{{$value.djh}}">{{$value.djh}}</span></td>
+                                    <td><span title="{{$value.drgnamecn}}">{{$value.drgnamecn}}</span></td>
+                                    <td><span title="{{$value.company}}">{{$value.company}}</span></td>
+                                    <td><span title="{{$value.regaddress}}">{{$value.regaddress}}</span></td>
+                                    <td><span title="{{$value.source}}">{{$value.source}}</span></td>
+                                    <td><span title="{{$value.packageform}}">{{$value.packageform}}</span></td>
+                                    <td><span title="{{$value.specification}}">{{$value.specification}}</span></td>
+                                    <td><span
+                                            title="{{$value.updatedate?$value.updatedate:($value.logoutDate?$value.logoutDate:'')}}">{{$value.updatedate?$value.updatedate:($value.logoutDate?$value.logoutDate:'')}}</span>
+                                    </td>
+                                    <td><span title="{{$value.glypzjspqk}}">{{$value.glypzjspqk}}</span></td>
+                                    <td><span title="{{$value.wjYxq}}">{{$value.wjYxq}}</span></td>
+                                    <td><span title="{{$value.memo}}">{{$value.memo}}</span></td>
+                                </tr>
+                                {{/each}}
+                                {{/if}}
+                                {{if records.length === 0}}
+                                <tr>
+                                    <td class="txt-center" colspan="10">
+                                        暂无内容
+                                    </td>
+                                </tr>
+                                {{/if}}
+                            </script>
+                        </div>
+
+                        <div>
+                            <script id="flbcTpl" type="text/html">
+                                {{if records.length > 0}}
+                                {{each records}}
+                                <tr>
+                                    <td><span title="{{$value.djh}}">{{$value.djh}}</span></td>
+                                    <td><span title="{{$value.drgnamecn}}">{{$value.drgnamecn}}</span></td>
+                                    <td><span title="{{$value.company}}">{{$value.company}}</span></td>
+                                    <td><span title="{{$value.regaddress}}">{{$value.regaddress}}</span></td>
+                                    <td><span title="{{$value.source}}">{{$value.source}}</span></td>
+                                    <td><span title="{{$value.packageform}}">{{$value.packageform}}</span></td>
+                                    <td><span title="{{$value.specification}}">{{$value.specification}}</span></td>
+                                    <td><span title="{{$value.updatedate?$value.updatedate:($value.logoutDate?$value.logoutDate:'')}}">{{$value.updatedate?$value.updatedate:($value.logoutDate?$value.logoutDate:'')}}</span></td>
+                                    <td><span title="{{$value.glypzjspqk}}">{{$value.glypzjspqk}}</span></td>
+                                    <td id="sftd"><span title="{{$value.province}}">{{$value.province}}</span></td>
+                                    
+                                    
+                                    <td><span title="{{$value.memo}}">{{$value.memo}}</span></td>
+                                </tr>
+                                {{/each}}
+                                {{/if}}
+                                {{if records.length === 0}}
+                                <tr>
+                                    <td class="txt-center" colspan="10">
+                                        暂无内容
+                                    </td>
+                                </tr>
+                                {{/if}}
+                            </script>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

@@ -7,10 +7,9 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from playwright.sync_api import BrowserContext, Page, sync_playwright
-
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from playwright.sync_api import BrowserContext, Page, sync_playwright
 
 GET_LIST_URL_GLOB = "**/hymlj/getList*"
 PAGE_TIMEOUT_MS_DEFAULT = 60000
@@ -67,9 +66,7 @@ def fill_laypage_skip_input(page: Page, value: str, timeout_ms: int = PAGE_TIMEO
     skip_input.fill(value)
 
 
-def click_laypage_confirm_and_get_list(
-    page: Page, timeout_ms: int = PAGE_TIMEOUT_MS_DEFAULT
-) -> Dict[str, Any]:
+def click_laypage_confirm_and_get_list(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS_DEFAULT) -> Dict[str, Any]:
     """点击分页「确定」并返回 getList JSON。"""
     btn_el = page.locator(".layui-laypage-skip button.layui-laypage-btn").first
     btn_el.wait_for(state="attached", timeout=timeout_ms)

@@ -311,6 +311,78 @@ def create_cde_implicit_table(db: SQLiteClient, logger: logging.Logger) -> None:
         logger.debug("  索引 idx_cde_implicit_acceptance_number 已存在或创建跳过: %s", e)
 
 
+def create_cde_default_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建临床试验默示许可表：序号、受理号、药品名称、申请人名称、适应症、注册分类、第三方 ID。"""
+    create_sql = """
+    CREATE TABLE IF NOT EXISTS cde_default (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        serial_number TEXT,
+        acceptance_number TEXT,
+        drug_name TEXT,
+        applicant_name TEXT,
+        indication TEXT,
+        registration_class TEXT,
+        third_party_id TEXT,
+        is_sync INTEGER NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+    """
+    if db.table_exists("cde_default"):
+        logger.info("  表 cde_default 已存在")
+    else:
+        logger.info("  表 cde_default 不存在，将创建")
+        table_created = db.initialize_table(create_sql, "cde_default", if_not_exists=True)
+        logger.info("  表 cde_default %s", "创建成功" if table_created else "已存在，跳过创建")
+    try:
+        db.execute_and_commit(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_cde_default_acceptance_number "
+            "ON cde_default(acceptance_number)"
+        )
+        logger.info("  唯一索引 idx_cde_default_acceptance_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  唯一索引 idx_cde_default_acceptance_number 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_serial_number ON cde_default(serial_number)"
+        )
+        logger.info("  索引 idx_cde_default_serial_number 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_cde_default_serial_number 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit("CREATE INDEX IF NOT EXISTS idx_cde_default_drug_name ON cde_default(drug_name)")
+        logger.info("  索引 idx_cde_default_drug_name 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_cde_default_drug_name 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_applicant_name ON cde_default(applicant_name)"
+        )
+        logger.info("  索引 idx_cde_default_applicant_name 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_cde_default_applicant_name 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit("CREATE INDEX IF NOT EXISTS idx_cde_default_indication ON cde_default(indication)")
+        logger.info("  索引 idx_cde_default_indication 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_cde_default_indication 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_registration_class "
+            "ON cde_default(registration_class)"
+        )
+        logger.info("  索引 idx_cde_default_registration_class 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_cde_default_registration_class 已存在或创建跳过: %s", e)
+    try:
+        db.execute_and_commit(
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_third_party_id ON cde_default(third_party_id)"
+        )
+        logger.info("  索引 idx_cde_default_third_party_id 创建成功")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  索引 idx_cde_default_third_party_id 已存在或创建跳过: %s", e)
+
+
 def _cde_chemical_drug_ddl_has_approval_unique(table_sql: str) -> bool:
     """旧版建表在 approval_number 上带 UNIQUE，需整表迁移后才能改为普通索引。"""
     if not table_sql:
@@ -526,5 +598,6 @@ table_creators = [
     create_cde_priority_table,
     create_cde_breakthrough_table,
     create_cde_implicit_table,
+    create_cde_default_table,
     create_cde_chemical_drug_table,
 ]

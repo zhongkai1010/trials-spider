@@ -1,0 +1,152 @@
+<div id="content_4b5255eb0a84820cef4ca3e8b6bbe20c" class="orgcontent disnone" style="display: block;">
+    <div class="specialSearch layui-form" lay-filter="">
+        <div class="searchInput">
+            <form onsubmit="return false">
+                <div class="layui-row">
+                    <div class="layui-col-sm10">
+                        <label class="layui-form-label">查询条件：</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="condition" placeholder="请输入查询条件" maxlength="100" class="layui-input" id="conditionClinical" onkeydown="defaultObj.methods.getListEnter(event, 16)">
+                        </div>
+                    </div>
+                    <div class="layui-col-sm2 txt-center ">
+                        <button type="button" class="layui-btn layui-btn-normal layui-btn-sm searchBtn" onclick="defaultObj.methods.getClinicalTrialsList()">查询
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div>
+        <table class="layui-table txt-center mt10">
+            <thead>
+            <tr><td width="70">序号</td>
+            <td width="100">受理号</td>
+            <td width="120">药品名称</td>
+            <td width="120">申请人名称</td>
+            <td width="120">适应症</td>
+            <td width="120">注册分类</td>
+            </tr></thead>
+            <tbody id="clinicalTrialsTbody">
+                
+                
+                <tr>
+                    <td>1</td>
+                    <td>JXSB2600029</td>
+                    <td>Mezagitamab注射剂</td>
+                    <td>Takeda Development Center Americas, Inc.</td>
+                    <td>原发性免疫球蛋白A肾病(IgAN)</td>
+                    <td>治疗用生物制品</td>
+                </tr>
+                
+                <tr>
+                    <td>2</td>
+                    <td>CXSB2600033</td>
+                    <td>IBI354</td>
+                    <td>信达生物医药科技（杭州）有限公司</td>
+                    <td>晚期实体瘤、Her2阳性乳腺癌、铂耐药卵巢癌</td>
+                    <td>1</td>
+                </tr>
+                
+                <tr>
+                    <td>3</td>
+                    <td>CXSL2600272</td>
+                    <td>西妥昔单抗β注射液</td>
+                    <td>泰州迈博太科药业有限公司</td>
+                    <td>与FOLFOX方案联合用于一线治疗RAS/BRAF基因野生型的局部晚期/转移性结直肠癌。</td>
+                    <td>2.2</td>
+                </tr>
+                
+                <tr>
+                    <td>4</td>
+                    <td>CXSL2600279</td>
+                    <td>注射用BL-B01D1</td>
+                    <td>成都百利多特生物药业有限责任公司;四川百利药业有限责任公司</td>
+                    <td>注射用BL-B01D1联合小分子靶向药物治疗驱动基因阳性的局部晚期或转移性非小细胞肺癌患者</td>
+                    <td>1</td>
+                </tr>
+                
+                <tr>
+                    <td>5</td>
+                    <td>CXSL2600273</td>
+                    <td>QL2107注射液</td>
+                    <td>齐鲁制药有限公司</td>
+                    <td>本品联合QLC5508用于局部晚期或局限期实体瘤放化疗后维持治疗或同步治疗。</td>
+                    <td>2.2</td>
+                </tr>
+                
+                <tr>
+                    <td>6</td>
+                    <td>CXHB2600060</td>
+                    <td>HW231019片</td>
+                    <td>宜昌人福药业有限责任公司</td>
+                    <td>用于急性疼痛的治疗。</td>
+                    <td>1</td>
+                </tr>
+                
+                <tr>
+                    <td>7</td>
+                    <td>JXHL2600071</td>
+                    <td>ECI830</td>
+                    <td>Novartis Pharma AG</td>
+                    <td>晚期实体瘤</td>
+                    <td>1</td>
+                </tr>
+                
+                <tr>
+                    <td>8</td>
+                    <td>JXHL2600070</td>
+                    <td>ECI830</td>
+                    <td>Novartis Pharma AG</td>
+                    <td>晚期实体瘤</td>
+                    <td>1</td>
+                </tr>
+                
+                <tr>
+                    <td>9</td>
+                    <td>JXHL2600069</td>
+                    <td>ECI830</td>
+                    <td>Novartis Pharma AG</td>
+                    <td>晚期实体瘤</td>
+                    <td>1</td>
+                </tr>
+                
+                <tr>
+                    <td>10</td>
+                    <td>CXSL2600258</td>
+                    <td>注射用TQB2102</td>
+                    <td>正大天晴药业集团南京顺欣制药有限公司</td>
+                    <td>本品联合TQB2868注射液治疗HER2阳性局部晚期不可切除或转移性胆道癌。</td>
+                    <td>1</td>
+                </tr>
+                
+                
+                
+            </tbody>
+        </table>
+        <div id="clinicalTrialsPage"><div class="layui-box layui-laypage layui-laypage-default" id="layui-laypage-1"><span class="layui-laypage-count">共 22360 条</span><a href="javascript:;" class="layui-laypage-prev layui-disabled" data-page="0">上一页</a><span class="layui-laypage-curr"><em class="layui-laypage-em"></em><em>1</em></span><a href="javascript:;" data-page="2">2</a><a href="javascript:;" data-page="3">3</a><a href="javascript:;" data-page="4">4</a><a href="javascript:;" data-page="5">5</a><span class="layui-laypage-spr">…</span><a href="javascript:;" class="layui-laypage-last" title="尾页" data-page="2236">至末页</a><a href="javascript:;" class="layui-laypage-next" data-page="2">下一页</a><span class="layui-laypage-limits"><select lay-ignore=""><option value="10" selected="">10 条/页</option><option value="20">20 条/页</option><option value="30">30 条/页</option><option value="40">40 条/页</option><option value="50">50 条/页</option></select></span><a href="javascript:;" data-page="1" class="layui-laypage-refresh"><i class="layui-icon layui-icon-refresh"></i></a><span class="layui-laypage-skip">到第<input type="text" min="1" value="1" class="layui-input">页<button type="button" class="layui-laypage-btn">确定</button></span></div></div>
+        <div>
+            <script id="clinicalTrialsTpl" type="text/html">
+                {{if records.length > 0}}
+                {{each records}}
+                <tr>
+                    <td>{{$value.ROW_ID}}</td>
+                    <td>{{$value.acceptid}}</td>
+                    <td>{{$value.drgnamecn}}</td>
+                    <td>{{$value.companys}}</td>
+                    <td>{{$value.lcmsxkIndication}}</td>
+                    <td>{{$value.lcmsxkRegisterkind}}</td>
+                </tr>
+                {{/each}}
+                {{/if}}
+                {{if records.length === 0}}
+                <tr>
+                    <td class="txt-center" colspan="6">
+                        暂无内容
+                    </td>
+                </tr>
+                {{/if}}
+            </script>
+        </div>
+    </div>
+</div>

@@ -16,8 +16,6 @@
 # region 导入与依赖
 from typing import Any, Dict, Tuple
 
-from playwright.sync_api import Browser, BrowserContext, Page, Playwright
-
 from common.browser import (
     CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT,
     CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS,
@@ -33,8 +31,10 @@ from common.browser import (
     wire_chromium_navigator_hardware_patch_listeners_sync,
     wire_chromium_page_dedicated_worker_fingerprint_sync,
 )
+from playwright.sync_api import Browser, BrowserContext, Page, Playwright
 
 # endregion
+
 
 # region CDP 与会话内 Page 挂钩
 def _attach_chromium_cdp_to_page(
@@ -76,7 +76,9 @@ def _register_chromium_cdp_on_each_page(
 
     context.on("page", _on_page)
 
+
 # endregion
+
 
 # region 对外 API
 def create_browser(playwright: Playwright, browser_config: BrowserConfig) -> Browser:
@@ -159,6 +161,7 @@ def create_browser_page(context: BrowserContext) -> Page:
     # 文档请求头（Accept / Sec-Fetch-* 等），与自动化默认略有差异
     page.set_extra_http_headers(DEFAULT_PAGE_HEADERS)
     return page
+
 
 # endregion
 

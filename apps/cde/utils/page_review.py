@@ -8,10 +8,9 @@ import logging
 from typing import Any, Dict, List
 from urllib.parse import urlparse
 
-from playwright.sync_api import Locator, Page, sync_playwright
-
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from playwright.sync_api import Locator, Page, sync_playwright
 
 PAGE_ID = "acceptVarietyInfoPage"
 
@@ -145,13 +144,49 @@ def switch_to_review(
     logger.info("  已切换到在审品种目录浏览选项卡")
 
 
-def get_year_dropdown_options(content: Locator) -> List[dict]:
-    """在 content 下获取 id=year 下拉选项，返回 [{value, text}, ...]。"""
+def get_year_dropdown_options(content: Locator) -> List[Dict[str, str]]:
+    """在 content 下获取 id=year 下拉选项，返回 [{value, text}, ...]。
+
+    Args:
+        content: 列表页 content 容器定位器.
+
+    Returns:
+        年份选项列表，每项包含 ``value`` 与 ``text``。
+    """
     year_select = content.locator("#year")
     year_select.wait_for(state="attached", timeout=10000)
-    return year_select.locator("option").evaluate_all(
+    options = year_select.locator("option").evaluate_all(
         "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
     )
+    return [
+        {"value": str(option.get("value") or ""), "text": str(option.get("text") or "")}
+        for option in options
+        if isinstance(option, dict)
+    ]
+
+
+def ensure_year_dropdown_option(content: Locator, value: str, logger: logging.Logger) -> None:
+    """校验年份下拉框已加载且包含目标选项。
+
+    Args:
+        content: 列表页 content 容器定位器.
+        value: 目标年份显示文本，例如 ``"2026"``、``"全部"``。
+        logger: 日志器，用于记录下拉选项内容与失败原因。
+
+    Raises:
+        RuntimeError: 年份下拉选项为空，或目标年份不存在。
+    """
+    options = get_year_dropdown_options(content)
+    option_texts = [item["text"] for item in options if item.get("text")]
+    logger.info("  year 下拉选项: %s", "、".join(option_texts) if option_texts else "(空)")
+    if not option_texts:
+        message = "year 下拉选项为空，页面可能未加载完成"
+        logger.error("  %s", message)
+        raise RuntimeError(message)
+    if value not in option_texts:
+        message = f"year 下拉选项中不存在配置值: {value}"
+        logger.error("  %s，可用选项: %s", message, "、".join(option_texts))
+        raise RuntimeError(message)
 
 
 def get_review_total_count(
@@ -202,14 +237,10 @@ def get_review_total_count(
             # 切换到在审品种目录浏览选项卡
             switch_to_review(browser_config, content, page, logger)
 
-            # 获取年份下拉选项
-            options = get_year_dropdown_options(content)
-            for opt in options:
-                logger.info("  下拉选项（年份）: value=%r, text=%r", opt["value"], opt["text"])
-
             # 设置年份筛选
             year_val = str(year_range).strip() if year_range else "全部"
             if year_val:
+                ensure_year_dropdown_option(content, year_val, logger)
                 logger.info("  设置年份筛选: %s", year_val)
                 set_year_dropdown(content, year_val, logger)
 

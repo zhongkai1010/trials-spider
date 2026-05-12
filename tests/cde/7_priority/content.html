@@ -1,0 +1,747 @@
+<div id="content_2f78f372d351c6851af7431c7710a731" class="orgcontent disnone" style="display: block;">
+    <div class="layui-tab layui-tab-card" lay-filter="priorityReviewTab" id="priorityReviewTab">
+        <ul class="layui-tab-title">
+            <li class="">拟优先审评品种公示</li>
+            <li class="layui-this">纳入优先审评品种名单</li>
+            <li class="">异议论证结果查询</li>
+        </ul>
+        <div class="layui-tab-content" style="height: auto">
+            <div class="layui-tab-item">
+                <div>
+                    <div class="prioritySearchBox">
+                        <div class="searchInput">
+                            <form onsubmit="return false">
+                                <div class="layui-row">
+                                    <div class="layui-col-sm11">
+                                        <div class="layui-row">
+                                            <div class="layui-col-sm4">
+                                                <label class="layui-form-label">受理号：</label>
+                                                <div class="layui-input-block">
+                                                    <input type="text" name="acceptid" placeholder="请输入受理号"
+                                                        maxlength="100" class="layui-input" id="acceptidPlan"
+                                                        onkeydown="defaultObj.methods.getListEnter(event, 7)">
+                                                </div>
+                                            </div>
+                                            <div class="layui-col-sm4">
+                                                <label class="layui-form-label">药品名称：</label>
+                                                <div class="layui-input-block">
+                                                    <input type="text" name="drugname" placeholder="请输入药品名称"
+                                                        maxlength="100" class="layui-input" id="drugnamePlan"
+                                                        onkeydown="defaultObj.methods.getListEnter(event, 7)">
+                                                </div>
+                                            </div>
+                                            <div class="layui-col-sm4">
+                                                <label class="layui-form-label" style="width:84px">注册申请人：</label>
+                                                <div class="layui-input-block" style="margin-left: 104px">
+                                                    <input type="text" name="company" placeholder="请输入注册申请人"
+                                                        maxlength="100" class="layui-input" id="companyPlan"
+                                                        onkeydown="defaultObj.methods.getListEnter(event, 7)">
+                                                </div>
+                                            </div>
+
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-sm1 txt-center">
+                                        <button type="button" class="layui-btn layui-btn-normal layui-btn-sm searchBtn"
+                                            onclick="defaultObj.methods.getPriorityReviewList(1)">查询
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div>
+                        <table class="layui-table txt-center mt10">
+                            <thead>
+                                <tr>
+                                    <td width="60">序号</td>
+                                    <td width="80">受理号</td>
+                                    <td width="150">药品名称</td>
+                                    <td width="150">注册申请人</td>
+                                    <td width="110">申请日期</td>
+                                    <td width="110">公示日期</td>
+                                    <td width="110">公示截止日期</td>
+                                    <td width="90">是否为罕见病药物</td>
+                                    <td width="60">提出异议</td>
+                                </tr>
+                            </thead>
+                            <tbody id="planPriorityTbody">
+
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('64cf8ff31361bbacbe11639dd536235e', '7fc14d2cf7e9a59f13fc9c800864b05d', 1)">
+                                    <td>1</td>
+                                    <td>无</td>
+                                    <td>注射用KJ103</td>
+                                    <td>上海宝济药业股份有限公司</td>
+                                    <td>2026-05-08</td>
+                                    <td>2026-05-12</td>
+                                    <td>2026-05-19</td>
+                                    <td>否</td>
+                                    <td>
+                                        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal"
+                                            onclick="defaultObj.methods.openPriorityReview('64cf8ff31361bbacbe11639dd536235e', '7fc14d2cf7e9a59f13fc9c800864b05d')">
+                                            <i class="layui-icon"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('62fc86f1580c89a8ee8ffcc0dd211ef5', 'cd21c7b147fb175a9c190f9a842c814f', 1)">
+                                    <td>2</td>
+                                    <td>无</td>
+                                    <td>苯磺酸克利加巴林胶囊</td>
+                                    <td>海思科医药集团股份有限公司</td>
+                                    <td>2026-05-08</td>
+                                    <td>2026-05-09</td>
+                                    <td>2026-05-15</td>
+                                    <td>否</td>
+                                    <td>
+                                        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal"
+                                            onclick="defaultObj.methods.openPriorityReview('62fc86f1580c89a8ee8ffcc0dd211ef5', 'cd21c7b147fb175a9c190f9a842c814f')">
+                                            <i class="layui-icon"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('5b4d0f062a2e4d2f1611e85ec2a94480', '384aa98ddaa9f406af6de35d5df57af3', 1)">
+                                    <td>3</td>
+                                    <td>无</td>
+                                    <td>IBI343</td>
+                                    <td>信达生物医药科技（杭州）有限公司</td>
+                                    <td>2026-05-06</td>
+                                    <td>2026-05-08</td>
+                                    <td>2026-05-14</td>
+                                    <td>否</td>
+                                    <td>
+                                        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal"
+                                            onclick="defaultObj.methods.openPriorityReview('5b4d0f062a2e4d2f1611e85ec2a94480', '384aa98ddaa9f406af6de35d5df57af3')">
+                                            <i class="layui-icon"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('4005da184db834a0019cc82b5074acb8', '9ae530f77aa7c3938bb834d1870a9115', 1)">
+                                    <td>4</td>
+                                    <td>无</td>
+                                    <td>氢溴酸尼罗司他片（Nirogacestat）</td>
+                                    <td>默克雪兰诺（北京）医药研发有限公司</td>
+                                    <td>2026-04-30</td>
+                                    <td>2026-05-07</td>
+                                    <td>2026-05-13</td>
+                                    <td>否</td>
+                                    <td>
+                                        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal"
+                                            onclick="defaultObj.methods.openPriorityReview('4005da184db834a0019cc82b5074acb8', '9ae530f77aa7c3938bb834d1870a9115')">
+                                            <i class="layui-icon"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('d86cce9f4417ee799665698c5592a05f', 'd10bca843c30a65dc34593f6107d051a', 1)">
+                                    <td>5</td>
+                                    <td>无</td>
+                                    <td>氢溴酸尼罗司他片（Nirogacestat）</td>
+                                    <td>默克雪兰诺（北京）医药研发有限公司</td>
+                                    <td>2026-04-30</td>
+                                    <td>2026-05-07</td>
+                                    <td>2026-05-13</td>
+                                    <td>否</td>
+                                    <td>
+                                        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal"
+                                            onclick="defaultObj.methods.openPriorityReview('d86cce9f4417ee799665698c5592a05f', 'd10bca843c30a65dc34593f6107d051a')">
+                                            <i class="layui-icon"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('657a7c8bf6930ee90c847d2c80ec41b9', '6aa0684a547b60434f5a936c406cb892', 1)">
+                                    <td>6</td>
+                                    <td>无</td>
+                                    <td>纳基奥仑赛注射液</td>
+                                    <td>合源生物科技股份有限公司</td>
+                                    <td>2026-04-27</td>
+                                    <td>2026-05-07</td>
+                                    <td>2026-05-13</td>
+                                    <td>否</td>
+                                    <td>
+                                        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal"
+                                            onclick="defaultObj.methods.openPriorityReview('657a7c8bf6930ee90c847d2c80ec41b9', '6aa0684a547b60434f5a936c406cb892')">
+                                            <i class="layui-icon"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+
+
+
+                            </tbody>
+                        </table>
+                        <div id="planPriorityPage">
+                            <div class="layui-box layui-laypage layui-laypage-default" id="layui-laypage-26"><span
+                                    class="layui-laypage-count">共 6 条</span><a href="javascript:;"
+                                    class="layui-laypage-prev layui-disabled" data-page="0">上一页</a><span
+                                    class="layui-laypage-curr"><em class="layui-laypage-em"></em><em>1</em></span><a
+                                    href="javascript:;" class="layui-laypage-next layui-disabled"
+                                    data-page="2">下一页</a><span class="layui-laypage-limits"><select lay-ignore="">
+                                        <option value="10" selected="">10 条/页</option>
+                                        <option value="20">20 条/页</option>
+                                        <option value="30">30 条/页</option>
+                                        <option value="40">40 条/页</option>
+                                        <option value="50">50 条/页</option>
+                                    </select></span><a href="javascript:;" data-page="1"
+                                    class="layui-laypage-refresh"><i class="layui-icon layui-icon-refresh"></i></a><span
+                                    class="layui-laypage-skip">到第<input type="text" min="1" value="1"
+                                        class="layui-input">页<button type="button"
+                                        class="layui-laypage-btn">确定</button></span></div>
+                        </div>
+                        <div>
+                            <script id="planPriorityTpl" type="text/html">
+                    {{if records.length > 0}}
+                    {{each records}}
+                    <tr ondblclick="defaultObj.methods.openPriorityReviewDetail('{{$value.pridCODE}}', '{{$value.paidCODE}}', 1)">
+                        <td>{{$value.ROW_ID}}</td>
+                        <td>{{$value.acceptid}}</td>
+                        <td>{{$value.drgnamecn}}</td>
+                        <td>{{$value.company}}</td>
+                        <td>{{$value.applyDate}}</td>
+                        <td>{{$value.noticeDate}}</td>
+                        <td>{{$value.endNoticeDate}}</td>
+                        <td>{{$value.rareDiseaseDrug}}</td>
+                        <td>
+                            <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" onclick="defaultObj.methods.openPriorityReview('{{$value.pridCODE}}', '{{$value.paidCODE}}')">
+                                <i class="layui-icon">&#xe624;</i>
+                            </button>
+                        </td>
+                    </tr>
+                    {{/each}}
+                    {{/if}}
+                    {{if records.length === 0}}
+                    <tr>
+                        <td class="txt-center" colspan="8">
+                            暂无内容
+                        </td>
+                    </tr>
+                    {{/if}}
+                </script>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="layui-tab-item layui-show">
+                <div>
+                    <div class="prioritySearchBox">
+                        <div class="searchInput">
+                            <form onsubmit="return false">
+                                <div class="layui-row">
+                                    <div class="layui-col-sm11">
+                                        <div class="layui-row">
+                                            <div class="layui-col-sm4">
+                                                <label class="layui-form-label">受理号：</label>
+                                                <div class="layui-input-block">
+                                                    <input type="text" name="acceptid" placeholder="请输入受理号"
+                                                        maxlength="100" class="layui-input" id="acceptidInclude"
+                                                        onkeydown="defaultObj.methods.getListEnter(event, 8)">
+                                                </div>
+                                            </div>
+                                            <div class="layui-col-sm4">
+                                                <label class="layui-form-label">药品名称：</label>
+                                                <div class="layui-input-block">
+                                                    <input type="text" name="drugname" placeholder="请输入药品名称"
+                                                        maxlength="100" class="layui-input" id="drugnameInclude"
+                                                        onkeydown="defaultObj.methods.getListEnter(event, 8)">
+                                                </div>
+                                            </div>
+                                            <div class="layui-col-sm4">
+                                                <label class="layui-form-label" style="width:84px">注册申请人：</label>
+                                                <div class="layui-input-block" style="margin-left: 104px">
+                                                    <input type="text" name="company" placeholder="请输入注册申请人"
+                                                        maxlength="100" class="layui-input" id="companyInclude"
+                                                        onkeydown="defaultObj.methods.getListEnter(event, 8)">
+                                                </div>
+                                            </div>
+
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-sm1 txt-center">
+                                        <button type="button" class="layui-btn layui-btn-normal layui-btn-sm searchBtn"
+                                            onclick="defaultObj.methods.getPriorityReviewList(2)">查询
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div>
+                        <table class="layui-table txt-center mt10">
+                            <thead>
+                                <tr>
+                                    <td width="60">序号</td>
+                                    <td width="90">受理号</td>
+                                    <td width="150">药品名称</td>
+                                    <td width="150">注册申请人</td>
+                                    <td width="115">承办日期</td>
+                                    <td width="115">申请日期</td>
+                                    <td width="115">公示日期</td>
+                                    <td width="80">状态</td>
+                                    <td width="95">是否为罕见病药物</td>
+                                </tr>
+                            </thead>
+                            <tbody id="includePriorityTbody">
+
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('6b474d32d4cdccbfb775ff23be9e1d4b', 'fc6b30483a02b6b3a9c26d5dc007ac40', 2)">
+                                    <td>1</td>
+                                    <td>无</td>
+                                    <td>吸附无细胞百（五组分）白破联合疫苗</td>
+                                    <td>康希诺生物股份公司</td>
+                                    <td></td>
+                                    <td>2026-04-23</td>
+                                    <td>2026-04-28</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('20252f81b9d310adc7fe4bf612bb202c', 'ae3f20953c2d8a0ab0a5db33ad42074c', 2)">
+                                    <td>2</td>
+                                    <td>JXHS2600043</td>
+                                    <td>BAY 2433334片</td>
+                                    <td>拜耳医药保健有限公司</td>
+                                    <td>2026-04-30</td>
+                                    <td>2026-04-21</td>
+                                    <td>2026-04-24</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('d9e1bf045150aa36b054a7e4a7c79ad2', 'd7e9b7bdadf8148234a98d58451e74ff', 2)">
+                                    <td>3</td>
+                                    <td>CXHS2600058</td>
+                                    <td>醋酸索乐匹尼布片</td>
+                                    <td>和记黄埔医药（上海）有限公司</td>
+                                    <td>2026-04-22</td>
+                                    <td>2026-04-16</td>
+                                    <td>2026-04-21</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('f1d5bb446fffb2a1047f85766e386e16', '99f3becfd9d225c9986449a8f4ae53bd', 2)">
+                                    <td>4</td>
+                                    <td>无</td>
+                                    <td>帕博利珠单抗注射液（皮下注射）</td>
+                                    <td>默沙东研发（中国）有限公司</td>
+                                    <td></td>
+                                    <td>2026-04-17</td>
+                                    <td>2026-04-21</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('cb6222794d2ec56505ff1b89f43a249f', '96c93f425d99d5c9d9730bfbbfa3390d', 2)">
+                                    <td>5</td>
+                                    <td>无</td>
+                                    <td>帕博利珠单抗注射液（皮下注射）</td>
+                                    <td>默沙东研发（中国）有限公司</td>
+                                    <td></td>
+                                    <td>2026-04-17</td>
+                                    <td>2026-04-21</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('96dad43a38b07e494ae705035ea418b1', '13166bed8156ff14ea937583c153143d', 2)">
+                                    <td>6</td>
+                                    <td>无</td>
+                                    <td>恩考芬尼胶囊</td>
+                                    <td>皮尔法伯（上海）医疗科技有限公司</td>
+                                    <td></td>
+                                    <td>2026-04-15</td>
+                                    <td>2026-04-17</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('31df97e8e8f493bdd3aa2f8483c1b92d', 'f55460e06511ed392c7e43803811d1cf', 2)">
+                                    <td>7</td>
+                                    <td>JXSS2600038</td>
+                                    <td>特立妥单抗注射液</td>
+                                    <td>强生制药有限公司</td>
+                                    <td>2026-04-17</td>
+                                    <td>2026-04-14</td>
+                                    <td>2026-04-16</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('909e3dcc5a33877b6dab39bb07ce63e8', '745b446716c1f6dfbd1da6b56801cab0', 2)">
+                                    <td>8</td>
+                                    <td>JXSS2600039</td>
+                                    <td>特立妥单抗注射液</td>
+                                    <td>强生制药有限公司</td>
+                                    <td>2026-04-17</td>
+                                    <td>2026-04-14</td>
+                                    <td>2026-04-16</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('68e8b7087bbc06e13183ba1bd037f8ba', 'fb7ca4538ed5bffb71e3cb8ac484d654', 2)">
+                                    <td>9</td>
+                                    <td>JXHS2600038</td>
+                                    <td>塞伐艾替尼片</td>
+                                    <td>拜耳医药保健有限公司</td>
+                                    <td>2026-04-13</td>
+                                    <td>2026-04-03</td>
+                                    <td>2026-04-09</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+                                <tr
+                                    ondblclick="defaultObj.methods.openPriorityReviewDetail('ebb231e5729de857bf06349a4791f5fb', '408f84b1b8bc7f63ad8bb97455baa9ef', 2)">
+                                    <td>10</td>
+                                    <td>JXHS2600054</td>
+                                    <td>Vorasidenib片</td>
+                                    <td>施维雅（天津）制药有限公司</td>
+                                    <td></td>
+                                    <td>2026-04-03</td>
+                                    <td>2026-04-07</td>
+                                    <td>
+
+                                        已纳入
+
+                                    </td>
+                                    <td>否</td>
+                                </tr>
+
+
+
+                            </tbody>
+                        </table>
+                        <div id="includePriorityPage">
+                            <div class="layui-box layui-laypage layui-laypage-default" id="layui-laypage-31"><span
+                                    class="layui-laypage-count">共 1825 条</span><a href="javascript:;"
+                                    class="layui-laypage-prev layui-disabled" data-page="0">上一页</a><span
+                                    class="layui-laypage-curr"><em class="layui-laypage-em"></em><em>1</em></span><a
+                                    href="javascript:;" data-page="2">2</a><a href="javascript:;" data-page="3">3</a><a
+                                    href="javascript:;" data-page="4">4</a><a href="javascript:;"
+                                    data-page="5">5</a><span class="layui-laypage-spr">…</span><a href="javascript:;"
+                                    class="layui-laypage-last" title="尾页" data-page="183">至末页</a><a href="javascript:;"
+                                    class="layui-laypage-next" data-page="2">下一页</a><span
+                                    class="layui-laypage-limits"><select lay-ignore="">
+                                        <option value="10" selected="">10 条/页</option>
+                                        <option value="20">20 条/页</option>
+                                        <option value="30">30 条/页</option>
+                                        <option value="40">40 条/页</option>
+                                        <option value="50">50 条/页</option>
+                                    </select></span><a href="javascript:;" data-page="1"
+                                    class="layui-laypage-refresh"><i class="layui-icon layui-icon-refresh"></i></a><span
+                                    class="layui-laypage-skip">到第<input type="text" min="1" value="1"
+                                        class="layui-input">页<button type="button"
+                                        class="layui-laypage-btn">确定</button></span></div>
+                        </div>
+                        <div>
+                            <script id="includePriorityTpl" type="text/html">
+                {{if records.length > 0}}
+                {{each records}}
+                <tr ondblclick="defaultObj.methods.openPriorityReviewDetail('{{$value.pridCODE}}', '{{$value.paidCODE}}', 2)">
+                    <td>{{$value.ROW_ID}}</td>
+                    <td>{{$value.acceptid}}</td>
+                    <td>{{$value.drgnamecn}}</td>
+                    <td>{{$value.company}}</td>
+                    <td>{{$value.createdate}}</td>
+                    <td>{{$value.applyDate}}</td>
+                    <td>{{$value.noticeDate}}</td>
+                    <td>
+                        {{if $value.noticeType === 0}}
+                        作废
+                        {{else if $value.noticeType === 1}}
+                        待纳入
+                        {{else if $value.noticeType === 2}}
+                        已纳入
+                        {{else if $value.noticeType === 3}}
+                        终止程序
+                        {{else}}
+                        {{/if}}
+                    </td>
+                    <td>{{$value.rareDiseaseDrug}}</td>
+                </tr>
+                {{/each}}
+                {{/if}}
+                {{if records.length === 0}}
+                <tr>
+                    <td class="txt-center" colspan="8">
+                        暂无内容
+                    </td>
+                </tr>
+                {{/if}}
+            </script>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="layui-tab-item">
+                <div>
+                    <div>
+                        <div class="prioritySearchBox">
+                            <div class="searchInput">
+                                <form onsubmit="return false">
+                                    <div class="layui-row">
+                                        <div class="layui-col-sm5">
+                                            <label class="layui-form-label">提出人：</label>
+                                            <div class="layui-input-block">
+                                                <input type="text" name="personName" placeholder="请输入提出人"
+                                                    maxlength="100" class="layui-input" id="personName"
+                                                    onkeydown="defaultObj.methods.getListEnter(event, 9)">
+                                            </div>
+                                        </div>
+                                        <div class="layui-col-sm5">
+                                            <label class="layui-form-label">联系方式：</label>
+                                            <div class="layui-input-block">
+                                                <input type="text" name="personTelno" placeholder="请输入联系方式"
+                                                    maxlength="100" class="layui-input" id="personTelno"
+                                                    onkeydown="defaultObj.methods.getListEnter(event, 9)">
+                                            </div>
+                                        </div>
+                                        <div class="layui-col-sm2 txt-center">
+                                            <button type="button"
+                                                class="layui-btn layui-btn-normal layui-btn-sm searchBtn"
+                                                onclick="defaultObj.methods.searchObjectionQuery()">查询
+                                            </button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                        <div>
+                            <table class="layui-table txt-center mt10">
+                                <thead>
+                                    <tr>
+                                        <td width="60">序号</td>
+                                        <td width="100">提出人</td>
+                                        <td width="180">工作单位</td>
+                                        <td width="120">联系方式</td>
+                                        <td width="120">异议状态</td>
+                                        <td width="120">答复日期</td>
+                                        <td width="120">采纳结论</td>
+                                    </tr>
+                                </thead>
+                                <tbody id="objectionQueryTbody">
+
+
+                                    <tr>
+                                        <td class="txt-center" colspan="7">
+                                            暂无内容
+                                        </td>
+                                    </tr>
+
+                                </tbody>
+                            </table>
+                            <div id="objectionQueryPage"></div>
+                            <div>
+                                <script id="objectionQueryTpl" type="text/html">
+                {{if records.length > 0}}
+                {{each records}}
+                <tr ondblclick="defaultObj.methods.openObjectionDetail('{{$value.pdidCODE}}')">
+                    <td>{{$value.ROW_ID}}</td>
+                    <td>{{$value.personName}}</td>
+                    <td>{{$value.personUnit}}</td>
+                    <td>{{$value.personTelno}}</td>
+                    <td>{{$value.dissentState}}</td>
+                    <td>
+                      {{if $value.dissentState === '审核完毕'}}
+                        {{$value.replyDate}}
+                      {{/if}}
+                    </td>
+                    <td>
+                      {{if $value.dissentState === '审核完毕'}}
+                        {{$value.dessentResult}}
+                      {{/if}}
+                    </td>
+                </tr>
+                {{/each}}
+                {{/if}}
+                {{if records.length === 0}}
+                <tr>
+                    <td class="txt-center" colspan="7">
+                        暂无内容
+                    </td>
+                </tr>
+                {{/if}}
+            </script>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="priorityObjectDetailModal" class="display-none">
+                        <div class="" id="priorityObjectDetailForm">
+                            <table class="detail_table" border="1">
+                                <tbody>
+                                    <tr>
+                                        <td colspan="4" class="detail_title">优先审评公示异议表</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="title" width="18%">提出人</td>
+                                        <td id="personNameProObj" width="31%"></td>
+                                        <td class="title" width="18%">提出时间</td>
+                                        <td id="createdateProObj" width="31%"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="title" width="18%">工作单位</td>
+                                        <td id="personUnitProObj" width="31%">
+
+                                        </td>
+                                        <td class="title" width="18%">联系方式</td>
+                                        <td id="personTelnoProObj" width="31%">
+
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="title" width="18%">反对实施优先审评审批的理由</td>
+                                        <td id="dessentProObj" width="31%"></td>
+                                        <td class="title" width="18%">异议状态</td>
+                                        <td id="dissentStateProObj" width="31%"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="title" width="18%">扫描文件</td>
+                                        <td id="scanProObj" colspan="3"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="title" width="18%">附件</td>
+                                        <td id="attachProObj" colspan="3"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="title infoTitle" colspan="4">提出异议的品种信息</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="title" width="18%">药品名称</td>
+                                        <td id="drgnamecnProObj" width="31%"></td>
+                                        <td class="title" width="18%">受理号</td>
+                                        <td id="acceptidProObj" width="31%"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="title" width="18%">企业名称</td>
+                                        <td id="companyProObj" colspan="3"></td>
+                                    </tr>
+                                    <tr class="display-none flowOver">
+                                        <td class="title infoTitle" colspan="4">异议答复情况</td>
+                                    </tr>
+                                    <tr class="display-none flowOver">
+                                        <td class="title" width="18%">异议采纳结论</td>
+                                        <td id="dessentResultProObj" width="31%"></td>
+                                        <td class="title" width="18%">异议答复日期</td>
+                                        <td id="replyDateProObj" width="31%"></td>
+                                    </tr>
+                                    <tr class="display-none flowOver">
+                                        <td class="title" width="18%">异议采纳与不采纳情况理由</td>
+                                        <td id="dessentResultBodyProObj" colspan="3"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="reviewTaskPublicityDetail" class="display-none" style="display: none;">
+        <table class="detail_table">
+            <tbody>
+                <tr>
+                    <td colspan="4" class="detail_title">优先审评公示详细信息</td>
+                </tr>
+                <tr>
+                    <td class="title">受理号</td>
+                    <td class="content" id="acceptidText">JXHS2600043</td>
+                    <td class="title">药品名称</td>
+                    <td class="content" id="drgnamecnText">BAY 2433334片</td>
+                </tr>
+                <tr>
+                    <td class="title">剂型</td>
+                    <td class="content" id="dosecnText">片剂</td>
+                    <td class="title">规格</td>
+                    <td class="content" id="formcnText">50mg</td>
+                </tr>
+                <tr>
+                    <td class="title">申请人</td>
+                    <td class="content" id="companyText">拜耳医药保健有限公司</td>
+                    <td class="title">申请日期</td>
+                    <td class="content" id="applyDateText">2026-04-21</td>
+                </tr>
+                <tr>
+                    <td class="title">中心承办日期</td>
+                    <td class="content" id="createdateText">2026-04-30</td>
+                    <td class="title">公示日期</td>
+                    <td class="content" id="noticeDateText">2026-04-24</td>
+                </tr>
+                <tr>
+                    <td class="title">是否为罕见病药物</td>
+                    <td class="content" id="rareDiseaseDrugText" colspan="3">否</td>
+                </tr>
+                <tr>
+                    <td class="title">拟定适应症（或功能主治）</td>
+                    <td class="content" id="instructionText" colspan="3">
+                        本品用于降低缺血性卒中或短暂性脑缺血发作（TIA）成人患者的卒中（复发）风险，不包含心源性栓塞型卒中患者。</td>
+                </tr>
+                <tr>
+                    <td class="title">拟优先审评的理由</td>
+                    <td class="content" id="noticeReasonText" colspan="3">
+                        经审核，本申请符合《药品注册管理办法》和《国家药监局关于发布〈突破性治疗药物审评工作程序（试行）〉等三个文件的公告》（2020年第82号）有关要求，同意按优先审评范围“（一）临床急需的短缺药品、防治重大传染病和罕见病等疾病的创新药和改良型新药”纳入优先审评审批程序。
+                    </td>
+                </tr>
+                <tr id="noticeTypeTr">
+                    <td class="title">状态</td>
+                    <td class="content" id="noticeTypeText" colspan="3">已纳入</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
