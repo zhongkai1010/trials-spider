@@ -1,16 +1,14 @@
 """浏览器操作工具模块（异步）
 
 基于 common.browser 的异步版本，使用 Playwright async_api。
-对外入口见 ``__PRIMARY_API__`` / ``__all__``；CDP/init 脚本与请求头复用 common.browser 常量。
-调优说明见 ``tests/common/browser/creepjs.md``（时区/语言与 IP 一致等）.
+与 **rebrowser-patches** 配合时不使用 ``playwright-stealth`` (见 ``tests/common/browser/rebrowser-patches.md``).
+指纹与 CreepJS 回归说明见 ``tests/common/browser/creepjs.md``
+(含 WebGL vendor/renderer 与 WebGPU 对齐、``getParameter`` ``toString`` 等，均由 ``common.browser`` 生成).
 """
 
 # region 导入与依赖
 import asyncio
 from typing import Any, Dict, Tuple
-
-from playwright.async_api import Browser, BrowserContext, Page, Playwright, Response
-from playwright_stealth import Stealth
 
 from common.browser import (
     CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT,
@@ -20,39 +18,14 @@ from common.browser import (
     align_browser_config_to_chromium_engine,
     build_antidetect_cdp_evaluate_script,
     build_antidetect_init_script_from_config,
-    chromium_client_hint_headers,
+    build_chromium_worker_scope_antidetect_evaluate_source,
     chromium_network_user_agent_override_params,
     normalize_browser_hardware_fields,
     register_chromium_context_serviceworker_fingerprint_async,
     wire_chromium_navigator_hardware_patch_listeners_async,
     wire_chromium_page_dedicated_worker_fingerprint_async,
 )
-
-# endregion
-
-# region Stealth 实例（默认全关 evasion）
-_stealth_async = Stealth(
-    chrome_app=False,
-    chrome_csi=False,
-    chrome_load_times=False,
-    hairline=False,
-    iframe_content_window=False,
-    media_codecs=False,
-    navigator_hardware_concurrency=False,
-    navigator_languages=False,
-    navigator_languages_override=None,  # type: ignore[arg-type]
-    navigator_permissions=False,
-    navigator_platform=False,
-    navigator_platform_override=None,  # type: ignore[arg-type]
-    navigator_plugins=False,
-    navigator_user_agent=False,
-    navigator_vendor=False,
-    navigator_webdriver=False,
-    error_prototype=False,
-    sec_ch_ua=False,
-    webgl_vendor=False,
-    chrome_runtime=False,
-)
+from playwright.async_api import Browser, BrowserContext, Page, Playwright, Response
 
 # endregion
 
@@ -147,8 +120,6 @@ async def create_browser_context(
         "ignore_https_errors": browser_config.ignore_https_errors,
     }
     if getattr(getattr(browser, "browser_type", None), "name", "") == "chromium":
-        # 与 UA 一致的 Sec-CH-UA* 请求头，并允许 SW 以便指纹挂钩
-        context_options["extra_http_headers"] = chromium_client_hint_headers(browser_config)
         context_options["service_workers"] = "allow"
     geo = browser_config.geolocation
     if isinstance(geo, dict):
@@ -167,18 +138,19 @@ async def create_browser_context(
     setattr(context, "_trials_spider_browser_cfg", browser_config)
     # 为 Chromium context 注册 Service Worker 相关指纹注入（异步）
     await register_chromium_context_serviceworker_fingerprint_async(context, browser, browser_config)
-    # 应用 stealth（本模块实例已关闭各 evasion，与 browser.py 策略一致）
-    await _stealth_async.apply_stealth_async(context)
     # 后续 new_page 也挂上 CDP / navigator 补丁 / Worker 指纹
     _register_chromium_cdp_on_each_page_async(context, browser, browser_config)
 
+    # Worker 域 init：仅 Worker 全局执行，与主线程指纹一致（先于主文档 init）
+    if getattr(getattr(browser, "browser_type", None), "name", "") == "chromium":
+        await context.add_init_script(build_chromium_worker_scope_antidetect_evaluate_source(browser_config))
     # 主文档 init：WebDriver 隐藏与 UA-CH、硬件等指纹脚本
     await context.add_init_script(build_antidetect_init_script_from_config(browser_config))
     return context
 
 
 async def create_browser_page(context: BrowserContext) -> Page:
-    """初始化浏览器页面（异步）。stealth 已在 ``create_browser_context`` 绑定到 context。"""
+    """初始化浏览器页面（异步）。"""
     page = await context.new_page()
     br = context.browser
     cfg = getattr(context, "_trials_spider_browser_cfg", None)
@@ -202,7 +174,7 @@ async def create_context_and_goto(
     """从已有浏览器创建 Context 与 Page，打开 URL（异步）。返回 (context, page)。
     与参考文件一致：先 new_page 再 goto，使用 load 等待避免空白页。
     """
-    # 创建上下文与首屏 Page（含 init/CDP/stealth 链）
+    # 创建上下文与首屏 Page（含 init/CDP 链）
     context = await create_browser_context(browser, browser_config)
     page = await create_browser_page(context)
     page_timeout = browser_config.page_timeout

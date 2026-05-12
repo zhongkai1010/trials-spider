@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # 与 common.browser 中 create_browser_context 的 add_init_script 一致
 # region 导入与依赖
 import asyncio
@@ -24,39 +26,13 @@ from common.constants import (
 
 # endregion
 
-# region CDP 静态脚本与 build_antidetect_cdp_evaluate_script
-ANTIDETECT_CDP_SCRIPT = """
-// CDP 层级注入脚本（Page.addScriptToEvaluateOnNewDocument 的 source），在 JS 执行前注入
-(function() {
-    try {
-        delete Object.getPrototypeOf(navigator).webdriver;
-    } catch (e0) {}
-    try {
-        delete navigator.webdriver;
-    } catch (e1) {}
-    try {
-        Object.defineProperty(navigator, 'webdriver', {
-            get: function() { return false; },
-            configurable: true,
-            enumerable: false
-        });
-    } catch (e2) {}
-    Object.defineProperty(document, '$cdc_', {
-        get: () => undefined,
-        configurable: true
-    });
-    Object.defineProperty(document, '$chrome_asyncScriptInfo', {
-        get: () => undefined,
-        configurable: true
-    });
-})();
-"""
-
-
+# region CDP 早期脚本 build_antidetect_cdp_evaluate_script
 def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
     """供 CDP ``Page.addScriptToEvaluateOnNewDocument``, 在页面最早阶段覆盖 UA / UA-CH / 硬件 / GPU.
 
-    Chromium 上 ``navigator.userAgentData`` 常在 init_script 阶段已不可改, 故与 webdriver 同走 CDP 注入.
+    使用 **rebrowser-patches** 时 CDP 层 ``webdriver`` / ``Runtime.enable`` 等已由补丁处理
+    (见 ``tests/common/browser/rebrowser-patches.md``), 此处不再重复注入静态 webdriver 片段,
+    仅保留早于 init 的 UA / ``userAgentData`` / 硬件 / WebGPU 等与 ``BrowserConfig`` 一致的内容.
     """
     normalize_browser_hardware_fields(cfg)
     major = _chrome_major_from_config(cfg)
@@ -74,14 +50,15 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
     mem = max(2, min(64, mem))
     plat = _ua_ch_platform_from_config(cfg)
     plat_ver = _ua_ch_platform_version_from_config(cfg)
-    full_ver = _chrome_full_version_from_config(cfg)
+    full_ver = _chrome_ua_ch_full_version_from_config(cfg)
     nav_ua = json.dumps(_effective_user_agent(cfg))
     major_s = json.dumps(major)
     full_s = json.dumps(full_ver)
     plat_s = json.dumps(plat)
     plat_ver_s = json.dumps(plat_ver)
-    grease_major_s = json.dumps("99")
-    grease_full_s = json.dumps("99.0.0.0")
+    grease_brand_s = json.dumps(UA_CH_GREASE_BRAND)
+    grease_major_s = json.dumps(UA_CH_GREASE_VERSION_MAJOR)
+    grease_full_s = json.dumps(UA_CH_GREASE_VERSION_FULL)
     gpu_vendor_s, gpu_device_s = _webgpu_mock_adapter_vendor_device_json(cfg)
 
     early = """
@@ -95,12 +72,12 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
     var brandsStatic = [
         { brand: 'Google Chrome', version: __MAJOR_S__ },
         { brand: 'Chromium', version: __MAJOR_S__ },
-        { brand: 'Not_A Brand', version: __GREASE_MAJOR_S__ }
+        { brand: __GREASE_BRAND_S__, version: __GREASE_MAJOR_S__ }
     ];
     var fullBrandList = [
         { brand: 'Google Chrome', version: __FULL_S__ },
         { brand: 'Chromium', version: __FULL_S__ },
-        { brand: 'Not_A Brand', version: __GREASE_FULL_S__ }
+        { brand: __GREASE_BRAND_S__, version: __GREASE_FULL_S__ }
     ];
     try {
         Object.defineProperty(navigator, 'userAgentData', {
@@ -247,6 +224,7 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
         .replace("__FULL_S__", full_s)
         .replace("__PLAT_S__", plat_s)
         .replace("__PLAT_VER_S__", plat_ver_s)
+        .replace("__GREASE_BRAND_S__", grease_brand_s)
         .replace("__GREASE_MAJOR_S__", grease_major_s)
         .replace("__GREASE_FULL_S__", grease_full_s)
         .replace("__WEBGPU_VENDOR__", gpu_vendor_s)
@@ -254,7 +232,7 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
         .replace("__CORES__", str(cores))
         .replace("__MEM__", str(mem))
     )
-    return ANTIDETECT_CDP_SCRIPT.strip() + "\n" + early
+    return early
 
 
 # endregion
@@ -264,15 +242,14 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
 # 从默认启动参数中排除后, 再结合 init/CDP 脚本, 更易使 CreepJS ``webDriverIsOn`` 等为 false (仍受 CDP 管道等影响).
 CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS: Tuple[str, ...] = ("--enable-automation",)
 
-# Chromium 启动附加参数: WebGPU、headless 字体/站点隔离等指纹相关缓解
-CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT: Tuple[str, ...] = (
-    "--enable-unsafe-webgpu",
-    "--enable-features=WebGPU",
-    # 减轻部分 headless 字体/子资源差异 (与自动化站点隔离策略相关)
-    "--disable-features=IsolateOrigins,site-per-process",
-    # 尝试弱化 Chrome UA reduction 与自动化组合下的异常 Client Hints 画像 (无效时 Chromium 会忽略未知项)
-    "--disable-features=UserAgentReduction",
-)
+# rebrowser-patches 下宜保持启动参数极简 (与 ``tests/common/browser/rebrowser-patches.md`` 示例一致);
+# 各模块仍传 ``--disable-blink-features=AutomationControlled`` 等; 若需 WebGPU/站点隔离请自行扩展.
+CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT: Tuple[str, ...] = ()
+
+# Client Hints GREASE 第三项 (与 ``tests/common/browser/rebrowser-patches.md`` 中 ``userAgentData.brands`` 一致)
+UA_CH_GREASE_BRAND = "Not-A.Brand"
+UA_CH_GREASE_VERSION_MAJOR = "99"
+UA_CH_GREASE_VERSION_FULL = "99.0.0.0"
 
 DEFAULT_PAGE_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
@@ -294,10 +271,13 @@ DEFAULT_PAGE_HEADERS = {
 class BrowserConfig:
     """浏览器配置.
 
-    指纹相关字段与 CreepJS 类检测的常见红区说明见 ``tests/common/browser/creepjs.md``;
+    指纹相关说明见 ``tests/common/browser/creepjs.md`` 与 ``tests/common/browser/rebrowser-patches.md``;
     若需模拟 Windows 11 的 Client Hints ``platformVersion=15``, 请在 ``os_platform`` 中显式包含
     ``windows 11`` 或 ``win11`` (默认 ``Windows NT 10.0; Win64; x64`` 对应 ``platformVersion`` 为 10.x).
-    ``browser_version`` 宜为四段式 (如 ``131.0.6778.86``), 以便 UA / ``userAgentData`` / CDP 元数据一致.
+    Chromium 下 ``align_browser_config_to_chromium_engine`` 会将 ``browser_version`` 与引擎主版本对齐为
+    ``主版本.0.0.0``; Client Hints / ``userAgentData`` 全版本串亦用该形式, 避免高熵构建号 (见 creepjs.md).
+    WebGL ``UNMASKED_VENDOR_WEBGL`` / ``UNMASKED_RENDERER_WEBGL`` 与 WebGPU 桩、Worker 域脚本由
+    ``common.browser`` 统一生成.
     """
 
     """是否无头模式运行浏览器"""
@@ -391,6 +371,11 @@ def _chrome_full_version_from_config(cfg: BrowserConfig) -> str:
         return m.group(1)
     major = _chrome_major_from_config(cfg)
     return f"{major}.0.0.0"
+
+
+def _chrome_ua_ch_full_version_from_config(cfg: BrowserConfig) -> str:
+    """Client Hints / ``userAgentData`` 用的四段版本: 恒为 ``主版本.0.0.0``, 避免构建号废话被 CreepJS 标红."""
+    return f"{_chrome_major_from_config(cfg)}.0.0.0"
 
 
 def _cfg_implies_windows_11(cfg: BrowserConfig) -> bool:
@@ -552,8 +537,9 @@ async def wire_chromium_navigator_hardware_patch_listeners_async(
 def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -> str:
     """生成在 Dedicated Worker / Service Worker 内 ``evaluate`` 的补丁脚本.
 
-    无 ``window`` / ``document``, 仅 ``globalThis`` + ``navigator``, 与主文档 UA / UA-CH / 硬件 / WebGPU 桩对齐,
-    避免 CreepJS 等库在 Worker 内仍读到 HeadlessChrome 与真实 hardwareConcurrency.
+    无 ``window`` / ``document``, 仅 ``globalThis`` + ``navigator``, 与主文档 UA / UA-CH / 硬件 / WebGPU 桩对齐.
+    **rebrowser-patches** 已处理 Worker 内 ``webdriver`` 等协议层特征 (见 ``rebrowser-patches.md``),
+    此处不再重复改 ``navigator.webdriver``, 仅统一 ``userAgent`` / ``userAgentData`` 等与主线程一致.
 
     Args:
         cfg: 浏览器配置; 会原地 ``normalize_browser_hardware_fields``.
@@ -577,34 +563,28 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
     mem = max(2, min(64, mem))
     plat = _ua_ch_platform_from_config(cfg)
     plat_ver_s = json.dumps(_ua_ch_platform_version_from_config(cfg))
-    full_ver = _chrome_full_version_from_config(cfg)
+    full_ver = _chrome_ua_ch_full_version_from_config(cfg)
     nav_ua = json.dumps(_effective_user_agent(cfg))
     major_s = json.dumps(major)
     full_s = json.dumps(full_ver)
     plat_s = json.dumps(plat)
-    grease_major_s = json.dumps("99")
-    grease_full_s = json.dumps("99.0.0.0")
+    grease_brand_s = json.dumps(UA_CH_GREASE_BRAND)
+    grease_major_s = json.dumps(UA_CH_GREASE_VERSION_MAJOR)
+    grease_full_s = json.dumps(UA_CH_GREASE_VERSION_FULL)
     gpu_vendor_s, gpu_device_s = _webgpu_mock_adapter_vendor_device_json(cfg)
+    webgl_vendor_s = _webgl_unmasked_vendor_json(cfg)
+    webgl_renderer_s = _webgl_unmasked_renderer_json(cfg)
     body = r"""
 (function() {
+    var inDedicated = typeof DedicatedWorkerGlobalScope !== 'undefined'
+        && typeof self !== 'undefined' && self instanceof DedicatedWorkerGlobalScope;
+    var inService = typeof ServiceWorkerGlobalScope !== 'undefined'
+        && typeof self !== 'undefined' && self instanceof ServiceWorkerGlobalScope;
+    var inShared = typeof SharedWorkerGlobalScope !== 'undefined'
+        && typeof self !== 'undefined' && self instanceof SharedWorkerGlobalScope;
+    if (!inDedicated && !inService && !inShared) { return; }
     var root = typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this);
     if (!root.navigator) { return; }
-    try {
-        delete Object.getPrototypeOf(root.navigator).webdriver;
-    } catch (w00) {}
-    try {
-        delete root.navigator.webdriver;
-    } catch (w01) {}
-    try {
-        delete root.navigator.__proto__.webdriver;
-    } catch (w1) {}
-    try {
-        Object.defineProperty(root.navigator, 'webdriver', {
-            get: function() { return false; },
-            configurable: true,
-            enumerable: false
-        });
-    } catch (w0) {}
     try {
         Object.defineProperty(root.navigator, 'userAgent', {
             get: function() { return __NAV_UA__; },
@@ -614,12 +594,12 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
     var brandsStatic = [
         { brand: 'Google Chrome', version: __MAJOR_S__ },
         { brand: 'Chromium', version: __MAJOR_S__ },
-        { brand: 'Not_A Brand', version: __GREASE_MAJOR_S__ }
+        { brand: __GREASE_BRAND_S__, version: __GREASE_MAJOR_S__ }
     ];
     var fullBrandList = [
         { brand: 'Google Chrome', version: __FULL_S__ },
         { brand: 'Chromium', version: __FULL_S__ },
-        { brand: 'Not_A Brand', version: __GREASE_FULL_S__ }
+        { brand: __GREASE_BRAND_S__, version: __GREASE_FULL_S__ }
     ];
     try {
         Object.defineProperty(root.navigator, 'userAgentData', {
@@ -673,6 +653,30 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
             }
         });
     } catch (w3) {}
+    try {
+        if (typeof WebGLRenderingContext !== 'undefined' && WebGLRenderingContext.prototype) {
+            var _wsVen = __WEBGL_VENDOR__;
+            var _wsRen = __WEBGL_RENDERER__;
+            var _wsOrig = WebGLRenderingContext.prototype.getParameter;
+            function _wsGp1(p) {
+                if (p === 37445) { return _wsVen; }
+                if (p === 37446) { return _wsRen; }
+                return _wsOrig.apply(this, arguments);
+            }
+            _wsGp1.toString = function() { return 'function getParameter() { [native code] }'; };
+            WebGLRenderingContext.prototype.getParameter = _wsGp1;
+            if (typeof WebGL2RenderingContext !== 'undefined' && WebGL2RenderingContext.prototype) {
+                var _wsOrig2 = WebGL2RenderingContext.prototype.getParameter;
+                function _wsGp2(p) {
+                    if (p === 37445) { return _wsVen; }
+                    if (p === 37446) { return _wsRen; }
+                    return _wsOrig2.apply(this, arguments);
+                }
+                _wsGp2.toString = function() { return 'function getParameter() { [native code] }'; };
+                WebGL2RenderingContext.prototype.getParameter = _wsGp2;
+            }
+        }
+    } catch (wg) {}
     try {
         Object.defineProperty(Object.getPrototypeOf(root.navigator), 'hardwareConcurrency', {
             get: function() { return __CORES__; },
@@ -741,7 +745,12 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
     } catch (w6) {}
     try {
         if (typeof root.chrome === 'undefined') {
-            root.chrome = { runtime: {}, loadTimes: function() { return {}; }, csi: function() { return {}; }, app: {} };
+            root.chrome = {
+                runtime: {},
+                loadTimes: function() { return {}; },
+                csi: function() { return {}; },
+                app: {}
+            };
         }
     } catch (w7) {}
 })();
@@ -752,10 +761,13 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
         .replace("__FULL_S__", full_s)
         .replace("__PLAT_S__", plat_s)
         .replace("__PLAT_VER_S__", plat_ver_s)
+        .replace("__GREASE_BRAND_S__", grease_brand_s)
         .replace("__GREASE_MAJOR_S__", grease_major_s)
         .replace("__GREASE_FULL_S__", grease_full_s)
         .replace("__WEBGPU_VENDOR__", gpu_vendor_s)
         .replace("__WEBGPU_DEVICE__", gpu_device_s)
+        .replace("__WEBGL_VENDOR__", webgl_vendor_s)
+        .replace("__WEBGL_RENDERER__", webgl_renderer_s)
         .replace("__CORES__", str(cores))
         .replace("__MEM__", str(mem))
     )
@@ -880,11 +892,10 @@ def align_browser_config_to_chromium_engine(browser: Any, cfg: BrowserConfig) ->
     if not pw_major.isdigit():
         return
     cur = _chrome_major_from_config(cfg)
-    if cur == pw_major:
+    desired_bv = f"{pw_major}.0.0.0"
+    if cur == pw_major and (cfg.browser_version or "").strip() == desired_bv:
         return
-    rest = (cfg.browser_version or "").split(".", 1)
-    tail = rest[1] if len(rest) > 1 else "0.0.0"
-    cfg.browser_version = f"{pw_major}.{tail}"
+    cfg.browser_version = desired_bv
     cfg.user_agent = (
         f"Mozilla/5.0 ({cfg.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) "
         f"Chrome/{cfg.browser_version} Safari/537.36"
@@ -895,19 +906,19 @@ def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> Dict[str,
     """供 CDP ``Network.setUserAgentOverride`` 的参数 (camelCase 与 CDP JSON 一致)."""
     ua = _effective_user_agent(cfg)
     major = _chrome_major_from_config(cfg)
-    full_ver = _chrome_full_version_from_config(cfg)
-    grease_full = "99.0.0.0"
+    full_ver = _chrome_ua_ch_full_version_from_config(cfg)
+    grease_full = UA_CH_GREASE_VERSION_FULL
     plat = _ua_ch_platform_from_config(cfg)
     meta: Dict[str, Any] = {
         "brands": [
             {"brand": "Google Chrome", "version": major},
             {"brand": "Chromium", "version": major},
-            {"brand": "Not_A Brand", "version": "99"},
+            {"brand": UA_CH_GREASE_BRAND, "version": UA_CH_GREASE_VERSION_MAJOR},
         ],
         "fullVersionList": [
             {"brand": "Google Chrome", "version": full_ver},
             {"brand": "Chromium", "version": full_ver},
-            {"brand": "Not_A Brand", "version": grease_full},
+            {"brand": UA_CH_GREASE_BRAND, "version": grease_full},
         ],
         "fullVersion": full_ver,
         "platform": plat,
@@ -922,17 +933,24 @@ def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> Dict[str,
 
 
 def chromium_client_hint_headers(cfg: BrowserConfig) -> Dict[str, str]:
-    """与 UA 一致的 Client Hints 请求头, 用于 ``Browser.new_context(extra_http_headers=...)``."""
+    """与 UA / CDP 元数据一致的 Sec-CH-UA* 请求头 (顺序与 ``rebrowser-patches.md`` 中 ``userAgentData.brands`` 一致).
+
+    若上下文已通过 ``Network.setUserAgentOverride`` 注入元数据, 可不再传本字典, 以免与 CDP 双轨漂移.
+    """
     major = _chrome_major_from_config(cfg)
-    full_ver = _chrome_full_version_from_config(cfg)
-    grease_full = "99.0.0.0"
+    full_ver = _chrome_ua_ch_full_version_from_config(cfg)
+    grease_full = UA_CH_GREASE_VERSION_FULL
+    grease_maj = UA_CH_GREASE_VERSION_MAJOR
+    gb = UA_CH_GREASE_BRAND
     plat = _ua_ch_platform_from_config(cfg)
     plat_hdr = json.dumps(plat)
     pv = _ua_ch_platform_version_from_config(cfg)
     pv_hdr = json.dumps(pv)
-    sec_ch_ua = f'"Google Chrome";v="{major}", "Chromium";v="{major}", "Not_A Brand";v="99"'
+    sec_ch_ua = (
+        f'"Google Chrome";v="{major}", "Chromium";v="{major}", "{gb}";v="{grease_maj}"'
+    )
     sec_ch_ua_full = (
-        f'"Google Chrome";v="{full_ver}", "Chromium";v="{full_ver}", "Not_A Brand";v="{grease_full}"'
+        f'"Google Chrome";v="{full_ver}", "Chromium";v="{full_ver}", "{gb}";v="{grease_full}"'
     )
     return {
         "Sec-CH-UA": sec_ch_ua,
@@ -981,13 +999,9 @@ def _webgpu_mock_adapter_vendor_device_json(cfg: BrowserConfig) -> tuple[str, st
     if plat == "Windows":
         vendor = "Google Inc. (Intel)"
         if _cfg_implies_windows_11(cfg):
-            device = (
-                "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
-            )
+            device = "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0)"
         else:
-            device = (
-                "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)"
-            )
+            device = "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0)"
     elif plat == "macOS":
         vendor = "Google Inc. (Apple)"
         device = "ANGLE (Apple, Apple GPU, Metal 3)"
@@ -995,6 +1009,50 @@ def _webgpu_mock_adapter_vendor_device_json(cfg: BrowserConfig) -> tuple[str, st
         vendor = "Google Inc. (Google)"
         device = "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)"
     return json.dumps(vendor), json.dumps(device)
+
+
+def _webgl_unmasked_vendor_json(cfg: BrowserConfig) -> str:
+    """WebGL ``UNMASKED_VENDOR_WEBGL`` (37445) 的 JSON 字面量, 与 WebGPU ``requestAdapterInfo().vendor`` 一致.
+
+    Args:
+        cfg: 浏览器配置, 用于按 UA-CH 平台选择供应商文案.
+
+    Returns:
+        已 ``json.dumps`` 的字符串, 可直接嵌入 Worker / init 脚本占位符.
+    """
+    plat = _ua_ch_platform_from_config(cfg)
+    if plat == "Windows":
+        s = "Google Inc. (Intel)"
+    elif plat == "macOS":
+        s = "Google Inc. (Apple)"
+    else:
+        s = "Google Inc. (Google)"
+    return json.dumps(s)
+
+
+def _webgl_unmasked_renderer_json(cfg: BrowserConfig) -> str:
+    """WebGL ``UNMASKED_RENDERER_WEBGL`` (37446) 的 JSON 字面量.
+
+    与 ``_webgpu_mock_adapter_vendor_device_json`` 中 Windows/macOS 的 device 文案一致,
+    避免 vendor/renderer 与 WebGPU 交叉比对失败; 字符串不含 PCI 设备 ID.
+
+    Args:
+        cfg: 浏览器配置; ``os_platform`` 含 win11 线索时走 Iris Xe 画像, 否则 Windows 走 UHD 630.
+
+    Returns:
+        已 ``json.dumps`` 的渲染器名称, 供 init / Worker 脚本占位符替换.
+    """
+    plat = _ua_ch_platform_from_config(cfg)
+    if plat == "Windows":
+        if _cfg_implies_windows_11(cfg):
+            s = "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0)"
+        else:
+            s = "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0)"
+    elif plat == "macOS":
+        s = "ANGLE (Apple, Apple GPU, Metal 3)"
+    else:
+        s = "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)"
+    return json.dumps(s)
 
 
 # endregion
@@ -1024,16 +1082,19 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
         mem = 8
     mem = max(2, min(64, mem))
     plat = _ua_ch_platform_from_config(cfg)
-    full_ver = _chrome_full_version_from_config(cfg)
+    full_ver = _chrome_ua_ch_full_version_from_config(cfg)
     nav_ua_js = json.dumps(_effective_user_agent(cfg))
 
     major_js = json.dumps(major)
     full_ver_js = json.dumps(full_ver)
     plat_js = json.dumps(plat)
     plat_ver_js = json.dumps(_ua_ch_platform_version_from_config(cfg))
-    grease_major_js = json.dumps("99")
-    grease_full_js = json.dumps("99.0.0.0")
+    grease_brand_js = json.dumps(UA_CH_GREASE_BRAND)
+    grease_major_js = json.dumps(UA_CH_GREASE_VERSION_MAJOR)
+    grease_full_js = json.dumps(UA_CH_GREASE_VERSION_FULL)
     gpu_vendor_js, gpu_device_js = _webgpu_mock_adapter_vendor_device_json(cfg)
+    webgl_vendor_js = _webgl_unmasked_vendor_json(cfg)
+    webgl_renderer_js = _webgl_unmasked_renderer_json(cfg)
 
     # 占位符仅由本函数替换, 避免 f-string 与 JS 花括号冲突
     fingerprint = r"""
@@ -1055,9 +1116,11 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
         const pluginsData = [
             { name: 'PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format',
               mimeTypes: [{ type: 'application/pdf', description: 'Portable Document Format', suffixes: 'pdf' }] },
-            { name: 'Chrome PDF Plugin', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: 'Portable Document Format',
+            { name: 'Chrome PDF Plugin', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai',
+              description: 'Portable Document Format',
               mimeTypes: [{ type: 'application/pdf', description: '', suffixes: 'pdf' }] },
-            { name: 'Chromium PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai', description: '',
+            { name: 'Chromium PDF Viewer', filename: 'mhjfbmdgcfjbbpaeojofohoefgiehjai',
+              description: '',
               mimeTypes: [{ type: 'application/pdf', description: '', suffixes: 'pdf' }] },
             { name: 'Native Client', filename: 'internal-nacl-plugin', description: '',
               mimeTypes: [
@@ -1198,17 +1261,53 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
         }
     } catch (e5) {}
 
+    try {
+        const _tsWebglVendor = __WEBGL_VENDOR__;
+        const _tsWebglRenderer = __WEBGL_RENDERER__;
+        const _origGetParameter = WebGLRenderingContext.prototype.getParameter;
+        function tsWebgl1GetParameter(parameter) {
+            if (parameter === 37445) {
+                return _tsWebglVendor;
+            }
+            if (parameter === 37446) {
+                return _tsWebglRenderer;
+            }
+            return _origGetParameter.apply(this, arguments);
+        }
+        tsWebgl1GetParameter.toString = function() {
+            return 'function getParameter() { [native code] }';
+        };
+        WebGLRenderingContext.prototype.getParameter = tsWebgl1GetParameter;
+        if (typeof WebGL2RenderingContext !== 'undefined' && WebGL2RenderingContext.prototype) {
+            const _origGetParameter2 = WebGL2RenderingContext.prototype.getParameter;
+            function tsWebgl2GetParameter(parameter) {
+                if (parameter === 37445) {
+                    return _tsWebglVendor;
+                }
+                if (parameter === 37446) {
+                    return _tsWebglRenderer;
+                }
+                return _origGetParameter2.apply(this, arguments);
+            }
+            tsWebgl2GetParameter.toString = function() {
+                return 'function getParameter() { [native code] }';
+            };
+            WebGL2RenderingContext.prototype.getParameter = tsWebgl2GetParameter;
+        }
+    } catch (gle) {}
+
+    const GREASE_BRAND = __GREASE_BRAND__;
     const GREASE_MAJOR = __GREASE_MAJOR__;
     const GREASE_FULL_VERSION = __GREASE_FULL_VERSION__;
     const brandsStatic = [
         { brand: 'Google Chrome', version: CHROME_MAJOR },
         { brand: 'Chromium', version: CHROME_MAJOR },
-        { brand: 'Not_A Brand', version: GREASE_MAJOR }
+        { brand: GREASE_BRAND, version: GREASE_MAJOR }
     ];
     const fullBrandList = [
         { brand: 'Google Chrome', version: UA_FULL_VERSION },
         { brand: 'Chromium', version: UA_FULL_VERSION },
-        { brand: 'Not_A Brand', version: GREASE_FULL_VERSION }
+        { brand: GREASE_BRAND, version: GREASE_FULL_VERSION }
     ];
 
     try {
@@ -1431,6 +1530,8 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
     ).replace(
         "__PLAT_VER_S__", plat_ver_js
     ).replace(
+        "__GREASE_BRAND__", grease_brand_js
+    ).replace(
         "__GREASE_MAJOR__", grease_major_js
     ).replace(
         "__GREASE_FULL_VERSION__", grease_full_js
@@ -1439,6 +1540,10 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
     ).replace(
         "__WEBGPU_DEVICE__", gpu_device_js
     ).replace(
+        "__WEBGL_VENDOR__", webgl_vendor_js
+    ).replace(
+        "__WEBGL_RENDERER__", webgl_renderer_js
+    ).replace(
         "__HW_CORES__", str(cores)
     ).replace(
         "__HW_MEM__", str(mem)
@@ -1446,7 +1551,8 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
 
     webdriver_block = """
 // ============ WebDriver 反检测脚本 ============
-// 先删原型/实例上的 webdriver, 再挂 getter 返回 false; 勿在 ``webdriver === false`` 后再 delete（否则变 undefined, CreepJS webDriverIsOn 仍 true）
+// 先删原型/实例上的 webdriver, 再挂 getter 返回 false;
+// 勿在 ``webdriver === false`` 后再 delete（否则变 undefined, CreepJS webDriverIsOn 仍 true）
 try {
     delete Object.getPrototypeOf(navigator).webdriver;
 } catch (e0) {}
@@ -1523,7 +1629,13 @@ if ('WebDriver' in navigator) {
 }
 """
 
-    return webdriver_block + fingerprint
+    inner = webdriver_block + fingerprint
+    return (
+        "(function() {\n"
+        "    if (typeof window === 'undefined' || typeof document === 'undefined') { return; }\n"
+        + inner
+        + "\n})();"
+    )
 
 
 ANTIDETECT_INIT_SCRIPT = build_antidetect_init_script_from_config(BrowserConfig())

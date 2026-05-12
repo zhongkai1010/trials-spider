@@ -8,8 +8,7 @@ version = "0.1.0"
 description = "临床试验数据采集和解析工具"
 requires-python = ">=3.9"
 dependencies = [
-    "playwright",
-    "playwright-stealth",
+    "rebrowser-playwright>=1.49,<2",
     "orjson",
     "selectolax",
     "PyPDF2",
@@ -31,7 +30,7 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["common*", "apps*"]
+include = ["common*", "apps*", "playwright*"]
 exclude = ["tests*", "docs*", "scripts*"]
 
 [tool.black]
@@ -74,7 +73,7 @@ target-version = "py39"
 select = ["E", "F", "I"]  # pycodestyle errors, pyflakes, isort
 
 [tool.ruff.lint.isort]
-known-first-party = ["apps", "common", "constants", "database", "run", "task", "utils", "workers"]
+known-first-party = ["apps", "common", "constants", "database", "playwright", "run", "task", "utils", "workers"]
 force-single-line = false
 combine-as-imports = true
 split-on-trailing-comma = true

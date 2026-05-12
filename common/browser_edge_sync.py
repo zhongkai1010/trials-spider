@@ -1,17 +1,13 @@
 """基于 Microsoft Edge 的浏览器操作工具模块 (Playwright 同步 API).
 
 与 ``common.browser_sync`` 行为一致, 仅 ``create_browser`` 通过
-``playwright.chromium.launch(channel='msedge', ...)`` 使用本机安装的 Edge (Chromium 内核),
-其余上下文、stealth、请求头与 CDP 注入逻辑相同.
-
-指纹与 Client Hints 见 ``common.browser``; 调优说明见 ``tests/common/browser/creepjs.md``.
+``playwright.chromium.launch(channel='msedge', ...)`` 使用本机安装的 Edge (Chromium 内核).
+与 **rebrowser-patches** 配合时不使用 ``playwright-stealth`` (见 ``tests/common/browser/rebrowser-patches.md``).
+CreepJS 回归与指纹维度说明见 ``tests/common/browser/creepjs.md``.
 """
 
 # region 导入与依赖
 from typing import Any, Dict, Tuple
-
-from playwright.sync_api import Browser, BrowserContext, Page, Playwright
-from playwright_stealth import Stealth
 
 from common.browser import (
     CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT,
@@ -21,39 +17,14 @@ from common.browser import (
     align_browser_config_to_chromium_engine,
     build_antidetect_cdp_evaluate_script,
     build_antidetect_init_script_from_config,
-    chromium_client_hint_headers,
+    build_chromium_worker_scope_antidetect_evaluate_source,
     chromium_network_user_agent_override_params,
     normalize_browser_hardware_fields,
     register_chromium_context_serviceworker_fingerprint_sync,
     wire_chromium_navigator_hardware_patch_listeners_sync,
     wire_chromium_page_dedicated_worker_fingerprint_sync,
 )
-
-# endregion
-
-# region Stealth 实例（默认全关 evasion）
-_stealth_sync = Stealth(
-    chrome_app=False,
-    chrome_csi=False,
-    chrome_load_times=False,
-    hairline=False,
-    iframe_content_window=False,
-    media_codecs=False,
-    navigator_hardware_concurrency=False,
-    navigator_languages=False,
-    navigator_languages_override=None,  # type: ignore[arg-type]
-    navigator_permissions=False,
-    navigator_platform=False,
-    navigator_platform_override=None,  # type: ignore[arg-type]
-    navigator_plugins=False,
-    navigator_user_agent=False,
-    navigator_vendor=False,
-    navigator_webdriver=False,
-    error_prototype=False,
-    sec_ch_ua=False,
-    webgl_vendor=False,
-    chrome_runtime=False,
-)
+from playwright.sync_api import Browser, BrowserContext, Page, Playwright
 
 # endregion
 
@@ -148,26 +119,24 @@ def create_browser_context(
     if browser_config.geolocation is not None:
         context_options["geolocation"] = browser_config.geolocation
     if getattr(getattr(browser, "browser_type", None), "name", "") == "chromium":
-        # 与 UA 一致的 Sec-CH-UA* 请求头，并允许 SW 以便指纹挂钩
-        context_options["extra_http_headers"] = chromium_client_hint_headers(browser_config)
         context_options["service_workers"] = "allow"
 
     context = browser.new_context(**context_options)
     setattr(context, "_trials_spider_browser_cfg", browser_config)
     # 为 Chromium context 注册 Service Worker 相关指纹注入
     register_chromium_context_serviceworker_fingerprint_sync(context, browser, browser_config)
-    # 应用 stealth（本模块实例已关闭各 evasion，与 browser.py 策略一致）
-    _stealth_sync.apply_stealth_sync(context)
     # 后续 new_page 也挂上 CDP / navigator 补丁 / Worker 指纹
     _register_chromium_cdp_on_each_page(context, browser, browser_config)
 
+    if getattr(getattr(browser, "browser_type", None), "name", "") == "chromium":
+        context.add_init_script(build_chromium_worker_scope_antidetect_evaluate_source(browser_config))
     # 主文档 init：WebDriver 隐藏与 UA-CH、硬件等指纹脚本
     context.add_init_script(build_antidetect_init_script_from_config(browser_config))
     return context
 
 
 def create_browser_page(context: BrowserContext) -> Page:
-    """初始化浏览器页面. stealth 已在 ``create_browser_context`` 绑定到 context."""
+    """初始化浏览器页面."""
     page = context.new_page()
     br = context.browser
     cfg = getattr(context, "_trials_spider_browser_cfg", None)
