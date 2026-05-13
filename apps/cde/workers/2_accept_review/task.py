@@ -10,7 +10,7 @@ from typing import Dict
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.cde_accept_review import insert_cde_accept_review
+from database.cde_accept_review import upsert_cde_accept_review
 from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
 from utils.page_accept_review import (
@@ -117,7 +117,7 @@ def task(
                         records = (data.get("data") or {}).get("records") or []
                         # 逐条写入 cde_accept_review 并累加 inserted/skipped
                         for rec in records:
-                            inc, skp = insert_cde_accept_review(db, rec)
+                            inc, skp = upsert_cde_accept_review(db, rec)
                             inserted += inc
                             skipped += skp
                         pbar.update(1)

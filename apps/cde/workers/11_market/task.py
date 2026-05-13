@@ -16,7 +16,7 @@ from common.browser_sync import create_browser, create_browser_context, create_b
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 from database.cde_market_drug import (
-    insert_cde_market_drug_batch,
+    upsert_cde_market_drug_batch,
     list_cde_market_drug_pending_detail,
     update_cde_market_drug_from_detail,
 )
@@ -252,7 +252,7 @@ def task(
                         )
                         records = _records_from_post_market_response(data)
 
-                        inc, skp = insert_cde_market_drug_batch(db, records, is_sync=0)
+                        inc, skp = upsert_cde_market_drug_batch(db, records, is_sync=0)
                         inserted += inc
                         skipped += skp
 

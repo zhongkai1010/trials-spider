@@ -14,7 +14,7 @@ from typing import Dict
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.cde_priority import insert_cde_priority_batch, merge_priority_list_and_detail
+from database.cde_priority import merge_priority_list_and_detail, upsert_cde_priority_batch
 from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
 from utils.page_accept import content_id_from_url
@@ -151,7 +151,7 @@ def task(
                             for i in range(len(detail_payloads))
                         ]
                         # ON CONFLICT(prid_code) DO NOTHING, 返回 inserted / skipped
-                        inc, skp = insert_cde_priority_batch(db, merged, is_sync=0)
+                        inc, skp = upsert_cde_priority_batch(db, merged, is_sync=0)
                         inserted += inc
                         skipped += skp
 

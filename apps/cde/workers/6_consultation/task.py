@@ -13,7 +13,7 @@ from typing import Dict
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.cde_consultation import insert_cde_consultation_batch
+from database.cde_consultation import upsert_cde_consultation_batch
 from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
 from utils.page_accept import content_id_from_url
@@ -138,7 +138,7 @@ def task(
                             )
                         before_ins, before_skp = inserted, skipped
                         for record in records:
-                            inc, skp = insert_cde_consultation_batch(db, [record], is_sync=0)
+                            inc, skp = upsert_cde_consultation_batch(db, [record], is_sync=0)
                             inserted += inc
                             skipped += skp
                         if records and inserted == before_ins and skipped == before_skp:

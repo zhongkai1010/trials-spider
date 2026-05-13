@@ -10,7 +10,7 @@ from typing import Dict
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.cde_accept import insert_cde_accept_batch
+from database.cde_accept import upsert_cde_accept_batch
 from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
 from utils.page_accept import (
@@ -114,7 +114,7 @@ def task(
                         records = (data.get("data") or {}).get("records") or []
 
                         # 批量写入 cde_accept（acceptidCODE → acceptid_code）并累加 inserted/skipped
-                        inc, skp = insert_cde_accept_batch(db, records)
+                        inc, skp = upsert_cde_accept_batch(db, records)
                         inserted += inc
                         skipped += skp
 

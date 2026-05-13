@@ -1,4 +1,4 @@
-"""cde_breakthrough 表：突破性治疗公示写入，bcnid_code 已存在则跳过。"""
+"""cde_breakthrough 表：突破性治疗公示按 bcnid_code 唯一 upsert。"""
 
 from typing import Any, Dict, List, Tuple
 
@@ -6,7 +6,7 @@ from common.database import SQLiteClient, retry_on_database_lock
 
 
 def _row_from_breakthrough_record(record: Dict[str, Any], *, is_sync: int) -> tuple[Any, ...] | None:
-    """从合并后的单条字典组装插入元组（列表字段 + getBreakthroughInfo 的 ``data`` 覆盖同名键）。
+    """从合并后的单条字典组装写入元组（列表字段 + getBreakthroughInfo 的 ``data`` 覆盖同名键）。
 
     列表与详情接口字段名以 CDE 为准：``acceptid``、``drgnamecn``、``instruction``、``noticeReason`` 等。
 
@@ -50,13 +50,13 @@ def _row_from_breakthrough_record(record: Dict[str, Any], *, is_sync: int) -> tu
     )
 
 
-def insert_cde_breakthrough_batch(
+def upsert_cde_breakthrough_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入突破性治疗记录（列表与详情合并后）；bcnid_code 已存在则跳过。
+    """按 ``bcnid_code`` 批量插入或更新突破性治疗记录（列表与详情合并后）。
 
     Args:
         db: 数据库客户端。
@@ -64,28 +64,41 @@ def insert_cde_breakthrough_batch(
         is_sync: 写入 ``is_sync`` 列，默认 0。
 
     Returns:
-        ``(inserted, skipped)``。
+        ``(written, skipped)``：written 为成功写入条数；skipped 为无效行数。
     """
-    inserted, skipped = 0, 0
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for record in records:
             row = _row_from_breakthrough_record(record, is_sync=is_sync)
             if row is None:
+                skipped += 1
                 continue
             db.execute(
                 "INSERT INTO cde_breakthrough ("
                 "accept_id, drug_name, registrant, application_date, publicity_date, publicity_deadline, "
                 "is_rare_disease, indication, reason, acceptid_code, bcaid_code, bcnid_code, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(bcnid_code) DO NOTHING",
+                "ON CONFLICT(bcnid_code) DO UPDATE SET "
+                "accept_id = excluded.accept_id, "
+                "drug_name = excluded.drug_name, "
+                "registrant = excluded.registrant, "
+                "application_date = excluded.application_date, "
+                "publicity_date = excluded.publicity_date, "
+                "publicity_deadline = excluded.publicity_deadline, "
+                "is_rare_disease = excluded.is_rare_disease, "
+                "indication = excluded.indication, "
+                "reason = excluded.reason, "
+                "acceptid_code = excluded.acceptid_code, "
+                "bcaid_code = excluded.bcaid_code, "
+                "is_sync = excluded.is_sync, "
+                "updated_at = CURRENT_TIMESTAMP",
                 row,
             )
-            inserted += 1 if db.cursor.rowcount > 0 else 0
-            skipped += 1 if db.cursor.rowcount == 0 else 0
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_breakthrough_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_breakthrough_batch")
+    return written, skipped

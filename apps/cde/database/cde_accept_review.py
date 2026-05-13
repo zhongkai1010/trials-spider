@@ -1,4 +1,4 @@
-"""cde_accept_review 表：审评进度（在审品种）数据新增，acceptid_code（API acceptidCODE）相同则跳过。"""
+"""cde_accept_review 表：审评进度（在审品种）按 acceptid_code 唯一 upsert。"""
 
 from typing import Any, Dict, Tuple
 
@@ -11,13 +11,13 @@ def _acceptid_code_from_record(record: Dict[str, Any]) -> str | None:
     return s or None
 
 
-def insert_cde_accept_review(
+def upsert_cde_accept_review(
     db: SQLiteClient,
     record: Dict[str, Any],
     *,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """插入一条在审品种记录，acceptid_code 已存在则跳过。
+    """按 ``acceptid_code`` 插入或更新一条在审品种记录。
 
     Args:
         db: 数据库连接。
@@ -25,7 +25,7 @@ def insert_cde_accept_review(
             applytype、registerkind、companys、createdate。
 
     Returns:
-        (inserted, skipped): 1,0 表示新增成功，0,1 表示跳过（已存在或无效 record）。
+        ``(written, skipped)``：成功写入（新增或更新）为 ``(1, 0)``；受理号或 acceptid_code 无效为 ``(0, 0)``。
     """
     accept_id = (record.get("acceptid") or "").strip()
     acceptid_code = _acceptid_code_from_record(record)
@@ -57,11 +57,20 @@ def insert_cde_accept_review(
             "acceptid_code, accept_id, drug_name, drug_type, application_type, "
             "registration_class, company_name, acceptance_date, is_sync"
             ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
-            "ON CONFLICT(acceptid_code) DO NOTHING",
+            "ON CONFLICT(acceptid_code) DO UPDATE SET "
+            "accept_id = excluded.accept_id, "
+            "drug_name = excluded.drug_name, "
+            "drug_type = excluded.drug_type, "
+            "application_type = excluded.application_type, "
+            "registration_class = excluded.registration_class, "
+            "company_name = excluded.company_name, "
+            "acceptance_date = excluded.acceptance_date, "
+            "is_sync = excluded.is_sync, "
+            "updated_at = CURRENT_TIMESTAMP",
             row,
         )
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_accept_review")
+    retry_on_database_lock(_op, "upsert_cde_accept_review")
     rows = db.cursor.rowcount
-    return (1, 0) if rows > 0 else (0, 1)
+    return (1, 0) if rows > 0 else (0, 0)

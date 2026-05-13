@@ -1,6 +1,6 @@
-"""cde_priority 表: 优先审评公示写入.
+"""cde_priority 表: 优先审评公示按 prid_code 唯一 upsert.
 
-列表 getPriorityApprovalList 与详情 getPriorityApprovalInfo 合并后入库, prid_code 已存在则跳过.
+列表 getPriorityApprovalList 与详情 getPriorityApprovalInfo 合并后入库.
 """
 
 from typing import Any, Dict, List, Tuple
@@ -126,13 +126,13 @@ def _row_from_priority_record(record: Dict[str, Any], *, is_sync: int) -> tuple[
     )
 
 
-def insert_cde_priority_batch(
+def upsert_cde_priority_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入优先审评记录; ``prid_code`` 已存在则跳过.
+    """按 ``prid_code`` 批量插入或更新优先审评记录.
 
     Args:
         db: 数据库客户端.
@@ -140,16 +140,17 @@ def insert_cde_priority_batch(
         is_sync: 写入 ``is_sync`` 列, 默认 0.
 
     Returns:
-        ``(inserted, skipped)``.
+        ``(written, skipped)``：skipped 为无 ``pridCODE`` 的条数.
     """
-    inserted, skipped = 0, 0
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for record in records:
             row = _row_from_priority_record(record, is_sync=is_sync)
             if row is None:
+                skipped += 1
                 continue
             db.execute(
                 "INSERT INTO cde_priority ("
@@ -157,12 +158,27 @@ def insert_cde_priority_batch(
                 "status, is_rare_disease, dosage_form, specification, indication, reason, "
                 "paid_code, prid_code, acceptid_code, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(prid_code) DO NOTHING",
+                "ON CONFLICT(prid_code) DO UPDATE SET "
+                "accept_id = excluded.accept_id, "
+                "drug_name = excluded.drug_name, "
+                "registrant = excluded.registrant, "
+                "acceptance_date = excluded.acceptance_date, "
+                "application_date = excluded.application_date, "
+                "publicity_date = excluded.publicity_date, "
+                "status = excluded.status, "
+                "is_rare_disease = excluded.is_rare_disease, "
+                "dosage_form = excluded.dosage_form, "
+                "specification = excluded.specification, "
+                "indication = excluded.indication, "
+                "reason = excluded.reason, "
+                "paid_code = excluded.paid_code, "
+                "acceptid_code = excluded.acceptid_code, "
+                "is_sync = excluded.is_sync, "
+                "updated_at = CURRENT_TIMESTAMP",
                 row,
             )
-            inserted += 1 if db.cursor.rowcount > 0 else 0
-            skipped += 1 if db.cursor.rowcount == 0 else 0
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_priority_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_priority_batch")
+    return written, skipped

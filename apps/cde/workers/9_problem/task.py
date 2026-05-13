@@ -11,7 +11,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from common.database import SQLiteClient
-from database.cde_problem import insert_cde_problem_batch
+from database.cde_problem import upsert_cde_problem_batch
 from playwright.sync_api import Locator, Page
 from utils.page_problem import (
     cap_problem_pages,
@@ -90,7 +90,7 @@ def task_process_tab_after_click(
             page_json = tab_click_json
 
         records = records_from_common_question_response(page_json)
-        inc, skp = insert_cde_problem_batch(
+        inc, skp = upsert_cde_problem_batch(
             db,
             records,
             problem_type=problem_type,

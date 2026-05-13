@@ -1,4 +1,4 @@
-"""cde_market_drug 表：上市后变更公示列表写入，acceptid_code 已存在则跳过。"""
+"""cde_market_drug 表：上市后变更公示按 acceptid_code 唯一 upsert。"""
 
 from typing import Any, Dict, List, Tuple
 
@@ -18,7 +18,7 @@ def _first_str(record: Dict[str, Any], keys: tuple[str, ...]) -> str:
 
 
 def _row_from_post_market_record(record: Dict[str, Any], *, is_sync: int) -> tuple[Any, ...] | None:
-    """从 getPostMarketList 单条 record 组装插入元组。"""
+    """从 getPostMarketList 单条 record 组装写入元组。"""
     accept_id = _first_str(record, ("accept_id", "acceptId", "ACCEPT_ID", "acceptid"))
     acceptid_code = _first_str(
         record,
@@ -67,13 +67,13 @@ def _row_from_post_market_record(record: Dict[str, Any], *, is_sync: int) -> tup
     )
 
 
-def insert_cde_market_drug_batch(
+def upsert_cde_market_drug_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入上市后变更列表记录；acceptid_code 已存在则跳过。
+    """按 ``acceptid_code`` 批量插入或更新上市后变更列表记录；已下载详情的行不把 ``is_downloaded`` 回写为 0。
 
     Args:
         db: 数据库客户端。
@@ -81,31 +81,42 @@ def insert_cde_market_drug_batch(
         is_sync: 写入 ``is_sync`` 列，默认 0。
 
     Returns:
-        ``(inserted, skipped)``。
+        ``(written, skipped)``。
     """
-    inserted, skipped = 0, 0
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for record in records:
             row = _row_from_post_market_record(record, is_sync=is_sync)
             if row is None:
+                skipped += 1
                 continue
             db.execute(
                 "INSERT INTO cde_market_drug ("
                 "accept_id, acceptid_code, createddate, companys, drgnamecn, drugtype, registerkind, attachment, "
                 "is_downloaded, public_notice_date, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(acceptid_code) DO NOTHING",
+                "ON CONFLICT(acceptid_code) DO UPDATE SET "
+                "accept_id = excluded.accept_id, "
+                "createddate = excluded.createddate, "
+                "companys = excluded.companys, "
+                "drgnamecn = excluded.drgnamecn, "
+                "drugtype = excluded.drugtype, "
+                "registerkind = excluded.registerkind, "
+                "attachment = excluded.attachment, "
+                "is_downloaded = CASE WHEN cde_market_drug.is_downloaded = 1 THEN 1 ELSE excluded.is_downloaded END, "
+                "public_notice_date = excluded.public_notice_date, "
+                "is_sync = excluded.is_sync, "
+                "updated_at = CURRENT_TIMESTAMP",
                 row,
             )
-            inserted += 1 if db.cursor.rowcount > 0 else 0
-            skipped += 1 if db.cursor.rowcount == 0 else 0
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_market_drug_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_market_drug_batch")
+    return written, skipped
 
 
 def list_cde_market_drug_pending_detail(db: SQLiteClient) -> list[str]:

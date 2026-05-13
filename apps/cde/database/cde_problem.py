@@ -1,4 +1,4 @@
-"""cde_problem 表：共性问题公示列表写入，id_code 已存在则跳过。"""
+"""cde_problem 表：共性问题公示按 id_code 唯一 upsert。"""
 
 from typing import Any, Dict, List, Tuple
 
@@ -11,7 +11,7 @@ def _row_from_problem_record(
     problem_type: str,
     is_sync: int,
 ) -> tuple[Any, ...] | None:
-    """从 getCommonQuestionList 单条 record 组装插入元组。
+    """从 getCommonQuestionList 单条 record 组装写入元组。
 
     接口字段：``idCODE``、``answerContent``、``publishTime``；问题正文键名为 ``probleContent`` 或 ``problemContent``。
 
@@ -41,14 +41,14 @@ def _row_from_problem_record(
     )
 
 
-def insert_cde_problem_batch(
+def upsert_cde_problem_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
     problem_type: str,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入共性问题列表记录；id_code 已存在则跳过。
+    """按 ``id_code`` 批量插入或更新共性问题列表记录。
 
     Args:
         db: 数据库客户端。
@@ -57,27 +57,33 @@ def insert_cde_problem_batch(
         is_sync: 写入 ``is_sync`` 列，默认 0。
 
     Returns:
-        ``(inserted, skipped)``。
+        ``(written, skipped)``。
     """
-    inserted, skipped = 0, 0
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for record in records:
             row = _row_from_problem_record(record, problem_type=problem_type, is_sync=is_sync)
             if row is None:
+                skipped += 1
                 continue
             db.execute(
                 "INSERT INTO cde_problem ("
                 "id_code, problem_type, answer_content, problem_content, publish_time, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(id_code) DO NOTHING",
+                "ON CONFLICT(id_code) DO UPDATE SET "
+                "problem_type = excluded.problem_type, "
+                "answer_content = excluded.answer_content, "
+                "problem_content = excluded.problem_content, "
+                "publish_time = excluded.publish_time, "
+                "is_sync = excluded.is_sync, "
+                "updated_at = CURRENT_TIMESTAMP",
                 row,
             )
-            inserted += 1 if db.cursor.rowcount > 0 else 0
-            skipped += 1 if db.cursor.rowcount == 0 else 0
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_problem_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_problem_batch")
+    return written, skipped

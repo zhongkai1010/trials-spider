@@ -13,7 +13,7 @@ from typing import Any, Dict
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
-from database.cde_material_package import insert_cde_material_package_batch
+from database.cde_material_package import upsert_cde_material_package_batch
 from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
 from utils.page_accept import content_id_from_url
@@ -138,7 +138,7 @@ def task(
                         )
                         records = _records_from_yfb_response(data)
 
-                        inc, skp = insert_cde_material_package_batch(db, records, is_sync=0)
+                        inc, skp = upsert_cde_material_package_batch(db, records, is_sync=0)
                         inserted += inc
                         skipped += skp
 

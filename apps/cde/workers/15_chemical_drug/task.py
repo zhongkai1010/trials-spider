@@ -10,9 +10,9 @@ from common.log import load_log_config, remove_console_handlers, restore_handler
 from common.tqdm import create_tqdm
 from database.cde_chemical_drug import (
     fetch_id_codes_pending_details,
-    insert_cde_chemical_drug_list_batch,
     mark_cde_chemical_drug_downloaded,
     update_cde_chemical_drug_detail,
+    upsert_cde_chemical_drug_list_batch,
 )
 from playwright.sync_api import Page, sync_playwright
 from utils.browser import close_browser, restart_browser
@@ -43,7 +43,7 @@ def task_list(
     """处理列表页码区间 ``[start_page, end_page)``（与受理 worker 一致，右开）。
 
     按页码**降序**处理：从 ``end_page - 1`` 递减至 ``start_page``。若各页写入时累计跳过条数
-    （``insert_cde_chemical_drug_list_batch`` 返回的 skp 之和）达到
+    （``upsert_cde_chemical_drug_list_batch`` 返回的 skp 之和，主要为缺 ``id_code``）达到
     ``LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD``，则提前结束本线程列表任务。
     """
     _ = config
@@ -88,7 +88,7 @@ def task_list(
                         data = fetch_list_page_json(page, current_page, timeout_ms)
 
                         records = records_from_getlist_json(data)
-                        inc, skp = insert_cde_chemical_drug_list_batch(db, records)
+                        inc, skp = upsert_cde_chemical_drug_list_batch(db, records)
                         inserted += inc
                         skipped += skp
 

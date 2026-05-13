@@ -1,4 +1,4 @@
-"""cde_review_direct 表：直接行政审批任务公示写入，按受理号唯一去重。"""
+"""cde_review_direct 表：直接行政审批任务公示按 accept_id 唯一 upsert。"""
 
 from typing import Any, Dict, List, Tuple
 
@@ -11,7 +11,7 @@ def _row_from_approval_record(
     publicity_type: str,
     is_sync: int,
 ) -> tuple[Any, ...] | None:
-    """从 getApprovalList 单条 record 组装插入元组；受理号为空则跳过。
+    """从 getApprovalList 单条 record 组装写入元组；受理号为空则跳过。
 
     Args:
         record: 接口 ``records`` 中单条对象（含 ``acceptid``、``drgnamecn`` 等）。
@@ -34,16 +34,14 @@ def _row_from_approval_record(
     )
 
 
-def insert_cde_review_direct_batch(
+def upsert_cde_review_direct_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
     publicity_type: str,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入直接行政审批公示记录；受理号已存在则跳过。
-
-    依赖 ``accept_id`` 上的唯一索引，使用 ``ON CONFLICT(accept_id) DO NOTHING``。
+    """按 ``accept_id`` 批量插入或更新直接行政审批公示记录。
 
     Args:
         db: 数据库客户端。
@@ -52,27 +50,33 @@ def insert_cde_review_direct_batch(
         is_sync: 写入 ``is_sync`` 列，默认 0。
 
     Returns:
-        ``(inserted, skipped)``。
+        ``(written, skipped)``。
     """
-    inserted, skipped = 0, 0
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for record in records:
             row = _row_from_approval_record(record, publicity_type=publicity_type, is_sync=is_sync)
             if row is None:
+                skipped += 1
                 continue
             db.execute(
                 "INSERT INTO cde_review_direct ("
                 "accept_id, drug_name, drug_type, acceptance_date, publicity_type, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(accept_id) DO NOTHING",
+                "ON CONFLICT(accept_id) DO UPDATE SET "
+                "drug_name = excluded.drug_name, "
+                "drug_type = excluded.drug_type, "
+                "acceptance_date = excluded.acceptance_date, "
+                "publicity_type = excluded.publicity_type, "
+                "is_sync = excluded.is_sync, "
+                "updated_at = CURRENT_TIMESTAMP",
                 row,
             )
-            inserted += 1 if db.cursor.rowcount > 0 else 0
-            skipped += 1 if db.cursor.rowcount == 0 else 0
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_review_direct_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_review_direct_batch")
+    return written, skipped

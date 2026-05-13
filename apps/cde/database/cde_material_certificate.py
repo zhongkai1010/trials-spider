@@ -1,4 +1,4 @@
-"""cde_material_certificate 表：药用辅料登记列表写入，登记号已存在则跳过。"""
+"""cde_material_certificate 表：药用辅料登记按 registration_number 唯一 upsert。"""
 
 from typing import Any, Dict, List, Tuple
 
@@ -14,13 +14,7 @@ def _yfb_str(record: Dict[str, Any], key: str) -> str:
 
 
 def _row_from_yfb_certificate_record(record: Dict[str, Any], *, is_sync: int) -> tuple[Any, ...] | None:
-    """从 ``getYfbListHc``（药用辅料）``data.records`` 单条组装插入元组。
-
-    仅映射接口字段：``djh`` 登记号、``drgnamecn`` 品种名称、``company`` 企业名称、``regaddress`` 企业地址、
-    ``source`` 产品来源、``packageform`` 包装规格、``specification`` 规格、``updatedate`` 更新日期、
-    ``glypzjspqk`` 与制剂共同审评审批结果、``province`` 省份。
-    ``remarks`` 本接口无对应字段，固定写空串。
-    """
+    """从 ``getYfbListHc``（药用辅料）``data.records`` 单条组装写入元组。"""
     registration_number = _yfb_str(record, "djh")
     if not registration_number:
         return None
@@ -51,21 +45,23 @@ def _row_from_yfb_certificate_record(record: Dict[str, Any], *, is_sync: int) ->
         1 if int(is_sync) == 1 else 0,
     )
 
-def insert_cde_material_certificate_batch(
+
+def upsert_cde_material_certificate_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入药用辅料登记列表记录；登记号已存在则跳过。"""
-    inserted, skipped = 0, 0
+    """按登记号批量插入或更新药用辅料登记列表记录。"""
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for record in records:
             row = _row_from_yfb_certificate_record(record, is_sync=is_sync)
             if row is None:
+                skipped += 1
                 continue
             db.execute(
                 "INSERT INTO cde_material_certificate ("
@@ -73,12 +69,23 @@ def insert_cde_material_certificate_batch(
                 "package_spec, specification, update_date, co_review_with_preparation_result, "
                 "province, remarks, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(registration_number) DO NOTHING",
+                "ON CONFLICT(registration_number) DO UPDATE SET "
+                "variety_name = excluded.variety_name, "
+                "company_name = excluded.company_name, "
+                "company_address = excluded.company_address, "
+                "product_source = excluded.product_source, "
+                "package_spec = excluded.package_spec, "
+                "specification = excluded.specification, "
+                "update_date = excluded.update_date, "
+                "co_review_with_preparation_result = excluded.co_review_with_preparation_result, "
+                "province = excluded.province, "
+                "remarks = excluded.remarks, "
+                "is_sync = excluded.is_sync, "
+                "updated_at = CURRENT_TIMESTAMP",
                 row,
             )
-            inserted += 1 if db.cursor.rowcount > 0 else 0
-            skipped += 1 if db.cursor.rowcount == 0 else 0
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_material_certificate_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_material_certificate_batch")
+    return written, skipped

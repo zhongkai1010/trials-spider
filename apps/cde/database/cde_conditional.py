@@ -1,4 +1,4 @@
-"""cde_consultation 表：附条件批准品种公示列表写入，品种名称与适应症组合已存在则跳过。"""
+"""cde_consultation 表：附条件批准品种公示按 ``(variety_name, indication)`` 唯一 upsert。"""
 
 from typing import Any, Dict, List, Tuple
 
@@ -13,7 +13,7 @@ def _cell(value: Any) -> str:
 
 
 def _row_from_conditional_list_record(record: Dict[str, Any], *, is_sync: int) -> tuple[Any, ...]:
-    """将平铺后的 ``getFtjpzqdList`` 单行转为 ``cde_consultation`` 插入行。
+    """将平铺后的 ``getFtjpzqdList`` 单行转为 ``cde_consultation`` 写入行。
 
     与站点当前结构一致：父级 ``ypmc``、``ssxkcyr``；子级 ``instruction``、``ftjpzLimit``、
     ``bcftjpzDate``（本次附条件批准时间）、``ypzczsyxq``（注册证书有效期，有则写无则空）、``state``。
@@ -45,13 +45,13 @@ def _row_from_conditional_list_record(record: Dict[str, Any], *, is_sync: int) -
     )
 
 
-def insert_cde_conditional_list_batch(
+def upsert_cde_conditional_list_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入附条件批准品种列表；``(variety_name, indication)`` 组合已存在则跳过。
+    """按 ``(variety_name, indication)`` 批量插入或更新附条件批准品种列表。
 
     Args:
         db: 数据库客户端。
@@ -59,13 +59,13 @@ def insert_cde_conditional_list_batch(
         is_sync: 写入 ``is_sync``，默认 0。
 
     Returns:
-        ``(inserted, skipped)``。
+        ``(written, skipped)``。
     """
-    inserted, skipped = 0, 0
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for record in records:
             row = _row_from_conditional_list_record(record, is_sync=is_sync)
             db.execute(
@@ -74,12 +74,18 @@ def insert_cde_conditional_list_batch(
                 "conditional_approval_date, conditional_study_years, certificate_validity, "
                 "variety_status, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(variety_name, indication) DO NOTHING",
+                "ON CONFLICT(variety_name, indication) DO UPDATE SET "
+                "marketing_authorization_holder = excluded.marketing_authorization_holder, "
+                "conditional_approval_date = excluded.conditional_approval_date, "
+                "conditional_study_years = excluded.conditional_study_years, "
+                "certificate_validity = excluded.certificate_validity, "
+                "variety_status = excluded.variety_status, "
+                "is_sync = excluded.is_sync, "
+                "updated_at = CURRENT_TIMESTAMP",
                 row,
             )
-            inserted += 1 if db.cursor.rowcount > 0 else 0
-            skipped += 1 if db.cursor.rowcount == 0 else 0
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_conditional_list_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_conditional_list_batch")
+    return written, skipped

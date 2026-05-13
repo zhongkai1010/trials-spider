@@ -1,4 +1,4 @@
-"""cde_review_supplement 表：补充资料任务公示写入，按受理号唯一去重。"""
+"""cde_review_supplement 表：补充资料任务公示按 accept_id 唯一 upsert。"""
 
 from typing import Any, Dict, List, Tuple
 
@@ -21,7 +21,7 @@ def _row_from_supplement_record(
     type_label: str,
     is_sync: int,
 ) -> tuple[Any, ...] | None:
-    """从补充资料查询接口单条 record 组装插入元组；受理号为空则跳过。
+    """从补充资料查询接口单条 record 组装写入元组；受理号为空则跳过。
 
     Args:
         record: ``getNewTaskList``（fb）单条对象。
@@ -57,7 +57,7 @@ def _row_from_supplement_record(
     )
 
 
-def insert_cde_review_supplement_batch(
+def upsert_cde_review_supplement_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
@@ -67,9 +67,7 @@ def insert_cde_review_supplement_batch(
     type_label: str,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入补充资料公示记录；受理号已存在则跳过。
-
-    依赖 ``accept_id`` 上的唯一索引，使用 ``ON CONFLICT(accept_id) DO NOTHING``。
+    """按 ``accept_id`` 批量插入或更新补充资料公示记录。
 
     Args:
         db: 数据库客户端。
@@ -81,13 +79,13 @@ def insert_cde_review_supplement_batch(
         is_sync: 写入 ``is_sync`` 列，默认 0。
 
     Returns:
-        ``(inserted, skipped)``。
+        ``(written, skipped)``。
     """
-    inserted, skipped = 0, 0
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for record in records:
             row = _row_from_supplement_record(
                 record,
@@ -98,6 +96,7 @@ def insert_cde_review_supplement_batch(
                 is_sync=is_sync,
             )
             if row is None:
+                skipped += 1
                 continue
             db.execute(
                 "INSERT INTO cde_review_supplement ("
@@ -105,12 +104,27 @@ def insert_cde_review_supplement_batch(
                 "pharmacology_toxicology, clinical, pharmacy, statistics, clinical_pharmacology, "
                 "compliance, remark, publicity_type, review_department, review_branch, type, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(accept_id) DO NOTHING",
+                "ON CONFLICT(accept_id) DO UPDATE SET "
+                "drug_name = excluded.drug_name, "
+                "task_start_time = excluded.task_start_time, "
+                "review_status = excluded.review_status, "
+                "pharmacology_toxicology = excluded.pharmacology_toxicology, "
+                "clinical = excluded.clinical, "
+                "pharmacy = excluded.pharmacy, "
+                "statistics = excluded.statistics, "
+                "clinical_pharmacology = excluded.clinical_pharmacology, "
+                "compliance = excluded.compliance, "
+                "remark = excluded.remark, "
+                "publicity_type = excluded.publicity_type, "
+                "review_department = excluded.review_department, "
+                "review_branch = excluded.review_branch, "
+                "type = excluded.type, "
+                "is_sync = excluded.is_sync, "
+                "updated_at = CURRENT_TIMESTAMP",
                 row,
             )
-            inserted += 1 if db.cursor.rowcount > 0 else 0
-            skipped += 1 if db.cursor.rowcount == 0 else 0
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_review_supplement_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_review_supplement_batch")
+    return written, skipped

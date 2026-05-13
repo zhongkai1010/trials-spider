@@ -4,12 +4,24 @@ from typing import Any, Dict, List, Tuple
 
 from common.database import SQLiteClient, retry_on_database_lock
 
-_LIST_INSERT_SQL = """
-INSERT OR IGNORE INTO cde_chemical_drug (
+_LIST_UPSERT_SQL = """
+INSERT INTO cde_chemical_drug (
     id_code, approval_number, drug_name, dosage_form, strength,
     is_reference_listed, approval_date, manufacturer, marketing_authorization_holder,
     is_sync, is_downloaded
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id_code) DO UPDATE SET
+    approval_number = excluded.approval_number,
+    drug_name = excluded.drug_name,
+    dosage_form = excluded.dosage_form,
+    strength = excluded.strength,
+    is_reference_listed = excluded.is_reference_listed,
+    approval_date = excluded.approval_date,
+    manufacturer = excluded.manufacturer,
+    marketing_authorization_holder = excluded.marketing_authorization_holder,
+    is_sync = excluded.is_sync,
+    is_downloaded = CASE WHEN cde_chemical_drug.is_downloaded = 1 THEN 1 ELSE excluded.is_downloaded END,
+    updated_at = CURRENT_TIMESTAMP
 """
 
 
@@ -29,37 +41,35 @@ def _list_row_from_record(rec: Dict[str, Any]) -> tuple | None:
         (rec.get("sccs") or "").strip(),
         (rec.get("ssxkzcyr") or "").strip(),
         0,
+        0,
     )
 
 
-def insert_cde_chemical_drug_list_batch(
+def upsert_cde_chemical_drug_list_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
 ) -> Tuple[int, int]:
-    """批量插入列表页记录；``id_code`` 已存在则忽略。
+    """按 ``id_code`` 批量插入或更新列表页字段；已下载详情的行不将 ``is_downloaded`` 回写为 0。
 
     Returns:
-        (inserted, skipped) 按单条 rowcount 累计近似
+        ``(written, skipped)``：written 为成功写入条数；skipped 为缺 ``id_code`` 等无效条数。
     """
-    inserted, skipped = 0, 0
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for rec in records:
             row = _list_row_from_record(rec)
             if row is None:
                 skipped += 1
                 continue
-            db.execute(_LIST_INSERT_SQL, row)
-            if db.cursor.rowcount > 0:
-                inserted += 1
-            else:
-                skipped += 1
+            db.execute(_LIST_UPSERT_SQL, row)
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_chemical_drug_list_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_chemical_drug_list_batch")
+    return written, skipped
 
 
 _DETAIL_UPDATE_SQL = """

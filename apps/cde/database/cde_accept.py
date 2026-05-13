@@ -1,4 +1,4 @@
-"""cde_accept 表：受理品种数据新增，acceptid_code（API acceptidCODE）相同则跳过（ON CONFLICT）。"""
+"""cde_accept 表：受理品种按 acceptid_code 唯一 upsert。"""
 
 from typing import Any, Dict, List, Tuple
 
@@ -12,14 +12,14 @@ def _acceptid_code_from_record(record: Dict[str, Any]) -> str | None:
 
 
 def _extract_row(record: Dict[str, Any], *, is_sync: int = 0) -> tuple | None:
-    """从 record 提取插入元组；受理号或 acceptid_code 缺失时返回 None。
+    """从 record 提取写入元组；受理号或 acceptid_code 缺失时返回 None。
 
     Args:
         record: API 返回的单条 record。
         is_sync: 是否同步标记，写入 is_sync。
 
     Returns:
-        可插入元组，或无效时 None。
+        可写入元组，或无效时 None。
     """
     accept_id = (record.get("acceptid") or "").strip()
     acceptid_code = _acceptid_code_from_record(record)
@@ -38,41 +38,50 @@ def _extract_row(record: Dict[str, Any], *, is_sync: int = 0) -> tuple | None:
     )
 
 
-def insert_cde_accept_batch(
+def upsert_cde_accept_batch(
     db: SQLiteClient,
     records: List[Dict[str, Any]],
     *,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入受理品种记录，acceptid_code 已存在则跳过，整页一次性提交。
+    """按 ``acceptid_code`` 批量插入或更新受理品种记录，整页一次性提交。
 
     Args:
         db: 数据库连接。
         records: API 返回的 record 列表（含 acceptid、acceptidCODE 等）。
 
     Returns:
-        (inserted, skipped)
+        ``(written, skipped)``：written 为成功写入（新增或更新）条数；skipped 为因缺键未执行条数。
     """
-    inserted, skipped = 0, 0
+    written, skipped = 0, 0
 
     def _op() -> None:
-        nonlocal inserted, skipped
-        inserted, skipped = 0, 0
+        nonlocal written, skipped
+        written, skipped = 0, 0
         for record in records:
             row = _extract_row(record, is_sync=is_sync)
             if row is None:
+                skipped += 1
                 continue
             db.execute(
                 "INSERT INTO cde_accept ("
                 "acceptid_code, accept_id, drug_name, drug_type, application_type, "
                 "registration_class, company_name, acceptance_date, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(acceptid_code) DO NOTHING",
+                "ON CONFLICT(acceptid_code) DO UPDATE SET "
+                "accept_id = excluded.accept_id, "
+                "drug_name = excluded.drug_name, "
+                "drug_type = excluded.drug_type, "
+                "application_type = excluded.application_type, "
+                "registration_class = excluded.registration_class, "
+                "company_name = excluded.company_name, "
+                "acceptance_date = excluded.acceptance_date, "
+                "is_sync = excluded.is_sync, "
+                "updated_at = CURRENT_TIMESTAMP",
                 row,
             )
-            inserted += 1 if db.cursor.rowcount > 0 else 0
-            skipped += 1 if db.cursor.rowcount == 0 else 0
+            written += 1 if db.cursor.rowcount > 0 else 0
         db.commit()
 
-    retry_on_database_lock(_op, "insert_cde_accept_batch")
-    return inserted, skipped
+    retry_on_database_lock(_op, "upsert_cde_accept_batch")
+    return written, skipped

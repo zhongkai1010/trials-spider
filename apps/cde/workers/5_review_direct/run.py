@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional
 
 from common.database import SQLiteClient
 from common.worker import worker_run
-from database.cde_review_direct import insert_cde_review_direct_batch
+from database.cde_review_direct import upsert_cde_review_direct_batch
 from utils.config import load_review_direct_config
 from utils.page_review_direct import scrape_review_direct_list_batches
 
@@ -48,7 +48,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             for ctx, records in batches:
                 if not records:
                     continue
-                ins, skp = insert_cde_review_direct_batch(
+                ins, skp = upsert_cde_review_direct_batch(
                     db,
                     records,
                     publicity_type=ctx["publicity_type"],
