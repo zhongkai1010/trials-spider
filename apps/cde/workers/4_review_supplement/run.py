@@ -1,69 +1,97 @@
-"""NMPA 补充申请公示 run 模块。步骤1-5。"""
+"""NMPA 补充申请公示 run 模块。
+
+步骤1: 加载配置和初始化
+步骤2: 获取数据并写入数据库
+步骤3: 汇总结果
+"""
+
 import logging
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from configparser import ConfigParser
-from typing import Any, Dict, List, Optional, Tuple
+from contextlib import closing
+from typing import Any, Dict, Optional
 
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
+from common.database import SQLiteClient
 from common.worker import worker_run
+from database.cde_review_supplement import insert_cde_review_supplement_batch
 from utils.config import load_review_supplement_config
+from utils.page_review_supplement import scrape_review_supplement_list_batches
 
-from .task import task
-
-
-def _get_total_count(config: Any, logger: logging.Logger) -> int:
-    """TODO: 获取待处理总条数。"""
-    return 0
 
 def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
+    """补充资料公示：单进程打开浏览器遍历筛选并写库。"""
+
     logger.info("步骤1: 加载配置和初始化")
     try:
         worker_config = load_review_supplement_config(config, logger)
     except Exception as e:
         logger.error("  加载配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    log_config = load_log_config(config, section)
-    logger.info("-" * 60)
-    logger.info("步骤2: 获取处理的总条数")
-    total_count = _get_total_count(worker_config, logger)
-    logger.info("  待处理总条数: %d", total_count)
-    if total_count <= 0:
-        logger.info("  没有需要处理的记录，本 worker 跳过")
-        logger.info("-" * 60)
+        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 1}
+
+    target_url = (worker_config.target_url or "").strip()
+    if not target_url:
+        logger.warning("  target_url 未配置，跳过抓取")
         return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+
     logger.info("-" * 60)
-    logger.info("步骤3: 计算每个任务的处理范围")
-    thread_count = worker_config.thread_count
-    task_ranges: List[Tuple[int, int]] = split_tasks(total_count, thread_count, start_index=0)
-    logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
-    for i, (s, e) in enumerate(task_ranges, 1):
-        logger.info("    任务 %d: [%d, %d] (条数: %d)", i, s, e, e - s + 1)
-    logger.info("-" * 60)
-    logger.info("步骤4: 根据任务范围处理任务（多线程）")
-    remove_console_handlers(logger)
-    results: List[Dict[str, int]] = []
+
+    logger.info("步骤2: 获取数据并写入数据库")
+    total_inserted = 0
+    total_skipped = 0
+    error_count = 0
     try:
-        with ThreadPoolExecutor(max_workers=thread_count) as executor:
-            futures = [executor.submit(task, s, e + 1, i, worker_config, config, logger) for i, (s, e) in enumerate(task_ranges, 1)]
-            pending = set(futures)
-            while pending:
-                done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
-                for f in done:
-                    try:
-                        r = f.result()
-                        if isinstance(r, dict):
-                            results.append(r)
-                    except Exception as ex:
-                        logger.error("  线程执行异常: %s", ex, exc_info=True)
-    finally:
-        restore_handlers_from_config(logger, log_config)
+        with closing(SQLiteClient(worker_config.database_path, worker_config)) as db:
+            query_count = 0
+            nonempty_write_count = 0
+            for ctx, records in scrape_review_supplement_list_batches(
+                browser_config=worker_config,
+                target_url=target_url,
+                logger=logger,
+            ):
+                query_count += 1
+                if not records:
+                    continue
+                nonempty_write_count += 1
+                ins, skp = insert_cde_review_supplement_batch(
+                    db,
+                    records,
+                    publicity_type=ctx["publicity_type"],
+                    review_department=ctx["review_department"],
+                    review_branch=ctx.get("review_branch", ""),
+                    type_label=ctx["type_label"],
+                )
+                total_inserted += ins
+                total_skipped += skp
+            logger.info(
+                "  本轮共完成 %d 次补充资料列表查询；其中 records 非空并已写库的 %d 次；"
+                "records 为空的查询已跳过写库。",
+                query_count,
+                nonempty_write_count,
+            )
+    except Exception as e:
+        logger.error("  步骤2 执行失败: %s", e, exc_info=True)
+        error_count = 1
+
     logger.info("-" * 60)
-    logger.info("步骤5: 汇总结果")
-    ti, ts, te = sum(int(r.get("inserted", 0)) for r in results), sum(int(r.get("skipped", 0)) for r in results), sum(int(r.get("error", 0)) for r in results)
-    logger.info("  总处理数: %d, 新增: %d, 跳过: %d, 失败: %d", ti + ts + te, ti, ts, te)
+
+    logger.info("步骤3: 汇总结果")
+    total_processed = total_inserted + total_skipped
+    logger.info(
+        "  写入行: 新增 %d, 跳过(已存在) %d; 失败标记 %d",
+        total_inserted,
+        total_skipped,
+        error_count,
+    )
     logger.info("-" * 60)
-    return {"ok": te == 0, "total": ti + ts + te, "inserted": ti, "skipped": ts, "error": te}
+
+    return {
+        "ok": error_count == 0,
+        "total": total_processed,
+        "inserted": total_inserted,
+        "skipped": total_skipped,
+        "error": error_count,
+    }
+
 
 def run(section: str, config: ConfigParser, logger: Optional[logging.Logger] = None) -> Dict[str, Any]:
+    """补充申请公示 run 入口。"""
     return worker_run(section, config, run_func=_run, logger=logger)

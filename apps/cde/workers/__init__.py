@@ -2,7 +2,7 @@
 
 提供所有 workers 的统一导入接口。
 物理目录按执行顺序命名（如 ``1_accept``、``2_accept_review``）；配置节名为 ``accept``、
-``accept_review`` 等（见 ``config.ini``）。本模块以配置节名注册 ``sys.modules``，并保留
+``accept_review``、``chemical_drug`` 等（见 ``config.ini``）。本模块以配置节名注册 ``sys.modules``，并保留
 旧逻辑名（``accepted``、``review`` 等）别名。
 
 执行顺序（``WORKERS`` 中配置节名 / 兼容导入名）：
@@ -18,9 +18,9 @@
 10. implicit - 临床试验默示许可（目录 ``10_default`` 或 ``9_implicit``）
 11. market - 上市药品
 12. material_api - 原料药登记
-13. material_excipient - 药用辅料登记
-14. material_packaging - 药包材登记
-15. drug - 药品目录
+13. material_certificate / material_excipient - 药用辅料登记（目录 ``13_material_certificate``）
+14. material_package / material_packaging - 药包材登记（目录 ``14_material_package``）
+15. chemical_drug / drug - 中国上市化学药品目录（目录 ``15_chemical_drug``，表 ``cde_chemical_drug``）
 16. conditional - 附条件批准品种
 """
 
@@ -106,14 +106,29 @@ market, market_run = _import_worker_first("market", "11_market", "10_market")
 material_api, material_api_run = _import_worker_first(
     "material_api", "12_material_api", "11_material_api"
 )
-material_excipient, material_excipient_run = _import_worker_first(
-    "material_excipient", "13_material_excipient", "12_material_excipient"
+material_certificate, material_certificate_run = _import_worker_first(
+    "material_certificate",
+    "13_material_certificate",
+    "13_material_excipient",
+    "12_material_excipient",
 )
-material_packaging, material_packaging_run = _import_worker_first(
-    "material_packaging", "14_material_packaging", "13_material_packaging"
+sys.modules["workers.material_excipient"] = material_certificate
+material_excipient, material_excipient_run = material_certificate, material_certificate_run
+
+material_package, material_package_run = _import_worker_first(
+    "material_package",
+    "14_material_package",
+    "14_material_packaging",
+    "13_material_packaging",
 )
-drug, drug_run = _import_worker_first("drug", "15_drug", "14_drug")
-conditional, conditional_run = _import_worker("conditional", "15_conditional")
+sys.modules["workers.material_packaging"] = material_package
+material_packaging, material_packaging_run = material_package, material_package_run
+chemical_drug, chemical_drug_run = _import_worker_first(
+    "chemical_drug", "15_chemical_drug", "15_drug", "14_drug"
+)
+sys.modules["workers.drug"] = chemical_drug
+drug, drug_run = chemical_drug, chemical_drug_run
+conditional, conditional_run = _import_worker("conditional", "16_conditional")
 
 # 供 main.py 使用的 worker 列表：(config section, run 函数, 是否在日志间加空行)
 WORKERS = [
@@ -129,9 +144,9 @@ WORKERS = [
     ("implicit", implicit_run, True),
     ("market", market_run, True),
     ("material_api", material_api_run, True),
-    ("material_certificate", material_excipient_run, True),
-    ("material_package", material_packaging_run, True),
-    ("drug", drug_run, True),
+    ("material_certificate", material_certificate_run, True),
+    ("material_package", material_package_run, True),
+    ("chemical_drug", chemical_drug_run, True),
     ("conditional", conditional_run, False),
 ]
 
@@ -168,14 +183,20 @@ __all__ = [
     "implicit_run",
     "market",
     "material_api",
+    "material_certificate",
+    "material_package",
     "material_excipient",
     "material_packaging",
+    "chemical_drug",
     "drug",
     "conditional",
     "market_run",
     "material_api_run",
+    "material_certificate_run",
+    "material_package_run",
     "material_excipient_run",
     "material_packaging_run",
+    "chemical_drug_run",
     "drug_run",
     "conditional_run",
     "WORKERS",

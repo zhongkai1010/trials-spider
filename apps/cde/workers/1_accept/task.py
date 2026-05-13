@@ -1,7 +1,7 @@
 """NMPA 受理品种目录抓取单任务。
 
 每个 task 单独打开浏览器，独立进度条，循环处理页码范围。
-异常时重启浏览器并从当前页重试，次数由配置 max_browser_restarts 控制。
+异常时关闭浏览器并从失败页重试（不回到区间起点），次数由配置 max_browser_restarts 控制。
 """
 
 import logging
@@ -13,11 +13,12 @@ from common.tqdm import create_tqdm
 from database.cde_accept import insert_cde_accept_batch
 from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
-from utils.page_accepted import (
+from utils.page_accept import (
     click_laypage_confirm,
     content_id_from_url,
     ensure_year_dropdown_option,
     fill_page_input,
+    set_laypage_limits_per_page,
     set_year_dropdown,
 )
 from utils.types import AcceptConfig
@@ -32,9 +33,10 @@ def task(
 ) -> Dict[str, int]:
     """处理指定页码范围 [start_page, end_page) 的受理品种数据。
 
-    流程：初始化浏览器 → 打开连接 → set_year_dropdown
-    → 循环：fill_page_input → click_laypage_confirm → 批量写入 cde_accept
-    单页跳过数 skp 等于 10 时视为已无新数据, 关闭浏览器并提前结束本区间后续页.
+    流程：初始化浏览器 → 打开连接 → set_year_dropdown → set_laypage_limits_per_page(50)
+    → 循环：fill_page_input → click_laypage_confirm → 解析 records（acceptid、acceptidCODE 等）
+    批量写入 cde_accept（acceptidCODE 写入 acceptid_code，按 acceptid_code 去重）。
+    单页失败时游标不前进，重启浏览器后仍拉取同一页。
     """
     # 校验 target_url
     target_url = (accept_config.target_url or "").strip()
@@ -74,9 +76,11 @@ def task(
     try:
         # 启动 Playwright 与 SQLite 写库上下文
         with sync_playwright() as playwright:
-            with closing(SQLiteClient(accept_config.database_path, accept_config)) as db:
+            with closing[SQLiteClient](SQLiteClient(accept_config.database_path, accept_config)) as db:
                 # 按页循环直至 end_page
                 while current_page < end_page:
+                    # 本轮待拉取页码；失败时不前进，浏览器重启后仍从该页重试（不回退到 start_page）
+                    this_page = current_page
                     try:
                         # 无浏览器则重启、定位 content、设年份
                         if browser is None:
@@ -92,46 +96,39 @@ def task(
                             ensure_year_dropdown_option(content, year_val, logger)
                             # 按配置设置年份下拉
                             set_year_dropdown(content, year_val, logger)
+                            set_laypage_limits_per_page(
+                                content, page, "50", timeout_ms=timeout_ms, logger=logger
+                            )
                             if logger:
                                 logger.info(
-                                    "  浏览器已重启, 年份已设置, 下一循环将拉取第 %d 页",
-                                    current_page,
+                                    "  浏览器已重启, 年份与每页 50 条已设置, 下一循环将拉取第 %d 页",
+                                    this_page,
                                 )
                         # 每轮重新定位 content，避免句柄过期
                         assert page is not None
                         content = page.locator(f"#{content_id}")
 
                         # 填写页码并点击确定，拉取 getMenuListHc JSON
-                        fill_page_input(content, str(current_page), logger=logger)
+                        fill_page_input(content, str(this_page), logger=logger)
                         data = click_laypage_confirm(content, page, timeout_ms=timeout_ms, logger=logger)
                         records = (data.get("data") or {}).get("records") or []
 
-                        # 批量写入 cde_accept 并累加 inserted/skipped
+                        # 批量写入 cde_accept（acceptidCODE → acceptid_code）并累加 inserted/skipped
                         inc, skp = insert_cde_accept_batch(db, records)
                         inserted += inc
                         skipped += skp
 
-                        # 更新进度条与页码
+                        # 本页成功后再前进，避免异常后游标已走导致从下一页重开
                         pbar.update(1)
-                        current_page += 1
-
-                        # 单页跳过 10 条(常见页大小)时视为已追上历史数据, 提前结束
-                        if skp == 10:
-                            logger.info(
-                                "  线程 %d: 第 %d 页跳过数等于 10, 提前结束页区间",
-                                thread_id,
-                                current_page - 1,
-                            )
-                            close_browser(browser, context)
-                            browser, context, page = None, None, None
-                            break
+                        current_page = this_page + 1
 
                     except Exception as e:
                         # 单页失败：打日志、关浏览器、累加重启次数，超限则放弃
+                        current_page = this_page
                         logger.error(
-                            "  线程 %d 第 %d 页异常: %s (重启 %d/%d)",
+                            "  线程 %d 第 %d 页异常: %s (重启 %d/%d)，保留页码待重试",
                             thread_id,
-                            current_page,
+                            this_page,
                             e,
                             restart_count + 1,
                             max_restarts,

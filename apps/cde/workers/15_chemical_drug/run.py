@@ -24,8 +24,8 @@ from common.log import load_log_config, remove_console_handlers, restore_handler
 from common.thread import split_tasks
 from common.worker import worker_run
 from database.cde_chemical_drug import count_cde_chemical_drug_pending_details
-from utils.config import load_drug_config
-from utils.page_drug import get_drug_list_total_pages
+from utils.config import load_chemical_drug_config
+from utils.page_chemical_drug import get_drug_list_total_pages
 
 from .task import task_download, task_list, task_parse
 
@@ -36,17 +36,17 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 
     logger.info("步骤1: 加载配置和初始化")
     try:
-        drug_config = load_drug_config(config, logger)
+        chemical_drug_config = load_chemical_drug_config(config, logger)
     except Exception as e:
         logger.error("  加载配置失败: %s", e)
         return {"ok": False, "inserted": 0, "skipped": 0, "error": 1}
 
-    target_url = (drug_config.target_url or "").strip()
+    target_url = (chemical_drug_config.target_url or "").strip()
     if not target_url:
         logger.warning("  target_url 未配置，跳过抓取")
         return {"ok": True, "inserted": 0, "skipped": 0, "error": 0}
 
-    save_dir_s = (getattr(drug_config, "save_dir", "") or "").strip()
+    save_dir_s = (getattr(chemical_drug_config, "save_dir", "") or "").strip()
     log_config = load_log_config(config, section)
     logger.info("-" * 60)
 
@@ -55,8 +55,8 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # region 步骤2: 打开链接，获取处理的总页数
 
     logger.info("步骤2: 打开链接，获取处理的总页数")
-    total_pages = get_drug_list_total_pages(drug_config, target_url, logger=logger)
-    max_pages = int(getattr(drug_config, "max_pages", -1) or -1)
+    total_pages = get_drug_list_total_pages(chemical_drug_config, target_url, logger=logger)
+    max_pages = int(getattr(chemical_drug_config, "max_pages", -1) or -1)
     pages_to_process = total_pages if max_pages == -1 else min(max_pages, total_pages)
     logger.info("  总页数: %d, 实际处理页数: %d", total_pages, pages_to_process)
     if pages_to_process <= 0:
@@ -70,7 +70,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # region 步骤3: 根据总页数计算每个任务的处理范围（列表）
 
     logger.info("步骤3: 根据总页数计算每个任务的处理范围（列表）")
-    thread_count = max(1, int(getattr(drug_config, "thread_count", 5) or 5))
+    thread_count = max(1, int(getattr(chemical_drug_config, "thread_count", 5) or 5))
     list_ranges: List[Tuple[int, int]] = split_tasks(pages_to_process, thread_count, start_index=1)
     thread_count = len(list_ranges)
     logger.info("  线程数: %d, 任务数: %d", thread_count, len(list_ranges))
@@ -101,7 +101,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                         start_page,
                         end_page + 1,
                         i,
-                        drug_config,
+                        chemical_drug_config,
                         config,
                         logger,
                     )
@@ -125,7 +125,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # region 步骤5: 获取 cde_chemical_drug 中 is_downloaded=0 的总条数
 
     logger.info("步骤5: 获取 cde_chemical_drug 中 is_downloaded=0 的总条数")
-    with closing(SQLiteClient(drug_config.database_path, drug_config)) as db:
+    with closing(SQLiteClient(chemical_drug_config.database_path, chemical_drug_config)) as db:
         pending_detail = count_cde_chemical_drug_pending_details(db)
     logger.info("  待抓详情条数: %d", pending_detail)
     logger.info("-" * 60)
@@ -174,7 +174,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                                 start_rank,
                                 end_rank,
                                 i,
-                                drug_config,
+                                chemical_drug_config,
                                 config,
                                 logger,
                             )
@@ -218,7 +218,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     logger.info("步骤9: 读取 save_dir 中 HTML 并解析写入数据库")
     import_result: Dict[str, int] = {"inserted": 0, "skipped": 0, "error": 0}
     if save_dir_s and Path(save_dir_s).is_dir():
-        import_result = task_parse(drug_config, config, logger)
+        import_result = task_parse(chemical_drug_config, config, logger)
     else:
         logger.info("  跳过步骤9（save_dir 未配置或目录不存在）")
     logger.info("-" * 60)

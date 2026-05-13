@@ -1,4 +1,7 @@
-"""NMPA 药品目录 worker 单独运行入口。"""
+"""NMPA 药包材登记 worker 单独运行入口。
+
+配置节 ``[material_package]``，物理目录 ``14_material_package``。
+"""
 from pathlib import Path
 
 from common.worker import worker_main
@@ -8,7 +11,7 @@ from .run import run
 
 def main() -> None:
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    worker_main(section="drug", config_path=config_path, run_func=run)
+    worker_main(section="material_package", config_path=config_path, run_func=run)
 
 
 if __name__ == "__main__":

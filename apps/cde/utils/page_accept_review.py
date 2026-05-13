@@ -1,7 +1,8 @@
-"""NMPA 审评进度 (在审品种) 页面解析与操作。
+"""NMPA 审评进度 (在审品种) 页面解析与操作（``page_accept_review`` 模块）。
 
-自包含 URL 解析、切 tab、年份下拉、分页与在审查询。
-公开函数名与 tests/nmpa/accept/test_open_review_list 对齐, 供 worker 2_review 与 get_review_total_count 使用。
+自包含 URL 解析、切 tab、年份下拉、分页条/页、分页与接口监听。
+公开函数名与 tests/cde/2_accept_review/test_open_review_list 对齐,
+供 worker 2_accept_review 与 get_review_total_count 使用。
 """
 
 import logging
@@ -90,31 +91,37 @@ def click_laypage_confirm(
     return data
 
 
-def click_search_button(
+def set_laypage_limits_per_page(
     content: Locator,
     page: Page,
+    per_page: str,
+    page_id: str = PAGE_ID,
+    timeout_ms: int = 600000,
+    *,
     logger: logging.Logger,
-    timeout_ms: int = 60000,
 ) -> Dict[str, Any]:
-    """在 layui-show 面板内点击在审查询 (getReviewList), 监听 getMenuListHc。
-
-    与 tests/nmpa/accept/test_open_review_list.click_search_button 同名同职责; 生产侧使用 getReviewList.
+    """在分页区内将「条/页」下拉改为指定 value，并等待 getMenuListHc 响应。
 
     Args:
         content: 列表页 content 容器定位器.
         page: Playwright Page.
-        logger: 日志器, 必填.
+        per_page: ``select`` 的 value，如 ``"50"`` 表示 50 条/页.
+        page_id: 分页区域所在元素 id，默认 ``acceptVarietyInfoPage``.
         timeout_ms: 等待响应超时毫秒.
+        logger: 日志器, 必填.
+
+    Returns:
+        getMenuListHc 响应 JSON.
     """
-    search_btn = content.locator('button.searchBtn[onclick*="getAcceptList"]')
-    search_btn.wait_for(state="attached", timeout=50000)
-    logger.info("  已定位在审查询按钮")
+    info_page = content.locator(f"#{page_id}")
+    limits_select = info_page.locator(".layui-laypage-limits select")
+    limits_select.wait_for(state="attached", timeout=50000)
     with page.expect_response("**/main/xxgk/getMenuListHc*", timeout=timeout_ms) as response_info:
-        search_btn.click(force=True)
-    logger.info("  已点击在审查询按钮, 已收到 getMenuListHc 响应")
+        limits_select.select_option(value=per_page)
+    logger.info("  已设置每页条数 value=%s", per_page)
     response = response_info.value
     data = response.json()
-    logger.info("  查询接口 HTTP 状态: %s", response.status)
+    logger.debug("  getMenuListHc 状态: %s", response.status)
     return data
 
 
@@ -195,7 +202,7 @@ def get_review_total_count(
     year_range: str,
     logger: logging.Logger,
 ) -> int:
-    """打开在审品种页面，设置年份并查询，从 API 响应 data.data.pages 解析总页数。
+    """打开在审品种页面，切换在审 tab、设置年份与每页 50 条，从 getMenuListHc 响应 data.pages 解析总页数。
 
     Args:
         browser_config: 浏览器配置 (含 page_timeout, headless 等).
@@ -203,7 +210,7 @@ def get_review_total_count(
         year_range: 年份筛选字符串.
         logger: 日志器, 必填, 用于步骤与异常记录.
     """
-    timeout_ms = getattr(browser_config, "page_timeout", 60000)
+    timeout_ms = getattr(browser_config, "page_timeout", 600000)
     logger.info(
         "  获取在审品种总页数: target_url=%s, year_range=%r, timeout_ms=%d",
         target_url,
@@ -244,8 +251,10 @@ def get_review_total_count(
                 logger.info("  设置年份筛选: %s", year_val)
                 set_year_dropdown(content, year_val, logger)
 
-            # 点击查询按钮, 等待 getMenuListHc 响应
-            data = click_search_button(content, page, logger, timeout_ms)
+            logger.info("  设置每页条数为 50 并等待列表接口")
+            data = set_laypage_limits_per_page(
+                content, page, "50", timeout_ms=timeout_ms, logger=logger
+            )
             # 解析响应 JSON，获取总页数
             inner = data.get("data") or {}
             pages = int(inner.get("pages", 0) or 0)

@@ -1,7 +1,7 @@
 """NMPA 审评进度（在审品种）抓取单任务。
 
 每个 task 单独打开浏览器，独立进度条，循环处理页码范围。
-异常时重启浏览器并从当前页重试，次数由配置 max_browser_restarts 控制。
+异常时关闭浏览器并从失败页重试（不回到区间起点），次数由配置 max_browser_restarts 控制。
 """
 
 import logging
@@ -13,11 +13,12 @@ from common.tqdm import create_tqdm
 from database.cde_accept_review import insert_cde_accept_review
 from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
-from utils.page_review import (
+from utils.page_accept_review import (
     click_laypage_confirm,
     content_id_from_url,
     ensure_year_dropdown_option,
     fill_page_input,
+    set_laypage_limits_per_page,
     set_year_dropdown,
     switch_to_review,
 )
@@ -33,9 +34,11 @@ def task(
 ) -> Dict[str, int]:
     """处理指定页码范围 [start_page, end_page) 的在审品种数据。
 
-    流程：初始化浏览器 → 打开连接 → switch_to_review → set_year_dropdown
-    → 循环：fill_page_input → click_laypage_confirm → 解析 records 写入 cde_accept_review → 延时5秒
+    流程：初始化浏览器 → 打开连接 → switch_to_review → set_year_dropdown → set_laypage_limits_per_page(50)
+    → 循环：fill_page_input → click_laypage_confirm → 解析 records（acceptid、acceptidCODE 等）
+    写入 cde_accept_review → 延时5秒
     累计 skipped 大于 10 时关闭浏览器并提前结束本区间后续页.
+    单页失败时游标不前进，重启浏览器后仍拉取同一页。
     """
     # 校验 target_url
     target_url = (accept_review_config.target_url or "").strip()
@@ -44,7 +47,7 @@ def task(
         return {"inserted": 0, "skipped": 0, "error": 1}
 
     # 读取超时、年份、重启上限与 content 容器 id
-    timeout_ms = getattr(accept_review_config, "page_timeout", 60000)
+    timeout_ms = getattr(accept_review_config, "page_timeout", 600000)
     year_val = str(getattr(accept_review_config, "year_range", "") or "").strip() or "全部"
     max_restarts = max(1, int(getattr(accept_review_config, "max_browser_restarts", 5) or 5))
     content_id = content_id_from_url(target_url)
@@ -78,8 +81,10 @@ def task(
             with closing(SQLiteClient(accept_review_config.database_path, accept_review_config)) as db:
                 # 按页循环直至 end_page
                 while current_page < end_page:
+                    # 本轮待拉取页码；失败时不前进，浏览器重启后仍从该页重试（不回退到 start_page）
+                    this_page = current_page
                     try:
-                        # 无浏览器则重启、定位 content、切在审 tab、设年份
+                        # 无浏览器则重启、定位 content、切在审 tab、设年份、每页 50 条
                         if browser is None:
                             browser, context, page = restart_browser(
                                 playwright,
@@ -95,16 +100,21 @@ def task(
                             ensure_year_dropdown_option(content, year_val, logger)
                             # 按配置设置年份下拉
                             set_year_dropdown(content, year_val, logger)
+                            set_laypage_limits_per_page(
+                                content, page, "50", timeout_ms=timeout_ms, logger=logger
+                            )
                             logger.info(
-                                "  浏览器已重启, 年份已设置, 下一循环将拉取第 %d 页",
-                                current_page,
+                                "  浏览器已重启, 在审 tab、年份与每页 50 条已设置, 下一循环将拉取第 %d 页",
+                                this_page,
                             )
                         # 每轮重新定位 content，避免句柄过期
                         assert page is not None
                         content = page.locator(f"#{content_id}")
                         # 填写页码并点击确定，拉取 getMenuListHc JSON
-                        fill_page_input(content, str(current_page), logger)
-                        data = click_laypage_confirm(content, page, logger, timeout_ms=timeout_ms)
+                        fill_page_input(content, str(this_page), logger=logger)
+                        data = click_laypage_confirm(
+                            content, page, timeout_ms=timeout_ms, logger=logger
+                        )
                         records = (data.get("data") or {}).get("records") or []
                         # 逐条写入 cde_accept_review 并累加 inserted/skipped
                         for rec in records:
@@ -112,7 +122,7 @@ def task(
                             inserted += inc
                             skipped += skp
                         pbar.update(1)
-                        current_page += 1
+                        current_page = this_page + 1
                         if skipped > 10:
                             logger.info(
                                 "  线程 %d: 累计跳过数 %d, 已超过 10, 提前结束页区间",
@@ -124,10 +134,11 @@ def task(
                             break
                     except Exception as e:
                         # 单页失败：打日志、关浏览器、累加重启次数，超限则放弃
+                        current_page = this_page
                         logger.error(
-                            "  线程 %d 第 %d 页异常: %s (重启 %d/%d)",
+                            "  线程 %d 第 %d 页异常: %s (重启 %d/%d)，保留页码待重试",
                             thread_id,
-                            current_page,
+                            this_page,
                             e,
                             restart_count + 1,
                             max_restarts,

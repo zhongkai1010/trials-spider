@@ -20,11 +20,11 @@ from .types import (
     ConditionalConfig,
     ConsultationConfig,
     DefaultConfig,
-    DrugConfig,
+    ChemicalDrugConfig,
     MarketConfig,
     MaterialApiConfig,
-    MaterialExcipientConfig,
-    MaterialPackagingConfig,
+    MaterialCertificateConfig,
+    MaterialPackageConfig,
     NMPAConfig,
     PriorityConfig,
     ProblemConfig,
@@ -131,7 +131,6 @@ def load_review_new_config(
     name = config.get(sec, "name", fallback="新报品种公示")
     log_filename = config.get(sec, "log_filename", fallback="cde_review_new.log")
     enabled = config.getboolean(sec, "enabled", fallback=True)
-    thread_count = config.getint(sec, "thread_count", fallback=5)
     target_url = config.get(sec, "target_url", fallback="")
 
     cfg = ReviewNewConfig(
@@ -141,7 +140,6 @@ def load_review_new_config(
         name=name,
         log_filename=log_filename,
         enabled=enabled,
-        thread_count=max(1, thread_count),
         target_url=target_url,
     )
     if logger:
@@ -162,7 +160,6 @@ def load_review_supplement_config(
     name = config.get(sec, "name", fallback="补充申请公示")
     log_filename = config.get(sec, "log_filename", fallback="cde_review_supplement.log")
     enabled = config.getboolean(sec, "enabled", fallback=True)
-    thread_count = config.getint(sec, "thread_count", fallback=5)
     target_url = config.get(sec, "target_url", fallback="")
 
     return ReviewSupplementConfig(
@@ -172,7 +169,6 @@ def load_review_supplement_config(
         name=name,
         log_filename=log_filename,
         enabled=enabled,
-        thread_count=max(1, thread_count),
         target_url=target_url,
     )
 
@@ -189,7 +185,6 @@ def load_review_direct_config(
     name = config.get(sec, "name", fallback="直接审批公示")
     log_filename = config.get(sec, "log_filename", fallback="cde_review_direct.log")
     enabled = config.getboolean(sec, "enabled", fallback=True)
-    thread_count = config.getint(sec, "thread_count", fallback=5)
     target_url = config.get(sec, "target_url", fallback="")
 
     return ReviewDirectConfig(
@@ -199,7 +194,6 @@ def load_review_direct_config(
         name=name,
         log_filename=log_filename,
         enabled=enabled,
-        thread_count=max(1, thread_count),
         target_url=target_url,
     )
 
@@ -211,10 +205,12 @@ def load_consultation_config(config: ConfigParser, logger: Optional[logging.Logg
     db_cfg = load_database_config(config, logger)
 
     name = config.get("consultation", "name", fallback="沟通交流")
-    log_filename = config.get("consultation", "log_filename", fallback="cde_consultation.log")
+    log_filename = config.get("consultation", "log_filename", fallback="cde_communication.log")
     enabled = config.getboolean("consultation", "enabled", fallback=True)
     thread_count = config.getint("consultation", "thread_count", fallback=5)
     target_url = config.get("consultation", "target_url", fallback="")
+    max_browser_restarts = config.getint("consultation", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("consultation", "max_pages", fallback=-1)
 
     return ConsultationConfig(
         **asdict(nmpa_cfg),
@@ -225,6 +221,8 @@ def load_consultation_config(config: ConfigParser, logger: Optional[logging.Logg
         enabled=enabled,
         thread_count=max(1, thread_count),
         target_url=target_url,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
 
 
@@ -239,6 +237,8 @@ def load_priority_config(config: ConfigParser, logger: Optional[logging.Logger] 
     enabled = config.getboolean("priority", "enabled", fallback=True)
     thread_count = config.getint("priority", "thread_count", fallback=5)
     target_url = config.get("priority", "target_url", fallback="")
+    max_browser_restarts = config.getint("priority", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("priority", "max_pages", fallback=-1)
 
     return PriorityConfig(
         **asdict(nmpa_cfg),
@@ -249,6 +249,8 @@ def load_priority_config(config: ConfigParser, logger: Optional[logging.Logger] 
         enabled=enabled,
         thread_count=max(1, thread_count),
         target_url=target_url,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
 
 
@@ -263,6 +265,8 @@ def load_breakthrough_config(config: ConfigParser, logger: Optional[logging.Logg
     enabled = config.getboolean("breakthrough", "enabled", fallback=True)
     thread_count = config.getint("breakthrough", "thread_count", fallback=5)
     target_url = config.get("breakthrough", "target_url", fallback="")
+    max_browser_restarts = config.getint("breakthrough", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("breakthrough", "max_pages", fallback=-1)
 
     return BreakthroughConfig(
         **asdict(nmpa_cfg),
@@ -273,6 +277,8 @@ def load_breakthrough_config(config: ConfigParser, logger: Optional[logging.Logg
         enabled=enabled,
         thread_count=max(1, thread_count),
         target_url=target_url,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
 
 
@@ -287,6 +293,8 @@ def load_problem_config(config: ConfigParser, logger: Optional[logging.Logger] =
     enabled = config.getboolean("problem", "enabled", fallback=True)
     thread_count = config.getint("problem", "thread_count", fallback=5)
     target_url = config.get("problem", "target_url", fallback="")
+    max_browser_restarts = config.getint("problem", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("problem", "max_pages", fallback=-1)
 
     return ProblemConfig(
         **asdict(nmpa_cfg),
@@ -297,6 +305,8 @@ def load_problem_config(config: ConfigParser, logger: Optional[logging.Logger] =
         enabled=enabled,
         thread_count=max(1, thread_count),
         target_url=target_url,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
 
 
@@ -307,10 +317,12 @@ def load_default_config(config: ConfigParser, logger: Optional[logging.Logger] =
     db_cfg = load_database_config(config, logger)
 
     name = config.get("implicit", "name", fallback="临床试验默示许可")
-    log_filename = config.get("implicit", "log_filename", fallback="cde_implicit.log")
+    log_filename = config.get("implicit", "log_filename", fallback="cde_consultation.log")
     enabled = config.getboolean("implicit", "enabled", fallback=True)
     thread_count = config.getint("implicit", "thread_count", fallback=5)
     target_url = config.get("implicit", "target_url", fallback="")
+    max_browser_restarts = config.getint("implicit", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("implicit", "max_pages", fallback=-1)
 
     return DefaultConfig(
         **asdict(nmpa_cfg),
@@ -321,6 +333,8 @@ def load_default_config(config: ConfigParser, logger: Optional[logging.Logger] =
         enabled=enabled,
         thread_count=max(1, thread_count),
         target_url=target_url,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
 
 
@@ -335,6 +349,8 @@ def load_market_config(config: ConfigParser, logger: Optional[logging.Logger] = 
     enabled = config.getboolean("market", "enabled", fallback=True)
     thread_count = config.getint("market", "thread_count", fallback=5)
     target_url = config.get("market", "target_url", fallback="")
+    max_browser_restarts = config.getint("market", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("market", "max_pages", fallback=-1)
 
     return MarketConfig(
         **asdict(nmpa_cfg),
@@ -345,6 +361,8 @@ def load_market_config(config: ConfigParser, logger: Optional[logging.Logger] = 
         enabled=enabled,
         thread_count=max(1, thread_count),
         target_url=target_url,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
 
 
@@ -359,6 +377,8 @@ def load_material_api_config(config: ConfigParser, logger: Optional[logging.Logg
     enabled = config.getboolean("material_api", "enabled", fallback=True)
     thread_count = config.getint("material_api", "thread_count", fallback=5)
     target_url = config.get("material_api", "target_url", fallback="")
+    max_browser_restarts = config.getint("material_api", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("material_api", "max_pages", fallback=-1)
 
     return MaterialApiConfig(
         **asdict(nmpa_cfg),
@@ -369,13 +389,15 @@ def load_material_api_config(config: ConfigParser, logger: Optional[logging.Logg
         enabled=enabled,
         thread_count=max(1, thread_count),
         target_url=target_url,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
 
 
-def load_material_excipient_config(
+def load_material_certificate_config(
     config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> MaterialExcipientConfig:
-    """加载 [material_certificate] + [nmpa] + [browser] + [database] 配置（worker ``13_material_excipient``）。"""
+) -> MaterialCertificateConfig:
+    """加载 [material_certificate] + [nmpa] + [browser] + [database] 配置（worker ``13_material_certificate``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -385,8 +407,10 @@ def load_material_excipient_config(
     enabled = config.getboolean("material_certificate", "enabled", fallback=True)
     thread_count = config.getint("material_certificate", "thread_count", fallback=5)
     target_url = config.get("material_certificate", "target_url", fallback="")
+    max_browser_restarts = config.getint("material_certificate", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("material_certificate", "max_pages", fallback=-1)
 
-    return MaterialExcipientConfig(
+    return MaterialCertificateConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -395,13 +419,15 @@ def load_material_excipient_config(
         enabled=enabled,
         thread_count=max(1, thread_count),
         target_url=target_url,
+        max_browser_restarts=max(1, max_browser_restarts),
+        max_pages=max_pages,
     )
 
 
-def load_material_packaging_config(
+def load_material_package_config(
     config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> MaterialPackagingConfig:
-    """加载 [material_package] + [nmpa] + [browser] + [database] 配置（worker ``14_material_packaging``）。"""
+) -> MaterialPackageConfig:
+    """加载 [material_package] + [nmpa] + [browser] + [database] 配置（worker ``14_material_package``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
@@ -412,7 +438,7 @@ def load_material_packaging_config(
     thread_count = config.getint("material_package", "thread_count", fallback=5)
     target_url = config.get("material_package", "target_url", fallback="")
 
-    return MaterialPackagingConfig(
+    return MaterialPackageConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),
@@ -424,22 +450,28 @@ def load_material_packaging_config(
     )
 
 
-def load_drug_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> DrugConfig:
-    """加载 [drug] + [nmpa] + [browser] + [database] 配置（worker ``15_drug``）。"""
+load_material_excipient_config = load_material_certificate_config
+load_material_packaging_config = load_material_package_config
+
+
+def load_chemical_drug_config(
+    config: ConfigParser, logger: Optional[logging.Logger] = None
+) -> ChemicalDrugConfig:
+    """加载 [chemical_drug] + [nmpa] + [browser] + [database] 配置（worker ``15_chemical_drug``）。"""
     nmpa_cfg = load_nmpa_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
     db_cfg = load_database_config(config, logger)
 
-    name = config.get("drug", "name", fallback="药品目录级信息")
-    log_filename = config.get("drug", "log_filename", fallback="cde_chemical_drug.log")
-    enabled = config.getboolean("drug", "enabled", fallback=True)
-    thread_count = config.getint("drug", "thread_count", fallback=5)
-    target_url = config.get("drug", "target_url", fallback="")
-    max_browser_restarts = config.getint("drug", "max_browser_restarts", fallback=5)
-    max_pages = config.getint("drug", "max_pages", fallback=-1)
-    save_dir = config.get("drug", "save_dir", fallback="").strip()
+    name = config.get("chemical_drug", "name", fallback="药品目录级信息")
+    log_filename = config.get("chemical_drug", "log_filename", fallback="cde_chemical_drug.log")
+    enabled = config.getboolean("chemical_drug", "enabled", fallback=True)
+    thread_count = config.getint("chemical_drug", "thread_count", fallback=5)
+    target_url = config.get("chemical_drug", "target_url", fallback="")
+    max_browser_restarts = config.getint("chemical_drug", "max_browser_restarts", fallback=5)
+    max_pages = config.getint("chemical_drug", "max_pages", fallback=-1)
+    save_dir = config.get("chemical_drug", "save_dir", fallback="").strip()
 
-    cfg = DrugConfig(
+    cfg = ChemicalDrugConfig(
         **asdict(nmpa_cfg),
         **asdict(browser_cfg),
         **asdict(db_cfg),

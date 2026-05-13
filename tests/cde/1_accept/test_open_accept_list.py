@@ -48,26 +48,33 @@ def set_year_dropdown(content: Locator, value: str) -> None:
     print(f"  已设置 year 为: {value}")
 
 
-def click_search_button(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
-    """在当前展示选项卡内点击受理查询 (getAcceptList), 监听 getMenuListHc 响应并返回 JSON。"""
-    panel = content.locator("div.layui-tab-content div.layui-tab-item.layui-show")
-    search_btn = panel.locator('button.searchBtn[onclick*="getAcceptList"]')
-    search_btn.wait_for(state="attached", timeout=50000)
+def set_laypage_limits_per_page(
+    content: Locator,
+    page: Page,
+    per_page: str,
+    timeout_ms: int = PAGE_TIMEOUT_MS,
+) -> Dict[str, Any]:
+    """在 acceptVarietyInfoPage 内将「条/页」下拉改为指定 value，并等待 getMenuListHc 响应。
+
+    Args:
+        content: 列表页 content 容器定位器。
+        page: Playwright Page。
+        per_page: ``select`` 的 value，如 ``"50"`` 表示 50 条/页。
+        timeout_ms: 等待接口超时（毫秒）。
+
+    Returns:
+        getMenuListHc 响应 JSON。
+    """
+    info_page = content.locator(f"#{ACCEPT_VARIETY_INFO_PAGE_ID}")
+    limits_select = info_page.locator(".layui-laypage-limits select")
+    limits_select.wait_for(state="attached", timeout=10000)
     with page.expect_response("**/main/xxgk/getMenuListHc*", timeout=timeout_ms) as response_info:
-        search_btn.click(force=True)
-    print("  已点击受理查询按钮, 已收到 getMenuListHc 响应")
+        limits_select.select_option(value=per_page)
+    print(f"  已设置每页条数为 value={per_page}, 已收到 getMenuListHc 响应")
     response = response_info.value
     data = response.json()
-    print(f"  查询接口 HTTP 状态: {response.status}")
+    print(f"  接口 HTTP 状态: {response.status}")
     return data
-
-
-def get_laypage_count_text(content: Locator) -> str:
-    """在 content 下 id=acceptVarietyInfoPage 内获取 class=layui-laypage-count 的文本。"""
-    info_page = content.locator(f"#{ACCEPT_VARIETY_INFO_PAGE_ID}")
-    count_el = info_page.locator(".layui-laypage-count")
-    count_el.wait_for(state="attached", timeout=10000)
-    return (count_el.text_content() or "").strip()
 
 
 def fill_page_input(content: Locator, value: str = "10") -> None:
@@ -154,24 +161,17 @@ def main() -> None:
 
         # 设置年份：点击 layui-input.layui-unselect 表单，选择「2015及以前」
         print("-" * 60)
-        set_year_dropdown(content, "全部")
+        set_year_dropdown(content, "2026")
         print(f"  等待 {STEP_DELAY_SEC} 秒...")
         time.sleep(STEP_DELAY_SEC)
 
-        # 点击查询按钮, 等待 getMenuListHc 响应
+        # 分页区：将「条/页」设为 50（监听 getMenuListHc）
         print("-" * 60)
-        search_data = click_search_button(content, page)
-        inner = search_data.get("data") or {}
-        records = inner.get("records") or []
-        pages = int(inner.get("pages", 0) or 0)
-        print(f"  响应 records 条数: {len(records)}, 总页数 pages: {pages}")
-        print(f"  等待 {STEP_DELAY_SEC} 秒...")
-        time.sleep(STEP_DELAY_SEC)
-
-        # 分页区：获取总条数文本
-        print("-" * 60)
-        count_text = get_laypage_count_text(content)
-        print(f"  layui-laypage-count 文本: {count_text!r}")
+        limit_data = set_laypage_limits_per_page(content, page, "50")
+        lim_inner = limit_data.get("data") or {}
+        lim_records = lim_inner.get("records") or []
+        lim_pages = int(lim_inner.get("pages", 0) or 0)
+        print(f"  响应 records 条数: {len(lim_records)}, 总页数 pages: {lim_pages}")
         print(f"  等待 {STEP_DELAY_SEC} 秒...")
         time.sleep(STEP_DELAY_SEC)
 

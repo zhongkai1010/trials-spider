@@ -18,7 +18,7 @@ from common.log import load_log_config, remove_console_handlers, restore_handler
 from common.thread import split_tasks
 from common.worker import worker_run
 from utils.config import load_accept_review_config
-from utils.page_review import get_review_total_count
+from utils.page_accept_review import get_review_total_count
 
 from .task import task
 

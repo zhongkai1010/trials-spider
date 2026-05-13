@@ -13,9 +13,9 @@
 10. implicit - 临床试验默示许可
 11. market - 上市药品
 12. material_api - 原料药登记
-13. material_excipient - 药用辅料登记
-14. material_packaging - 药包材登记
-15. drug - 药品目录
+13. material_certificate / material_excipient - 药用辅料登记（``13_material_certificate``）
+14. material_package / material_packaging - 药包材登记（``14_material_package``）
+15. chemical_drug - 中国上市化学药品目录（15_chemical_drug）
 16. conditional - 附条件批准品种
 """
 

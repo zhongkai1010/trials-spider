@@ -5,8 +5,6 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from playwright.sync_api import Page, sync_playwright
-
 from common.database import SQLiteClient
 from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
 from common.tqdm import create_tqdm
@@ -16,15 +14,16 @@ from database.cde_chemical_drug import (
     mark_cde_chemical_drug_downloaded,
     update_cde_chemical_drug_detail,
 )
+from playwright.sync_api import Page, sync_playwright
 from utils.browser import close_browser, restart_browser
-from utils.page_drug import (
+from utils.page_chemical_drug import (
     close_pages_safely,
     extract_drug_detail_fields_from_html,
     fetch_list_page_json,
     open_detail_batch,
     records_from_getlist_json,
 )
-from utils.types import DrugConfig
+from utils.types import ChemicalDrugConfig
 
 # 详情页每批并行打开的 tab 数（先 commit 导航再统一等 networkidle）
 DETAIL_PAGE_BATCH_SIZE = 10
@@ -37,7 +36,7 @@ def task_list(
     start_page: int,
     end_page: int,
     thread_id: int,
-    drug_config: DrugConfig,
+    chemical_drug_config: ChemicalDrugConfig,
     config: Any,
     logger: logging.Logger,
 ) -> Dict[str, int]:
@@ -48,13 +47,13 @@ def task_list(
     ``LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD``，则提前结束本线程列表任务。
     """
     _ = config
-    target_url = (drug_config.target_url or "").strip()
+    target_url = (chemical_drug_config.target_url or "").strip()
     if not target_url:
         logger.warning("  线程 %d: target_url 未配置", thread_id)
         return {"inserted": 0, "skipped": 0, "error": 1}
 
-    timeout_ms = int(getattr(drug_config, "page_timeout", 600000) or 600000)
-    max_restarts = max(1, int(getattr(drug_config, "max_browser_restarts", 5) or 5))
+    timeout_ms = int(getattr(chemical_drug_config, "page_timeout", 600000) or 600000)
+    max_restarts = max(1, int(getattr(chemical_drug_config, "max_browser_restarts", 5) or 5))
 
     page_count = end_page - start_page
     if page_count <= 0:
@@ -75,13 +74,13 @@ def task_list(
 
     try:
         with sync_playwright() as playwright:
-            with closing(SQLiteClient(drug_config.database_path, drug_config)) as db:
+            with closing(SQLiteClient(chemical_drug_config.database_path, chemical_drug_config)) as db:
                 while current_page >= start_page:
                     try:
                         if browser is None:
                             browser, context, page = restart_browser(
                                 playwright,
-                                drug_config,
+                                chemical_drug_config,
                                 target_url,
                                 timeout_ms=timeout_ms,
                             )
@@ -136,24 +135,24 @@ def task_download(
     start_rank: int,
     end_rank: int,
     thread_id: int,
-    drug_config: DrugConfig,
+    chemical_drug_config: ChemicalDrugConfig,
     config: Any,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """处理待详情行下标闭区间 ``[start_rank, end_rank]``（含端点）。
 
-    从数据库读取待抓 ``id_code``；打开详情页后将完整 HTML 写入 ``drug_config.save_dir``
+    从数据库读取待抓 ``id_code``；打开详情页后将完整 HTML 写入 ``chemical_drug_config.save_dir``
     （``{id_code}.html``），并对成功落盘的行将 ``is_downloaded`` 置为 1。每批最多
     ``DETAIL_PAGE_BATCH_SIZE`` 个 tab 并行加载；批末关页、任务结束或异常重启时关浏览器。
     详情字段入库在 ``task_import_details_from_save_dir``。
     """
     _ = config
-    target_url = (drug_config.target_url or "").strip()
+    target_url = (chemical_drug_config.target_url or "").strip()
     if not target_url:
         logger.warning("  线程 %d: target_url 未配置", thread_id)
         return {"inserted": 0, "skipped": 0, "error": 1}
 
-    save_dir = (getattr(drug_config, "save_dir", "") or "").strip()
+    save_dir = (getattr(chemical_drug_config, "save_dir", "") or "").strip()
     if not save_dir:
         logger.warning("  线程 %d: save_dir 未配置，无法保存详情 HTML", thread_id)
         return {"inserted": 0, "skipped": 0, "error": 1}
@@ -165,13 +164,13 @@ def task_download(
         logger.error("  线程 %d: 无法创建 save_dir %s: %s", thread_id, save_root, e)
         return {"inserted": 0, "skipped": 0, "error": 1}
 
-    timeout_ms = int(getattr(drug_config, "page_timeout", 600000) or 600000)
-    max_restarts = max(1, int(getattr(drug_config, "max_browser_restarts", 5) or 5))
+    timeout_ms = int(getattr(chemical_drug_config, "page_timeout", 600000) or 600000)
+    max_restarts = max(1, int(getattr(chemical_drug_config, "max_browser_restarts", 5) or 5))
     limit = end_rank - start_rank + 1
     if limit <= 0:
         return {"inserted": 0, "skipped": 0, "error": 0}
 
-    with closing(SQLiteClient(drug_config.database_path, drug_config)) as db:
+    with closing(SQLiteClient(chemical_drug_config.database_path, chemical_drug_config)) as db:
         id_codes = fetch_id_codes_pending_details(db, offset=start_rank, limit=limit)
 
     if not id_codes:
@@ -193,14 +192,14 @@ def task_download(
 
     try:
         with sync_playwright() as playwright:
-            with closing(SQLiteClient(drug_config.database_path, drug_config)) as db_write:
+            with closing(SQLiteClient(chemical_drug_config.database_path, chemical_drug_config)) as db_write:
                 while batch_start < len(id_codes):
                     chunk = id_codes[batch_start : batch_start + DETAIL_PAGE_BATCH_SIZE]
                     try:
                         if browser is None:
                             browser, context, reuse_list_page = restart_browser(
                                 playwright,
-                                drug_config,
+                                chemical_drug_config,
                                 target_url,
                                 timeout_ms=timeout_ms,
                             )
@@ -280,13 +279,13 @@ def task_download(
 
 
 def task_parse(
-    drug_config: DrugConfig,
+    chemical_drug_config: ChemicalDrugConfig,
     config: Any,
     logger: logging.Logger,
 ) -> Dict[str, int]:
     """扫描 ``save_dir`` 下 ``*.html``，解析后写入 ``cde_chemical_drug``（``update_cde_chemical_drug_detail``）。"""
     _ = config
-    save_dir = (getattr(drug_config, "save_dir", "") or "").strip()
+    save_dir = (getattr(chemical_drug_config, "save_dir", "") or "").strip()
     if not save_dir:
         logger.warning("  save_dir 未配置，跳过详情 HTML 入库")
         return {"inserted": 0, "skipped": 0, "error": 0}
@@ -302,7 +301,7 @@ def task_parse(
         logger.info("  save_dir 下无 *.html 文件，跳过入库")
         return {"inserted": 0, "skipped": 0, "error": 0}
 
-    log_config = load_log_config(config, "drug")
+    log_config = load_log_config(config, "chemical_drug")
     remove_console_handlers(logger)
     pbar = create_tqdm(
         total=len(paths),
@@ -312,7 +311,7 @@ def task_parse(
         leave=True,
     )
     try:
-        with closing(SQLiteClient(drug_config.database_path, drug_config)) as db:
+        with closing(SQLiteClient(chemical_drug_config.database_path, chemical_drug_config)) as db:
             for path in paths:
                 id_code = path.stem.strip()
                 if not id_code:
