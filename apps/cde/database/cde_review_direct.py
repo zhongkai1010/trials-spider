@@ -21,11 +21,11 @@ def _row_from_approval_record(
     Returns:
         与 ``INSERT`` 列顺序一致的元组；无效时返回 ``None``。
     """
-    acceptance_number = (record.get("acceptid") or "").strip()
-    if not acceptance_number:
+    accept_id = (record.get("acceptid") or "").strip()
+    if not accept_id:
         return None
     return (
-        acceptance_number,
+        accept_id,
         (record.get("drgnamecn") or "").strip(),
         (record.get("drugtype") or "").strip(),
         (record.get("createdate") or "").strip(),
@@ -43,7 +43,7 @@ def insert_cde_review_direct_batch(
 ) -> Tuple[int, int]:
     """批量插入直接行政审批公示记录；受理号已存在则跳过。
 
-    依赖 ``acceptance_number`` 上的唯一索引，使用 ``ON CONFLICT(acceptance_number) DO NOTHING``。
+    依赖 ``accept_id`` 上的唯一索引，使用 ``ON CONFLICT(accept_id) DO NOTHING``。
 
     Args:
         db: 数据库客户端。
@@ -65,9 +65,9 @@ def insert_cde_review_direct_batch(
                 continue
             db.execute(
                 "INSERT INTO cde_review_direct ("
-                "acceptance_number, drug_name, drug_type, acceptance_date, publicity_type, is_sync"
+                "accept_id, drug_name, drug_type, acceptance_date, publicity_type, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(acceptance_number) DO NOTHING",
+                "ON CONFLICT(accept_id) DO NOTHING",
                 row,
             )
             inserted += 1 if db.cursor.rowcount > 0 else 0

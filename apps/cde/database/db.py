@@ -19,7 +19,7 @@ def create_cde_accept_table(db: SQLiteClient, logger: logging.Logger) -> None:
     CREATE TABLE IF NOT EXISTS cde_accept (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
         acceptid_code TEXT,  -- CDE 受理侧编码（API acceptidCODE）
-        acceptance_number TEXT,  -- 受理号
+        accept_id TEXT,  -- 受理号
         drug_name TEXT,  -- 药品名称
         drug_type TEXT,  -- 药品类型
         application_type TEXT,  -- 申请类型
@@ -46,11 +46,11 @@ def create_cde_accept_table(db: SQLiteClient, logger: logging.Logger) -> None:
         logger.debug("  索引 uq_cde_accept_acceptid_code 已存在或创建跳过: %s", e)
     try:
         db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_accept_acceptance_number ON cde_accept(acceptance_number)"
+            "CREATE INDEX IF NOT EXISTS idx_cde_accept_accept_id ON cde_accept(accept_id)"
         )
-        logger.info("  索引 idx_cde_accept_acceptance_number 创建成功")
+        logger.info("  索引 idx_cde_accept_accept_id 创建成功")
     except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_accept_acceptance_number 已存在或创建跳过: %s", e)
+        logger.debug("  索引 idx_cde_accept_accept_id 已存在或创建跳过: %s", e)
 
 
 def create_cde_accept_review_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -63,7 +63,7 @@ def create_cde_accept_review_table(db: SQLiteClient, logger: logging.Logger) -> 
     CREATE TABLE IF NOT EXISTS cde_accept_review (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
         acceptid_code TEXT,  -- CDE 受理侧编码（API acceptidCODE）
-        acceptance_number TEXT,  -- 受理号
+        accept_id TEXT,  -- 受理号
         drug_name TEXT,  -- 药品名称
         drug_type TEXT,  -- 药品类型
         application_type TEXT,  -- 申请类型
@@ -88,9 +88,9 @@ def create_cde_accept_review_table(db: SQLiteClient, logger: logging.Logger) -> 
             "ON cde_accept_review(acceptid_code)",
         ),
         (
-            "idx_cde_accept_review_acceptance_number",
-            "CREATE INDEX IF NOT EXISTS idx_cde_accept_review_acceptance_number "
-            "ON cde_accept_review(acceptance_number)",
+            "idx_cde_accept_review_accept_id",
+            "CREATE INDEX IF NOT EXISTS idx_cde_accept_review_accept_id "
+            "ON cde_accept_review(accept_id)",
         ),
         (
             "idx_cde_accept_review_drug_name",
@@ -143,12 +143,12 @@ def create_cde_review_new_table(db: SQLiteClient, logger: logging.Logger) -> Non
 
     业务维度字段含公示类型、审评任务分类、类别（``category``）；受理号建唯一索引，
     其余常用筛选列建普通索引。旧库会删除已废弃的 ``idx_cde_review_new_acceptance_number``、
-    ``uq_cde_review_new_natural`` 后重建为上述策略。
+    ``uq_cde_review_new_acceptance_number``、``uq_cde_review_new_natural`` 后重建为上述策略。
     """
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_review_new (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
-        acceptance_number TEXT,  -- 受理号
+        accept_id TEXT,  -- 受理号
         drug_name TEXT,  -- 药品名称
         center_entry_time TEXT,  -- 进入中心时间
         review_status TEXT,  -- 审评状态
@@ -167,14 +167,14 @@ def create_cde_review_new_table(db: SQLiteClient, logger: logging.Logger) -> Non
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP  -- 更新时间
     )
     """
-    # region 1. 建表与补齐 category 列
+    # region 1. 建表
     if db.table_exists("cde_review_new"):
         logger.info("  表 cde_review_new 已存在")
-        cols = {row["name"] for row in db.query("PRAGMA table_info(cde_review_new)")}
-        if "category" not in cols:
-            logger.info("  表 cde_review_new 缺少 category（类别），将补充列")
-            db.execute_and_commit("ALTER TABLE cde_review_new ADD COLUMN category TEXT")
-        for legacy_index in ("idx_cde_review_new_acceptance_number", "uq_cde_review_new_natural"):
+        for legacy_index in (
+            "idx_cde_review_new_acceptance_number",
+            "uq_cde_review_new_acceptance_number",
+            "uq_cde_review_new_natural",
+        ):
             try:
                 db.execute_and_commit(f"DROP INDEX IF EXISTS {legacy_index}")
                 logger.info("  已删除旧索引 %s（若存在）", legacy_index)
@@ -189,9 +189,9 @@ def create_cde_review_new_table(db: SQLiteClient, logger: logging.Logger) -> Non
     # region 2. 受理号唯一索引及各列查询索引
     review_new_indexes = [
         (
-            "uq_cde_review_new_acceptance_number",
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_new_acceptance_number "
-            "ON cde_review_new(acceptance_number)",
+            "uq_cde_review_new_accept_id",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_new_accept_id "
+            "ON cde_review_new(accept_id)",
         ),
         (
             "idx_cde_review_new_publicity_type",
@@ -241,7 +241,7 @@ def create_cde_review_supplement_table(db: SQLiteClient, logger: logging.Logger)
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_review_supplement (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
-        acceptance_number TEXT,  -- 受理号
+        accept_id TEXT,  -- 受理号
         drug_name TEXT,  -- 药品名称
         task_start_time TEXT,  -- 任务启动时间
         review_status TEXT,  -- 审评状态
@@ -261,13 +261,9 @@ def create_cde_review_supplement_table(db: SQLiteClient, logger: logging.Logger)
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP  -- 更新时间
     )
     """
-    # region 1. 建表与补齐 review_branch
+    # region 1. 建表
     if db.table_exists("cde_review_supplement"):
         logger.info("  表 cde_review_supplement 已存在")
-        cols = {row["name"] for row in db.query("PRAGMA table_info(cde_review_supplement)")}
-        if "review_branch" not in cols:
-            logger.info("  表 cde_review_supplement 缺少 review_branch（综合/专业），将补充列")
-            db.execute_and_commit("ALTER TABLE cde_review_supplement ADD COLUMN review_branch TEXT")
     else:
         logger.info("  表 cde_review_supplement 不存在，将创建")
         table_created = db.initialize_table(create_sql, "cde_review_supplement", if_not_exists=True)
@@ -279,6 +275,7 @@ def create_cde_review_supplement_table(db: SQLiteClient, logger: logging.Logger)
         for legacy_index in (
             "idx_cde_review_supplement_acceptance_number",
             "uq_cde_review_supplement_natural",
+            "uq_cde_review_supplement_acceptance_number",
         ):
             try:
                 db.execute_and_commit(f"DROP INDEX IF EXISTS {legacy_index}")
@@ -288,9 +285,9 @@ def create_cde_review_supplement_table(db: SQLiteClient, logger: logging.Logger)
 
     supplement_indexes = [
         (
-            "uq_cde_review_supplement_acceptance_number",
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_supplement_acceptance_number "
-            "ON cde_review_supplement(acceptance_number)",
+            "uq_cde_review_supplement_accept_id",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_supplement_accept_id "
+            "ON cde_review_supplement(accept_id)",
         ),
         (
             "idx_cde_review_supplement_publicity_type",
@@ -390,7 +387,7 @@ def create_cde_review_direct_table(db: SQLiteClient, logger: logging.Logger) -> 
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_review_direct (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
-        acceptance_number TEXT,  -- 受理号
+        accept_id TEXT,  -- 受理号
         drug_name TEXT,  -- 药品名称
         drug_type TEXT,  -- 药品类型
         acceptance_date TEXT,  -- 承办日期
@@ -412,6 +409,7 @@ def create_cde_review_direct_table(db: SQLiteClient, logger: logging.Logger) -> 
         for legacy_index in (
             "idx_cde_review_direct_acceptance_number",
             "uq_cde_review_direct_natural",
+            "uq_cde_review_direct_acceptance_number",
         ):
             try:
                 db.execute_and_commit(f"DROP INDEX IF EXISTS {legacy_index}")
@@ -421,9 +419,9 @@ def create_cde_review_direct_table(db: SQLiteClient, logger: logging.Logger) -> 
 
     direct_indexes = [
         (
-            "uq_cde_review_direct_acceptance_number",
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_direct_acceptance_number "
-            "ON cde_review_direct(acceptance_number)",
+            "uq_cde_review_direct_accept_id",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_direct_accept_id "
+            "ON cde_review_direct(accept_id)",
         ),
         (
             "idx_cde_review_direct_publicity_type",
@@ -563,7 +561,7 @@ def create_cde_priority_table(db: SQLiteClient, logger: logging.Logger) -> None:
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_priority (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
-        acceptance_number TEXT,  -- 受理号
+        accept_id TEXT,  -- 受理号
         drug_name TEXT,  -- 药品名称
         registrant TEXT,  -- 注册申请人
         acceptance_date TEXT,  -- 承办日期
@@ -597,8 +595,8 @@ def create_cde_priority_table(db: SQLiteClient, logger: logging.Logger) -> None:
 
     priority_indexes: list[tuple[str, str]] = [
         (
-            "idx_cde_priority_acceptance_number",
-            "CREATE INDEX IF NOT EXISTS idx_cde_priority_acceptance_number ON cde_priority(acceptance_number)",
+            "idx_cde_priority_accept_id",
+            "CREATE INDEX IF NOT EXISTS idx_cde_priority_accept_id ON cde_priority(accept_id)",
         ),
         (
             "idx_cde_priority_drug_name",
@@ -691,7 +689,7 @@ def create_cde_breakthrough_table(db: SQLiteClient, logger: logging.Logger) -> N
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_breakthrough (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
-        acceptance_number TEXT,  -- 受理号
+        accept_id TEXT,  -- 受理号
         drug_name TEXT,  -- 药品名称
         registrant TEXT,  -- 注册申请人
         application_date TEXT,  -- 申请日期
@@ -722,8 +720,8 @@ def create_cde_breakthrough_table(db: SQLiteClient, logger: logging.Logger) -> N
 
     breakthrough_indexes: list[tuple[str, str]] = [
         (
-            "idx_cde_breakthrough_acceptance_number",
-            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_acceptance_number ON cde_breakthrough(acceptance_number)",
+            "idx_cde_breakthrough_accept_id",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_accept_id ON cde_breakthrough(accept_id)",
         ),
         (
             "idx_cde_breakthrough_drug_name",
@@ -937,7 +935,7 @@ def create_cde_default_table(db: SQLiteClient, logger: logging.Logger) -> None:
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_default (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
-        acceptance_number TEXT,  -- 受理号
+        accept_id TEXT,  -- 受理号
         drug_name TEXT,  -- 药品名称
         applicant_name TEXT,  -- 申请人名称
         indication TEXT,  -- 适应症
@@ -957,6 +955,7 @@ def create_cde_default_table(db: SQLiteClient, logger: logging.Logger) -> None:
 
     for drop_sql in (
         "DROP INDEX IF EXISTS idx_cde_default_acceptance_number",
+        "DROP INDEX IF EXISTS idx_cde_default_accept_id",
         "DROP INDEX IF EXISTS idx_cde_default_nid_code",
     ):
         try:
@@ -966,8 +965,8 @@ def create_cde_default_table(db: SQLiteClient, logger: logging.Logger) -> None:
 
     default_indexes: list[tuple[str, str]] = [
         (
-            "idx_cde_default_acceptance_number",
-            "CREATE INDEX IF NOT EXISTS idx_cde_default_acceptance_number ON cde_default(acceptance_number)",
+            "idx_cde_default_accept_id",
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_accept_id ON cde_default(accept_id)",
         ),
         (
             "uq_cde_default_nid_code",
@@ -1025,16 +1024,6 @@ def create_cde_market_drug_table(db: SQLiteClient, logger: logging.Logger) -> No
     """
     if db.table_exists("cde_market_drug"):
         logger.info("  表 cde_market_drug 已存在")
-        cols = {row["name"] for row in db.query("PRAGMA table_info(cde_market_drug)")}
-        if "is_downloaded" not in cols:
-            logger.info("  表 cde_market_drug 缺少 is_downloaded，将补充列")
-            db.execute_and_commit(
-                "ALTER TABLE cde_market_drug ADD COLUMN is_downloaded INTEGER NOT NULL DEFAULT 0"
-            )
-            cols.add("is_downloaded")
-        if "public_notice_date" not in cols:
-            logger.info("  表 cde_market_drug 缺少 public_notice_date，将补充列")
-            db.execute_and_commit("ALTER TABLE cde_market_drug ADD COLUMN public_notice_date TEXT")
     else:
         logger.info("  表 cde_market_drug 不存在，将创建")
         table_created = db.initialize_table(create_sql, "cde_market_drug", if_not_exists=True)
@@ -1313,18 +1302,6 @@ def create_cde_chemical_drug_table(db: SQLiteClient, logger: logging.Logger) -> 
     """
     if db.table_exists("cde_chemical_drug"):
         logger.info("  表 cde_chemical_drug 已存在")
-        cols = {row["name"] for row in db.query("PRAGMA table_info(cde_chemical_drug)")}
-        if "is_sync" not in cols:
-            logger.info("  表 cde_chemical_drug 缺少 is_sync，将补充列")
-            db.execute_and_commit("ALTER TABLE cde_chemical_drug ADD COLUMN is_sync INTEGER NOT NULL DEFAULT 0")
-            cols.add("is_sync")
-        if "is_downloaded" not in cols:
-            logger.info("  表 cde_chemical_drug 缺少 is_downloaded，将补充列")
-            db.execute_and_commit("ALTER TABLE cde_chemical_drug ADD COLUMN is_downloaded INTEGER NOT NULL DEFAULT 0")
-            cols.add("is_downloaded")
-        if "id_code" not in cols:
-            logger.info("  表 cde_chemical_drug 缺少 id_code，将补充列")
-            db.execute_and_commit("ALTER TABLE cde_chemical_drug ADD COLUMN id_code TEXT")
     else:
         logger.info("  表 cde_chemical_drug 不存在，将创建")
         table_created = db.initialize_table(create_sql, "cde_chemical_drug", if_not_exists=True)

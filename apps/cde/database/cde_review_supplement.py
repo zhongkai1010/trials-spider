@@ -34,11 +34,11 @@ def _row_from_supplement_record(
     Returns:
         与 ``INSERT`` 列顺序一致的元组；无效时返回 ``None``。
     """
-    acceptance_number = (record.get("acceptid") or "").strip()
-    if not acceptance_number:
+    accept_id = (record.get("acceptid") or "").strip()
+    if not accept_id:
         return None
     return (
-        acceptance_number,
+        accept_id,
         (record.get("drgnamecn") or "").strip(),
         (record.get("taskstrtdate") or "").strip(),
         (record.get("spzt") or "").strip(),
@@ -69,7 +69,7 @@ def insert_cde_review_supplement_batch(
 ) -> Tuple[int, int]:
     """批量插入补充资料公示记录；受理号已存在则跳过。
 
-    依赖 ``acceptance_number`` 上的唯一索引，使用 ``ON CONFLICT(acceptance_number) DO NOTHING``。
+    依赖 ``accept_id`` 上的唯一索引，使用 ``ON CONFLICT(accept_id) DO NOTHING``。
 
     Args:
         db: 数据库客户端。
@@ -101,11 +101,11 @@ def insert_cde_review_supplement_batch(
                 continue
             db.execute(
                 "INSERT INTO cde_review_supplement ("
-                "acceptance_number, drug_name, task_start_time, review_status, "
+                "accept_id, drug_name, task_start_time, review_status, "
                 "pharmacology_toxicology, clinical, pharmacy, statistics, clinical_pharmacology, "
                 "compliance, remark, publicity_type, review_department, review_branch, type, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(acceptance_number) DO NOTHING",
+                "ON CONFLICT(accept_id) DO NOTHING",
                 row,
             )
             inserted += 1 if db.cursor.rowcount > 0 else 0

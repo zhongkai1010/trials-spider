@@ -44,11 +44,11 @@ def _row_from_new_task_record(
     Returns:
         与 ``INSERT`` 列顺序一致的元组；无效时返回 ``None``。
     """
-    acceptance_number = _first_str(
+    accept_id = _first_str(
         record,
         ("acceptid", "acceptId", "ACCEPTID", "acceptance_number", "acceptanceNumber", "受理号", "slh"),
     )
-    if not acceptance_number:
+    if not accept_id:
         return None
     drug_name = _first_str(record, ("drgnamecn", "drugName", "drug_name", "ypmc"))
     center_entry_time = _first_str(
@@ -72,7 +72,7 @@ def _row_from_new_task_record(
         ),
     )
     return (
-        acceptance_number,
+        accept_id,
         drug_name,
         center_entry_time,
         review_status,
@@ -101,7 +101,7 @@ def insert_cde_review_new_batch(
 ) -> Tuple[int, int]:
     """批量插入新报品种公示记录；受理号已存在则跳过。
 
-    依赖表上 ``acceptance_number`` 的唯一索引，使用 ``ON CONFLICT(acceptance_number) DO NOTHING``。
+    依赖表上 ``accept_id`` 的唯一索引，使用 ``ON CONFLICT(accept_id) DO NOTHING``。
 
     Args:
         db: 数据库客户端。
@@ -131,11 +131,11 @@ def insert_cde_review_new_batch(
                 continue
             db.execute(
                 "INSERT INTO cde_review_new ("
-                "acceptance_number, drug_name, center_entry_time, review_status, "
+                "accept_id, drug_name, center_entry_time, review_status, "
                 "pharmacology_toxicology, clinical, pharmacy, statistics, clinical_pharmacology, "
                 "compliance, remark, publicity_type, review_task_class, category, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(acceptance_number) DO NOTHING",
+                "ON CONFLICT(accept_id) DO NOTHING",
                 row,
             )
             if db.cursor.rowcount == 0:

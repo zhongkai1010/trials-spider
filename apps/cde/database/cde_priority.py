@@ -92,7 +92,7 @@ def _row_from_priority_record(record: Dict[str, Any], *, is_sync: int) -> tuple[
     paid_raw = record.get("paid")
     paid_code = paid_code_hex or (_scalar_str(paid_raw) if paid_raw is not None else "")
 
-    acceptance_number = _scalar_str(record.get("acceptid"))
+    accept_id = _scalar_str(record.get("acceptid"))
     drug_name = _scalar_str(record.get("drgnamecn"))
     registrant = _scalar_str(record.get("company"))
     acceptance_date = _scalar_str(record.get("createdate"))
@@ -107,7 +107,7 @@ def _row_from_priority_record(record: Dict[str, Any], *, is_sync: int) -> tuple[
     acceptid_code = _scalar_str(record.get("acceptidCODE"))
 
     return (
-        acceptance_number,
+        accept_id,
         drug_name,
         registrant,
         acceptance_date,
@@ -153,7 +153,7 @@ def insert_cde_priority_batch(
                 continue
             db.execute(
                 "INSERT INTO cde_priority ("
-                "acceptance_number, drug_name, registrant, acceptance_date, application_date, publicity_date, "
+                "accept_id, drug_name, registrant, acceptance_date, application_date, publicity_date, "
                 "status, is_rare_disease, dosage_form, specification, indication, reason, "
                 "paid_code, prid_code, acceptid_code, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "

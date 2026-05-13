@@ -22,7 +22,7 @@ def _row_from_breakthrough_record(record: Dict[str, Any], *, is_sync: int) -> tu
         return None
 
     bcaid_code = str(record.get("bcaidCODE") or "").strip()
-    acceptance_number = str(record.get("acceptid") or "").strip()
+    accept_id = str(record.get("acceptid") or "").strip()
     drug_name = str(record.get("drgnamecn") or "").strip()
     registrant = str(record.get("company") or "").strip()
     application_date = str(record.get("applyDate") or "").strip()
@@ -34,7 +34,7 @@ def _row_from_breakthrough_record(record: Dict[str, Any], *, is_sync: int) -> tu
     acceptid_code = str(record.get("acceptidCODE") or "").strip()
 
     return (
-        acceptance_number,
+        accept_id,
         drug_name,
         registrant,
         application_date,
@@ -77,7 +77,7 @@ def insert_cde_breakthrough_batch(
                 continue
             db.execute(
                 "INSERT INTO cde_breakthrough ("
-                "acceptance_number, drug_name, registrant, application_date, publicity_date, publicity_deadline, "
+                "accept_id, drug_name, registrant, application_date, publicity_date, publicity_deadline, "
                 "is_rare_disease, indication, reason, acceptid_code, bcaid_code, bcnid_code, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(bcnid_code) DO NOTHING",

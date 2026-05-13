@@ -18,8 +18,8 @@ def _row_from_clinical_record(record: Dict[str, Any], *, is_sync: int) -> tuple[
     Returns:
         与 ``INSERT`` 列顺序一致的元组；受理号 ``acceptid`` 或 ``nidCODE`` 为空时返回 ``None``。
     """
-    acceptance_number = str(record.get("acceptid") or "").strip()
-    if not acceptance_number:
+    accept_id = str(record.get("acceptid") or "").strip()
+    if not accept_id:
         return None
 
     drug_name = str(record.get("drgnamecn") or "").strip()
@@ -31,7 +31,7 @@ def _row_from_clinical_record(record: Dict[str, Any], *, is_sync: int) -> tuple[
         return None
 
     return (
-        acceptance_number,
+        accept_id,
         drug_name,
         applicant_name,
         indication,
@@ -68,7 +68,7 @@ def insert_cde_default_batch(
                 continue
             db.execute(
                 "INSERT INTO cde_default ("
-                "acceptance_number, drug_name, applicant_name, indication, registration_class, nid_code, is_sync"
+                "accept_id, drug_name, applicant_name, indication, registration_class, nid_code, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(nid_code) DO NOTHING",
                 row,

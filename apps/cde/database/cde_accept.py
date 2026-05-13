@@ -6,11 +6,8 @@ from common.database import SQLiteClient, retry_on_database_lock
 
 
 def _acceptid_code_from_record(record: Dict[str, Any]) -> str | None:
-    """从 record 读取 acceptidCODE（兼容大小写），空则返回 None。"""
-    raw = record.get("acceptidCODE")
-    if raw is None:
-        raw = record.get("acceptidcode")
-    s = (raw if raw is not None else "").strip()
+    """从 record 读取 ``acceptidCODE``；空则返回 None。"""
+    s = str(record.get("acceptidCODE") or "").strip()
     return s or None
 
 
@@ -24,13 +21,13 @@ def _extract_row(record: Dict[str, Any], *, is_sync: int = 0) -> tuple | None:
     Returns:
         可插入元组，或无效时 None。
     """
-    acceptance_number = (record.get("acceptid") or "").strip()
+    accept_id = (record.get("acceptid") or "").strip()
     acceptid_code = _acceptid_code_from_record(record)
-    if not acceptance_number or not acceptid_code:
+    if not accept_id or not acceptid_code:
         return None
     return (
         acceptid_code,
-        acceptance_number,
+        accept_id,
         (record.get("drgnamecn") or "").strip(),
         (record.get("drugtype") or "").strip(),
         (record.get("applytype") or "").strip(),
@@ -67,7 +64,7 @@ def insert_cde_accept_batch(
                 continue
             db.execute(
                 "INSERT INTO cde_accept ("
-                "acceptid_code, acceptance_number, drug_name, drug_type, application_type, "
+                "acceptid_code, accept_id, drug_name, drug_type, application_type, "
                 "registration_class, company_name, acceptance_date, is_sync"
                 ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(acceptid_code) DO NOTHING",
