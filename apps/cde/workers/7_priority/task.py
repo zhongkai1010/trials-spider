@@ -23,6 +23,7 @@ from utils.page_priority import (
     fetch_priority_detail_responses_for_page,
     fill_priority_page_input,
     priority_list_records,
+    set_priority_laypage_limits_per_page,
 )
 from utils.types import PriorityConfig
 
@@ -110,8 +111,15 @@ def task(
                             assert page is not None
                             content = page.locator(f"#{content_id}")
                             content.wait_for(state="attached", timeout=10000)
+                            set_priority_laypage_limits_per_page(
+                                content,
+                                page,
+                                "50",
+                                timeout_ms=timeout_ms,
+                                logger=logger,
+                            )
                             logger.info(
-                                "  线程 %d 浏览器已就绪，下一循环将拉取第 %d 页",
+                                "  线程 %d 浏览器已就绪（每页 50 条），下一循环将拉取第 %d 页",
                                 thread_id,
                                 this_page,
                             )

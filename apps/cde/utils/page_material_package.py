@@ -88,13 +88,45 @@ def click_material_package_laypage_confirm(
     return data if isinstance(data, dict) else {}
 
 
+def set_material_package_laypage_limits_per_page(
+    content: Locator,
+    page: Page,
+    per_page: str,
+    *,
+    timeout_ms: int,
+    logger: logging.Logger,
+) -> dict[str, Any]:
+    """在当前药包材 tab 面板分页区内将「条/页」下拉改为指定 value，并等待 getYfbListHc。
+
+    Args:
+        content: 列表页 ``content_*`` 根定位器。
+        page: Playwright Page。
+        per_page: ``select`` 的 value，如 ``"50"`` 表示 50 条/页。
+        timeout_ms: 等待接口超时（毫秒）。
+        logger: 日志器。
+
+    Returns:
+        getYfbListHc 响应 JSON（dict；非 dict 时返回空 dict）。
+    """
+    panel = material_package_active_panel(content)
+    limits_select = panel.locator(".layui-laypage-limits select")
+    limits_select.wait_for(state="attached", timeout=120000)
+    with page.expect_response(GET_YFB_LIST_HC_API, timeout=timeout_ms) as response_info:
+        limits_select.select_option(value=per_page)
+    logger.info("  已设置药包材每页条数 value=%s", per_page)
+    response = response_info.value
+    data = response.json()
+    logger.debug("  getYfbListHc（药包材每页条数）HTTP=%s", response.status)
+    return data if isinstance(data, dict) else {}
+
+
 def get_material_package_pagination_meta(
     browser_config: BrowserConfig,
     target_url: str,
     *,
     logger: logging.Logger,
 ) -> tuple[int, int]:
-    """打开原辅包页、切换药包材 tab，从该次 getYfbListHc 解析总页数与总条数。
+    """打开原辅包页、切换药包材 tab，将每页条数设为 50 后从 getYfbListHc 解析总页数与总条数。
 
     Returns:
         ``(pages, total)``；失败时返回 ``(0, 0)``。
@@ -127,14 +159,21 @@ def get_material_package_pagination_meta(
                 content = page.locator(f"#{content_id}")
                 content.wait_for(state="attached", timeout=10000)
                 logger.info("  正在切换到药包材 tab 并监听 getYfbListHc...")
-                tab_body = switch_to_material_package_tab(
+                switch_to_material_package_tab(
                     content,
                     page,
                     timeout_ms=timeout_ms,
                     logger=logger,
                 )
-                pages, total, _ = _parse_list_payload(tab_body)
-                logger.info("  药包材 tab getYfbListHc pages=%d total=%d", pages, total)
+                body_dict = set_material_package_laypage_limits_per_page(
+                    content,
+                    page,
+                    "50",
+                    timeout_ms=timeout_ms,
+                    logger=logger,
+                )
+                pages, total, _ = _parse_list_payload(body_dict)
+                logger.info("  药包材 tab getYfbListHc（50 条/页）pages=%d total=%d", pages, total)
                 return pages, total
             finally:
                 context.close()

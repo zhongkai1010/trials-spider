@@ -17,7 +17,11 @@ from database.cde_material_api import insert_cde_material_api_batch
 from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
 from utils.page_accept import content_id_from_url
-from utils.page_material_api import click_material_api_laypage_confirm, fill_material_api_page_input
+from utils.page_material_api import (
+    click_material_api_laypage_confirm,
+    fill_material_api_page_input,
+    set_material_api_laypage_limits_per_page,
+)
 from utils.types import MaterialApiConfig
 
 
@@ -106,8 +110,15 @@ def task(
                             assert page is not None
                             content = page.locator(f"#{content_id}")
                             content.wait_for(state="attached", timeout=10000)
+                            set_material_api_laypage_limits_per_page(
+                                content,
+                                page,
+                                "50",
+                                timeout_ms=timeout_ms,
+                                logger=logger,
+                            )
                             logger.info(
-                                "  线程 %d 浏览器已就绪，下一循环将拉取第 %d 页",
+                                "  线程 %d 浏览器已就绪（每页 50 条），下一循环将拉取第 %d 页",
                                 thread_id,
                                 this_page,
                             )

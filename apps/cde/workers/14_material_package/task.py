@@ -20,6 +20,7 @@ from utils.page_accept import content_id_from_url
 from utils.page_material_package import (
     click_material_package_laypage_confirm,
     fill_material_package_page_input,
+    set_material_package_laypage_limits_per_page,
     switch_to_material_package_tab,
 )
 from utils.types import MaterialPackageConfig
@@ -111,8 +112,16 @@ def task(
                             )
                             assert page is not None
                             _ensure_package_tab()
+                            content = page.locator(f"#{content_id}")
+                            set_material_package_laypage_limits_per_page(
+                                content,
+                                page,
+                                "50",
+                                timeout_ms=timeout_ms,
+                                logger=logger,
+                            )
                             logger.info(
-                                "  线程 %d 浏览器已就绪（药包材 tab），下一循环将拉取第 %d 页",
+                                "  线程 %d 浏览器已就绪（药包材 tab，每页 50 条），下一循环将拉取第 %d 页",
                                 thread_id,
                                 this_page,
                             )

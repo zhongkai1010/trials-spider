@@ -22,6 +22,7 @@ from utils.page_breakthrough import (
     click_breakthrough_laypage_confirm,
     collect_breakthrough_merged_records,
     fill_breakthrough_page_input,
+    set_breakthrough_laypage_limits_per_page,
 )
 from utils.types import BreakthroughConfig
 
@@ -111,8 +112,15 @@ def task(
                             assert page is not None
                             content = page.locator(f"#{content_id}")
                             content.wait_for(state="attached", timeout=10000)
+                            set_breakthrough_laypage_limits_per_page(
+                                content,
+                                page,
+                                "50",
+                                timeout_ms=timeout_ms,
+                                logger=logger,
+                            )
                             logger.info(
-                                "  线程 %d 浏览器已就绪，下一循环将拉取第 %d 页",
+                                "  线程 %d 浏览器已就绪（每页 50 条），下一循环将拉取第 %d 页",
                                 thread_id,
                                 this_page,
                             )

@@ -177,13 +177,45 @@ def click_priority_laypage_confirm(
     return data if isinstance(data, dict) else {}
 
 
+def set_priority_laypage_limits_per_page(
+    content: Locator,
+    page: Page,
+    per_page: str,
+    *,
+    timeout_ms: int,
+    logger: logging.Logger,
+) -> dict[str, Any]:
+    """在当前展示的优先审评 tab 分页区内将「条/页」下拉改为指定 value，并等待 getPriorityApprovalList。
+
+    Args:
+        content: 列表页 ``content_*`` 根定位器。
+        page: Playwright Page。
+        per_page: ``select`` 的 value，如 ``"50"`` 表示 50 条/页。
+        timeout_ms: 等待接口超时（毫秒）。
+        logger: 日志器。
+
+    Returns:
+        getPriorityApprovalList 响应 JSON（dict；非 dict 时返回空 dict）。
+    """
+    panel = priority_active_panel(content)
+    limits_select = panel.locator(".layui-laypage-limits select")
+    limits_select.wait_for(state="attached", timeout=120000)
+    with page.expect_response(GET_PRIORITY_APPROVAL_LIST_API, timeout=timeout_ms) as response_info:
+        limits_select.select_option(value=per_page)
+    logger.info("  已设置优先审评每页条数 value=%s", per_page)
+    response = response_info.value
+    data = response.json()
+    logger.debug("  getPriorityApprovalList（每页条数）HTTP=%s", response.status)
+    return data if isinstance(data, dict) else {}
+
+
 def get_priority_pagination_meta(
     browser_config: BrowserConfig,
     target_url: str,
     *,
     logger: logging.Logger,
 ) -> tuple[int, int]:
-    """打开优先审评列表页，从首次 getPriorityApprovalList 响应解析总页数与总条数。
+    """打开优先审评列表页，将每页条数设为 50 后从 getPriorityApprovalList 响应解析总页数与总条数。
 
     Args:
         browser_config: 浏览器配置。
@@ -213,16 +245,20 @@ def get_priority_pagination_meta(
             context = create_browser_context(browser, browser_config)
             page = create_browser_page(context)
             try:
-                logger.info("  正在打开页面并监听 getPriorityApprovalList 首次响应...")
-                with page.expect_response(GET_PRIORITY_APPROVAL_LIST_API, timeout=timeout_ms) as first_info:
-                    page.goto(url, timeout=timeout_ms)
-                first = first_info.value
-                body = first.json()
-                body_dict = body if isinstance(body, dict) else {}
+                logger.info("  正在打开优先审评列表页...")
+                page.goto(url, timeout=timeout_ms)
+                content = page.locator(f"#{content_id}")
+                content.wait_for(state="attached", timeout=10000)
+                body_dict = set_priority_laypage_limits_per_page(
+                    content,
+                    page,
+                    "50",
+                    timeout_ms=timeout_ms,
+                    logger=logger,
+                )
                 pages, total, _ = _parse_list_payload(body_dict)
                 logger.info(
-                    "  首次 getPriorityApprovalList HTTP=%s pages=%d total=%d",
-                    first.status,
+                    "  getPriorityApprovalList（50 条/页）pages=%d total=%d",
                     pages,
                     total,
                 )

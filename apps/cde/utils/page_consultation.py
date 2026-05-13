@@ -73,6 +73,24 @@ def _parse_list_payload(data: dict[str, Any]) -> tuple[int, int, list[dict[str, 
     return pages, total, records
 
 
+def _normalize_communication_json(raw: Any) -> dict[str, Any]:
+    """将 getCommunicationList 的 ``response.json()`` 规范为字典。"""
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, list):
+        return {"code": 200, "data": {"records": raw}}
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return parsed
+            if isinstance(parsed, list):
+                return {"code": 200, "data": {"records": parsed}}
+        except json.JSONDecodeError:
+            pass
+    return {}
+
+
 def fill_consultation_page_input(content: Locator, value: str, *, logger: logging.Logger) -> None:
     """在沟通交流列表分页区填写页码（与测试脚本选择器一致）。
 
@@ -113,20 +131,38 @@ def click_consultation_laypage_confirm(
     response = response_info.value
     raw = response.json()
     logger.debug("  getCommunicationList 完成 HTTP=%s", response.status)
-    if isinstance(raw, dict):
-        return raw
-    if isinstance(raw, list):
-        return {"code": 200, "data": {"records": raw}}
-    if isinstance(raw, str):
-        try:
-            parsed = json.loads(raw)
-            if isinstance(parsed, dict):
-                return parsed
-            if isinstance(parsed, list):
-                return {"code": 200, "data": {"records": parsed}}
-        except json.JSONDecodeError:
-            pass
-    return {}
+    return _normalize_communication_json(raw)
+
+
+def set_consultation_laypage_limits_per_page(
+    content: Locator,
+    page: Page,
+    per_page: str,
+    *,
+    timeout_ms: int,
+    logger: logging.Logger,
+) -> dict[str, Any]:
+    """在沟通交流分页区内将「条/页」下拉改为指定 value，并等待 getCommunicationList 响应。
+
+    Args:
+        content: 列表页 ``content_*`` 根定位器。
+        page: Playwright Page。
+        per_page: ``select`` 的 value，如 ``"50"`` 表示 50 条/页。
+        timeout_ms: 等待接口超时（毫秒）。
+        logger: 日志器。
+
+    Returns:
+        getCommunicationList 响应 JSON（已规范为 dict）。
+    """
+    limits_select = content.locator(".layui-laypage-limits select")
+    limits_select.wait_for(state="attached", timeout=120000)
+    with page.expect_response(GET_COMMUNICATION_LIST_API, timeout=timeout_ms) as response_info:
+        limits_select.select_option(value=per_page)
+    logger.info("  已设置沟通交流每页条数 value=%s", per_page)
+    response = response_info.value
+    raw = response.json()
+    logger.debug("  getCommunicationList（每页条数）HTTP=%s", response.status)
+    return _normalize_communication_json(raw)
 
 
 def get_consultation_pagination_meta(
@@ -135,7 +171,7 @@ def get_consultation_pagination_meta(
     *,
     logger: logging.Logger,
 ) -> tuple[int, int]:
-    """打开沟通交流列表页，从首次 getCommunicationList 响应解析总页数与总条数。
+    """打开沟通交流列表页，将每页条数设为 50 后从 getCommunicationList 响应解析总页数与总条数。
 
     Args:
         browser_config: 浏览器配置。
@@ -165,18 +201,20 @@ def get_consultation_pagination_meta(
             context = create_browser_context(browser, browser_config)
             page = create_browser_page(context)
             try:
-                logger.info("  正在打开页面并监听 getCommunicationList 首次响应...")
-                with page.expect_response(GET_COMMUNICATION_LIST_API, timeout=timeout_ms) as first_info:
-                    page.goto(url, timeout=timeout_ms)
-                first = first_info.value
-                body = first.json()
-                body_dict = body if isinstance(body, dict) else {}
-                if not body_dict and isinstance(body, list):
-                    body_dict = {"code": 200, "data": {"records": body}}
+                logger.info("  正在打开沟通交流列表页...")
+                page.goto(url, timeout=timeout_ms)
+                content = page.locator(f"#{content_id}")
+                content.wait_for(state="attached", timeout=10000)
+                body_dict = set_consultation_laypage_limits_per_page(
+                    content,
+                    page,
+                    "50",
+                    timeout_ms=timeout_ms,
+                    logger=logger,
+                )
                 pages, total, _ = _parse_list_payload(body_dict)
                 logger.info(
-                    "  首次 getCommunicationList HTTP=%s pages=%d total=%d",
-                    first.status,
+                    "  getCommunicationList（50 条/页）pages=%d total=%d",
                     pages,
                     total,
                 )

@@ -37,7 +37,6 @@ def task(
     流程：初始化浏览器 → 打开连接 → switch_to_review → set_year_dropdown → set_laypage_limits_per_page(50)
     → 循环：fill_page_input → click_laypage_confirm → 解析 records（acceptid、acceptidCODE 等）
     写入 cde_accept_review → 延时5秒
-    累计 skipped 大于 10 时关闭浏览器并提前结束本区间后续页.
     单页失败时游标不前进，重启浏览器后仍拉取同一页。
     """
     # 校验 target_url
@@ -123,15 +122,6 @@ def task(
                             skipped += skp
                         pbar.update(1)
                         current_page = this_page + 1
-                        if skipped > 10:
-                            logger.info(
-                                "  线程 %d: 累计跳过数 %d, 已超过 10, 提前结束页区间",
-                                thread_id,
-                                skipped,
-                            )
-                            close_browser(browser, context)
-                            browser, context, page = None, None, None
-                            break
                     except Exception as e:
                         # 单页失败：打日志、关浏览器、累加重启次数，超限则放弃
                         current_page = this_page
