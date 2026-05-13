@@ -6,7 +6,7 @@
 步骤4: 多线程按页拉取列表并写入 cde_default
 步骤5: 汇总结果
 
-配置节为 ``[implicit]``；数据库由 main 中 run_with_database 初始化。
+配置节为 ``[default]``；数据库由 main 中 run_with_database 初始化。
 """
 
 import logging

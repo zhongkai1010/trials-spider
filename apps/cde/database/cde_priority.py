@@ -1,79 +1,110 @@
-"""cde_priority 表：优先审评公示列表写入，prid_code 已存在则跳过。"""
+"""cde_priority 表: 优先审评公示写入.
+
+列表 getPriorityApprovalList 与详情 getPriorityApprovalInfo 合并后入库, prid_code 已存在则跳过.
+"""
 
 from typing import Any, Dict, List, Tuple
 
 from common.database import SQLiteClient, retry_on_database_lock
 
 
-def _first_str(record: Dict[str, Any], keys: tuple[str, ...]) -> str:
-    """按候选键顺序取第一个非空字符串。"""
-    for key in keys:
-        raw = record.get(key)
+def _scalar_str(value: Any) -> str:
+    """标量转非空字符串, 否则返回空串."""
+    if value is None:
+        return ""
+    s = str(value).strip()
+    return s
+
+
+def merge_priority_list_and_detail(
+    list_record: Dict[str, Any],
+    detail_response: Dict[str, Any],
+) -> Dict[str, Any]:
+    """合并列表单条与详情接口顶层 JSON, 详情 ``data`` 中非空字段覆盖列表同名字段.
+
+    列表字段见 getPriorityApprovalList ``data.records`` 元素; 详情为 getPriorityApprovalInfo 响应,
+    业务字段在 ``data`` 对象内 (如 ``instruction``, ``noticeReason``, ``paid``, ``dosecn``, ``formcn``,
+    ``createdate``).
+
+    Args:
+        list_record: 列表 ``records`` 中单条 dict.
+        detail_response: 详情 ``response.json()`` 顶层 dict (含 ``code``, ``data``).
+
+    Returns:
+        合并后的单条 dict, 键名保持接口原样 (camelCase), 供 ``_row_from_priority_record`` 使用.
+    """
+    merged: Dict[str, Any] = dict(list_record)
+    body = detail_response.get("data")
+    if not isinstance(body, dict):
+        return merged
+    for key, raw in body.items():
         if raw is None:
             continue
-        s = str(raw).strip()
-        if s:
-            return s
-    return ""
+        if isinstance(raw, str) and not raw.strip():
+            continue
+        merged[key] = raw
+    return merged
 
 
 def _notice_type_label(raw: Any) -> str:
-    """将列表接口 ``noticeType`` 转为可读状态文案。"""
+    """将 ``noticeType`` 整数码转为公示状态文案."""
     try:
         i = int(raw)
     except (TypeError, ValueError):
-        return str(raw or "").strip()
+        return _scalar_str(raw)
     mapping = {0: "作废", 1: "待纳入", 2: "已纳入", 3: "终止程序"}
     return mapping.get(i, str(i))
 
 
+def _build_reason(merged: Dict[str, Any]) -> str:
+    """由列表 ``endNoticeDate`` 与详情 ``noticeReason`` 拼 ``reason`` 列."""
+    parts: list[str] = []
+    end_notice = _scalar_str(merged.get("endNoticeDate"))
+    if end_notice:
+        parts.append(f"公示截止:{end_notice}")
+    notice_reason = _scalar_str(merged.get("noticeReason"))
+    if notice_reason:
+        parts.append(notice_reason)
+    return " ".join(parts).strip()
+
+
 def _row_from_priority_record(record: Dict[str, Any], *, is_sync: int) -> tuple[Any, ...] | None:
-    """从 getPriorityApprovalList 单条 record 组装插入元组。
+    """将合并后的单条 dict 转为 ``cde_priority`` 插入元组, 键名与 CDE 接口一致.
+
+    列表 ``records`` 项含: ``acceptid``, ``drgnamecn``, ``company``, ``createdate`` (承办, 有则出现),
+    ``noticeDate``, ``noticeType``, ``endNoticeDate``, ``applyDate``, ``acceptidCODE``, ``paidCODE``,
+    ``pridCODE``, ``rareDiseaseDrug`` 等.
+    详情 ``data`` 可补充或覆盖: ``createdate``, ``dosecn`` (剂型), ``formcn`` (规格), ``instruction``,
+    ``noticeReason``, ``paid``, 以及与列表同名的日期与主体字段.
 
     Args:
-        record: ``data.records`` 中单条对象（字段随 tab 略有差异，做多键兼容）。
-        is_sync: 是否同步标记。
+        record: ``merge_priority_list_and_detail`` 的输出.
+        is_sync: 写入 ``is_sync`` 列, 非 1 则写 0.
 
     Returns:
-        与 ``INSERT`` 列顺序一致的元组；``paid_code`` 与 ``prid_code`` 均为空时返回 ``None``。
+        与 ``INSERT`` 列顺序一致的元组; 无有效 ``pridCODE`` 时返回 ``None``.
     """
-    paid_code = _first_str(record, ("paidCODE", "paid_code", "paidCode"))
-    prid_code = _first_str(record, ("pridCODE", "prid_code", "pridCode"))
-    if not paid_code or not prid_code:
+    prid_code = _scalar_str(record.get("pridCODE"))
+    if not prid_code:
         return None
 
-    acceptance_number = _first_str(record, ("acceptid", "acceptId", "ACCEPTID", "acceptance_number"))
+    paid_code_hex = _scalar_str(record.get("paidCODE"))
+    paid_raw = record.get("paid")
+    paid_code = paid_code_hex or (_scalar_str(paid_raw) if paid_raw is not None else "")
 
-    drug_name = _first_str(record, ("drgnamecn", "drugName", "drug_name"))
-    registrant = _first_str(record, ("company", "companys", "registrant", "applicant"))
-
-    acceptance_date = _first_str(
-        record,
-        ("createdate", "createDate", "acceptance_date"),
-    )
-    application_date = _first_str(record, ("applyDate", "applydate", "application_date"))
-    publicity_date = _first_str(record, ("noticeDate", "noticedate", "publicity_date"))
-    end_notice = _first_str(record, ("endNoticeDate", "endnoticedate", "publicity_deadline"))
-    reason_extra = _first_str(record, ("reason", "priorityReason", "priority_reason"))
-    reason_parts: list[str] = []
-    if end_notice:
-        reason_parts.append(f"公示截止:{end_notice}")
-    if reason_extra:
-        reason_parts.append(reason_extra)
-    reason = " ".join(reason_parts).strip()
-
-    notice_raw = record.get("noticeType")
-    if notice_raw is not None and str(notice_raw).strip() != "":
-        status = _notice_type_label(notice_raw)
-    else:
-        status = _first_str(record, ("status", "currstate", "noticeStatus"))
-
-    is_rare = _first_str(record, ("rareDiseaseDrug", "rare_disease_drug", "is_rare_disease"))
-    dosage_form = _first_str(record, ("dosageForm", "dosage_form", "drugtype", "drugType"))
-    specification = _first_str(record, ("specification", "strength", "spec", "规格"))
-    indication = _first_str(record, ("indication", "适应症"))
-
-    acceptid_code = _first_str(record, ("acceptidCODE", "acceptidcode", "acceptid_code"))
+    acceptance_number = _scalar_str(record.get("acceptid"))
+    drug_name = _scalar_str(record.get("drgnamecn"))
+    registrant = _scalar_str(record.get("company"))
+    acceptance_date = _scalar_str(record.get("createdate"))
+    application_date = _scalar_str(record.get("applyDate"))
+    publicity_date = _scalar_str(record.get("noticeDate"))
+    status = _notice_type_label(record.get("noticeType"))
+    is_rare = _scalar_str(record.get("rareDiseaseDrug"))
+    dosage_form = _scalar_str(record.get("dosecn"))
+    specification = _scalar_str(record.get("formcn"))
+    indication = _scalar_str(record.get("instruction"))
+    reason = _build_reason(record)
+    acceptid_code = _scalar_str(record.get("acceptidCODE"))
 
     return (
         acceptance_number,
@@ -101,15 +132,15 @@ def insert_cde_priority_batch(
     *,
     is_sync: int = 0,
 ) -> Tuple[int, int]:
-    """批量插入优先审评列表记录；prid_code 已存在则跳过。
+    """批量插入优先审评记录; ``prid_code`` 已存在则跳过.
 
     Args:
-        db: 数据库客户端。
-        records: ``getPriorityApprovalList`` 返回的 ``records`` 列表。
-        is_sync: 写入 ``is_sync`` 列，默认 0。
+        db: 数据库客户端.
+        records: 每条为列表与详情合并后的 dict, 见 ``merge_priority_list_and_detail``.
+        is_sync: 写入 ``is_sync`` 列, 默认 0.
 
     Returns:
-        ``(inserted, skipped)``。
+        ``(inserted, skipped)``.
     """
     inserted, skipped = 0, 0
 

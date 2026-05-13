@@ -5,80 +5,36 @@ from typing import Any, Dict, List, Tuple
 from common.database import SQLiteClient, retry_on_database_lock
 
 
-def _first_str(record: Dict[str, Any], keys: tuple[str, ...]) -> str:
-    """按候选键顺序取第一个非空字符串。"""
-    for key in keys:
-        raw = record.get(key)
-        if raw is None:
-            continue
-        s = str(raw).strip()
-        if s:
-            return s
-    return ""
+def _yfb_str(record: Dict[str, Any], key: str) -> str:
+    """取 ``record[key]`` 去空白；缺失则返回空字符串。"""
+    raw = record.get(key)
+    if raw is None:
+        return ""
+    return str(raw).strip()
 
 
 def _row_from_yfb_certificate_record(record: Dict[str, Any], *, is_sync: int) -> tuple[Any, ...] | None:
-    """从 getYfbListHc（药用辅料 tab）单条 record 组装插入元组。"""
-    registration_number = _first_str(
-        record,
-        (
-            "djh",
-            "DJH",
-            "registerNo",
-            "registerNO",
-            "registrationNumber",
-            "registration_number",
-            "yfdjh",
-            "yfbh",
-            "登记号",
-        ),
-    )
+    """从 ``getYfbListHc``（药用辅料）``data.records`` 单条组装插入元组。
+
+    仅映射接口字段：``djh`` 登记号、``drgnamecn`` 品种名称、``company`` 企业名称、``regaddress`` 企业地址、
+    ``source`` 产品来源、``packageform`` 包装规格、``specification`` 规格、``updatedate`` 更新日期、
+    ``glypzjspqk`` 与制剂共同审评审批结果、``province`` 省份。
+    ``remarks`` 本接口无对应字段，固定写空串。
+    """
+    registration_number = _yfb_str(record, "djh")
     if not registration_number:
         return None
 
-    variety_name = _first_str(
-        record,
-        ("ypmc", "varietyName", "variety_name", "drgnamecn", "productName", "品种名称"),
-    )
-    company_name = _first_str(
-        record,
-        ("companys", "companyName", "company_name", "qymc", "enterpriseName"),
-    )
-    company_address = _first_str(
-        record,
-        ("address", "companyAddress", "company_address", "qydz", "dz"),
-    )
-    product_source = _first_str(
-        record,
-        ("productSource", "product_source", "cply", "source", "来源"),
-    )
-    package_spec = _first_str(
-        record,
-        ("packageSpec", "package_spec", "bzgg", "packSpec"),
-    )
-    specification = _first_str(
-        record,
-        ("specification", "spec", "gg", "strength", "规格"),
-    )
-    update_date = _first_str(
-        record,
-        ("updatedate", "updateDate", "update_date", "gxsj", "modifyDate"),
-    )
-    co_review_with_preparation_result = _first_str(
-        record,
-        (
-            "coReviewResult",
-            "co_review_result",
-            "yzztgsspjg",
-            "commonReview",
-            "与制剂共同审评审批结果",
-        ),
-    )
-    province = _first_str(
-        record,
-        ("province", "sf", "Province", "省份", "provincename"),
-    )
-    remarks = _first_str(record, ("remarks", "remark", "bz", "memo", "备注"))
+    variety_name = _yfb_str(record, "drgnamecn")
+    company_name = _yfb_str(record, "company")
+    company_address = _yfb_str(record, "regaddress")
+    product_source = _yfb_str(record, "source")
+    package_spec = _yfb_str(record, "packageform")
+    specification = _yfb_str(record, "specification")
+    update_date = _yfb_str(record, "updatedate")
+    co_review_with_preparation_result = _yfb_str(record, "glypzjspqk")
+    province = _yfb_str(record, "province")
+    remarks = _yfb_str(record, "memo")
 
     return (
         registration_number,
@@ -94,7 +50,6 @@ def _row_from_yfb_certificate_record(record: Dict[str, Any], *, is_sync: int) ->
         remarks,
         1 if int(is_sync) == 1 else 0,
     )
-
 
 def insert_cde_material_certificate_batch(
     db: SQLiteClient,

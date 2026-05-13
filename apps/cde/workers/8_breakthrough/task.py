@@ -1,7 +1,8 @@
 """NMPA 突破性治疗单任务。
 
-每个 task 单独打开浏览器，按页码区间循环请求 getBreakthroughCureList 并写入 cde_breakthrough。
-分页在 ``active_panel`` 内操作，与 ``tests/cde/8_breakthrough/test_open_breakthrough_list.py`` 一致。
+每个 task 单独打开浏览器，按页码区间请求 getBreakthroughCureList，再对当前页每行双击
+getBreakthroughInfo，合并列表与详情后写入 cde_breakthrough。
+分页与双击在 ``active_panel`` 内操作，与 ``tests/cde/8_breakthrough/test_open_breakthrough_list.py`` 一致。
 单页失败时关闭浏览器并从失败页重试，次数由配置 max_browser_restarts 控制。
 
 职责边界：仅处理本线程页码区间；不创建线程池；不调用 split_tasks。
@@ -17,7 +18,11 @@ from database.cde_breakthrough import insert_cde_breakthrough_batch
 from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
 from utils.page_accept import content_id_from_url
-from utils.page_breakthrough import click_breakthrough_laypage_confirm, fill_breakthrough_page_input
+from utils.page_breakthrough import (
+    click_breakthrough_laypage_confirm,
+    collect_breakthrough_merged_records,
+    fill_breakthrough_page_input,
+)
 from utils.types import BreakthroughConfig
 
 
@@ -39,7 +44,7 @@ def task(
     breakthrough_config: BreakthroughConfig,
     logger: logging.Logger,
 ) -> Dict[str, int]:
-    """处理页码区间 ``[start_page, end_page)`` 的突破性治疗列表数据。
+    """处理页码区间 ``[start_page, end_page)`` 的突破性治疗数据（列表 + 行内详情）。
 
     Args:
         start_page: 起始页码（含）。
@@ -122,9 +127,16 @@ def task(
                             timeout_ms=timeout_ms,
                             logger=logger,
                         )
-                        records = _records_from_breakthrough_response(data)
+                        list_records = _records_from_breakthrough_response(data)
+                        merged_records = collect_breakthrough_merged_records(
+                            content,
+                            page,
+                            list_records,
+                            timeout_ms=timeout_ms,
+                            logger=logger,
+                        )
 
-                        inc, skp = insert_cde_breakthrough_batch(db, records, is_sync=0)
+                        inc, skp = insert_cde_breakthrough_batch(db, merged_records, is_sync=0)
                         inserted += inc
                         skipped += skp
 

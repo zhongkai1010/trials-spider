@@ -8,7 +8,7 @@ from .run import run
 
 def main() -> None:
     config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    worker_main(section="implicit", config_path=config_path, run_func=run)
+    worker_main(section="default", config_path=config_path, run_func=run)
 
 
 if __name__ == "__main__":

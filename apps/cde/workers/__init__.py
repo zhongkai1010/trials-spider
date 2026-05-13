@@ -15,7 +15,7 @@
 7. priority - 优先审评
 8. breakthrough - 突破性治疗
 9. problem - 共性问题公示
-10. implicit - 临床试验默示许可（目录 ``10_default`` 或 ``9_implicit``）
+10. default - 临床试验默示许可（目录 ``10_default``）
 11. market - 上市药品
 12. material_api - 原料药登记
 13. material_certificate / material_excipient - 药用辅料登记（目录 ``13_material_certificate``）
@@ -101,7 +101,7 @@ consultation, consultation_run = _import_worker("consultation", "6_consultation"
 priority, priority_run = _import_worker("priority", "7_priority")
 breakthrough, breakthrough_run = _import_worker("breakthrough", "8_breakthrough")
 problem, problem_run = _import_worker("problem", "9_problem")
-implicit, implicit_run = _import_worker_first("implicit", "10_default", "9_implicit", "16_implicit")
+default, default_run = _import_worker("default", "10_default")
 market, market_run = _import_worker_first("market", "11_market", "10_market")
 material_api, material_api_run = _import_worker_first(
     "material_api", "12_material_api", "11_material_api"
@@ -141,7 +141,7 @@ WORKERS = [
     ("priority", priority_run, True),
     ("breakthrough", breakthrough_run, True),
     ("problem", problem_run, True),
-    ("implicit", implicit_run, True),
+    ("default", default_run, True),
     ("market", market_run, True),
     ("material_api", material_api_run, True),
     ("material_certificate", material_certificate_run, True),
@@ -175,12 +175,12 @@ __all__ = [
     "priority",
     "breakthrough",
     "problem",
-    "implicit",
+    "default",
     "consultation_run",
     "priority_run",
     "breakthrough_run",
     "problem_run",
-    "implicit_run",
+    "default_run",
     "market",
     "material_api",
     "material_certificate",

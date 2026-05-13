@@ -1,10 +1,13 @@
 """CDE 上市后变更公示列表页：分页与 getPostMarketList 响应解析。
 
 与 ``tests/cde/11_market/test_open_market_list.py`` 一致：分页在 ``content_*`` 根下 ``.layui-laypage-skip``。
+上市后变更单条详情页：``postmarketpage?acceptidCODE=``，表格结构见 ``tests/cde/11_market/details.html``。
 """
 
+import json
 import logging
 from typing import Any
+from urllib.parse import quote
 
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
@@ -12,6 +15,129 @@ from playwright.sync_api import Locator, Page, sync_playwright
 from utils.page_accept import content_id_from_url
 
 GET_POST_MARKET_LIST_API = "**/main/xxgk/getPostMarketList*"
+
+#: 上市后变更公示详情页（query 为列表接口返回的 ``acceptidCODE``）
+POSTMARKET_DETAIL_PAGE_BASE = "https://www.cde.org.cn/main/xxgk/postmarketpage"
+
+#: 详情表 ``td`` 首列标签（去掉冒号）到 ``cde_market_drug`` 列名
+_POSTMARKET_DETAIL_LABEL_TO_COLUMN: dict[str, str] = {
+    "受理号": "accept_id",
+    "药品名称": "drgnamecn",
+    "药品类型": "drugtype",
+    "注册分类": "registerkind",
+    "承办日期": "createddate",
+    "公示日期": "public_notice_date",
+    "企业名称": "companys",
+}
+
+
+def postmarket_detail_url(acceptid_code: str) -> str:
+    """拼接上市后变更详情页 URL（``acceptidCODE`` 做 query 编码）。"""
+    code = (acceptid_code or "").strip()
+    return f"{POSTMARKET_DETAIL_PAGE_BASE}?acceptidCODE={quote(code, safe='')}"
+
+
+def _safe_inner_text(page: Page, selector: str, *, timeout_ms: int) -> str:
+    loc = page.locator(selector)
+    if loc.count() == 0:
+        return ""
+    try:
+        return loc.first.inner_text(timeout=timeout_ms).strip()
+    except Exception:
+        return ""
+
+
+def scrape_postmarket_detail_fields(
+    page: Page,
+    *,
+    timeout_ms: int,
+    logger: logging.Logger,
+) -> dict[str, Any]:
+    """解析详情页 ``table.detail_table`` 与 ``#drgnamecn`` / ``#gsdate``，返回写入库用的字段字典。
+
+    含 ``attachment``：``a.textLink[data-fileid]`` 列表的 JSON 字符串。
+    """
+    wait_ms = min(max(5000, timeout_ms), 120000)
+    page.wait_for_selector("table.detail_table", timeout=wait_ms)
+    out: dict[str, Any] = {
+        "accept_id": "",
+        "drgnamecn": "",
+        "drugtype": "",
+        "registerkind": "",
+        "createddate": "",
+        "public_notice_date": "",
+        "companys": "",
+        "attachment": "[]",
+    }
+    cell_timeout = min(8000, wait_ms)
+    drg = _safe_inner_text(page, "#drgnamecn", timeout_ms=cell_timeout)
+    gs = _safe_inner_text(page, "#gsdate", timeout_ms=cell_timeout)
+    if drg:
+        out["drgnamecn"] = drg
+    if gs:
+        out["public_notice_date"] = gs
+
+    rows = page.locator("table.detail_table tr")
+    row_count = rows.count()
+    for i in range(row_count):
+        row = rows.nth(i)
+        tds = row.locator("td")
+        n = tds.count()
+        if n < 2:
+            continue
+        texts: list[str] = []
+        for j in range(n):
+            try:
+                texts.append(tds.nth(j).inner_text(timeout=cell_timeout).strip())
+            except Exception:
+                texts.append("")
+        if not texts[0]:
+            continue
+        if "detail_title" in (row.get_attribute("class") or ""):
+            continue
+        if texts[0].startswith("附件"):
+            continue
+
+        def _apply_pair(label_raw: str, value_raw: str) -> None:
+            label = label_raw.rstrip(":").strip()
+            col = _POSTMARKET_DETAIL_LABEL_TO_COLUMN.get(label)
+            if not col:
+                return
+            val = (value_raw or "").strip()
+            if not val:
+                return
+            if col == "drgnamecn" and out["drgnamecn"]:
+                return
+            if col == "public_notice_date" and out["public_notice_date"]:
+                return
+            out[col] = val
+
+        if n >= 4 and texts[0].endswith(":") and texts[2].endswith(":"):
+            _apply_pair(texts[0], texts[1])
+            _apply_pair(texts[2], texts[3])
+        elif n >= 2 and texts[0].endswith(":"):
+            _apply_pair(texts[0], texts[1])
+
+    links: list[dict[str, str]] = []
+    anchors = page.locator("table.detail_table a.textLink[data-fileid]")
+    for k in range(anchors.count()):
+        a = anchors.nth(k)
+        try:
+            fid = (a.get_attribute("data-fileid") or "").strip()
+            if not fid:
+                continue
+            links.append(
+                {
+                    "data_fileid": fid,
+                    "data_acceptid": (a.get_attribute("data-acceptid") or "").strip(),
+                    "data_filename": (a.get_attribute("data-filename") or "").strip(),
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("  解析附件链接跳过: %s", exc)
+    out["attachment"] = json.dumps(links, ensure_ascii=False)
+    logger.debug("  详情解析 drgnamecn=%s 公示日期=%s 附件数=%d", out["drgnamecn"], out["public_notice_date"], len(links))
+    return out
 
 
 def _parse_list_payload(data: dict[str, Any]) -> tuple[int, int, list[dict[str, Any]]]:

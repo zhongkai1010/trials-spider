@@ -5,8 +5,6 @@
 """
 
 import logging
-import re
-import sqlite3
 
 from common.database import SQLiteClient
 
@@ -684,9 +682,11 @@ def create_cde_priority_table(db: SQLiteClient, logger: logging.Logger) -> None:
 
 
 def create_cde_breakthrough_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建突破性治疗表。
+    """创建突破性治疗表.
 
-    含受理号、药品名称、注册申请人、日期、罕见病与适应症理由及 CDE 侧编码列。
+    含受理号, 药品名称, 注册申请人, 日期, 罕见病与适应症理由及 CDE 侧编码列.
+    列顺序: 业务字段后依次为 ``acceptid_code``, ``bcaid_code``, ``bcnid_code``, ``is_sync``, 审计时间.
+    ``bcnid_code`` 唯一索引, 其余业务列及 ``is_sync``, 审计时间列普通索引.
     """
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_breakthrough (
@@ -715,32 +715,102 @@ def create_cde_breakthrough_table(db: SQLiteClient, logger: logging.Logger) -> N
         table_created = db.initialize_table(create_sql, "cde_breakthrough", if_not_exists=True)
         logger.info("  表 cde_breakthrough %s", "创建成功" if table_created else "已存在，跳过创建")
     try:
-        db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_acceptance_number ON cde_breakthrough(acceptance_number)"
-        )
-        logger.info("  索引 idx_cde_breakthrough_acceptance_number 创建成功")
+        db.execute_and_commit("DROP INDEX IF EXISTS uq_cde_breakthrough_bcaid_bcnid")
+        logger.debug("  已执行 DROP INDEX IF EXISTS uq_cde_breakthrough_bcaid_bcnid")
     except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_breakthrough_acceptance_number 已存在或创建跳过: %s", e)
-    try:
-        db.execute_and_commit(
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_breakthrough_bcaid_bcnid "
-            "ON cde_breakthrough(bcaid_code, bcnid_code)"
-        )
-        logger.info("  唯一索引 uq_cde_breakthrough_bcaid_bcnid 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  唯一索引 uq_cde_breakthrough_bcaid_bcnid 已存在或创建跳过: %s", e)
+        logger.debug("  DROP INDEX uq_cde_breakthrough_bcaid_bcnid 跳过: %s", e)
+
+    breakthrough_indexes: list[tuple[str, str]] = [
+        (
+            "idx_cde_breakthrough_acceptance_number",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_acceptance_number ON cde_breakthrough(acceptance_number)",
+        ),
+        (
+            "idx_cde_breakthrough_drug_name",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_drug_name ON cde_breakthrough(drug_name)",
+        ),
+        (
+            "idx_cde_breakthrough_registrant",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_registrant ON cde_breakthrough(registrant)",
+        ),
+        (
+            "idx_cde_breakthrough_application_date",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_application_date ON cde_breakthrough(application_date)",
+        ),
+        (
+            "idx_cde_breakthrough_publicity_date",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_publicity_date ON cde_breakthrough(publicity_date)",
+        ),
+        (
+            "idx_cde_breakthrough_publicity_deadline",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_publicity_deadline ON "
+            "cde_breakthrough(publicity_deadline)",
+        ),
+        (
+            "idx_cde_breakthrough_is_rare_disease",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_is_rare_disease ON cde_breakthrough(is_rare_disease)",
+        ),
+        (
+            "idx_cde_breakthrough_indication",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_indication ON cde_breakthrough(indication)",
+        ),
+        (
+            "idx_cde_breakthrough_reason",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_reason ON cde_breakthrough(reason)",
+        ),
+        (
+            "idx_cde_breakthrough_acceptid_code",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_acceptid_code ON cde_breakthrough(acceptid_code)",
+        ),
+        (
+            "idx_cde_breakthrough_bcaid_code",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_bcaid_code ON cde_breakthrough(bcaid_code)",
+        ),
+        (
+            "idx_cde_breakthrough_is_sync",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_is_sync ON cde_breakthrough(is_sync)",
+        ),
+        (
+            "idx_cde_breakthrough_created_at",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_created_at ON cde_breakthrough(created_at)",
+        ),
+        (
+            "idx_cde_breakthrough_updated_at",
+            "CREATE INDEX IF NOT EXISTS idx_cde_breakthrough_updated_at ON cde_breakthrough(updated_at)",
+        ),
+        (
+            "uq_cde_breakthrough_bcnid_code",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_breakthrough_bcnid_code ON cde_breakthrough(bcnid_code)",
+        ),
+    ]
+    for index_name, index_sql in breakthrough_indexes:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(
+                "  索引 %s 创建失败(若 bcnid_code 存在重复需先清洗数据): %s",
+                index_name,
+                e,
+            )
 
 
 def create_cde_consultation_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建附条件批准公示表：受理号、药品名称、申请人名称、适应症、注册分类。"""
+    """创建附条件批准公示表：``(variety_name, indication)`` 组合唯一索引；其余业务列普通索引。
+
+    业务列：品种名称、上市许可持有人、适应症、本次附条件批准时间、所附条件研究时限（年）、
+    注册证书有效期、品种状态。
+    """
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_consultation (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
-        acceptance_number TEXT,  -- 受理号
-        drug_name TEXT,  -- 药品名称
-        applicant_name TEXT,  -- 申请人名称
+        variety_name TEXT,  -- 品种名称
+        marketing_authorization_holder TEXT,  -- 上市许可持有人
         indication TEXT,  -- 适应症
-        registration_class TEXT,  -- 注册分类
+        conditional_approval_date TEXT,  -- 本次附条件批准时间
+        conditional_study_years TEXT,  -- 所附条件研究时限（年）
+        certificate_validity TEXT,  -- 注册证书有效期
+        variety_status TEXT,  -- 品种状态
         is_sync INTEGER NOT NULL DEFAULT 0,  -- 是否已同步（0/1）
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,  -- 创建时间
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP  -- 更新时间
@@ -752,20 +822,64 @@ def create_cde_consultation_table(db: SQLiteClient, logger: logging.Logger) -> N
         logger.info("  表 cde_consultation 不存在，将创建")
         table_created = db.initialize_table(create_sql, "cde_consultation", if_not_exists=True)
         logger.info("  表 cde_consultation %s", "创建成功" if table_created else "已存在，跳过创建")
-    try:
-        db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_consultation_acceptance_number ON cde_consultation(acceptance_number)"
-        )
-        logger.info("  索引 idx_cde_consultation_acceptance_number 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_consultation_acceptance_number 已存在或创建跳过: %s", e)
+
+    for drop_sql in (
+        "DROP INDEX IF EXISTS idx_cde_consultation_acceptance_number",
+        "DROP INDEX IF EXISTS idx_cde_consultation_application_number",
+        "DROP INDEX IF EXISTS uq_cde_consultation_variety_name",
+    ):
+        try:
+            db.execute_and_commit(drop_sql)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  执行 %s 跳过: %s", drop_sql, e)
+
+    consultation_indexes: list[tuple[str, str]] = [
+        (
+            "idx_cde_consultation_marketing_authorization_holder",
+            "CREATE INDEX IF NOT EXISTS idx_cde_consultation_marketing_authorization_holder "
+            "ON cde_consultation(marketing_authorization_holder)",
+        ),
+        (
+            "idx_cde_consultation_indication",
+            "CREATE INDEX IF NOT EXISTS idx_cde_consultation_indication ON cde_consultation(indication)",
+        ),
+        (
+            "idx_cde_consultation_conditional_approval_date",
+            "CREATE INDEX IF NOT EXISTS idx_cde_consultation_conditional_approval_date "
+            "ON cde_consultation(conditional_approval_date)",
+        ),
+        (
+            "idx_cde_consultation_conditional_study_years",
+            "CREATE INDEX IF NOT EXISTS idx_cde_consultation_conditional_study_years "
+            "ON cde_consultation(conditional_study_years)",
+        ),
+        (
+            "idx_cde_consultation_certificate_validity",
+            "CREATE INDEX IF NOT EXISTS idx_cde_consultation_certificate_validity "
+            "ON cde_consultation(certificate_validity)",
+        ),
+        (
+            "idx_cde_consultation_variety_status",
+            "CREATE INDEX IF NOT EXISTS idx_cde_consultation_variety_status ON cde_consultation(variety_status)",
+        ),
+        (
+            "uq_cde_consultation_variety_name_indication",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_consultation_variety_name_indication "
+            "ON cde_consultation(variety_name, indication)",
+        ),
+    ]
+    for index_name, index_sql in consultation_indexes:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_cde_problem_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建共性问题公示表：业务编码、类型、回答内容、问题内容、公示时间及审计字段。
+    """创建共性问题公示表：``id_code`` 唯一索引；``problem_type``、``publish_time`` 普通索引。
 
-    ``problem_type`` 为业务「类型」；``problem_content`` 为「问题内容」；
-    ``id_code`` 为 CDE 侧条目编码，建普通索引便于查询。
+    ``problem_type`` 为业务类型；``id_code`` 为 CDE 侧条目编码（全局唯一）。
     """
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_problem (
@@ -782,95 +896,44 @@ def create_cde_problem_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """
     if db.table_exists("cde_problem"):
         logger.info("  表 cde_problem 已存在")
-        cols = {row["name"] for row in db.query("PRAGMA table_info(cde_problem)")}
-        if "problem_type" not in cols:
-            logger.info("  表 cde_problem 缺少 problem_type，将补充列")
-            db.execute_and_commit("ALTER TABLE cde_problem ADD COLUMN problem_type TEXT")
     else:
         logger.info("  表 cde_problem 不存在，将创建")
         table_created = db.initialize_table(create_sql, "cde_problem", if_not_exists=True)
         logger.info("  表 cde_problem %s", "创建成功" if table_created else "已存在，跳过创建")
-    try:
-        db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_problem_id_code ON cde_problem(id_code)"
-        )
-        logger.info("  索引 idx_cde_problem_id_code 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_problem_id_code 已存在或创建跳过: %s", e)
-    try:
-        db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_problem_problem_type ON cde_problem(problem_type)"
-        )
-        logger.info("  索引 idx_cde_problem_problem_type 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_problem_problem_type 已存在或创建跳过: %s", e)
-    try:
-        db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_problem_publish_time ON cde_problem(publish_time)"
-        )
-        logger.info("  索引 idx_cde_problem_publish_time 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_problem_publish_time 已存在或创建跳过: %s", e)
-    try:
-        db.execute_and_commit(
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_problem_type_id_code "
-            "ON cde_problem(problem_type, id_code)"
-        )
-        logger.info("  唯一索引 uq_cde_problem_type_id_code 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  唯一索引 uq_cde_problem_type_id_code 已存在或创建跳过: %s", e)
 
-
-def _migrate_cde_default_schema(db: SQLiteClient, logger: logging.Logger) -> None:
-    """旧版 cde_default 去掉 serial_number、third_party_id，并补齐 nid_code（可从 third_party_id 回填）。
-
-    Args:
-        db: 数据库客户端。
-        logger: 日志记录器。
-
-    Note:
-        删列依赖 SQLite 3.35+ 的 ``DROP COLUMN``；失败时记录告警，需人工导出/重建表。
-    """
-    cols = {row["name"] for row in db.query("PRAGMA table_info(cde_default)")}
-    # region 1. 删除依赖旧列的索引
-    for index_name in ("idx_cde_default_serial_number", "idx_cde_default_third_party_id"):
+    for drop_sql in (
+        "DROP INDEX IF EXISTS idx_cde_problem_id_code",
+        "DROP INDEX IF EXISTS uq_cde_problem_type_id_code",
+    ):
         try:
-            db.execute_and_commit(f"DROP INDEX IF EXISTS {index_name}")
-            logger.info("  已删除旧索引 %s", index_name)
+            db.execute_and_commit(drop_sql)
         except Exception as e:  # noqa: BLE001
-            logger.debug("  删除旧索引 %s 跳过: %s", index_name, e)
-    # endregion
-    # region 2. 补齐 nid_code，并从 third_party_id 回填
-    if "nid_code" not in cols:
-        logger.info("  表 cde_default 缺少 nid_code，将补充列")
-        db.execute_and_commit("ALTER TABLE cde_default ADD COLUMN nid_code TEXT")
-        cols.add("nid_code")
-    if "third_party_id" in cols:
-        db.execute_and_commit(
-            "UPDATE cde_default SET nid_code = third_party_id "
-            "WHERE (nid_code IS NULL OR trim(nid_code) = '') "
-            "AND third_party_id IS NOT NULL AND trim(third_party_id) != ''"
-        )
-    # endregion
-    # region 3. 删除废弃列（SQLite ≥3.35）
-    for drop_col in ("serial_number", "third_party_id"):
-        if drop_col not in cols:
-            continue
+            logger.debug("  执行 %s 跳过: %s", drop_sql, e)
+
+    problem_indexes: list[tuple[str, str]] = [
+        (
+            "idx_cde_problem_problem_type",
+            "CREATE INDEX IF NOT EXISTS idx_cde_problem_problem_type ON cde_problem(problem_type)",
+        ),
+        (
+            "idx_cde_problem_publish_time",
+            "CREATE INDEX IF NOT EXISTS idx_cde_problem_publish_time ON cde_problem(publish_time)",
+        ),
+        (
+            "uq_cde_problem_id_code",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_problem_id_code ON cde_problem(id_code)",
+        ),
+    ]
+    for index_name, index_sql in problem_indexes:
         try:
-            db.execute_and_commit(f"ALTER TABLE cde_default DROP COLUMN {drop_col}")
-            logger.info("  表 cde_default 已删除列 %s", drop_col)
-            cols.discard(drop_col)
-        except sqlite3.OperationalError as e:
-            logger.warning(
-                "  表 cde_default 无法删除列 %s（需 SQLite ≥3.35 或人工迁移表）: %s",
-                drop_col,
-                e,
-            )
-    # endregion
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_cde_default_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建临床试验默示许可表：受理号、药品名称、申请人名称、适应症、注册分类、nid_code、审计字段。"""
+    """创建临床试验默示许可表：``nid_code`` 唯一索引；受理号等其余列普通索引。"""
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_default (
         id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
@@ -887,149 +950,60 @@ def create_cde_default_table(db: SQLiteClient, logger: logging.Logger) -> None:
     """
     if db.table_exists("cde_default"):
         logger.info("  表 cde_default 已存在")
-        _migrate_cde_default_schema(db, logger)
     else:
         logger.info("  表 cde_default 不存在，将创建")
         table_created = db.initialize_table(create_sql, "cde_default", if_not_exists=True)
         logger.info("  表 cde_default %s", "创建成功" if table_created else "已存在，跳过创建")
-    try:
-        db.execute_and_commit(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_cde_default_acceptance_number ON cde_default(acceptance_number)"
-        )
-        logger.info("  唯一索引 idx_cde_default_acceptance_number 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  唯一索引 idx_cde_default_acceptance_number 已存在或创建跳过: %s", e)
-    try:
-        db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_default_nid_code ON cde_default(nid_code)"
-        )
-        logger.info("  索引 idx_cde_default_nid_code 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_default_nid_code 已存在或创建跳过: %s", e)
-    try:
-        db.execute_and_commit("CREATE INDEX IF NOT EXISTS idx_cde_default_drug_name ON cde_default(drug_name)")
-        logger.info("  索引 idx_cde_default_drug_name 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_default_drug_name 已存在或创建跳过: %s", e)
-    try:
-        db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_default_applicant_name ON cde_default(applicant_name)"
-        )
-        logger.info("  索引 idx_cde_default_applicant_name 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_default_applicant_name 已存在或创建跳过: %s", e)
-    try:
-        db.execute_and_commit("CREATE INDEX IF NOT EXISTS idx_cde_default_indication ON cde_default(indication)")
-        logger.info("  索引 idx_cde_default_indication 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_default_indication 已存在或创建跳过: %s", e)
-    try:
-        db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_default_registration_class ON cde_default(registration_class)"
-        )
-        logger.info("  索引 idx_cde_default_registration_class 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  索引 idx_cde_default_registration_class 已存在或创建跳过: %s", e)
 
+    for drop_sql in (
+        "DROP INDEX IF EXISTS idx_cde_default_acceptance_number",
+        "DROP INDEX IF EXISTS idx_cde_default_nid_code",
+    ):
+        try:
+            db.execute_and_commit(drop_sql)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  执行 %s 跳过: %s", drop_sql, e)
 
-def _cde_chemical_drug_ddl_has_approval_unique(table_sql: str) -> bool:
-    """旧版建表在 approval_number 上带 UNIQUE，需整表迁移后才能改为普通索引。"""
-    if not table_sql:
-        return False
-    return re.search(r"approval_number\s+TEXT\s+UNIQUE", table_sql, flags=re.IGNORECASE) is not None
-
-
-def _rebuild_cde_chemical_drug_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """去掉 approval_number 的 UNIQUE 约束，并保证存在 id_code 等业务列（数据原样保留）。"""
-    cols = {row["name"] for row in db.query("PRAGMA table_info(cde_chemical_drug)")}
-    id_code_src = "id_code" if "id_code" in cols else "NULL"
-    is_sync_src = "is_sync" if "is_sync" in cols else "0"
-    is_downloaded_src = "is_downloaded" if "is_downloaded" in cols else "0"
-    logger.info("  表 cde_chemical_drug 将重建以调整 approval_number 唯一约束 / 补齐 id_code 列顺序")
-    create_new = """
-    CREATE TABLE cde_chemical_drug__new (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增主键
-        id_code TEXT,  -- 目录记录编码（业务唯一）
-        approval_number TEXT,  -- 批准文号
-        active_ingredient TEXT,  -- 活性成分（中文）
-        active_ingredient_en TEXT,  -- 活性成分（英文）
-        drug_name TEXT,  -- 药品通用名称（中文）
-        drug_name_en TEXT,  -- 药品通用名称（英文）
-        product_name TEXT,  -- 商品名（中文）
-        product_name_en TEXT,  -- 商品名（英文）
-        dosage_form TEXT,  -- 剂型
-        route_of_administration TEXT,  -- 给药途径
-        strength TEXT,  -- 规格
-        is_reference_listed TEXT,  -- 是否参比制剂目录收载
-        atc_code TEXT,  -- ATC 代码
-        approval_date TEXT,  -- 批准日期
-        marketing_authorization_holder TEXT,  -- 上市许可持有人
-        manufacturer TEXT,  -- 生产企业
-        marketing_status TEXT,  -- 上市状态
-        inclusion_category TEXT,  -- 收录类别
-        package_insert TEXT,  -- 说明书链接或路径
-        review_report TEXT,  -- 审评报告链接或路径
-        is_sync INTEGER NOT NULL DEFAULT 0,  -- 是否已同步（0/1）
-        is_downloaded INTEGER NOT NULL DEFAULT 0,  -- 详情 HTML 是否已下载（0/1）
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,  -- 创建时间
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP  -- 更新时间
-    )
-    """
-    insert_sql = f"""
-    INSERT INTO cde_chemical_drug__new (
-        id, id_code, approval_number, active_ingredient, active_ingredient_en,
-        drug_name, drug_name_en, product_name, product_name_en,
-        dosage_form, route_of_administration, strength, is_reference_listed,
-        atc_code, approval_date, marketing_authorization_holder, manufacturer,
-        marketing_status, inclusion_category, package_insert, review_report,
-        is_sync, is_downloaded, created_at, updated_at
-    )
-    SELECT
-        id,
-        {id_code_src},
-        approval_number,
-        active_ingredient,
-        active_ingredient_en,
-        drug_name,
-        drug_name_en,
-        product_name,
-        product_name_en,
-        dosage_form,
-        route_of_administration,
-        strength,
-        is_reference_listed,
-        atc_code,
-        approval_date,
-        marketing_authorization_holder,
-        manufacturer,
-        marketing_status,
-        inclusion_category,
-        package_insert,
-        review_report,
-        {is_sync_src},
-        {is_downloaded_src},
-        created_at,
-        updated_at
-    FROM cde_chemical_drug
-    """
-    try:
-        db.execute("BEGIN IMMEDIATE")
-        db.execute(create_new)
-        db.execute(insert_sql)
-        db.execute("DROP TABLE cde_chemical_drug")
-        db.execute("ALTER TABLE cde_chemical_drug__new RENAME TO cde_chemical_drug")
-        db.commit()
-        logger.info("  表 cde_chemical_drug 重建完成")
-    except Exception:
-        db.rollback()
-        raise
+    default_indexes: list[tuple[str, str]] = [
+        (
+            "idx_cde_default_acceptance_number",
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_acceptance_number ON cde_default(acceptance_number)",
+        ),
+        (
+            "uq_cde_default_nid_code",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_default_nid_code ON cde_default(nid_code)",
+        ),
+        (
+            "idx_cde_default_drug_name",
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_drug_name ON cde_default(drug_name)",
+        ),
+        (
+            "idx_cde_default_applicant_name",
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_applicant_name ON cde_default(applicant_name)",
+        ),
+        (
+            "idx_cde_default_indication",
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_indication ON cde_default(indication)",
+        ),
+        (
+            "idx_cde_default_registration_class",
+            "CREATE INDEX IF NOT EXISTS idx_cde_default_registration_class ON cde_default(registration_class)",
+        ),
+    ]
+    for index_name, index_sql in default_indexes:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_cde_market_drug_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建上市药品目录相关表：受理标识、编码、创建日期、企业、药品名与类型、注册分类、附件及审计字段。
+    """创建上市药品目录相关表：``acceptid_code`` 唯一索引；其余业务列普通索引。
 
     业务列与 CDE 接口字段一致：``accept_id``、``acceptid_code``、``createddate``、``companys``、``drgnamecn``、
-    ``drugtype``、``registerkind``、``attachment``（附件）。
+    ``drugtype``、``registerkind``、``attachment``（附件）；扩展列：``is_downloaded``（是否下载）、
+    ``public_notice_date``（公示日期）。
     """
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_market_drug (
@@ -1042,6 +1016,8 @@ def create_cde_market_drug_table(db: SQLiteClient, logger: logging.Logger) -> No
         drugtype TEXT,  -- 药品类型（API drugtype）
         registerkind TEXT,  -- 注册分类（API registerkind）
         attachment TEXT,  -- 附件（链接、路径或多条 JSON）
+        is_downloaded INTEGER NOT NULL DEFAULT 0,  -- 是否下载（0/1）
+        public_notice_date TEXT,  -- 公示日期
         is_sync INTEGER NOT NULL DEFAULT 0,  -- 是否已同步（0/1）
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,  -- 创建时间
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP  -- 更新时间
@@ -1049,18 +1025,30 @@ def create_cde_market_drug_table(db: SQLiteClient, logger: logging.Logger) -> No
     """
     if db.table_exists("cde_market_drug"):
         logger.info("  表 cde_market_drug 已存在")
+        cols = {row["name"] for row in db.query("PRAGMA table_info(cde_market_drug)")}
+        if "is_downloaded" not in cols:
+            logger.info("  表 cde_market_drug 缺少 is_downloaded，将补充列")
+            db.execute_and_commit(
+                "ALTER TABLE cde_market_drug ADD COLUMN is_downloaded INTEGER NOT NULL DEFAULT 0"
+            )
+            cols.add("is_downloaded")
+        if "public_notice_date" not in cols:
+            logger.info("  表 cde_market_drug 缺少 public_notice_date，将补充列")
+            db.execute_and_commit("ALTER TABLE cde_market_drug ADD COLUMN public_notice_date TEXT")
     else:
         logger.info("  表 cde_market_drug 不存在，将创建")
         table_created = db.initialize_table(create_sql, "cde_market_drug", if_not_exists=True)
         logger.info("  表 cde_market_drug %s", "创建成功" if table_created else "已存在，跳过创建")
+
+    try:
+        db.execute_and_commit("DROP INDEX IF EXISTS idx_cde_market_drug_acceptid_code")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("  DROP idx_cde_market_drug_acceptid_code 跳过: %s", e)
+
     market_indexes: list[tuple[str, str]] = [
         (
             "idx_cde_market_drug_accept_id",
             "CREATE INDEX IF NOT EXISTS idx_cde_market_drug_accept_id ON cde_market_drug(accept_id)",
-        ),
-        (
-            "idx_cde_market_drug_acceptid_code",
-            "CREATE INDEX IF NOT EXISTS idx_cde_market_drug_acceptid_code ON cde_market_drug(acceptid_code)",
         ),
         (
             "idx_cde_market_drug_createddate",
@@ -1074,6 +1062,18 @@ def create_cde_market_drug_table(db: SQLiteClient, logger: logging.Logger) -> No
             "idx_cde_market_drug_registerkind",
             "CREATE INDEX IF NOT EXISTS idx_cde_market_drug_registerkind ON cde_market_drug(registerkind)",
         ),
+        (
+            "idx_cde_market_drug_is_downloaded",
+            "CREATE INDEX IF NOT EXISTS idx_cde_market_drug_is_downloaded ON cde_market_drug(is_downloaded)",
+        ),
+        (
+            "idx_cde_market_drug_public_notice_date",
+            "CREATE INDEX IF NOT EXISTS idx_cde_market_drug_public_notice_date ON cde_market_drug(public_notice_date)",
+        ),
+        (
+            "uq_cde_market_drug_acceptid_code",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_market_drug_acceptid_code ON cde_market_drug(acceptid_code)",
+        ),
     ]
     for index_name, index_sql in market_indexes:
         try:
@@ -1081,55 +1081,12 @@ def create_cde_market_drug_table(db: SQLiteClient, logger: logging.Logger) -> No
             logger.info("  索引 %s 创建成功", index_name)
         except Exception as e:  # noqa: BLE001
             logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
-    try:
-        db.execute_and_commit(
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_market_drug_acceptid_code "
-            "ON cde_market_drug(acceptid_code)"
-        )
-        logger.info("  唯一索引 uq_cde_market_drug_acceptid_code 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  唯一索引 uq_cde_market_drug_acceptid_code 已存在或创建跳过: %s", e)
-
-
-def _ensure_cde_material_registration_indexes(
-    db: SQLiteClient, logger: logging.Logger, table: str
-) -> None:
-    """为 ``cde_material_*`` 登记列表表创建登记号、企业名称、更新日期索引。
-
-    Args:
-        db: 数据库客户端。
-        logger: 日志记录器。
-        table: ``cde_material_api``、``cde_material_certificate`` 或 ``cde_material_package``。
-    """
-    allowed = frozenset({"cde_material_api", "cde_material_certificate", "cde_material_package"})
-    if table not in allowed:
-        return
-    for col in ("registration_number", "company_name", "update_date"):
-        idx = f"idx_{table}_{col}"
-        try:
-            db.execute_and_commit(f"CREATE INDEX IF NOT EXISTS {idx} ON {table}({col})")
-            logger.info("  索引 %s 创建成功", idx)
-        except Exception as e:  # noqa: BLE001
-            logger.debug("  索引 %s 已存在或创建跳过: %s", idx, e)
-    if table in ("cde_material_certificate", "cde_material_package"):
-        idx = f"idx_{table}_province"
-        try:
-            db.execute_and_commit(f"CREATE INDEX IF NOT EXISTS {idx} ON {table}(province)")
-            logger.info("  索引 %s 创建成功", idx)
-        except Exception as e:  # noqa: BLE001
-            logger.debug("  索引 %s 已存在或创建跳过: %s", idx, e)
-    if table == "cde_material_api":
-        idx = f"idx_{table}_validity_period"
-        try:
-            db.execute_and_commit(f"CREATE INDEX IF NOT EXISTS {idx} ON {table}(validity_period)")
-            logger.info("  索引 %s 创建成功", idx)
-        except Exception as e:  # noqa: BLE001
-            logger.debug("  索引 %s 已存在或创建跳过: %s", idx, e)
 
 
 def create_cde_material_api_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建原料药登记列表表：登记号、品种名称、企业、地址、来源、包装与规格、更新日期、
-    与制剂共同审评审批结果、有效期、备注及审计字段。
+    """创建原料药登记列表表：``registration_number``（登记号）唯一索引；企业名称、更新日期、有效期等普通索引。
+
+    列含登记号、品种名称、企业、地址、来源、包装与规格、更新日期、与制剂共同审评审批结果、有效期、备注及审计字段。
     """
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_material_api (
@@ -1156,20 +1113,44 @@ def create_cde_material_api_table(db: SQLiteClient, logger: logging.Logger) -> N
         logger.info("  表 cde_material_api 不存在，将创建")
         table_created = db.initialize_table(create_sql, "cde_material_api", if_not_exists=True)
         logger.info("  表 cde_material_api %s", "创建成功" if table_created else "已存在，跳过创建")
-    _ensure_cde_material_registration_indexes(db, logger, "cde_material_api")
-    try:
-        db.execute_and_commit(
+
+    for drop_sql in ("DROP INDEX IF EXISTS idx_cde_material_api_registration_number",):
+        try:
+            db.execute_and_commit(drop_sql)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  执行 %s 跳过: %s", drop_sql, e)
+
+    material_api_indexes: list[tuple[str, str]] = [
+        (
+            "idx_cde_material_api_company_name",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_api_company_name ON cde_material_api(company_name)",
+        ),
+        (
+            "idx_cde_material_api_update_date",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_api_update_date ON cde_material_api(update_date)",
+        ),
+        (
+            "idx_cde_material_api_validity_period",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_api_validity_period ON cde_material_api(validity_period)",
+        ),
+        (
+            "uq_cde_material_api_registration_number",
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_material_api_registration_number "
-            "ON cde_material_api(registration_number)"
-        )
-        logger.info("  唯一索引 uq_cde_material_api_registration_number 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug("  唯一索引 uq_cde_material_api_registration_number 已存在或创建跳过: %s", e)
+            "ON cde_material_api(registration_number)",
+        ),
+    ]
+    for index_name, index_sql in material_api_indexes:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_cde_material_certificate_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建药用辅料登记列表表：登记号、品种名称、企业、地址、来源、包装与规格、更新日期、
-    与制剂共同审评审批结果、省份、备注及审计字段。
+    """创建药用辅料登记列表表：``registration_number`` 唯一索引；企业名称、更新日期、省份等普通索引。
+
+    列含登记号、品种名称、企业、地址、来源、包装与规格、更新日期、与制剂共同审评审批结果、省份、备注及审计字段。
     """
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_material_certificate (
@@ -1198,23 +1179,47 @@ def create_cde_material_certificate_table(db: SQLiteClient, logger: logging.Logg
             create_sql, "cde_material_certificate", if_not_exists=True
         )
         logger.info("  表 cde_material_certificate %s", "创建成功" if table_created else "已存在，跳过创建")
-    _ensure_cde_material_registration_indexes(db, logger, "cde_material_certificate")
-    try:
-        db.execute_and_commit(
+
+    for drop_sql in ("DROP INDEX IF EXISTS idx_cde_material_certificate_registration_number",):
+        try:
+            db.execute_and_commit(drop_sql)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  执行 %s 跳过: %s", drop_sql, e)
+
+    material_certificate_indexes: list[tuple[str, str]] = [
+        (
+            "idx_cde_material_certificate_company_name",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_certificate_company_name "
+            "ON cde_material_certificate(company_name)",
+        ),
+        (
+            "idx_cde_material_certificate_update_date",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_certificate_update_date "
+            "ON cde_material_certificate(update_date)",
+        ),
+        (
+            "idx_cde_material_certificate_province",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_certificate_province "
+            "ON cde_material_certificate(province)",
+        ),
+        (
+            "uq_cde_material_certificate_registration_number",
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_material_certificate_registration_number "
-            "ON cde_material_certificate(registration_number)"
-        )
-        logger.info("  唯一索引 uq_cde_material_certificate_registration_number 创建成功")
-    except Exception as e:  # noqa: BLE001
-        logger.debug(
-            "  唯一索引 uq_cde_material_certificate_registration_number 已存在或创建跳过: %s",
-            e,
-        )
+            "ON cde_material_certificate(registration_number)",
+        ),
+    ]
+    for index_name, index_sql in material_certificate_indexes:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_cde_material_package_table(db: SQLiteClient, logger: logging.Logger) -> None:
-    """创建药包材登记列表表：登记号、品种名称、企业、地址、来源、包装与规格、更新日期、
-    与制剂共同审评审批结果、省份、备注及审计字段。
+    """创建药包材登记列表表：``registration_number`` 唯一索引；企业名称、更新日期、省份等普通索引。
+
+    列含登记号、品种名称、企业、地址、来源、包装与规格、更新日期、与制剂共同审评审批结果、省份、备注及审计字段。
     """
     create_sql = """
     CREATE TABLE IF NOT EXISTS cde_material_package (
@@ -1241,7 +1246,38 @@ def create_cde_material_package_table(db: SQLiteClient, logger: logging.Logger) 
         logger.info("  表 cde_material_package 不存在，将创建")
         table_created = db.initialize_table(create_sql, "cde_material_package", if_not_exists=True)
         logger.info("  表 cde_material_package %s", "创建成功" if table_created else "已存在，跳过创建")
-    _ensure_cde_material_registration_indexes(db, logger, "cde_material_package")
+
+    for drop_sql in ("DROP INDEX IF EXISTS idx_cde_material_package_registration_number",):
+        try:
+            db.execute_and_commit(drop_sql)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  执行 %s 跳过: %s", drop_sql, e)
+
+    material_package_indexes: list[tuple[str, str]] = [
+        (
+            "idx_cde_material_package_company_name",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_package_company_name ON cde_material_package(company_name)",
+        ),
+        (
+            "idx_cde_material_package_update_date",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_package_update_date ON cde_material_package(update_date)",
+        ),
+        (
+            "idx_cde_material_package_province",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_package_province ON cde_material_package(province)",
+        ),
+        (
+            "uq_cde_material_package_registration_number",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_material_package_registration_number "
+            "ON cde_material_package(registration_number)",
+        ),
+    ]
+    for index_name, index_sql in material_package_indexes:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
 def create_cde_chemical_drug_table(db: SQLiteClient, logger: logging.Logger) -> None:
@@ -1277,12 +1313,7 @@ def create_cde_chemical_drug_table(db: SQLiteClient, logger: logging.Logger) -> 
     """
     if db.table_exists("cde_chemical_drug"):
         logger.info("  表 cde_chemical_drug 已存在")
-        master_rows = db.query("SELECT sql FROM sqlite_master WHERE type='table' AND name='cde_chemical_drug'")
-        table_sql = (master_rows[0]["sql"] if master_rows else "") or ""
         cols = {row["name"] for row in db.query("PRAGMA table_info(cde_chemical_drug)")}
-        if _cde_chemical_drug_ddl_has_approval_unique(table_sql):
-            _rebuild_cde_chemical_drug_table(db, logger)
-            cols = {row["name"] for row in db.query("PRAGMA table_info(cde_chemical_drug)")}
         if "is_sync" not in cols:
             logger.info("  表 cde_chemical_drug 缺少 is_sync，将补充列")
             db.execute_and_commit("ALTER TABLE cde_chemical_drug ADD COLUMN is_sync INTEGER NOT NULL DEFAULT 0")

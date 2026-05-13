@@ -1,4 +1,4 @@
-"""CDE 突破性治疗品种公示列表页：分页与 getBreakthroughCureList 响应解析。
+"""CDE 突破性治疗品种公示列表页：分页、getBreakthroughCureList 与行双击 getBreakthroughInfo。
 
 与 ``tests/cde/8_breakthrough/test_open_breakthrough_list.py`` 一致；无 tab 面板时回退到 ``content`` 根节点。
 """
@@ -12,6 +12,7 @@ from playwright.sync_api import Locator, Page, sync_playwright
 from utils.page_accept import content_id_from_url
 
 GET_BREAKTHROUGH_CURE_LIST_API = "**/main/breakthrough/getBreakthroughCureList*"
+GET_BREAKTHROUGH_INFO_API = "**/main/breakthrough/getBreakthroughInfo*"
 
 
 def breakthrough_active_panel(content: Locator) -> Locator:
@@ -96,6 +97,82 @@ def click_breakthrough_laypage_confirm(
     data = response.json()
     logger.debug("  getBreakthroughCureList 完成 HTTP=%s", response.status)
     return data if isinstance(data, dict) else {}
+
+
+def close_breakthrough_detail_layers(page: Page) -> None:
+    """关闭详情弹层，避免遮挡下一行双击。
+
+    Args:
+        page: Playwright 页面对象。
+    """
+    close_buttons = page.locator(".layui-layer-close")
+    for index in range(close_buttons.count() - 1, -1, -1):
+        button = close_buttons.nth(index)
+        if button.is_visible():
+            button.click(force=True)
+            page.wait_for_timeout(200)
+
+
+def collect_breakthrough_merged_records(
+    content: Locator,
+    page: Page,
+    list_records: list[dict[str, Any]],
+    *,
+    timeout_ms: int,
+    logger: logging.Logger,
+) -> list[dict[str, Any]]:
+    """按列表顺序双击行，监听 getBreakthroughInfo，与 ``list_records`` 合并为写库用字典列表。
+
+    行为与 ``tests/cde/8_breakthrough/test_open_breakthrough_list.py`` 中分页后对 ``tbody tr[ondblclick]``
+    的双击与关层一致。
+
+    Args:
+        content: 列表页 ``content_*`` 根定位器。
+        page: Playwright 页面对象。
+        list_records: 当前页 ``getBreakthroughCureList`` 的 ``records``。
+        timeout_ms: 等待详情接口超时（毫秒）。
+        logger: 日志器。
+
+    Returns:
+        每条为 ``{**list_item, **detail_data}``；``list_records`` 为空时返回空列表。
+
+    Raises:
+        RuntimeError: 有列表数据但页面上没有可双击行时。
+    """
+    if not list_records:
+        return []
+
+    panel = breakthrough_active_panel(content)
+    rows = panel.locator("tbody tr[ondblclick]")
+    page.wait_for_timeout(500)
+    row_count = rows.count()
+    if row_count == 0:
+        raise RuntimeError("突破性治疗列表未找到可双击行 (tbody tr[ondblclick])")
+
+    if row_count != len(list_records):
+        logger.warning(
+            "  可双击行数 %d 与接口 records 条数 %d 不一致，按较小值处理",
+            row_count,
+            len(list_records),
+        )
+
+    n = min(row_count, len(list_records))
+    merged: list[dict[str, Any]] = []
+    for index in range(n):
+        row = rows.nth(index)
+        row.scroll_into_view_if_needed(timeout=10000)
+        list_item = list_records[index]
+        with page.expect_response(GET_BREAKTHROUGH_INFO_API, timeout=timeout_ms) as response_info:
+            row.dblclick(force=True)
+        detail_body = response_info.value.json()
+        detail_dict = detail_body if isinstance(detail_body, dict) else {}
+        inner = detail_dict.get("data")
+        detail_data = inner if isinstance(inner, dict) else {}
+        merged.append({**list_item, **detail_data})
+        close_breakthrough_detail_layers(page)
+        logger.debug("  突破性治疗第 %d/%d 行详情已合并", index + 1, n)
+
+    return merged
 
 
 def get_breakthrough_pagination_meta(

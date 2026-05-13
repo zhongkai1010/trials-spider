@@ -10,7 +10,7 @@
 7. priority - 优先审评
 8. breakthrough - 突破性治疗
 9. problem - 共性问题公示
-10. implicit - 临床试验默示许可
+10. default - 临床试验默示许可
 11. market - 上市药品
 12. material_api - 原料药登记
 13. material_certificate / material_excipient - 药用辅料登记（``13_material_certificate``）

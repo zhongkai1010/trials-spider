@@ -1,0 +1,85 @@
+"""cde_consultation 表：附条件批准品种公示列表写入，品种名称与适应症组合已存在则跳过。"""
+
+from typing import Any, Dict, List, Tuple
+
+from common.database import SQLiteClient, retry_on_database_lock
+
+
+def _cell(value: Any) -> str:
+    """将接口字段值转为写入库用的字符串；``None`` 或仅空白则为空串。"""
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _row_from_conditional_list_record(record: Dict[str, Any], *, is_sync: int) -> tuple[Any, ...]:
+    """将平铺后的 ``getFtjpzqdList`` 单行转为 ``cde_consultation`` 插入行。
+
+    与站点当前结构一致：父级 ``ypmc``、``ssxkcyr``；子级 ``instruction``、``ftjpzLimit``、
+    ``bcftjpzDate``（本次附条件批准时间）、``ypzczsyxq``（注册证书有效期，有则写无则空）、``state``。
+
+    Args:
+        record: 父级与 ``list`` 子项已合并的一行字典。
+        is_sync: 写入 ``is_sync``；仅 ``1`` 写 1，其余写 0。
+
+    Returns:
+        与 ``INSERT INTO cde_consultation (...)`` 列顺序一致的八元组。
+    """
+    variety_name = _cell(record.get("ypmc"))
+    marketing_authorization_holder = _cell(record.get("ssxkcyr"))
+    indication = _cell(record.get("instruction"))
+    conditional_approval_date = _cell(record.get("bcftjpzDate"))
+    conditional_study_years = _cell(record.get("ftjpzLimit"))
+    certificate_validity = _cell(record.get("ypzczsyxq"))
+    variety_status = _cell(record.get("state"))
+
+    return (
+        variety_name,
+        marketing_authorization_holder,
+        indication,
+        conditional_approval_date,
+        conditional_study_years,
+        certificate_validity,
+        variety_status,
+        1 if int(is_sync) == 1 else 0,
+    )
+
+
+def insert_cde_conditional_list_batch(
+    db: SQLiteClient,
+    records: List[Dict[str, Any]],
+    *,
+    is_sync: int = 0,
+) -> Tuple[int, int]:
+    """批量插入附条件批准品种列表；``(variety_name, indication)`` 组合已存在则跳过。
+
+    Args:
+        db: 数据库客户端。
+        records: 接口 ``data.records`` 经平铺后的行列表。
+        is_sync: 写入 ``is_sync``，默认 0。
+
+    Returns:
+        ``(inserted, skipped)``。
+    """
+    inserted, skipped = 0, 0
+
+    def _op() -> None:
+        nonlocal inserted, skipped
+        inserted, skipped = 0, 0
+        for record in records:
+            row = _row_from_conditional_list_record(record, is_sync=is_sync)
+            db.execute(
+                "INSERT INTO cde_consultation ("
+                "variety_name, marketing_authorization_holder, indication, "
+                "conditional_approval_date, conditional_study_years, certificate_validity, "
+                "variety_status, is_sync"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(variety_name, indication) DO NOTHING",
+                row,
+            )
+            inserted += 1 if db.cursor.rowcount > 0 else 0
+            skipped += 1 if db.cursor.rowcount == 0 else 0
+        db.commit()
+
+    retry_on_database_lock(_op, "insert_cde_conditional_list_batch")
+    return inserted, skipped

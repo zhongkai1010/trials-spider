@@ -9,7 +9,7 @@
 
 import logging
 from contextlib import closing
-from typing import Dict
+from typing import Any, Dict
 
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm

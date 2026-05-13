@@ -3,5 +3,5 @@ setlocal
 cd /d "%~dp0..\.."
 set "PYTHONPATH=%CD%"
 cd "apps\cde"
-python -m workers.15_conditional %*
+python -m workers.16_conditional %*
 endlocal

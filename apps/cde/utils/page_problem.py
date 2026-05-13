@@ -1,20 +1,14 @@
-"""CDE 共性问题公示页：三 tab、分页与 getCommonQuestionList 响应解析。
+"""CDE 共性问题公示页：layui tab、分页与 getCommonQuestionList。
 
-与 ``tests/cde/9_problem/test_open_problem_list.py`` 一致。
+与 ``tests/cde/9_problem/test_open_problem_list.py`` 一致；tab 标题使用 ``ul.layui-tab-title``。
 """
 
 import logging
 from typing import Any
 
-from common.browser import BrowserConfig
-from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from playwright.sync_api import Locator, Page, sync_playwright
-from utils.page_accept import content_id_from_url
+from playwright.sync_api import Locator, Page
 
 GET_COMMON_QUESTION_LIST_API = "**/main/xxgk/getCommonQuestionList*"
-
-PROBLEM_FIRST_TAB = "受理共性问题"
-PROBLEM_TAB_SWITCH_ORDER = ("常见一般性技术问题", "化学仿制药共性问题")
 
 
 def problem_active_panel(content: Locator) -> Locator:
@@ -41,7 +35,62 @@ def pages_from_common_question_response(data: dict[str, Any]) -> int:
     return int(inner.get("pages", 0) or 0)
 
 
-def switch_problem_tab(
+def records_from_common_question_response(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """从 getCommonQuestionList 响应 JSON 中取出 ``data.records`` 列表。
+
+    Args:
+        data: 接口顶层 ``response.json()`` 对象。
+
+    Returns:
+        ``records`` 中字典元素组成的列表。
+    """
+    inner = data.get("data")
+    if not isinstance(inner, dict):
+        inner = {}
+    raw = inner.get("records")
+    if not isinstance(raw, list):
+        return []
+    return [r for r in raw if isinstance(r, dict)]
+
+
+def cap_problem_pages(pages: int, max_pages: int) -> int:
+    """按配置 ``max_pages`` 截断总页数；``max_pages < 0`` 表示不限制。
+
+    Args:
+        pages: 接口返回的总页数。
+        max_pages: 配置上限；小于 0 时不截断。
+
+    Returns:
+        实际要处理的页数。
+    """
+    if pages <= 0:
+        return 0
+    if max_pages < 0:
+        return pages
+    return min(pages, max_pages)
+
+
+def read_layui_tab_title_labels(content: Locator) -> list[str]:
+    """读取 ``ul.layui-tab-title`` 下各 ``li`` 的可见文本（顺序与 DOM 一致）。
+
+    Args:
+        content: 列表页 ``content_*`` 根定位器。
+
+    Returns:
+        标签文案列表；无节点时返回空列表。
+    """
+    ul = content.locator("ul.layui-tab-title")
+    ul.wait_for(state="attached", timeout=10000)
+    items = ul.locator("li")
+    count = items.count()
+    labels: list[str] = []
+    for index in range(count):
+        text = items.nth(index).inner_text()
+        labels.append(text.strip())
+    return labels
+
+
+def click_problem_tab_listen(
     content: Locator,
     page: Page,
     tab_name: str,
@@ -49,19 +98,19 @@ def switch_problem_tab(
     timeout_ms: int,
     logger: logging.Logger,
 ) -> dict[str, Any]:
-    """点击指定 tab，监听 getCommonQuestionList 并返回 JSON。
+    """点击指定 tab，在点击前监听 getCommonQuestionList，返回 JSON。
 
     Args:
         content: 列表页 content 根定位器。
         page: Playwright 页面对象。
-        tab_name: tab 文案（与页面 ``li`` 可见文本一致）。
+        tab_name: tab 文案，与 ``li`` 可见文本一致。
         timeout_ms: 等待接口超时（毫秒）。
         logger: 日志器。
 
     Returns:
         接口 JSON 对象。
     """
-    tab_title = content.locator(".layui-tab-title")
+    tab_title = content.locator("ul.layui-tab-title")
     tab_title.wait_for(state="attached", timeout=10000)
     tab = tab_title.locator("li").filter(has_text=tab_name)
     tab.wait_for(state="visible", timeout=10000)
@@ -69,7 +118,7 @@ def switch_problem_tab(
         tab.click(force=True)
     response = response_info.value
     body = response.json()
-    logger.debug("  已切换共性问题 tab=%s HTTP=%s", tab_name, response.status)
+    logger.debug("  已点击共性问题 tab=%s HTTP=%s", tab_name, response.status)
     return body if isinstance(body, dict) else {}
 
 
@@ -115,75 +164,3 @@ def click_problem_laypage_confirm(
     data = response.json()
     logger.debug("  getCommonQuestionList 分页 HTTP=%s", response.status)
     return data if isinstance(data, dict) else {}
-
-
-def get_problem_tabs_pages(
-    browser_config: BrowserConfig,
-    target_url: str,
-    *,
-    logger: logging.Logger,
-) -> list[tuple[str, int]]:
-    """打开共性问题列表页，依次解析三个 tab 的接口总页数。
-
-    Args:
-        browser_config: 浏览器配置。
-        target_url: 列表页 URL。
-        logger: 日志器。
-
-    Returns:
-        ``[(tab_name, pages), ...]`` 顺序与测试脚本一致；失败时返回空列表。
-    """
-    url = (target_url or "").strip()
-    if not url:
-        logger.warning("  target_url 为空，无法获取共性问题各 tab 页数")
-        return []
-
-    content_id = content_id_from_url(url)
-    if not content_id:
-        logger.warning("  无法从 URL 解析 content_id: %s", url)
-        return []
-    logger.debug("  content_id=%s", content_id)
-
-    timeout_ms = int(getattr(browser_config, "page_timeout", 60000) or 60000)
-    logger.info("  获取共性问题各 tab 页数: url=%s timeout_ms=%d", url, timeout_ms)
-
-    out: list[tuple[str, int]] = []
-
-    try:
-        with sync_playwright() as playwright:
-            browser = create_browser(playwright, browser_config)
-            context = create_browser_context(browser, browser_config)
-            page = create_browser_page(context)
-            try:
-                logger.info("  正在打开页面并监听 getCommonQuestionList 首次响应...")
-                with page.expect_response(GET_COMMON_QUESTION_LIST_API, timeout=timeout_ms) as first_info:
-                    page.goto(url, timeout=timeout_ms)
-                first = first_info.value
-                first_body = first.json()
-                first_dict = first_body if isinstance(first_body, dict) else {}
-                p0 = pages_from_common_question_response(first_dict)
-                out.append((PROBLEM_FIRST_TAB, p0))
-                logger.info("  tab「%s」pages=%d HTTP=%s", PROBLEM_FIRST_TAB, p0, first.status)
-
-                content = page.locator(f"#{content_id}")
-                content.wait_for(state="attached", timeout=10000)
-
-                for tab_name in PROBLEM_TAB_SWITCH_ORDER:
-                    data = switch_problem_tab(
-                        content,
-                        page,
-                        tab_name,
-                        timeout_ms=timeout_ms,
-                        logger=logger,
-                    )
-                    pn = pages_from_common_question_response(data)
-                    out.append((tab_name, pn))
-                    logger.info("  tab「%s」pages=%d", tab_name, pn)
-            finally:
-                context.close()
-                browser.close()
-    except Exception as exc:
-        logger.error("  获取共性问题 tab 页数失败: %s", exc, exc_info=True)
-        return []
-
-    return out
