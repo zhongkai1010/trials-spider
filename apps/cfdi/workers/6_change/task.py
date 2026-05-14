@@ -12,10 +12,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
-from tqdm import tqdm
-
 from common.database import SQLiteClient
 from common.file import get_file_content
+from common.tqdm import create_tqdm
 from database.cfdi_institution_changes import upsert_institution_change
 from database.cfdi_institutions import get_institution_for_change_compare
 from utils.page import parse_from_html
@@ -112,50 +111,58 @@ def task(
     written = 0
     errors = 0
     compare_time = datetime.now().strftime("%Y-%m-%d")
+    pbar = create_tqdm(
+        total=len(html_files),
+        desc="  处理文件",
+        unit="个",
+        ncols=120,
+        leave=True,
+        position=0,
+    )
 
     try:
-        with closing(SQLiteClient(change_config.database_path, change_config)) as db:
-            for f in tqdm(
-                html_files,
-                desc="  处理文件",
-                unit="个",
-                ncols=120,
-                leave=True,
-            ):
-                registration_number = f.stem
-                try:
-                    html = get_file_content(str(f), encoding="utf-8")
-                    new_data = parse_from_html(html, registration_number)
-                except (ValueError, OSError) as e:
-                    errors += 1
-                    logger.debug("  解析失败: %s, %s", f.name, e)
-                    continue
+        try:
+            with closing(SQLiteClient(change_config.database_path, change_config)) as db:
+                for f in html_files:
+                    try:
+                        registration_number = f.stem
+                        try:
+                            html = get_file_content(str(f), encoding="utf-8")
+                            new_data = parse_from_html(html, registration_number)
+                        except (ValueError, OSError) as e:
+                            errors += 1
+                            logger.debug("  解析失败: %s, %s", f.name, e)
+                            continue
 
-                old_data = get_institution_for_change_compare(db, registration_number)
-                if old_data is None:
-                    logger.debug("  库中无备案号: %s，跳过", registration_number)
-                    continue
+                        old_data = get_institution_for_change_compare(db, registration_number)
+                        if old_data is None:
+                            logger.debug("  库中无备案号: %s，跳过", registration_number)
+                            continue
 
-                if not _has_diff(old_data, new_data):
-                    continue
+                        if not _has_diff(old_data, new_data):
+                            continue
 
-                source_time = _date_only(old_data.get("updated_at") or "")
-                if not source_time:
-                    source_time = compare_time
+                        source_time = _date_only(old_data.get("updated_at") or "")
+                        if not source_time:
+                            source_time = compare_time
 
-                row = _build_row(
-                    registration_number,
-                    str(f),
-                    source_time,
-                    compare_time,
-                    old_data,
-                    new_data,
-                )
-                upsert_institution_change(db, row)
-                written += 1
+                        row = _build_row(
+                            registration_number,
+                            str(f),
+                            source_time,
+                            compare_time,
+                            old_data,
+                            new_data,
+                        )
+                        upsert_institution_change(db, row)
+                        written += 1
+                    finally:
+                        pbar.update(1)
 
-    except sqlite3.Error as e:
-        logger.error("  数据库错误: %s", e, exc_info=True)
-        raise
+        except sqlite3.Error as e:
+            logger.error("  数据库错误: %s", e, exc_info=True)
+            raise
+    finally:
+        pbar.close()
 
     return written, errors

@@ -1,8 +1,7 @@
 """CDE 4_compare run 模块
 
 当 last_updated_count == 0 时表示下载目录下 HTML 已全部下载完成，
-本 worker 解析所有 HTML、与 cde_trials 表比对，有差异由 task 按 db_batch_size 批量写入、
-按 file_batch_size 批量打开文件。
+本 worker 逐个读取 HTML、与 cde_trials 表比对，有差异由 task 按 db_batch_size 批量写入变更日志。
 """
 
 import logging
@@ -85,7 +84,7 @@ def _run(section: str, config, logger: logging.Logger) -> Dict[str, Any]:
 
     # region 步骤4: 执行多线程比较任务
 
-    logger.info("步骤4: 执行多线程数据比较任务（task 内按 db_batch_size 批量提交、file_batch_size 批量读文件）")
+    logger.info("步骤4: 执行多线程数据比较任务（task 内逐个读文件、按 db_batch_size 批量提交变更日志）")
     compare_date = datetime.now().strftime("%Y-%m-%d")
     total_errors = 0
     total_written = 0

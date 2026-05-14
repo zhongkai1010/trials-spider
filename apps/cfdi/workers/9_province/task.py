@@ -7,11 +7,10 @@ import logging
 from contextlib import closing
 from typing import List
 
-from tqdm import tqdm
-
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
 from common.database import SQLiteClient
+from common.tqdm import create_tqdm
 from database.cfdi_institutions import update_institution_province_city_district
 from utils.types import ProvinceConfig
 
@@ -39,7 +38,7 @@ def task(
     """
     success_count = 0
     error_count = 0
-    thread_pbar = tqdm(
+    thread_pbar = create_tqdm(
         total=len(slice),
         desc=f"线程{thread_id}",
         unit="条",

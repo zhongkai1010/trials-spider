@@ -7,9 +7,8 @@ import logging
 from contextlib import closing
 from typing import List, Tuple
 
-from tqdm import tqdm
-
 from common.database import SQLiteClient
+from common.tqdm import create_tqdm
 from database.cfdi_investigators import sync_investigators_from_json
 from utils.types import InvestigatorConfig
 
@@ -62,7 +61,7 @@ def task(
     """
     success_count = 0
     error_count = 0
-    thread_pbar = tqdm(
+    thread_pbar = create_tqdm(
         total=len(slice),
         desc=f"线程{thread_id}",
         unit="条",

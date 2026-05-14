@@ -10,9 +10,8 @@ import shutil
 from pathlib import Path
 from typing import List, Tuple
 
-from tqdm import tqdm
-
 from common.file import get_file_content
+from common.tqdm import create_tqdm
 from utils.page import get_registration_number_from_html
 from utils.types import ErratumConfig
 
@@ -43,29 +42,36 @@ def task(
     renamed = 0
     errors = 0
 
-    for f in tqdm(
-        html_files,
+    pbar = create_tqdm(
+        total=len(html_files),
         desc="  处理文件",
         unit="个",
         ncols=120,
         leave=True,
-    ):
-        try:
-            html = get_file_content(str(f), encoding="utf-8")
-            reg_no = get_registration_number_from_html(html)
-            if not reg_no:
-                continue
-            if f.stem == reg_no:
-                continue
-            temp_path = temp_dir / f"{reg_no}.html"
-            if temp_path.exists():
-                temp_path.unlink()
-            logger.info("  重命名文件: %s -> %s.html (备案号: %s)", f.name, reg_no, reg_no)
-            shutil.move(str(f), str(temp_path))
-            renamed += 1
-        except (OSError, ValueError) as e:
-            errors += 1
-            logger.debug("  处理失败: %s, %s", f.name, e)
+        position=0,
+    )
+    try:
+        for f in html_files:
+            try:
+                html = get_file_content(str(f), encoding="utf-8")
+                reg_no = get_registration_number_from_html(html)
+                if not reg_no:
+                    continue
+                if f.stem == reg_no:
+                    continue
+                temp_path = temp_dir / f"{reg_no}.html"
+                if temp_path.exists():
+                    temp_path.unlink()
+                logger.info("  重命名文件: %s -> %s.html (备案号: %s)", f.name, reg_no, reg_no)
+                shutil.move(str(f), str(temp_path))
+                renamed += 1
+            except (OSError, ValueError) as e:
+                errors += 1
+                logger.debug("  处理失败: %s, %s", f.name, e)
+            finally:
+                pbar.update(1)
+    finally:
+        pbar.close()
 
     # 将临时目录中的文件剪切回原目录
     for fp in temp_dir.glob("*.html"):

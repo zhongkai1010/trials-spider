@@ -7,9 +7,8 @@ import logging
 from pathlib import Path
 from typing import Dict
 
-from tqdm import tqdm
-
 from common.database import SQLiteClient
+from common.tqdm import create_tqdm
 from database.cfdi_institutions import (
     get_cfdi_institutions_unupdated_data_drug,
     get_cfdi_institutions_unupdated_data_medical_device,
@@ -65,7 +64,7 @@ def task_drug(
                 "error": 0,
             }
 
-        thread_pbar = tqdm(
+        thread_pbar = create_tqdm(
             total=total_count,
             desc=f"线程{thread_id}",
             unit="条",
@@ -178,7 +177,7 @@ def task_medical_device(
                 "error": 0,
             }
 
-        thread_pbar = tqdm(
+        thread_pbar = create_tqdm(
             total=total_count,
             desc=f"线程{thread_id}",
             unit="条",

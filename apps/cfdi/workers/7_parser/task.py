@@ -9,9 +9,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import List, Tuple
 
-from tqdm import tqdm
-
 from common.database import SQLiteClient
+from common.tqdm import create_tqdm
 from common.file import get_file_content
 from database.cfdi_institutions import update_cfdi_institution_data
 from utils.page import parse_from_html
@@ -107,7 +106,7 @@ def task(
     success_count = 0
     error_count = 0
     successful_files = []
-    thread_pbar = tqdm(
+    thread_pbar = create_tqdm(
         total=len(slice),
         desc=f"线程{thread_id}",
         unit="条",

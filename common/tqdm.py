@@ -1,8 +1,26 @@
 import asyncio
+import os
+import sys
 import threading
-from typing import Any, Optional
+from typing import Any, Optional, TextIO
 
 from tqdm import tqdm
+
+_null_stream: Optional[TextIO] = None
+
+
+def _default_tqdm_file() -> Any:
+    """返回 tqdm 可用的文本输出；无控制台（如 pythonw）时 ``stderr``/``stdout`` 可能为 ``None``。"""
+    global _null_stream
+    err = getattr(sys, "stderr", None)
+    if err is not None and getattr(err, "write", None) is not None:
+        return err
+    out = getattr(sys, "stdout", None)
+    if out is not None and getattr(out, "write", None) is not None:
+        return out
+    if _null_stream is None:
+        _null_stream = open(os.devnull, "w", encoding="utf-8")
+    return _null_stream
 
 
 def create_tqdm(
@@ -28,6 +46,8 @@ def create_tqdm(
     Returns:
         配置好的 tqdm 进度条实例。
     """
+    if "file" not in kwargs:
+        kwargs["file"] = _default_tqdm_file()
 
     pbar = tqdm(
         total=total,
