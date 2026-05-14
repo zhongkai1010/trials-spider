@@ -39,7 +39,7 @@ def count_unconfirmed_cde_trials(db: SQLiteClient) -> int:
 def fetch_registration_numbers_unconfirmed(db: SQLiteClient) -> list[str]:
     """获取 cde_trials 中 delete_status=0 的 registration_number 列表，按 registration_number 排序。
 
-    用于 10_unregister：访问链接判断存在/已删除并更新 delete_status。
+    用于 9_unregister：访问链接判断存在/已删除并更新 delete_status。
     """
     db.execute("SELECT registration_number FROM cde_trials WHERE delete_status = 0 ORDER BY registration_number")
     rows = db.fetchall()

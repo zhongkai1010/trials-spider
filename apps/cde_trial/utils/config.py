@@ -209,21 +209,18 @@ def load_compare_config(
 
     name = config.get("compare", "name", fallback="数据对比")
     thread_count = max(1, config.getint("compare", "thread_count", fallback=1))
-    db_batch_size = max(1, config.getint("compare", "db_batch_size", fallback=1000))
-    file_batch_size = max(1, config.getint("compare", "file_batch_size", fallback=50))
+    batch_size = max(1, config.getint("compare", "batch_size", fallback=1000))
 
     cfg = CompareConfig(
         **asdict(cde_cfg),
         **asdict(db_cfg),
         name=name,
         thread_count=thread_count,
-        db_batch_size=db_batch_size,
-        file_batch_size=file_batch_size,
+        batch_size=batch_size,
     )
     if logger:
         logger.info("  并发线程数: %d", cfg.thread_count)
-        logger.info("  数据库批量提交条数: %d", cfg.db_batch_size)
-        logger.info("  文件批量打开数量: %d", cfg.file_batch_size)
+        logger.info("  每批主文件数: %d", cfg.batch_size)
 
     return cfg
 

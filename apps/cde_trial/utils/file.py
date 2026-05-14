@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import Any, Dict, Set
+from typing import Any, Dict, List, Set
 
 from common.file import get_file_content
 from utils.page import parse_from_html
@@ -9,9 +9,48 @@ from utils.page import parse_from_html
 FILENAME_PATTERN = re.compile(r"^(\d+)-(\d+)-(.+)\.html$")
 
 
+def list_html_paths_recursive_sorted(root: Path) -> List[Path]:
+    """列出目录下所有 .html 文件路径（含子目录），按路径字符串排序。
+
+    Args:
+        root: 根目录；不是目录时返回空列表。
+
+    Returns:
+        排序后的 Path 列表。
+    """
+    if not root.is_dir():
+        return []
+    return sorted(root.rglob("*.html"))
+
+
 def stem_to_reg_no(stem: str) -> str:
     """从文件名 stem 提取注册号。例如 33454-33454-CTR20130001 -> CTR20130001。"""
     return stem.rsplit("-", 1)[-1] if "-" in stem else stem
+
+
+def build_reg_no_html_path_index(root: Path) -> Dict[str, Path]:
+    """扫描目录下所有 .html（含子目录），建立「注册号 -> 文件路径」索引。
+
+    注册号由 ``stem_to_reg_no(path.stem)`` 得到（如 34163-20-CTR20261053 -> CTR20261053）。
+    同一注册号出现多个文件时保留路径字典序最先的一条，并适合与主目录文件按注册号对齐。
+
+    Args:
+        root: 根目录（如较旧日期解压目录）。
+
+    Returns:
+        注册号到 Path 的映射；root 非目录时返回空 dict。
+    """
+    out: Dict[str, Path] = {}
+    if not root.is_dir():
+        return out
+    for path in sorted(root.rglob("*.html")):
+        if not path.is_file():
+            continue
+        reg = stem_to_reg_no(path.stem)
+        if reg in out:
+            continue
+        out[reg] = path
+    return out
 
 
 def parse_dir_html(

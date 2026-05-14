@@ -416,6 +416,76 @@ def write_status_pairs(
         return False
 
 
+def append_status_pair_to_list_key(
+    status_file: Path,
+    key: str,
+    pair: Tuple[str, str],
+    logger: logging.Logger,
+    desc: str,
+) -> bool:
+    """向 JSON 状态文件指定键下的 [[a,b],...] 列表追加一对；已存在则不变，其它键保留。
+
+    Args:
+        status_file: 状态文件路径。
+        key: 键名（如 compare）。
+        pair: (a, b)，写入前会 strip。
+        logger: 日志对象。
+        desc: 日志用字段描述。
+
+    Returns:
+        是否写入成功（已存在跳过仍返回 True）。
+    """
+    a = str(pair[0]).strip()
+    b = str(pair[1]).strip()
+    try:
+        status_file.parent.mkdir(parents=True, exist_ok=True)
+        data: Dict = {}
+        if status_file.exists():
+            try:
+                with open(status_file, "r", encoding="utf-8") as f:
+                    data = json.load(f) or {}
+                if not isinstance(data, dict):
+                    data = {}
+            except (json.JSONDecodeError, ValueError, OSError) as e:
+                logger.warning("  读取现有状态文件失败，将仅保留可解析字段后追加: %s", e)
+                data = {}
+
+        raw = data.get(key)
+        lst: List = []
+        if isinstance(raw, list):
+            lst = list(raw)
+        elif raw is not None:
+            logger.warning("  状态键 %s 非列表，将重置为该键下的列表后再追加", key)
+            lst = []
+
+        existing: Set[Tuple[str, str]] = set()
+        normalized: List[List[str]] = []
+        for item in lst:
+            if isinstance(item, (list, tuple)) and len(item) >= 2:
+                pa = str(item[0]).strip()
+                pb = str(item[1]).strip()
+                t = (pa, pb)
+                if t in existing:
+                    continue
+                existing.add(t)
+                normalized.append([pa, pb])
+
+        t_new = (a, b)
+        if t_new not in existing:
+            normalized.append([a, b])
+            logger.info("  状态已追加 %s: [%s, %s]", desc, a, b)
+        else:
+            logger.info("  状态已含该对 %s，跳过写入: [%s, %s]", desc, a, b)
+
+        data[key] = normalized
+        with open(status_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        return True
+    except (OSError, ValueError, TypeError) as e:
+        logger.error("  追加状态对失败: %s", e, exc_info=True)
+        return False
+
+
 # ---------------------------------------------------------------------------
 # 文件操作（删除、移动、解析后处理）
 # ---------------------------------------------------------------------------

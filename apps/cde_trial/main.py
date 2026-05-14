@@ -2,16 +2,18 @@
 CDE 临床试验数据采集
 
 执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一加载配置、创建 logger、执行任务）。
-1. scraper - 数据抓取
-2. update - 滚动更新
-3. erratum - 勘误 / 错误处理（占位）
-4. parser - 数据解析
-5. institution - 机构提取
-6. investigator - 研究者提取
-7. sponsor - 申办方提取
-8. compare - 数据比较
-9. archive - 数据归档
-10. unregister - 注销记录检测
+子目录前缀见 `workers/__init__.py`（如 10_compare、9_unregister）；下列为 `main()` 内实际执行顺序。
+
+1. scraper（1_scraper）- 数据抓取
+2. update（2_update）- 滚动更新
+3. erratum（3_erratum）- 勘误 / 错误处理（占位）
+4. compare（10_compare）- 数据比较
+5. parser（4_parser）- 数据解析
+6. institution（5_institution）- 机构提取
+7. investigator（6_investigator）- 研究者提取
+8. sponsor（7_sponsor）- 申办方提取
+9. archive（8_archive）- 数据归档
+10. unregister（9_unregister）- 注销记录检测
 """
 
 import os
