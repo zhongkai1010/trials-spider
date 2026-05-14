@@ -1,4 +1,7 @@
-"""cde_consultation 表：附条件批准品种公示按 ``(variety_name, indication)`` 唯一 upsert。"""
+"""附条件批准品种公示: 写入 SQLite 表 ``cde_consultation``, 按 ``(variety_name, indication)`` 唯一 upsert.
+
+勿与 ``database.cde_consultation`` 混淆: 该模块写入沟通交流表 ``cde_communication``.
+"""
 
 from typing import Any, Dict, List, Tuple
 
@@ -13,7 +16,7 @@ def _cell(value: Any) -> str:
 
 
 def _row_from_conditional_list_record(record: Dict[str, Any], *, is_sync: int) -> tuple[Any, ...]:
-    """将平铺后的 ``getFtjpzqdList`` 单行转为 ``cde_consultation`` 写入行。
+    """将平铺后的 ``getFtjpzqdList`` 单行转为写入 ``cde_consultation`` 的列值元组。
 
     与站点当前结构一致：父级 ``ypmc``、``ssxkcyr``；子级 ``instruction``、``ftjpzLimit``、
     ``bcftjpzDate``（本次附条件批准时间）、``ypzczsyxq``（注册证书有效期，有则写无则空）、``state``。
