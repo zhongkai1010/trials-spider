@@ -341,9 +341,7 @@ def parse_from_html(html_content: str) -> Dict:
 
     # 伦理委员会批准日期
     ethic_committee_approval_date = _get_text_from_selector(tree, "td.splaceTen2")
-    data["ethic_committee_approval_date"] = _get_try_datetime(
-        ethic_committee_approval_date
-    )
+    data["ethic_committee_approval_date"] = _get_try_datetime(ethic_committee_approval_date)
 
     # 伦理委员会联系人（中文和英文）
     ethic_committee_contact_name = _get_text_from_selector(
@@ -369,9 +367,7 @@ def parse_from_html(html_content: str) -> Dict:
         tree,
         "html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(5) > table > tbody:nth-of-type(2) > tr:nth-of-type(8) > td:nth-of-type(2) > p",
     )
-    data["ethic_committee_contact_address_en"] = (
-        ethic_committee_contact_address_en.strip()
-    )
+    data["ethic_committee_contact_address_en"] = ethic_committee_contact_address_en.strip()
 
     # 伦理委员会联系人电话
     ethic_committee_contact_phone = _get_text_from_selector(
@@ -427,36 +423,20 @@ def parse_from_html(html_content: str) -> Dict:
             table_html = f"<table>{table_element.html}</table>"
             table_tree = HTMLParser(table_html)
 
-            country = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2) > p"
-            )
-            country_en = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p"
-            )
-            province = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4) > p"
-            )
-            province_en = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4) > p"
-            )
-            city = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(6) > p"
-            )
-            city_en = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(6) > p"
-            )
+            country = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2) > p")
+            country_en = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p")
+            province = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4) > p")
+            province_en = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4) > p")
+            city = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(6) > p")
+            city_en = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(6) > p")
             institution_hospital = _get_text_from_selector(
                 table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2) > p"
             )
             institution_hospital_en = _get_text_from_selector(
                 table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p"
             )
-            address = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4) > p"
-            )
-            address_en = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(4) > p"
-            )
+            address = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4) > p")
+            address_en = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(4) > p")
 
             secondary_sponsor_data = {
                 "country": country.strip(),
@@ -470,9 +450,7 @@ def parse_from_html(html_content: str) -> Dict:
                 "address": address.strip(),
                 "address_en": address_en.strip(),
             }
-            data["secondary_sponsor"] = json.dumps(
-                secondary_sponsor_data, ensure_ascii=False
-            )
+            data["secondary_sponsor"] = json.dumps(secondary_sponsor_data, ensure_ascii=False)
         else:
             data["secondary_sponsor"] = ""
     except Exception:
@@ -664,9 +642,7 @@ def parse_from_html(html_content: str) -> Dict:
         for table in location_tables:
             table_tree = HTMLParser(str(table.html))
             location = {
-                "country": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2)"
-                ).strip(),
+                "country": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2)").strip(),
                 "country_en": _get_text_from_selector(
                     table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p"
                 ).strip(),
@@ -676,16 +652,12 @@ def parse_from_html(html_content: str) -> Dict:
                 "province_en": _get_text_from_selector(
                     table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4) > p"
                 ).strip(),
-                "city": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(6)"
-                ).strip(),
+                "city": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(6)").strip(),
                 "city_en": _get_text_from_selector(
                     table_tree,
                     "table > tbody > tr:nth-of-type(2) > td:nth-of-type(6) > p",
                 ).strip(),
-                "level": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4)"
-                ).strip(),
+                "level": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4)").strip(),
                 "level_en": _get_text_from_selector(
                     table_tree,
                     "tbody > tr:nth-of-type(4) > td:nth-of-type(4) > p:nth-of-type(1)",
@@ -698,9 +670,7 @@ def parse_from_html(html_content: str) -> Dict:
                 ).strip(),
             }
             recruitment_locations.append(location)
-        data["recruitment_locations"] = json.dumps(
-            recruitment_locations, ensure_ascii=False
-        )
+        data["recruitment_locations"] = json.dumps(recruitment_locations, ensure_ascii=False)
     except Exception:
         data["recruitment_locations"] = ""
 
@@ -758,9 +728,7 @@ def parse_from_html(html_content: str) -> Dict:
                 "sample_name_en": _get_text_from_selector(
                     table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p"
                 ).strip(),
-                "tissue": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4)"
-                ).strip(),
+                "tissue": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4)").strip(),
                 "tissue_en": _get_text_from_selector(
                     table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4)"
                 ).strip(),
@@ -770,12 +738,8 @@ def parse_from_html(html_content: str) -> Dict:
                 "fate_of_sample_en": _get_text_from_selector(
                     table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p"
                 ).strip(),
-                "note": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4)"
-                ).strip(),
-                "note_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(4)"
-                ).strip(),
+                "note": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4)").strip(),
+                "note_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(4)").strip(),
             }
             samples.append(sample)
         data["sample_collection"] = json.dumps(samples, ensure_ascii=False)
@@ -895,8 +859,6 @@ def parse_from_html(html_content: str) -> Dict:
     )
     safety_parts = safety_committee_text.split("/")
     data["safety_committee"] = safety_parts[0].strip() if len(safety_parts) > 0 else ""
-    data["safety_committee_en"] = (
-        safety_parts[1].strip() if len(safety_parts) > 1 else ""
-    )
+    data["safety_committee_en"] = safety_parts[1].strip() if len(safety_parts) > 1 else ""
 
     return data

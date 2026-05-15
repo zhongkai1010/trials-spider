@@ -85,11 +85,7 @@ def _worker_tail(config: ConfigParser, section: str) -> Dict[str, Any]:
 
 def _log_merged_syn_worker(
     cfg: (
-        SynCDEWorkerConfig
-        | SynCFDIWorkerConfig
-        | SynCHICTRWorkerConfig
-        | SynRegionWorkerConfig
-        | SynTrialsWorkerConfig
+        SynCDEWorkerConfig | SynCFDIWorkerConfig | SynCHICTRWorkerConfig | SynRegionWorkerConfig | SynTrialsWorkerConfig
     ),
     logger: logging.Logger,
 ) -> None:

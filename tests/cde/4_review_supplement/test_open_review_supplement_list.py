@@ -34,9 +34,7 @@ DEPARTMENT_WRAPPER_BY_PUBLIC_TYPE_TEXT = {
 PUBLIC_TYPE_TEXT_HUAYAO = "化药审评序列公示"
 PUBLIC_TYPE_TEXT_ZHONGYAO = "中药审评序列公示"
 PUBLIC_TYPE_TEXT_SHENGWU = "生物制品审评序列公示"
-PUBLIC_TYPES_WITH_BRANCHTYPE = frozenset(
-    {PUBLIC_TYPE_TEXT_HUAYAO, PUBLIC_TYPE_TEXT_ZHONGYAO}
-)
+PUBLIC_TYPES_WITH_BRANCHTYPE = frozenset({PUBLIC_TYPE_TEXT_HUAYAO, PUBLIC_TYPE_TEXT_ZHONGYAO})
 DRUGTYPE_ADD_INFO_WRAP_SELECTOR = ".drugtypeDiv.drugtypeDivAdd"
 DRUGTYPE_ADD_INFO_SELECT_ID = "drugtypeAddInfo"
 BRANCHTYPE_UI_HY_ZY: dict[str, str] = {
@@ -322,9 +320,7 @@ def set_branch_type_add_info_option(
     """
     ui = BRANCHTYPE_UI_BY_PUBLIC_TYPE_TEXT.get(public_type_option["text"])
     if ui is None:
-        raise ValueError(
-            f"未配置综合/专业单选区域: {public_type_option['text']!r}"
-        )
+        raise ValueError(f"未配置综合/专业单选区域: {public_type_option['text']!r}")
 
     root = add_info_form(content)
     branch_wrap = root.locator(ui["container"])
@@ -442,14 +438,10 @@ def main() -> None:
             print("-" * 60)
             set_public_type_add_option(content, opt)
             if opt["text"] in PUBLIC_TYPES_WITH_BRANCHTYPE:
-                set_branch_type_add_info_option(
-                    content, opt, BRANCH_TYPE_FIXED_OPTIONS[0]
-                )
+                set_branch_type_add_info_option(content, opt, BRANCH_TYPE_FIXED_OPTIONS[0])
                 for branch in BRANCH_TYPE_FIXED_OPTIONS:
                     set_branch_type_add_info_option(content, opt, branch)
-                    run_department_search_loop(
-                        content, page, opt, branch_option=branch
-                    )
+                    run_department_search_loop(content, page, opt, branch_option=branch)
             elif opt["text"] == PUBLIC_TYPE_TEXT_SHENGWU:
                 drug_options = get_drugtype_add_info_options(content)
                 print("  补充资料-药品类型 (drugtypeAddInfo) 下拉选项:")

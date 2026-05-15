@@ -40,9 +40,7 @@ def task(
     if limit <= 0:
         return {"total_processed": 0, "success": 0, "error": 0}
 
-    download_dir = Path(
-        getattr(change_download_config, "history_download_dir", "") or ""
-    ).resolve()
+    download_dir = Path(getattr(change_download_config, "history_download_dir", "") or "").resolve()
     if not download_dir.as_posix().strip():
         logger.warning("  线程 %d 历史版本下载目录未配置", thread_id)
         return {"total_processed": 0, "success": 0, "error": 0}
@@ -94,9 +92,7 @@ def task(
                                     wait_until="domcontentloaded",
                                     timeout=page_timeout_ms,
                                 )
-                                page.wait_for_load_state(
-                                    "networkidle", timeout=page_timeout_ms
-                                )
+                                page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
                                 content = page.content()
                                 content = filter_script_tags(content)
                                 save_change_detail_html(
@@ -108,9 +104,7 @@ def task(
                                 if row_id is not None:
                                     set_is_download_by_id(db, row_id, 1)
                                 total_success += 1
-                                pbar.set_postfix(
-                                    登记号=(reg_num or "")[:20] if reg_num else ""
-                                )
+                                pbar.set_postfix(登记号=(reg_num or "")[:20] if reg_num else "")
                             except PlaywrightTimeoutError as e:
                                 logger.warning(
                                     "  线程 %d 登记号=%s 加载超时: %s",
@@ -121,9 +115,7 @@ def task(
                                 total_error += 1
                                 pbar.set_postfix(异常="超时")
                             except (ValueError, OSError) as e:
-                                logger.warning(
-                                    "  登记号=%s 保存失败: %s", reg_num, e
-                                )
+                                logger.warning("  登记号=%s 保存失败: %s", reg_num, e)
                                 total_error += 1
                                 pbar.set_postfix(异常=(str(e))[:20])
                             except Exception as e:

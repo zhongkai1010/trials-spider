@@ -74,9 +74,7 @@ def task(
             try:
                 insert_or_replace_ctr_trials_change_details(db, data)
                 inserted += 1
-                pbar.set_postfix(
-                    登记号=(data.get("registration_number") or "")[:16]
-                )
+                pbar.set_postfix(登记号=(data.get("registration_number") or "")[:16])
             except Exception as e:
                 logger.warning(
                     "  线程 %d 写入失败 %s: %s",

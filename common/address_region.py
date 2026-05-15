@@ -93,6 +93,7 @@ def _find_best_matches(text: str, mapping: Dict[str, str]) -> List[str]:
             seen.add(code)
     return best_codes
 
+
 def _pick_one(codes: List[str]) -> Optional[str]:
     """稳定选取一个 code：按字典序最小值。"""
     # 2) 当收敛后仍有多候选时，做稳定选择（可复现）
@@ -175,11 +176,7 @@ def _is_province_consistent(
     single_name = _extract_province_name(single_province, idx)
     if not single_name:
         return False
-    province_names = {
-        n
-        for n in (_extract_province_name(c, idx) for c in province_codes)
-        if n
-    }
+    province_names = {n for n in (_extract_province_name(c, idx) for c in province_codes) if n}
     return single_name in province_names
 
 

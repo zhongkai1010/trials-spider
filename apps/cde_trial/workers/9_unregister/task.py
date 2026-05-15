@@ -29,9 +29,7 @@ def _build_detail_url(target_url: str, registration_number: str) -> str:
     return f"{base}?{query}"
 
 
-async def _judge_delete_status_from_page(
-    page: Page, registration_number: str, logger: logging.Logger
-) -> Optional[int]:
+async def _judge_delete_status_from_page(page: Page, registration_number: str, logger: logging.Logger) -> Optional[int]:
     """根据页面标题判断该试验是否存在。
 
     页面存在时标题包含登记号（如 "CTR20232561详细信息"），
@@ -120,9 +118,7 @@ async def task(
                     pbar.update(1)
                     continue
 
-                reg_no, status = await _open_and_judge(
-                    context, url, reg_no, timeout_ms=timeout_ms, logger=logger
-                )
+                reg_no, status = await _open_and_judge(context, url, reg_no, timeout_ms=timeout_ms, logger=logger)
                 label = _STATUS_LABEL.get(status, "无法判断，跳过") if status is not None else "无法判断，跳过"
                 logger.info("  %s | %s | %s", reg_no, url, label)
 

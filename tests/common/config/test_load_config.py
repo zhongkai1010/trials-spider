@@ -24,24 +24,24 @@ def test_load_config_file_to_dict():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     # 构建配置文件的绝对路径
     config_path = os.path.join(script_dir, "config.ini")
-    
+
     result = load_config(Path(config_path))
     print("配置文件解析结果:")
     print_dict(result)
-    
+
     # 打印各个部分的配置
     print("\n===== 日志配置 =====")
     if "log" in result:
         print_dict(result["log"])
-    
+
     print("\n===== 浏览器配置 =====")
     if "browser" in result:
         print_dict(result["browser"])
-    
+
     print("\n===== 数据库配置 =====")
     if "database" in result:
         print_dict(result["database"])
-    
+
     print("\n===== 解析器配置 =====")
     if "parser" in result:
         print_dict(result["parser"])

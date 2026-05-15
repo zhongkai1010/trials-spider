@@ -11,4 +11,3 @@ TARGET_LEVEL_STREET = "street"
 
 # 统一的国家名称常量
 COUNTRY_NAME_CHINA = "中国"
-

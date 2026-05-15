@@ -2,6 +2,7 @@
 
 配置节 ``[material_certificate]``，物理目录 ``13_material_certificate``。
 """
+
 from pathlib import Path
 
 from common.worker import worker_main

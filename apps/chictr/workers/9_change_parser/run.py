@@ -28,9 +28,7 @@ from common.worker import worker_run
 from .task import task
 
 
-def _run(
-    section: str, config: ConfigParser, logger: logging.Logger
-) -> Dict[str, bool | int]:
+def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, bool | int]:
     """ChiCTR 历史版本详情解析主流程。"""
 
     # region 步骤1: 加载配置和初始化
@@ -42,9 +40,7 @@ def _run(
         logger.error("  加载配置失败: %s", e)
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    history_download_dir = Path(
-        getattr(change_parser_config, "history_download_dir", "") or ""
-    ).resolve()
+    history_download_dir = Path(getattr(change_parser_config, "history_download_dir", "") or "").resolve()
     if not history_download_dir.as_posix().strip():
         logger.error("  历史版本下载目录未配置或为空")
         return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
@@ -86,9 +82,7 @@ def _run(
         thread_count = max(1, int(thread_count))
         logger.info("  线程数: %d", thread_count)
 
-    task_ranges: List[Tuple[int, int]] = split_tasks(
-        total_files, thread_count, start_index=0
-    )
+    task_ranges: List[Tuple[int, int]] = split_tasks(total_files, thread_count, start_index=0)
     logger.info("  任务数: %d", len(task_ranges))
     logger.info("  任务范围明细（索引闭区间 [start, end]）:")
     for i, (start_idx, end_idx) in enumerate(task_ranges, 1):
@@ -146,9 +140,7 @@ def _run(
     # region 步骤5: 将 history_download_dir 文件迁移到 archive_dir/登记号/文件名
 
     logger.info("步骤5: 将 history_download_dir 下文件迁移到 archive_dir/登记号/文件名")
-    archive_dir = Path(
-        getattr(change_parser_config, "archive_dir", "") or ""
-    ).resolve()
+    archive_dir = Path(getattr(change_parser_config, "archive_dir", "") or "").resolve()
     migrate_success = 0
     migrate_error = 0
     if not archive_dir.as_posix().strip():

@@ -25,13 +25,15 @@ def _parse_recruitment_locations_chinese(recruitment_locations_raw: str) -> List
     for item in data:
         if not isinstance(item, dict):
             continue
-        result.append({
-            "institution_hospital": (item.get("institution_hospital") or "").strip(),
-            "level": (item.get("level") or "").strip(),
-            "country": (item.get("country") or "").strip(),
-            "province": (item.get("province") or "").strip(),
-            "city": (item.get("city") or "").strip(),
-        })
+        result.append(
+            {
+                "institution_hospital": (item.get("institution_hospital") or "").strip(),
+                "level": (item.get("level") or "").strip(),
+                "country": (item.get("country") or "").strip(),
+                "province": (item.get("province") or "").strip(),
+                "city": (item.get("city") or "").strip(),
+            }
+        )
     return result
 
 

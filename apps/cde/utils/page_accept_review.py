@@ -252,9 +252,7 @@ def get_review_total_count(
                 set_year_dropdown(content, year_val, logger)
 
             logger.info("  设置每页条数为 50 并等待列表接口")
-            data = set_laypage_limits_per_page(
-                content, page, "50", timeout_ms=timeout_ms, logger=logger
-            )
+            data = set_laypage_limits_per_page(content, page, "50", timeout_ms=timeout_ms, logger=logger)
             # 解析响应 JSON，获取总页数
             inner = data.get("data") or {}
             pages = int(inner.get("pages", 0) or 0)

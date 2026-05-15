@@ -97,9 +97,7 @@ def task(
 
     try:
         with sync_playwright() as playwright:
-            with closing(
-                SQLiteClient(material_package_config.database_path, material_package_config)
-            ) as db:
+            with closing(SQLiteClient(material_package_config.database_path, material_package_config)) as db:
                 while current_page < end_page:
                     this_page = current_page
                     try:

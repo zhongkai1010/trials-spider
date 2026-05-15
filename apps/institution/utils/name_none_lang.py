@@ -19,4 +19,3 @@ def clean_none_lang_name(text: str) -> str:
         str: 清洗后的名称（当前版本原样返回）
     """
     return (text or "").strip()
-

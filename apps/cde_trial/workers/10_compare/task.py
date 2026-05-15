@@ -74,13 +74,20 @@ def task(
     try:
         with closing(SQLiteClient(compare_config.database_path, compare_config)) as db:
             with ThreadPoolExecutor(max_workers=thread_count) as executor:
+                # 遍历主路径，按 batch_size 分批匹配
                 for batch_lo in range(0, len(main_html_files), batch_size):
+                    # 获取本批主路径的结束索引
                     batch_hi = min(batch_lo + batch_size, len(main_html_files))
+                    # 获取本批主路径
                     batch_paths = main_html_files[batch_lo:batch_hi]
+                    # 匹配主路径与对比路径，获取匹配成功的注册号对
                     matched, unmatched = match_main_paths_batch(batch_paths, compare_by_reg, logger)
+                    # 匹配失败的注册号对数量
                     errors += unmatched
+                    # 更新进度条
                     pbar.update(unmatched)
 
+                    # 创建线程池任务
                     futures = [
                         executor.submit(
                             compare_one_registration_pair,

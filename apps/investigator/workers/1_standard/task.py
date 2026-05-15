@@ -81,9 +81,7 @@ def task(
                 institution_name,
             )
             canonical_institution_name = (
-                str(sync_payload.get("institution_clean_name") or "").strip()
-                if sync_payload
-                else institution_name
+                str(sync_payload.get("institution_clean_name") or "").strip() if sync_payload else institution_name
             )
             country = sync_payload.get("country") if sync_payload else None
             province = sync_payload.get("province") if sync_payload else None

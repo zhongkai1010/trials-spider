@@ -74,9 +74,7 @@ def _run(
     logger.info("步骤3: 打开 web_url 链接，保存到 download_dir")
     try:
         with sync_playwright() as playwright:
-            browser, context, page = open_url_and_get_page(
-                playwright, web_url, country_code_config, logger
-            )
+            browser, context, page = open_url_and_get_page(playwright, web_url, country_code_config, logger)
             try:
                 download_dir.mkdir(parents=True, exist_ok=True)
                 html_filepath.write_text(page.content(), encoding="utf-8")

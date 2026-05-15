@@ -279,16 +279,11 @@ def run_review_task_queries_for_public_type(
     """按审评任务分类遍历并点击查询（化药 ANDA 时嵌套 andatag）。"""
     for task_option in task_options:
         set_review_task_type_option(content, public_type_option, task_option)
-        if (
-            public_type_option["text"] == PUBLIC_TYPE_TEXT_HUAYAO
-            and task_option["value"] == REVIEW_TASK_VALUE_ANDA
-        ):
+        if public_type_option["text"] == PUBLIC_TYPE_TEXT_HUAYAO and task_option["value"] == REVIEW_TASK_VALUE_ANDA:
             andatag_options = get_andatag_new_report_options(content)
             print("  ANDA 细分 (andatagNewReport) 下拉选项:")
             for andatag_opt in andatag_options:
-                print(
-                    f"    value={andatag_opt['value']!r}, text={andatag_opt['text']!r}"
-                )
+                print(f"    value={andatag_opt['value']!r}, text={andatag_opt['text']!r}")
             for andatag_opt in andatag_options:
                 set_andatag_new_report_option(content, andatag_opt)
                 click_new_report_search_button(content, page)
@@ -367,12 +362,8 @@ def main() -> None:
                     task_options = get_review_task_type_options(content, option)
                     print("  审评任务分类下拉选项:")
                     for task_option in task_options:
-                        print(
-                            f"    value={task_option['value']!r}, text={task_option['text']!r}"
-                        )
-                    run_review_task_queries_for_public_type(
-                        content, page, option, task_options
-                    )
+                        print(f"    value={task_option['value']!r}, text={task_option['text']!r}")
+                    run_review_task_queries_for_public_type(content, page, option, task_options)
                 continue
 
             task_options = get_review_task_type_options(content, option)

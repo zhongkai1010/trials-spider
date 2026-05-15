@@ -132,4 +132,3 @@ def task_cfdi_institution_changes(
     """步骤5：同步 ``cfdi_institution_changes`` -> MySQL ``cfdi_institution_change``。"""
     logger.debug("  [步骤5] 待处理行数=%d", pending)
     return _sync_one_table(pending, "cfdi_institution_changes", "cfdi_institution_change", cfg, logger, pbar_desc)
-

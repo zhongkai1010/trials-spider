@@ -72,8 +72,7 @@ def create_cfdi_institutions_table(db: SQLiteClient, logger: logging.Logger) -> 
     # 创建索引
     for index_sql, index_name in [
         (
-            "CREATE INDEX IF NOT EXISTS idx_cfdi_institutions_institution_name "
-            "ON cfdi_institutions(institution_name)",
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_institutions_institution_name ON cfdi_institutions(institution_name)",
             "idx_cfdi_institutions_institution_name",
         ),
         (
@@ -216,8 +215,7 @@ def create_cfdi_inspections_table(db: SQLiteClient, logger: logging.Logger) -> N
             "idx_cfdi_inspections_registration_number",
         ),
         (
-            "CREATE INDEX IF NOT EXISTS idx_cfdi_inspections_inspection_date "
-            "ON cfdi_inspections(inspection_date)",
+            "CREATE INDEX IF NOT EXISTS idx_cfdi_inspections_inspection_date ON cfdi_inspections(inspection_date)",
             "idx_cfdi_inspections_inspection_date",
         ),
     ]:

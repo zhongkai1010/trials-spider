@@ -127,6 +127,7 @@ class ErratumConfig(CDEConfig, BrowserConfig):
     enabled: bool = False
     max_refresh_retries: int = 5
 
+
 @dataclass
 class CompareConfig(CDEConfig, DatabaseConfig):
     """数据对比配置 [compare]，聚合 [cde] 与数据库配置。比较目录与已比较记录文件使用 [cde] 的 save_dir、status_file。"""
@@ -134,4 +135,3 @@ class CompareConfig(CDEConfig, DatabaseConfig):
     name: str = ""
     thread_count: int = 1
     batch_size: int = 50
-

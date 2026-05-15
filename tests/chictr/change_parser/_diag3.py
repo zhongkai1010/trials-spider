@@ -1,4 +1,5 @@
 """诊断脚本：确认 safety_committee 位置"""
+
 from selectolax.parser import HTMLParser
 from pathlib import Path
 
@@ -21,5 +22,5 @@ for name in ["2022_07_31_ChiCTR2200062039.html", "2022_07_24_ChiCTR2200055235.ht
         for ci, cell in enumerate(cells):
             t = cell.text(strip=True)[:60]
             parts.append(f"td[{ci}]={t!r}")
-        print(f"    tr[{i}] (nth-of-type({i+1})) cells={len(cells)}: {sep.join(parts)}")
+        print(f"    tr[{i}] (nth-of-type({i + 1})) cells={len(cells)}: {sep.join(parts)}")
     print()

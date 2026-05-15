@@ -1,4 +1,5 @@
 """NMPA 附条件批准品种 worker 单独运行入口。"""
+
 from pathlib import Path
 
 from common.worker import worker_main

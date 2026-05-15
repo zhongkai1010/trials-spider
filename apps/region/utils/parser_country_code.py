@@ -95,9 +95,7 @@ def parse_html_to_list(
             continue
         icon_url = _resolve_icon_url(web_url, img_src)
         if download_icon_to_base64 and icon_url:
-            icon_value = download_image_to_base64(
-                icon_url, logger, verify=not ignore_https_errors
-            )
+            icon_value = download_image_to_base64(icon_url, logger, verify=not ignore_https_errors)
             if icon_value is None:
                 icon_value = icon_url
         else:
@@ -112,15 +110,17 @@ def parse_html_to_list(
         domain_suffix = _text(tds[9])
         remark = _text(tds[10])
 
-        rows.append({
-            "name_zh": name_zh,
-            "name_en": name_en,
-            "iso2": iso2,
-            "iso3": iso3,
-            "numeric_code": numeric_code,
-            "phone_code": phone_code,
-            "domain_suffix": domain_suffix,
-            "remark": remark,
-            "icon": icon_value or "",
-        })
+        rows.append(
+            {
+                "name_zh": name_zh,
+                "name_en": name_en,
+                "iso2": iso2,
+                "iso3": iso3,
+                "numeric_code": numeric_code,
+                "phone_code": phone_code,
+                "domain_suffix": domain_suffix,
+                "remark": remark,
+                "icon": icon_value or "",
+            }
+        )
     return rows

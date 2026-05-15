@@ -1,4 +1,5 @@
 """诊断脚本：确认 safety_committee td 内部结构"""
+
 from selectolax.parser import HTMLParser
 from pathlib import Path
 

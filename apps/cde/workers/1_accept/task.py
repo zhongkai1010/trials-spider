@@ -96,9 +96,7 @@ def task(
                             ensure_year_dropdown_option(content, year_val, logger)
                             # 按配置设置年份下拉
                             set_year_dropdown(content, year_val, logger)
-                            set_laypage_limits_per_page(
-                                content, page, "50", timeout_ms=timeout_ms, logger=logger
-                            )
+                            set_laypage_limits_per_page(content, page, "50", timeout_ms=timeout_ms, logger=logger)
                             if logger:
                                 logger.info(
                                     "  浏览器已重启, 年份与每页 50 条已设置, 下一循环将拉取第 %d 页",

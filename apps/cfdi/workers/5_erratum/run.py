@@ -78,7 +78,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     err = 0
 
     try:
-        renamed, err = task(erratum_config,total_files,html_files, logger)
+        renamed, err = task(erratum_config, total_files, html_files, logger)
         logger.info("  勘误完成，重命名=%d，失败=%d", renamed, err)
     except Exception as e:
         logger.error("  勘误任务失败: %s", e, exc_info=True)

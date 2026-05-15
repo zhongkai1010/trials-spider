@@ -96,4 +96,3 @@ def append_alias_to_standard(
     merged_sorted = sorted(merged, key=lambda x: (len(str(x)), str(x)))
     update_standard_aliases(db, standard_id=standard_id, aliases_json=json.dumps(merged_sorted, ensure_ascii=False))
     return 1
-

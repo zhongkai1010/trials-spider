@@ -184,9 +184,7 @@ def task(
                                 continue
 
                             for regno, version_time, file_url in entries:
-                                if insert_ctr_trial_change(
-                                    db, regno, version_time, file_url, is_download=0
-                                ):
+                                if insert_ctr_trial_change(db, regno, version_time, file_url, is_download=0):
                                     inserted += 1
                                 else:
                                     skipped += 1

@@ -26,6 +26,7 @@ from common.constants import (
 
 # endregion
 
+
 # region CDP 早期脚本 build_antidetect_cdp_evaluate_script
 def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
     """供 CDP ``Page.addScriptToEvaluateOnNewDocument``, 在页面最早阶段覆盖 UA / UA-CH / 硬件 / GPU.
@@ -266,6 +267,7 @@ DEFAULT_PAGE_HEADERS = {
 
 # endregion
 
+
 # region BrowserConfig 数据类
 @dataclass
 class BrowserConfig:
@@ -331,6 +333,7 @@ class BrowserConfig:
 
 # endregion
 
+
 # region UA / Chrome 主版本 / 内存与核数辅助函数
 def _effective_user_agent(cfg: BrowserConfig) -> str:
     """返回非空 UA: 优先 cfg.user_agent, 否则按 browser_version 拼 Chrome UA."""
@@ -338,9 +341,7 @@ def _effective_user_agent(cfg: BrowserConfig) -> str:
     if ua:
         return ua
     bv = (cfg.browser_version or "120.0.0.0").strip()
-    return (
-        f"Mozilla/5.0 ({cfg.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{bv} Safari/537.36"
-    )
+    return f"Mozilla/5.0 ({cfg.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{bv} Safari/537.36"
 
 
 def _chrome_major_from_user_agent(ua: str) -> str:
@@ -418,6 +419,7 @@ def _plausible_core_cap_for_memory_gb(mem_gb: int) -> int:
 
 
 # endregion
+
 
 # region 硬件归一、主线程/Worker 指纹与 Service Worker 挂钩
 def normalize_browser_hardware_fields(cfg: BrowserConfig) -> None:
@@ -874,6 +876,7 @@ async def wire_chromium_page_dedicated_worker_fingerprint_async(page: Any, brows
 
 # endregion
 
+
 # region Chromium UA 对齐与 Client Hints / UA-CH
 def align_browser_config_to_chromium_engine(browser: Any, cfg: BrowserConfig) -> None:
     """Chromium 内核下将 cfg 的 UA / browser_version 与 Playwright 自带内核主版本对齐.
@@ -946,12 +949,8 @@ def chromium_client_hint_headers(cfg: BrowserConfig) -> Dict[str, str]:
     plat_hdr = json.dumps(plat)
     pv = _ua_ch_platform_version_from_config(cfg)
     pv_hdr = json.dumps(pv)
-    sec_ch_ua = (
-        f'"Google Chrome";v="{major}", "Chromium";v="{major}", "{gb}";v="{grease_maj}"'
-    )
-    sec_ch_ua_full = (
-        f'"Google Chrome";v="{full_ver}", "Chromium";v="{full_ver}", "{gb}";v="{grease_full}"'
-    )
+    sec_ch_ua = f'"Google Chrome";v="{major}", "Chromium";v="{major}", "{gb}";v="{grease_maj}"'
+    sec_ch_ua_full = f'"Google Chrome";v="{full_ver}", "Chromium";v="{full_ver}", "{gb}";v="{grease_full}"'
     return {
         "Sec-CH-UA": sec_ch_ua,
         "Sec-CH-UA-Mobile": "?0",
@@ -1057,6 +1056,7 @@ def _webgl_unmasked_renderer_json(cfg: BrowserConfig) -> str:
 
 # endregion
 
+
 # region Init 指纹脚本与 ANTIDETECT_INIT_SCRIPT
 def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
     """生成页面 init 脚本: WebDriver 隐藏 + 指纹补强 (plugins, UA-CH, 硬件, dnt/gpc, WebGPU 占位).
@@ -1097,7 +1097,8 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
     webgl_renderer_js = _webgl_unmasked_renderer_json(cfg)
 
     # 占位符仅由本函数替换, 避免 f-string 与 JS 花括号冲突
-    fingerprint = r"""
+    fingerprint = (
+        r"""
 // ---------- 指纹补强 (plugins / UA-CH / 硬件 / DNT / WebGPU) ----------
 (function() {
     try {
@@ -1519,34 +1520,20 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
         };
     }
 })();
-""".replace(
-        "__NAV_USER_AGENT__", nav_ua_js
-    ).replace(
-        "__CHROME_MAJOR__", major_js
-    ).replace(
-        "__UA_FULL_VERSION__", full_ver_js
-    ).replace(
-        "__UACH_PLATFORM__", plat_js
-    ).replace(
-        "__PLAT_VER_S__", plat_ver_js
-    ).replace(
-        "__GREASE_BRAND__", grease_brand_js
-    ).replace(
-        "__GREASE_MAJOR__", grease_major_js
-    ).replace(
-        "__GREASE_FULL_VERSION__", grease_full_js
-    ).replace(
-        "__WEBGPU_VENDOR__", gpu_vendor_js
-    ).replace(
-        "__WEBGPU_DEVICE__", gpu_device_js
-    ).replace(
-        "__WEBGL_VENDOR__", webgl_vendor_js
-    ).replace(
-        "__WEBGL_RENDERER__", webgl_renderer_js
-    ).replace(
-        "__HW_CORES__", str(cores)
-    ).replace(
-        "__HW_MEM__", str(mem)
+""".replace("__NAV_USER_AGENT__", nav_ua_js)
+        .replace("__CHROME_MAJOR__", major_js)
+        .replace("__UA_FULL_VERSION__", full_ver_js)
+        .replace("__UACH_PLATFORM__", plat_js)
+        .replace("__PLAT_VER_S__", plat_ver_js)
+        .replace("__GREASE_BRAND__", grease_brand_js)
+        .replace("__GREASE_MAJOR__", grease_major_js)
+        .replace("__GREASE_FULL_VERSION__", grease_full_js)
+        .replace("__WEBGPU_VENDOR__", gpu_vendor_js)
+        .replace("__WEBGPU_DEVICE__", gpu_device_js)
+        .replace("__WEBGL_VENDOR__", webgl_vendor_js)
+        .replace("__WEBGL_RENDERER__", webgl_renderer_js)
+        .replace("__HW_CORES__", str(cores))
+        .replace("__HW_MEM__", str(mem))
     )
 
     webdriver_block = """
@@ -1632,15 +1619,14 @@ if ('WebDriver' in navigator) {
     inner = webdriver_block + fingerprint
     return (
         "(function() {\n"
-        "    if (typeof window === 'undefined' || typeof document === 'undefined') { return; }\n"
-        + inner
-        + "\n})();"
+        "    if (typeof window === 'undefined' || typeof document === 'undefined') { return; }\n" + inner + "\n})();"
     )
 
 
 ANTIDETECT_INIT_SCRIPT = build_antidetect_init_script_from_config(BrowserConfig())
 
 # endregion
+
 
 # region config.ini 加载 BrowserConfig
 def load_browser_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> BrowserConfig:
@@ -1663,9 +1649,7 @@ def load_browser_config(config: ConfigParser, logger: Optional[logging.Logger] =
             f"Mozilla/5.0 ({browser_config.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) "
             f"Chrome/{bv} Safari/537.36"
         )
-    browser_config.ignore_https_errors = config.getboolean(
-        BROWSER_SECTION, BROWSER_IGNORE_HTTPS_ERRORS, fallback=False
-    )
+    browser_config.ignore_https_errors = config.getboolean(BROWSER_SECTION, BROWSER_IGNORE_HTTPS_ERRORS, fallback=False)
     if logger:
         logger.info("  无头模式: %s", browser_config.headless)
         logger.info("  慢速模式: %d ms", browser_config.slow_mo)

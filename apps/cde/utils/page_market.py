@@ -136,7 +136,9 @@ def scrape_postmarket_detail_fields(
         except Exception as exc:  # noqa: BLE001
             logger.debug("  解析附件链接跳过: %s", exc)
     out["attachment"] = json.dumps(links, ensure_ascii=False)
-    logger.debug("  详情解析 drgnamecn=%s 公示日期=%s 附件数=%d", out["drgnamecn"], out["public_notice_date"], len(links))
+    logger.debug(
+        "  详情解析 drgnamecn=%s 公示日期=%s 附件数=%d", out["drgnamecn"], out["public_notice_date"], len(links)
+    )
     return out
 
 

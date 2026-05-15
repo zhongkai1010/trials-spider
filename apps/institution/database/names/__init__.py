@@ -4,4 +4,3 @@
 - 旧路径：database.trials_institution_*_names
 - 新路径：database.names.trials_institution_*_names
 """
-

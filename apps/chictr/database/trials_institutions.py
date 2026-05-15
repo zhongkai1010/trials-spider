@@ -3,9 +3,7 @@
 from common.database import SQLiteClient
 
 
-def ctr_trials_institution_exists(
-    db: SQLiteClient, registration_number: str, institution_name: str
-) -> bool:
+def ctr_trials_institution_exists(db: SQLiteClient, registration_number: str, institution_name: str) -> bool:
     """检查 (registration_number, institution_name) 是否已存在，用于去重。"""
     cursor = db.execute(
         "SELECT 1 FROM ctr_trials_institutions WHERE registration_number = ? AND institution_name = ? LIMIT 1",

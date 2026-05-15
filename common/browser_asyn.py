@@ -29,6 +29,7 @@ from playwright.async_api import Browser, BrowserContext, Page, Playwright, Resp
 
 # endregion
 
+
 # region CDP 与会话内 Page 挂钩（异步）
 async def _attach_chromium_cdp_to_page_async(
     page: Page,
@@ -72,7 +73,9 @@ def _register_chromium_cdp_on_each_page_async(
 
     context.on("page", _schedule)
 
+
 # endregion
+
 
 # region 对外 API
 async def create_browser(playwright: Playwright, browser_config: BrowserConfig) -> Browser:
@@ -181,6 +184,7 @@ async def create_context_and_goto(
     # 导航至目标 URL（networkidle，超时取 cfg.page_timeout）
     result = await page.goto(url, wait_until="networkidle", timeout=page_timeout)
     return context, page, result
+
 
 # endregion
 

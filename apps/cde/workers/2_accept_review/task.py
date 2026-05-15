@@ -99,9 +99,7 @@ def task(
                             ensure_year_dropdown_option(content, year_val, logger)
                             # 按配置设置年份下拉
                             set_year_dropdown(content, year_val, logger)
-                            set_laypage_limits_per_page(
-                                content, page, "50", timeout_ms=timeout_ms, logger=logger
-                            )
+                            set_laypage_limits_per_page(content, page, "50", timeout_ms=timeout_ms, logger=logger)
                             logger.info(
                                 "  浏览器已重启, 在审 tab、年份与每页 50 条已设置, 下一循环将拉取第 %d 页",
                                 this_page,
@@ -111,9 +109,7 @@ def task(
                         content = page.locator(f"#{content_id}")
                         # 填写页码并点击确定，拉取 getMenuListHc JSON
                         fill_page_input(content, str(this_page), logger=logger)
-                        data = click_laypage_confirm(
-                            content, page, timeout_ms=timeout_ms, logger=logger
-                        )
+                        data = click_laypage_confirm(content, page, timeout_ms=timeout_ms, logger=logger)
                         records = (data.get("data") or {}).get("records") or []
                         # 逐条写入 cde_accept_review 并累加 inserted/skipped
                         for rec in records:

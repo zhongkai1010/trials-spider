@@ -62,8 +62,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                 total_inserted += ins
                 total_skipped += skp
             logger.info(
-                "  本轮共完成 %d 次补充资料列表查询；其中 records 非空并已写库的 %d 次；"
-                "records 为空的查询已跳过写库。",
+                "  本轮共完成 %d 次补充资料列表查询；其中 records 非空并已写库的 %d 次；records 为空的查询已跳过写库。",
                 query_count,
                 nonempty_write_count,
             )

@@ -134,4 +134,3 @@ def task_ctr_trials_changes(
     """步骤7：同步 ``ctr_trials_changes`` -> MySQL ``ctr_trial_change``。"""
     logger.debug("  [步骤7] 待处理行数=%d", pending)
     return _sync_one_table(pending, "ctr_trials_changes", "ctr_trial_change", cfg, logger, pbar_desc)
-

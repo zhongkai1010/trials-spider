@@ -126,16 +126,8 @@ def insert_or_replace_ctr_trials_change_details(db: SQLiteClient, data: dict) ->
         raise ValueError("registration_number 不能为空")
 
     field_values = [data.get(f, "") or "" for f in _CTR_TRIALS_CHANGE_DETAILS_FIELDS]
-    cols = ", ".join(
-        ["registration_number"]
-        + _CTR_TRIALS_CHANGE_DETAILS_FIELDS
-        + ["created_at", "updated_at"]
-    )
-    ph = (
-        "?, "
-        + ", ".join(["?"] * len(_CTR_TRIALS_CHANGE_DETAILS_FIELDS))
-        + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
-    )
+    cols = ", ".join(["registration_number"] + _CTR_TRIALS_CHANGE_DETAILS_FIELDS + ["created_at", "updated_at"])
+    ph = "?, " + ", ".join(["?"] * len(_CTR_TRIALS_CHANGE_DETAILS_FIELDS)) + ", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
     cur = db.execute(
         f"INSERT INTO ctr_trials_change_details ({cols}) VALUES ({ph}) "
         "ON CONFLICT(registration_number, last_refreshed_date) DO NOTHING",

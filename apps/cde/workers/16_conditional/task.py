@@ -113,9 +113,7 @@ def task(
 
     try:
         with sync_playwright() as playwright:
-            with closing(
-                SQLiteClient(conditional_config.database_path, conditional_config)
-            ) as db:
+            with closing(SQLiteClient(conditional_config.database_path, conditional_config)) as db:
                 while current_page < end_page:
                     this_page = current_page
                     try:
@@ -148,15 +146,12 @@ def task(
                         records = _records_from_ftjpz_response(data)
                         if not records:
                             logger.warning(
-                                "  线程 %d 第 %d 页 getFtjpzqdList 解析为 0 条（不写库）；"
-                                "code=%s msg=%r data 类型=%s",
+                                "  线程 %d 第 %d 页 getFtjpzqdList 解析为 0 条（不写库）；code=%s msg=%r data 类型=%s",
                                 thread_id,
                                 this_page,
                                 data.get("code"),
                                 (str(data.get("msg", ""))[:80] if isinstance(data, dict) else ""),
-                                type(data.get("data")).__name__
-                                if isinstance(data, dict)
-                                else type(data).__name__,
+                                type(data.get("data")).__name__ if isinstance(data, dict) else type(data).__name__,
                             )
 
                         inc, skp = upsert_cde_conditional_list_batch(db, records, is_sync=0)

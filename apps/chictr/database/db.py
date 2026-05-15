@@ -63,8 +63,7 @@ def create_ctr_trials_table(db: SQLiteClient, logger: logging.Logger) -> None:
         for index_name, index_sql in [
             (
                 "idx_ctr_trials_registration_number",
-                "CREATE INDEX IF NOT EXISTS idx_ctr_trials_registration_number "
-                "ON ctr_trials(registration_number)",
+                "CREATE INDEX IF NOT EXISTS idx_ctr_trials_registration_number ON ctr_trials(registration_number)",
             ),
             (
                 "idx_ctr_trials_is_download",
@@ -244,8 +243,7 @@ def create_ctr_trials_details_table(db: SQLiteClient, logger: logging.Logger) ->
         ),
         (
             "idx_ctr_trials_details_is_parsed",
-            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_details_is_parsed "
-            "ON ctr_trials_details(is_parsed)",
+            "CREATE INDEX IF NOT EXISTS idx_ctr_trials_details_is_parsed ON ctr_trials_details(is_parsed)",
         ),
     ]:
         try:
@@ -526,9 +524,7 @@ def create_ctr_trials_change_details_table(db: SQLiteClient, logger: logging.Log
     table_exists_after = db.table_exists(table_name)
     if table_exists_after:
         try:
-            db.execute_and_commit(
-                'DROP INDEX IF EXISTS "idx_ctr_trials_change_details_reg_no_refresh"'
-            )
+            db.execute_and_commit('DROP INDEX IF EXISTS "idx_ctr_trials_change_details_reg_no_refresh"')
         except Exception as e:  # noqa: BLE001
             logger.debug("  删除旧复合索引: %s", e)
         unique_pair_sql = (

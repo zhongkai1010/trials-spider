@@ -224,12 +224,12 @@ def collapse_whitespace(text: str) -> str:
 # clean_name 收尾：问号/冒号/分号/直引与弯引/带圈数字等（半角与全角常见形）
 _CLEAN_NAME_SPECIAL_SYMBOLS_RE = re.compile(
     "["
-    "\u003f\uFF1F"  # ? ？
-    "\u003a\uFF1A"  # : ：
-    "\u003b\uFF1B"  # ; ；
-    "\u0022\u201C\u201D\u301D\u301E\uFF02"  # " "" ''
-    "\u0027\u2018\u2019\uFF07\u201B"  # ' ‘ ’
-    "\u2460-\u2473\u24EA"  # ①–⑳ ⓪
+    "\u003f\uff1f"  # ? ？
+    "\u003a\uff1a"  # : ：
+    "\u003b\uff1b"  # ; ；
+    "\u0022\u201c\u201d\u301d\u301e\uff02"  # " "" ''
+    "\u0027\u2018\u2019\uff07\u201b"  # ' ‘ ’
+    "\u2460-\u2473\u24ea"  # ①–⑳ ⓪
     "]"
 )
 

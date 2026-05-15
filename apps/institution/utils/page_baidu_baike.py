@@ -67,4 +67,3 @@ def get_matched_name_from_page(
 
     logger.debug(" 百度百科未能解析到有效标题")
     return None
-

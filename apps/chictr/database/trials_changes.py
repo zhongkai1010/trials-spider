@@ -5,9 +5,7 @@ from typing import List
 from common.database import SQLiteClient
 
 
-def ctr_trials_change_exists(
-    db: SQLiteClient, registration_number: str, version_time: str
-) -> bool:
+def ctr_trials_change_exists(db: SQLiteClient, registration_number: str, version_time: str) -> bool:
     """检查 (registration_number, version_time) 是否已存在。"""
     if not (registration_number or "").strip():
         return True

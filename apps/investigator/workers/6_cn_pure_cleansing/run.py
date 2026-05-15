@@ -175,10 +175,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
             pbar_list_split.append(
                 create_tqdm(
                     total=(end - start + 1),
-                    desc=(
-                        f"[{worker_config.name}] 步骤4.{pass_idx}{spec.log_label}"
-                        f"线程{idx + 1}({start}-{end})"
-                    ),
+                    desc=(f"[{worker_config.name}] 步骤4.{pass_idx}{spec.log_label}线程{idx + 1}({start}-{end})"),
                     unit="条",
                     ncols=120,
                     leave=True,

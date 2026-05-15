@@ -88,9 +88,7 @@ def task(
                 pbar.update(1)
                 continue
 
-            province, city, district = parse_address_with_region_json(
-                study_leader_address or "", region_data
-            )
+            province, city, district = parse_address_with_region_json(study_leader_address or "", region_data)
             province = province or ""
             city = city or ""
             district = district or ""

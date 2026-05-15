@@ -89,8 +89,7 @@ def task(
                             city = c_a if (c_a and c_a.strip()) else city
                             district = d_a if (d_a and d_a.strip()) else district
                             logger.debug(
-                                "  使用 address 解析成功: "
-                                "registration_number=%s, province=%s, city=%s, district=%s",
+                                "  使用 address 解析成功: registration_number=%s, province=%s, city=%s, district=%s",
                                 registration_number,
                                 p_a,
                                 c_a,

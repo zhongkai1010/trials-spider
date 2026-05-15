@@ -1,4 +1,5 @@
 """NMPA 临床试验默示许可 worker 单独运行入口。"""
+
 from pathlib import Path
 
 from common.worker import worker_main

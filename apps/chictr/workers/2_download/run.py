@@ -32,9 +32,7 @@ def _get_undownloaded_count(db: SQLiteClient) -> int:
     return int(row[0])
 
 
-def _run(
-    section: str, config: ConfigParser, logger: logging.Logger
-) -> Dict[str, bool | int]:
+def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, bool | int]:
     """ChiCTR 详情页下载主流程。"""
 
     # region 步骤1: 加载配置和初始化

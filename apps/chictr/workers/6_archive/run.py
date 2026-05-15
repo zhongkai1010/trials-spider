@@ -142,6 +142,7 @@ def _run(
     # region 步骤5: 将 ctr_trials_details 全部数据 is_parsed 置为 0
 
     logger.info("步骤5: 将 ctr_trials_details 全部记录 is_parsed 置为 0")
+
     def _int(v: Union[int, List[Dict[str, str]]], default: int = 0) -> int:
         return int(v) if isinstance(v, int) else default
 

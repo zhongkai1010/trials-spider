@@ -137,4 +137,3 @@ def task_region_xzqh_mca(
     """步骤5：同步 ``region_xzqh_mca`` -> MySQL 同名表。"""
     logger.debug("  [步骤5] 待处理行数=%d", pending)
     return _sync_one_table(pending, "region_xzqh_mca", "region_xzqh_mca", cfg, logger, pbar_desc)
-

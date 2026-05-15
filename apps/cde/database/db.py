@@ -45,9 +45,7 @@ def create_cde_accept_table(db: SQLiteClient, logger: logging.Logger) -> None:
     except Exception as e:  # noqa: BLE001
         logger.debug("  索引 uq_cde_accept_acceptid_code 已存在或创建跳过: %s", e)
     try:
-        db.execute_and_commit(
-            "CREATE INDEX IF NOT EXISTS idx_cde_accept_accept_id ON cde_accept(accept_id)"
-        )
+        db.execute_and_commit("CREATE INDEX IF NOT EXISTS idx_cde_accept_accept_id ON cde_accept(accept_id)")
         logger.info("  索引 idx_cde_accept_accept_id 创建成功")
     except Exception as e:  # noqa: BLE001
         logger.debug("  索引 idx_cde_accept_accept_id 已存在或创建跳过: %s", e)
@@ -84,13 +82,11 @@ def create_cde_accept_review_table(db: SQLiteClient, logger: logging.Logger) -> 
     review_indexes: list[tuple[str, str]] = [
         (
             "uq_cde_accept_review_acceptid_code",
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_accept_review_acceptid_code "
-            "ON cde_accept_review(acceptid_code)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_accept_review_acceptid_code ON cde_accept_review(acceptid_code)",
         ),
         (
             "idx_cde_accept_review_accept_id",
-            "CREATE INDEX IF NOT EXISTS idx_cde_accept_review_accept_id "
-            "ON cde_accept_review(accept_id)",
+            "CREATE INDEX IF NOT EXISTS idx_cde_accept_review_accept_id ON cde_accept_review(accept_id)",
         ),
         (
             "idx_cde_accept_review_drug_name",
@@ -190,8 +186,7 @@ def create_cde_review_new_table(db: SQLiteClient, logger: logging.Logger) -> Non
     review_new_indexes = [
         (
             "uq_cde_review_new_accept_id",
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_new_accept_id "
-            "ON cde_review_new(accept_id)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_new_accept_id ON cde_review_new(accept_id)",
         ),
         (
             "idx_cde_review_new_publicity_type",
@@ -286,8 +281,7 @@ def create_cde_review_supplement_table(db: SQLiteClient, logger: logging.Logger)
     supplement_indexes = [
         (
             "uq_cde_review_supplement_accept_id",
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_supplement_accept_id "
-            "ON cde_review_supplement(accept_id)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_supplement_accept_id ON cde_review_supplement(accept_id)",
         ),
         (
             "idx_cde_review_supplement_publicity_type",
@@ -420,13 +414,11 @@ def create_cde_review_direct_table(db: SQLiteClient, logger: logging.Logger) -> 
     direct_indexes = [
         (
             "uq_cde_review_direct_accept_id",
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_direct_accept_id "
-            "ON cde_review_direct(accept_id)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_cde_review_direct_accept_id ON cde_review_direct(accept_id)",
         ),
         (
             "idx_cde_review_direct_publicity_type",
-            "CREATE INDEX IF NOT EXISTS idx_cde_review_direct_publicity_type "
-            "ON cde_review_direct(publicity_type)",
+            "CREATE INDEX IF NOT EXISTS idx_cde_review_direct_publicity_type ON cde_review_direct(publicity_type)",
         ),
         (
             "idx_cde_review_direct_drug_name",
@@ -438,8 +430,7 @@ def create_cde_review_direct_table(db: SQLiteClient, logger: logging.Logger) -> 
         ),
         (
             "idx_cde_review_direct_acceptance_date",
-            "CREATE INDEX IF NOT EXISTS idx_cde_review_direct_acceptance_date "
-            "ON cde_review_direct(acceptance_date)",
+            "CREATE INDEX IF NOT EXISTS idx_cde_review_direct_acceptance_date ON cde_review_direct(acceptance_date)",
         ),
         (
             "idx_cde_review_direct_is_sync",
@@ -511,8 +502,7 @@ def create_cde_communication_table(db: SQLiteClient, logger: logging.Logger) -> 
         ),
         (
             "idx_cde_communication_applicant_unit",
-            "CREATE INDEX IF NOT EXISTS idx_cde_communication_applicant_unit "
-            "ON cde_communication(applicant_unit)",
+            "CREATE INDEX IF NOT EXISTS idx_cde_communication_applicant_unit ON cde_communication(applicant_unit)",
         ),
         (
             "idx_cde_communication_meeting_type",
@@ -1164,9 +1154,7 @@ def create_cde_material_certificate_table(db: SQLiteClient, logger: logging.Logg
         logger.info("  表 cde_material_certificate 已存在")
     else:
         logger.info("  表 cde_material_certificate 不存在，将创建")
-        table_created = db.initialize_table(
-            create_sql, "cde_material_certificate", if_not_exists=True
-        )
+        table_created = db.initialize_table(create_sql, "cde_material_certificate", if_not_exists=True)
         logger.info("  表 cde_material_certificate %s", "创建成功" if table_created else "已存在，跳过创建")
 
     for drop_sql in ("DROP INDEX IF EXISTS idx_cde_material_certificate_registration_number",):
@@ -1188,8 +1176,7 @@ def create_cde_material_certificate_table(db: SQLiteClient, logger: logging.Logg
         ),
         (
             "idx_cde_material_certificate_province",
-            "CREATE INDEX IF NOT EXISTS idx_cde_material_certificate_province "
-            "ON cde_material_certificate(province)",
+            "CREATE INDEX IF NOT EXISTS idx_cde_material_certificate_province ON cde_material_certificate(province)",
         ),
         (
             "uq_cde_material_certificate_registration_number",

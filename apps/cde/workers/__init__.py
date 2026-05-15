@@ -71,15 +71,11 @@ accept, accept_run = _import_worker_first("accept", "1_accept", "1_accepted")
 sys.modules["workers.accepted"] = accept
 accepted, accepted_run = accept, accept_run
 
-accept_review, accept_review_run = _import_worker_first(
-    "accept_review", "2_accept_review", "2_review"
-)
+accept_review, accept_review_run = _import_worker_first("accept_review", "2_accept_review", "2_review")
 sys.modules["workers.review"] = accept_review
 review, review_run = accept_review, accept_review_run
 
-review_new, review_new_run = _import_worker_first(
-    "review_new", "3_review_new", "3_publicity_new"
-)
+review_new, review_new_run = _import_worker_first("review_new", "3_review_new", "3_publicity_new")
 sys.modules["workers.publicity_new"] = review_new
 publicity_new, publicity_new_run = review_new, review_new_run
 
@@ -89,9 +85,7 @@ review_supplement, review_supplement_run = _import_worker_first(
 sys.modules["workers.publicity_supplement"] = review_supplement
 publicity_supplement, publicity_supplement_run = review_supplement, review_supplement_run
 
-review_direct, review_direct_run = _import_worker_first(
-    "review_direct", "5_review_direct", "5_publicity_direct"
-)
+review_direct, review_direct_run = _import_worker_first("review_direct", "5_review_direct", "5_publicity_direct")
 sys.modules["workers.publicity_direct"] = review_direct
 publicity_direct, publicity_direct_run = review_direct, review_direct_run
 
@@ -103,9 +97,7 @@ breakthrough, breakthrough_run = _import_worker("breakthrough", "8_breakthrough"
 problem, problem_run = _import_worker("problem", "9_problem")
 default, default_run = _import_worker("default", "10_default")
 market, market_run = _import_worker_first("market", "11_market", "10_market")
-material_api, material_api_run = _import_worker_first(
-    "material_api", "12_material_api", "11_material_api"
-)
+material_api, material_api_run = _import_worker_first("material_api", "12_material_api", "11_material_api")
 material_certificate, material_certificate_run = _import_worker_first(
     "material_certificate",
     "13_material_certificate",
@@ -123,9 +115,7 @@ material_package, material_package_run = _import_worker_first(
 )
 sys.modules["workers.material_packaging"] = material_package
 material_packaging, material_packaging_run = material_package, material_package_run
-chemical_drug, chemical_drug_run = _import_worker_first(
-    "chemical_drug", "15_chemical_drug", "15_drug", "14_drug"
-)
+chemical_drug, chemical_drug_run = _import_worker_first("chemical_drug", "15_chemical_drug", "15_drug", "14_drug")
 sys.modules["workers.drug"] = chemical_drug
 drug, drug_run = chemical_drug, chemical_drug_run
 conditional, conditional_run = _import_worker("conditional", "16_conditional")

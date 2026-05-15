@@ -24,6 +24,7 @@ from common.browser import (
 
 # endregion
 
+
 # region CDP 与会话内 Page 挂钩
 def _attach_chromium_cdp_to_page(
     page: Page,
@@ -63,7 +64,9 @@ def _register_chromium_cdp_on_each_page(
 
     context.on("page", _on_page)
 
+
 # endregion
+
 
 # region 对外 API
 def create_browser(playwright: Playwright, browser_config: BrowserConfig) -> Browser:
@@ -117,6 +120,7 @@ def create_browser_page(context: BrowserContext) -> Page:
     # 文档请求头（Accept / Sec-Fetch-* 等）
     page.set_extra_http_headers(DEFAULT_PAGE_HEADERS)
     return page
+
 
 # endregion
 

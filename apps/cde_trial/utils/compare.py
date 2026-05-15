@@ -22,9 +22,7 @@ from utils.file import list_html_paths_recursive_sorted, parse_dir_html, stem_to
 COMPARE_ZIP_DATE_STEM_PATTERN = re.compile(r"^\d{8}$")
 
 
-def load_done_compare_pairs_from_status(
-    status_path: Path, logger: logging.Logger
-) -> Tuple[bool, Set[Tuple[str, str]]]:
+def load_done_compare_pairs_from_status(status_path: Path, logger: logging.Logger) -> Tuple[bool, Set[Tuple[str, str]]]:
     """读取 status.json 中 `compare` 字段，得到已完成的 (较新日期, 较旧日期) 对集合。
 
     复用 common.file.read_status_pairs 读取列表，再校验 8 位日期格式。
@@ -135,9 +133,7 @@ def extract_zip_archive_to_dir(zip_path: Path, dest_dir: Path, logger: logging.L
     return True
 
 
-def remove_compare_extract_directories(
-    main_dir: Path, compare_dir: Path, logger: logging.Logger
-) -> None:
+def remove_compare_extract_directories(main_dir: Path, compare_dir: Path, logger: logging.Logger) -> None:
     """删除解压产生的主目录与对比目录（忽略不存在或删除错误）。
 
     Args:
@@ -156,9 +152,7 @@ def list_compare_main_html_files(main_dir: Path) -> List[Path]:
     return list_html_paths_recursive_sorted(main_dir)
 
 
-def append_compare_pair_to_cde_status(
-    status_path: Path, newer: str, older: str, logger: logging.Logger
-) -> bool:
+def append_compare_pair_to_cde_status(status_path: Path, newer: str, older: str, logger: logging.Logger) -> bool:
     """将一对已完成的比对日期追加写入 status.json 的 compare 列表（去重）。
 
     Args:
@@ -414,6 +408,43 @@ def build_change_log_row_db_compare(
     return row
 
 
+def _registration_number_text(value: Any) -> str:
+    """页面解析得到的登记号文本，去首尾空白；无效输入视为空串。"""
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _page_registration_numbers_align_with_expected(
+    expected_reg_no: str,
+    old_data: Dict[str, Any],
+    new_data: Dict[str, Any],
+) -> Tuple[bool, str]:
+    """校验两侧页面中的登记号非空、彼此一致，且与预期注册号一致（大小写不敏感）。
+
+    Returns:
+        (是否通过校验, 未通过时的简短说明，供日志使用)。
+    """
+    exp = _registration_number_text(expected_reg_no).casefold()
+    raw_old = old_data.get("registration_number")
+    raw_new = new_data.get("registration_number")
+    old_v = _registration_number_text(raw_old).casefold()
+    new_v = _registration_number_text(raw_new).casefold()
+    if not exp:
+        return False, "预期注册号为空"
+    if not old_v and not new_v:
+        return False, "两侧页面登记号均为空"
+    if not old_v:
+        return False, f"源侧页面登记号为空(raw={raw_old!r})"
+    if not new_v:
+        return False, f"对比侧页面登记号为空(raw={raw_new!r})"
+    if old_v != new_v:
+        return False, f"两侧页面登记号互不一致(源={raw_old!r}, 对比={raw_new!r})"
+    if old_v != exp:
+        return False, f"页面登记号与预期不一致(页面={raw_old!r}, 预期={expected_reg_no!r})"
+    return True, ""
+
+
 def compare_single_file_to_row(
     reg_no: str,
     source_stem: str,
@@ -426,8 +457,11 @@ def compare_single_file_to_row(
 ) -> Tuple[bool, Optional[Dict[str, Any]], str]:
     """比较单个文件，仅返回有差异时的行数据，不写入数据库。
 
-    Returns:
-        (是否成功, 有差异时的行数据（否则为 None）, 错误信息)
+     若页面解析出的登记号与预期注册号不一致，或两侧页面登记号互不一致，则视为无效比对并跳过
+    （返回成功但 row 为 None，不产生变更日志行）。
+
+     Returns:
+         (是否成功, 有差异时的行数据（否则为 None）, 错误信息)
     """
     source_file_path = source_dir / f"{source_stem}.html"
     compare_file_path = compare_dir / f"{compare_stem}.html"
@@ -442,6 +476,11 @@ def compare_single_file_to_row(
         if old_data is None or new_data is None:
             logger.warning("    解析失败: %s", reg_no)
             return False, None, "解析失败"
+
+        ok_reg, reg_msg = _page_registration_numbers_align_with_expected(reg_no, old_data, new_data)
+        if not ok_reg:
+            logger.warning("    登记号校验未通过，跳过比对: %s — %s", reg_no, reg_msg)
+            return True, None, ""
 
         if not has_diff(old_data, new_data):
             logger.debug("    无差异: %s", reg_no)

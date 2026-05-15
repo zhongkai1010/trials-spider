@@ -207,8 +207,7 @@ def open_batch_tabs(
 
     with ThreadPoolExecutor(max_workers=len(pages_with_rows)) as executor:
         futures = {
-            executor.submit(_wait_networkidle, page, page_timeout_ms): (_row, page)
-            for _row, page in pages_with_rows
+            executor.submit(_wait_networkidle, page, page_timeout_ms): (_row, page) for _row, page in pages_with_rows
         }
         for future in as_completed(futures):
             try:

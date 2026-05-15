@@ -66,9 +66,7 @@ def open_url_and_wait_new_task_list(
 
     logger.info("  正在加载页面并监听 getNewTaskList 首次响应...")
     # 须在 goto 前挂监听，否则漏首包
-    with page.expect_response(
-        NEW_TASK_LIST_API, timeout=timeout_ms
-    ) as first_response_info:
+    with page.expect_response(NEW_TASK_LIST_API, timeout=timeout_ms) as first_response_info:
         page.goto(url, timeout=timeout_ms)
 
     response = first_response_info.value
@@ -350,9 +348,7 @@ def _iter_review_task_queries(
             review_task_class = task_cls_base
 
         # 化药且选项值为 ANDA
-        if (
-            pub_text == PUBLIC_TYPE_TEXT_HUAYAO and task_option["value"] == REVIEW_TASK_VALUE_ANDA
-        ):
+        if pub_text == PUBLIC_TYPE_TEXT_HUAYAO and task_option["value"] == REVIEW_TASK_VALUE_ANDA:
             # 页面出现 #andatagNewReport 细分，需逐选项点查询
             for andatag_opt in get_andatag_new_report_options(content):
                 set_andatag_new_report_option(content, andatag_opt, logger)

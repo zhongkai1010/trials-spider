@@ -167,4 +167,3 @@ def parse_standard_rows_from_xlsx(
         logger.info("-" * 60)
     return rows, 0
     # endregion
-

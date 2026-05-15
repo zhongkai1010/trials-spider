@@ -41,9 +41,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     if not target_url:
         logger.warning("  target_url 未配置，跳过列表抓取")
         logger.info("  仅执行详情补全（多线程，is_downloaded=0）")
-        detail_stats = run_market_drug_details_only_parallel(
-            worker_config, logger, thread_count=thread_count
-        )
+        detail_stats = run_market_drug_details_only_parallel(worker_config, logger, thread_count=thread_count)
         logger.info("步骤5: 汇总结果")
         logger.info(
             "  详情: 成功 %d, 失败 %d",
@@ -81,9 +79,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
         logger.info("  没有需要处理的列表页，跳过步骤3、步骤4")
         logger.info("-" * 60)
         logger.info("  仅执行详情补全（多线程，is_downloaded=0）")
-        detail_stats = run_market_drug_details_only_parallel(
-            worker_config, logger, thread_count=thread_count
-        )
+        detail_stats = run_market_drug_details_only_parallel(worker_config, logger, thread_count=thread_count)
         logger.info("-" * 60)
         logger.info("步骤5: 汇总结果")
         logger.info("  列表: 无新增抓取")

@@ -21,9 +21,7 @@ WHERE name_zh = ?
 """
 
 
-def upsert_region_country_code_many(
-    db: SQLiteClient, rows: List[Dict[str, Any]]
-) -> Tuple[int, int]:
+def upsert_region_country_code_many(db: SQLiteClient, rows: List[Dict[str, Any]]) -> Tuple[int, int]:
     """按中文简称（name_zh）唯一：已存在则更新，不存在则新增。
 
     Args:

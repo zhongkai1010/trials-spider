@@ -126,4 +126,3 @@ def task_cde_trials_sponsors(
     """步骤6：同步 ``cde_trials_sponsors`` -> MySQL ``cde_trial_sponsor``。"""
     logger.debug("  [步骤6] 待处理行数=%d", pending)
     return _sync_one_table(pending, "cde_trials_sponsors", "cde_trial_sponsor", cfg, logger, pbar_desc)
-

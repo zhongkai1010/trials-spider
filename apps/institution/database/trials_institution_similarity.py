@@ -139,4 +139,3 @@ def clear_trials_institution_similarity(db: SQLiteClient) -> int:
         return int(rows[0].get("n") or 0) if rows else 0
     except (TypeError, ValueError, KeyError):
         return 0
-

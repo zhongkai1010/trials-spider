@@ -199,4 +199,3 @@ def export_standard_institutions_by_province_xlsx(
 
     wb.save(str(output_path))
     # endregion
-

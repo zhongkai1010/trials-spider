@@ -132,4 +132,3 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
 def run(section: str, config: ConfigParser, logger: Optional[logging.Logger] = None) -> Dict[str, Any]:
     """run 入口，供 ``worker_mian_run`` / ``worker_main`` 调用。"""
     return worker_run(section, config, run_func=_run, logger=logger)
-

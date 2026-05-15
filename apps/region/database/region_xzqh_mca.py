@@ -117,4 +117,3 @@ def get_postal_code_for_district(
     if not rows:
         return ""
     return (rows[0].get("postal_code") or "").strip()
-

@@ -80,9 +80,7 @@ def _run(
             pbar_list.append(
                 create_tqdm(
                     total=(end - start + 1),
-                    desc=(
-                        f"[{worker_config.name}] 步骤4 线程{idx + 1}({start}-{end})"
-                    ),
+                    desc=(f"[{worker_config.name}] 步骤4 线程{idx + 1}({start}-{end})"),
                     unit="条",
                     ncols=120,
                     leave=True,
@@ -121,9 +119,7 @@ def _run(
                         )
                     except Exception as e:  # noqa: BLE001
                         error += 1
-                        logger.error(
-                            "  切片[%d-%d] 执行失败: %s", start, end, e, exc_info=True
-                        )
+                        logger.error("  切片[%d-%d] 执行失败: %s", start, end, e, exc_info=True)
         finally:
             for pbar in pbar_list:
                 pbar.close()

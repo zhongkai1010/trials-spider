@@ -65,18 +65,21 @@ class AcceptReviewConfig(CDEWorkerThreadedConfig):
 @dataclass
 class ReviewNewConfig(CDEWorkerConfigBase):
     """新报品种公示配置 ``[review_new]``（worker 目录 ``3_review_new``）。"""
+
     pass
 
 
 @dataclass
 class ReviewSupplementConfig(CDEWorkerConfigBase):
     """补充申请公示配置 ``[review_supplement]``（worker 目录 ``4_review_supplement``）。"""
+
     pass
 
 
 @dataclass
 class ReviewDirectConfig(CDEWorkerConfigBase):
     """直接审批公示配置 ``[review_direct]``（worker 目录 ``5_review_direct``）。"""
+
     pass
 
 

@@ -82,9 +82,7 @@ def load_accept_config(
     return cfg
 
 
-def load_accept_review_config(
-    config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> AcceptReviewConfig:
+def load_accept_review_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> AcceptReviewConfig:
     """加载 ``[accept_review]`` + [cde] + [browser] + [database] 配置（worker ``2_accept_review``）。"""
     cde_common_cfg = load_cde_common_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
@@ -119,9 +117,7 @@ def load_accept_review_config(
     return cfg
 
 
-def load_review_new_config(
-    config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> ReviewNewConfig:
+def load_review_new_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ReviewNewConfig:
     """加载 ``[review_new]`` + [cde] + [browser] + [database] 配置（worker ``3_review_new``）。"""
     cde_common_cfg = load_cde_common_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
@@ -173,9 +169,7 @@ def load_review_supplement_config(
     )
 
 
-def load_review_direct_config(
-    config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> ReviewDirectConfig:
+def load_review_direct_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ReviewDirectConfig:
     """加载 ``[review_direct]`` + [cde] + [browser] + [database] 配置（worker ``5_review_direct``）。"""
     cde_common_cfg = load_cde_common_config(config, logger)
     browser_cfg = load_browser_config(config, logger)
@@ -458,9 +452,7 @@ load_material_excipient_config = load_material_certificate_config
 load_material_packaging_config = load_material_package_config
 
 
-def load_chemical_drug_config(
-    config: ConfigParser, logger: Optional[logging.Logger] = None
-) -> ChemicalDrugConfig:
+def load_chemical_drug_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> ChemicalDrugConfig:
     """加载 [chemical_drug] + [cde] + [browser] + [database] 配置（worker ``15_chemical_drug``）。"""
     cde_common_cfg = load_cde_common_config(config, logger)
     browser_cfg = load_browser_config(config, logger)

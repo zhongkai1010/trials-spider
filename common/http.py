@@ -135,9 +135,7 @@ def _request(
     raise requests.RequestException(error_msg)
 
 
-def _parse_response_json(
-    response: requests.Response, url: str, logger: logging.Logger
-) -> Dict[str, Any]:
+def _parse_response_json(response: requests.Response, url: str, logger: logging.Logger) -> Dict[str, Any]:
     """解析 Response 为 JSON 字典。"""
     content_type = response.headers.get("Content-Type", "")
 

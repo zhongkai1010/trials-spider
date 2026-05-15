@@ -43,7 +43,6 @@ def task(
 
     try:
         with closing(SQLiteClient(geocoder_config.database_path, geocoder_config)) as db:
-
             # 创建进度条（勿使用 tqdm[...] 下标写法, 在部分 Python/tqdm 版本会报 not subscriptable）
             pbar = create_tqdm(
                 total=total_count,

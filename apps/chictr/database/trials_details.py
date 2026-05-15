@@ -128,8 +128,7 @@ def insert_or_replace_ctr_trials_details(db: SQLiteClient, data: dict) -> bool:
     cols = ", ".join(["registration_number"] + _CTR_TRIALS_DETAILS_FIELDS + ["is_parsed", "created_at", "updated_at"])
     ph = ", ".join(["?"] * (len(_CTR_TRIALS_DETAILS_FIELDS) + 1)) + ", 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP"
     cur = db.execute(
-        f"INSERT INTO ctr_trials_details ({cols}) VALUES ({ph}) "
-        "ON CONFLICT(registration_number) DO NOTHING",
+        f"INSERT INTO ctr_trials_details ({cols}) VALUES ({ph}) ON CONFLICT(registration_number) DO NOTHING",
         (registration_number,) + tuple(field_values),
     )
     db.commit()

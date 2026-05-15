@@ -132,9 +132,7 @@ def task(
                                 this_page,
                                 data.get("code"),
                                 (str(data.get("msg", ""))[:80] if isinstance(data, dict) else ""),
-                                type(data.get("data")).__name__
-                                if isinstance(data, dict)
-                                else type(data).__name__,
+                                type(data.get("data")).__name__ if isinstance(data, dict) else type(data).__name__,
                             )
                         before_ins, before_skp = inserted, skipped
                         for record in records:

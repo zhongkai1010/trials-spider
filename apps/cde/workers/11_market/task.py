@@ -74,9 +74,7 @@ def _run_market_drug_detail_batch(
                         url = postmarket_detail_url(code)
                         try:
                             page.goto(url, timeout=timeout_ms)
-                            payload = scrape_postmarket_detail_fields(
-                                page, timeout_ms=timeout_ms, logger=logger
-                            )
+                            payload = scrape_postmarket_detail_fields(page, timeout_ms=timeout_ms, logger=logger)
                             update_cde_market_drug_from_detail(db, code, payload)
                             detail_ok += 1
                         except Exception as exc:  # noqa: BLE001

@@ -78,4 +78,3 @@ def update_cn_pure_name_address(
         """,
         (province, city, district, record_id),
     )
-

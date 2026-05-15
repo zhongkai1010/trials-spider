@@ -22,6 +22,8 @@ from pathlib import Path
 
 from apps.cde_trial.database.db import (
     create_cde_trials_change_logs_table,
+    create_cde_trials_drug_table,
+    create_cde_trials_ethics_table,
     create_cde_trials_institutions_table,
     create_cde_trials_investigators_table,
     create_cde_trials_sponsors_table,
@@ -66,6 +68,8 @@ def main():
         create_cde_trials_institutions_table,
         create_cde_trials_investigators_table,
         create_cde_trials_sponsors_table,
+        create_cde_trials_drug_table,
+        create_cde_trials_ethics_table,
     ]
     logger.info("  初始化数据库表结构")
     run_with_database(config, table_creators, logger)
