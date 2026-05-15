@@ -13,9 +13,11 @@ compare 仍先于 parser 运行，逻辑名与 `from workers.<name> import run` 
 5. institution（机构数据提取）
 6. investigator（研究者数据提取）
 7. sponsor（申办方数据提取）
-8. archive（数据归档）
-9. unregister（注销记录检测）
-10. compare（数据比较）
+8. drug（试验药物提取）
+9. ethics（伦理委员会信息提取）
+10. archive（数据归档）
+11. unregister（注销记录检测）
+12. compare（数据比较）
 """
 
 import sys
@@ -31,9 +33,11 @@ _WORKER_MAP = {
     "institution": "5_institution",
     "investigator": "6_investigator",
     "sponsor": "7_sponsor",
-    "archive": "8_archive",
-    "unregister": "9_unregister",
-    "compare": "10_compare",
+    "drug": "8_drug",
+    "ethics": "9_ethics",
+    "archive": "10_archive",
+    "unregister": "11_unregister",
+    "compare": "12_compare",
 }
 
 
@@ -77,8 +81,8 @@ update, update_run = _import_worker("update", "2_update")
 # 3. erratum（勘误 / 错误处理，占位）
 erratum, erratum_run = _import_worker("erratum", "3_erratum")
 
-# 4. compare（数据比较；子目录为 10_compare）
-compare, compare_run = _import_worker("compare", "10_compare")
+# 4. compare（数据比较；子目录为 12_compare）
+compare, compare_run = _import_worker("compare", "12_compare")
 
 # 5. parser（数据解析）
 parser, parser_run = _import_worker("parser", "4_parser")
@@ -92,11 +96,17 @@ investigator, investigator_run = _import_worker("investigator", "6_investigator"
 # 8. sponsor（申办方数据提取）
 sponsor, sponsor_run = _import_worker("sponsor", "7_sponsor")
 
-# 9. archive（数据归档）
-archive, archive_run = _import_worker("archive", "8_archive")
+# 8. drug（试验药物提取）
+drug, drug_run = _import_worker("drug", "8_drug")
 
-# 10. unregister（注销记录检测）
-unregister, unregister_run = _import_worker("unregister", "9_unregister")
+# 9. ethics（伦理委员会信息提取）
+ethics, ethics_run = _import_worker("ethics", "9_ethics")
+
+# 10. archive（数据归档）
+archive, archive_run = _import_worker("archive", "10_archive")
+
+# 11. unregister（注销记录检测）
+unregister, unregister_run = _import_worker("unregister", "11_unregister")
 
 __all__ = [
     "scraper",
@@ -107,6 +117,8 @@ __all__ = [
     "institution",
     "investigator",
     "sponsor",
+    "drug",
+    "ethics",
     "archive",
     "unregister",
     "scraper_run",
@@ -117,6 +129,8 @@ __all__ = [
     "institution_run",
     "investigator_run",
     "sponsor_run",
+    "drug_run",
+    "ethics_run",
     "archive_run",
     "unregister_run",
 ]

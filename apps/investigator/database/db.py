@@ -23,28 +23,28 @@ def create_trials_investigator_names_table(db: SQLiteClient, logger: logging.Log
 
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS trials_investigator_names (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        clean_name TEXT,
-        institution_name TEXT,
-        institution_clean_name TEXT,
-        degree TEXT,
-        title TEXT,
-        phone TEXT,
-        email TEXT,
-        specialty_name TEXT,
-        category TEXT,
-        source TEXT,
-        third_party_id TEXT,
-        country TEXT,
-        province TEXT,
-        city TEXT,
-        district TEXT,
-        address TEXT,
-        is_manual INTEGER NOT NULL DEFAULT 0,
-        is_sync INTEGER NOT NULL DEFAULT 0,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        id INTEGER PRIMARY KEY AUTOINCREMENT,        -- 主键ID
+        name TEXT NOT NULL,                           -- 研究者姓名
+        clean_name TEXT,                              -- 清洗后姓名
+        institution_name TEXT,                        -- 机构名称
+        institution_clean_name TEXT,                  -- 清洗后机构名称
+        degree TEXT,                                  -- 学位
+        title TEXT,                                   -- 职称
+        phone TEXT,                                   -- 电话
+        email TEXT,                                   -- 邮箱
+        specialty_name TEXT,                          -- 专业名称
+        category TEXT,                                -- 分类
+        source TEXT,                                  -- 来源
+        third_party_id TEXT,                          -- 第三方ID
+        country TEXT,                                 -- 国家
+        province TEXT,                                -- 省
+        city TEXT,                                    -- 市
+        district TEXT,                                -- 区
+        address TEXT,                                 -- 详细地址
+        is_manual INTEGER NOT NULL DEFAULT 0,         -- 是否手动录入
+        is_sync INTEGER NOT NULL DEFAULT 0,           -- 是否已同步
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- 创建时间
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- 更新时间
         UNIQUE (name, institution_name, source, third_party_id)
     )
     """
@@ -103,26 +103,26 @@ def create_trials_standard_investigators_table(db: SQLiteClient, logger: logging
 
     create_table_sql = """
     CREATE TABLE IF NOT EXISTS trials_standard_investigators (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        clean_name TEXT,
-        institution_name TEXT,
-        institution_clean_name TEXT,
-        degree TEXT,
-        title TEXT,
-        phone TEXT,
-        email TEXT,
-        specialty_name TEXT,
-        aliases TEXT,
-        country TEXT,
-        province TEXT,
-        city TEXT,
-        district TEXT,
-        address TEXT,
-        is_manual INTEGER NOT NULL DEFAULT 0,
-        is_sync INTEGER NOT NULL DEFAULT 0,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        id INTEGER PRIMARY KEY AUTOINCREMENT,        -- 主键ID
+        name TEXT NOT NULL,                           -- 研究者姓名
+        clean_name TEXT,                              -- 清洗后姓名
+        institution_name TEXT,                        -- 机构名称
+        institution_clean_name TEXT,                  -- 清洗后机构名称
+        degree TEXT,                                  -- 学位
+        title TEXT,                                   -- 职称
+        phone TEXT,                                   -- 电话
+        email TEXT,                                   -- 邮箱
+        specialty_name TEXT,                          -- 专业名称
+        aliases TEXT,                                 -- 别名列表
+        country TEXT,                                 -- 国家
+        province TEXT,                                -- 省
+        city TEXT,                                    -- 市
+        district TEXT,                                -- 区
+        address TEXT,                                 -- 详细地址
+        is_manual INTEGER NOT NULL DEFAULT 0,         -- 是否手动录入
+        is_sync INTEGER NOT NULL DEFAULT 0,           -- 是否已同步
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- 创建时间
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- 更新时间
         UNIQUE (name, institution_name)
     )
     """

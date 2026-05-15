@@ -85,6 +85,24 @@ class SponsorConfig(DatabaseConfig):
 
 
 @dataclass
+class DrugConfig(DatabaseConfig):
+    """试验药物提取配置 [drug]，聚合数据库配置。"""
+
+    name: str = ""
+    thread_count: int = 1
+    batch_size: int = 100
+
+
+@dataclass
+class EthicsConfig(DatabaseConfig):
+    """伦理委员会信息提取配置 [ethics]，聚合数据库配置。"""
+
+    name: str = ""
+    thread_count: int = 1
+    batch_size: int = 100
+
+
+@dataclass
 class CheckConfig(CDEConfig):
     """文件完整性检查配置 [check]，聚合 [cde]。检查目录与记录文件使用 [cde] 的 save_dir、status_file。"""
 

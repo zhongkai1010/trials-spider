@@ -73,7 +73,7 @@ target-version = "py39"
 select = ["E", "F", "I"]  # pycodestyle errors, pyflakes, isort
 
 [tool.ruff.lint.isort]
-known-first-party = ["apps", "common", "constants", "database", "playwright", "run", "task", "utils", "workers"]
+known-first-party = ["apps", "common", "constants", "database", "utils", "workers"]
 force-single-line = false
 combine-as-imports = true
 split-on-trailing-comma = true

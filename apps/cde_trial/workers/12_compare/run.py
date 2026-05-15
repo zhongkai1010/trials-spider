@@ -1,4 +1,4 @@
-"""CDE 10_compare run 模块
+"""CDE 12_compare run 模块
 
 从 [cde] save_dir 读取 status.json 中已记录的日期对，再扫描 save_dir 下按 YYYYMMDD 命名的 zip，
 按日期降序生成相邻「新 vs 旧」对并过滤已记录项；逐对解压 zip、建立索引后调用 task 做多线程比对与写库；

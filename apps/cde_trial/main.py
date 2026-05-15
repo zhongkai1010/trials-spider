@@ -2,40 +2,36 @@
 CDE 临床试验数据采集
 
 执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一加载配置、创建 logger、执行任务）。
-子目录前缀见 `workers/__init__.py`（如 10_compare、9_unregister）；下列为 `main()` 内实际执行顺序。
+子目录前缀见 `workers/__init__.py`（如 12_compare、11_unregister）；下列为 `main()` 内实际执行顺序。
 
 1. scraper（1_scraper）- 数据抓取
 2. update（2_update）- 滚动更新
 3. erratum（3_erratum）- 勘误 / 错误处理（占位）
-4. compare（10_compare）- 数据比较
+4. compare（12_compare）- 数据比较
 5. parser（4_parser）- 数据解析
 6. institution（5_institution）- 机构提取
 7. investigator（6_investigator）- 研究者提取
 8. sponsor（7_sponsor）- 申办方提取
-9. archive（8_archive）- 数据归档
-10. unregister（9_unregister）- 注销记录检测
+9. drug（8_drug）- 试验药物提取
+10. ethics（9_ethics）- 伦理委员会信息提取
+11. archive（10_archive）- 数据归档
+12. unregister（11_unregister）- 注销记录检测
 """
 
 import os
 import sys
 from pathlib import Path
 
-from apps.cde_trial.database.db import (
-    create_cde_trials_change_logs_table,
-    create_cde_trials_drug_table,
-    create_cde_trials_ethics_table,
-    create_cde_trials_institutions_table,
-    create_cde_trials_investigators_table,
-    create_cde_trials_sponsors_table,
-    create_cde_trials_table,
-)
+from apps.cde_trial.database.db import table_creators
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
 from common.worker import run_with_database, worker_mian_run
 from workers.archive import run as run_archive  # type: ignore
 from workers.compare import run as run_compare  # type: ignore
+from workers.drug import run as run_drug  # type: ignore
 from workers.erratum import run as run_erratum  # type: ignore
+from workers.ethics import run as run_ethics  # type: ignore
 from workers.institution import run as run_institution  # type: ignore
 from workers.investigator import run as run_investigator  # type: ignore
 from workers.parser import run as run_parser  # type: ignore
@@ -62,15 +58,6 @@ def main():
     logger.info("=" * 60)
 
     # 获取数据库配置
-    table_creators = [
-        create_cde_trials_table,
-        create_cde_trials_change_logs_table,
-        create_cde_trials_institutions_table,
-        create_cde_trials_investigators_table,
-        create_cde_trials_sponsors_table,
-        create_cde_trials_drug_table,
-        create_cde_trials_ethics_table,
-    ]
     logger.info("  初始化数据库表结构")
     run_with_database(config, table_creators, logger)
     logger.info("  数据库表结构初始化完成")
@@ -84,6 +71,8 @@ def main():
         ("institution", run_institution, True),
         ("investigator", run_investigator, True),
         ("sponsor", run_sponsor, True),
+        ("drug", run_drug, True),
+        ("ethics", run_ethics, True),
         ("archive", run_archive, True),
         ("unregister", run_unregister, False),
     ]

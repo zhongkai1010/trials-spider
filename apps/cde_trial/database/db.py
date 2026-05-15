@@ -450,3 +450,17 @@ def create_cde_trials_ethics_table(db: SQLiteClient, logger: logging.Logger) -> 
             logger.info("  索引 %s 创建成功", index_name)
         except Exception as e:  # noqa: BLE001
             logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
+
+# ---------------------------------------------------------------------------
+# 表创建器列表：供 main.py 或其他入口统一调用初始化所有表
+# ---------------------------------------------------------------------------
+table_creators = [
+    create_cde_trials_table,
+    create_cde_trials_change_logs_table,
+    create_cde_trials_institutions_table,
+    create_cde_trials_investigators_table,
+    create_cde_trials_sponsors_table,
+    create_cde_trials_drug_table,
+    create_cde_trials_ethics_table,
+]

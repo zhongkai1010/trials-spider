@@ -18,7 +18,9 @@ from .types import (
     CDEConfig,
     CheckConfig,
     CompareConfig,
+    DrugConfig,
     ErratumConfig,
+    EthicsConfig,
     InstitutionConfig,
     InvestigatorConfig,
     MergeConfig,
@@ -315,6 +317,52 @@ def load_sponsor_config(
     batch_size = max(1, config.getint("sponsor", "batch_size", fallback=100))
 
     cfg = SponsorConfig(
+        **asdict(db_cfg),
+        name=name,
+        thread_count=thread_count,
+        batch_size=batch_size,
+    )
+    if logger:
+        logger.info("  并发线程数: %d", cfg.thread_count)
+        logger.info("  批量提交条数: %d", cfg.batch_size)
+    return cfg
+
+
+def load_drug_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> DrugConfig:
+    """从 ConfigParser 加载 [drug] 配置，并聚合 [database]，返回一份完整 DrugConfig。"""
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("drug", "name", fallback="试验药物提取")
+    thread_count = max(1, config.getint("drug", "thread_count", fallback=1))
+    batch_size = max(1, config.getint("drug", "batch_size", fallback=100))
+
+    cfg = DrugConfig(
+        **asdict(db_cfg),
+        name=name,
+        thread_count=thread_count,
+        batch_size=batch_size,
+    )
+    if logger:
+        logger.info("  并发线程数: %d", cfg.thread_count)
+        logger.info("  批量提交条数: %d", cfg.batch_size)
+    return cfg
+
+
+def load_ethics_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> EthicsConfig:
+    """从 ConfigParser 加载 [ethics] 配置，并聚合 [database]，返回一份完整 EthicsConfig。"""
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("ethics", "name", fallback="伦理委员会信息提取")
+    thread_count = max(1, config.getint("ethics", "thread_count", fallback=1))
+    batch_size = max(1, config.getint("ethics", "batch_size", fallback=100))
+
+    cfg = EthicsConfig(
         **asdict(db_cfg),
         name=name,
         thread_count=thread_count,

@@ -1,4 +1,4 @@
-"""CDE 9_unregister 单段任务（异步 Playwright 版）：
+"""CDE 11_unregister 单段任务（异步 Playwright 版）：
 
 处理 [start, end] 区间的注册号：逐个打开页签访问详情页，
 根据页面标题判断 delete_status（1=存在，2=已删除/不存在），无法判断则跳过不更新状态。

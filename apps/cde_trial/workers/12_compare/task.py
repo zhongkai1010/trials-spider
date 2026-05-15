@@ -1,4 +1,4 @@
-"""CDE 10_compare 比对任务：按 batch_size 分批匹配后多线程解析比对，主线程逐条写库并清理解压目录。
+"""CDE 12_compare 比对任务：按 batch_size 分批匹配后多线程解析比对，主线程逐条写库并清理解压目录。
 
 本 worker 的 task 含 ThreadPoolExecutor（与仓库其他 worker 的 task 约定不同，属有意设计）。
 比对辅助逻辑见 utils.compare。
