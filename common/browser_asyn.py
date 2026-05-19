@@ -10,6 +10,8 @@
 import asyncio
 from typing import Any, Dict, Tuple
 
+from playwright.async_api import Browser, BrowserContext, Page, Playwright, Response
+
 from common.browser import (
     CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT,
     CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS,
@@ -25,7 +27,6 @@ from common.browser import (
     wire_chromium_navigator_hardware_patch_listeners_async,
     wire_chromium_page_dedicated_worker_fingerprint_async,
 )
-from playwright.async_api import Browser, BrowserContext, Page, Playwright, Response
 
 # endregion
 

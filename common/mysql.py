@@ -46,13 +46,29 @@ def connect_mysql(
 
 def connect_trials_web_mysql() -> PyMySQLConnection:
     """使用 ``apps.scripts.web.constants`` 中的 ``WEB_MYSQL_*`` 连接 web 业务库。"""
-    from apps.scripts.web.constants import (
-        WEB_MYSQL_DATABASE,
-        WEB_MYSQL_HOST,
-        WEB_MYSQL_PASSWORD,
-        WEB_MYSQL_PORT,
-        WEB_MYSQL_USER,
-    )
+    try:
+        # try importing the constants module (may not be available in some tools/linters)
+        from apps.scripts.web.constants import (
+            WEB_MYSQL_DATABASE,
+            WEB_MYSQL_HOST,
+            WEB_MYSQL_PASSWORD,
+            WEB_MYSQL_PORT,
+            WEB_MYSQL_USER,
+        )
+    except Exception:
+        # fall back to environment variables when the module cannot be imported
+        import os
+
+        WEB_MYSQL_HOST = os.getenv("WEB_MYSQL_HOST")
+        WEB_MYSQL_PORT = int(os.getenv("WEB_MYSQL_PORT", "3306")) if os.getenv("WEB_MYSQL_PORT") else None
+        WEB_MYSQL_USER = os.getenv("WEB_MYSQL_USER")
+        WEB_MYSQL_PASSWORD = os.getenv("WEB_MYSQL_PASSWORD")
+        WEB_MYSQL_DATABASE = os.getenv("WEB_MYSQL_DATABASE")
+
+        if not all([WEB_MYSQL_HOST, WEB_MYSQL_PORT, WEB_MYSQL_USER, WEB_MYSQL_PASSWORD, WEB_MYSQL_DATABASE]):
+            raise RuntimeError(
+                "WEB_MYSQL_* constants import failed and required environment variables are not all set"
+            )
 
     return connect_mysql(
         host=WEB_MYSQL_HOST,

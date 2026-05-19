@@ -57,17 +57,18 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
     # region 步骤2: 统计所有记录
 
     logger.info("步骤2: 统计所有记录")
-    total_records = 0
+
+    db = SQLiteClient(ethics_config.database_path, ethics_config)
     try:
-        with SQLiteClient(ethics_config.database_path, ethics_config) as db:
-            total_records = count_parsed_cde_trials(db)
-        if total_records == 0:
-            logger.info("  无待处理记录，跳过")
-            return {"ok": True, "total": 0, "updated": 0, "error": 0}
-        logger.info("  待处理记录数: %d", total_records)
-    except Exception as e:
-        logger.error("  获取数据失败: %s", e, exc_info=True)
-        return {"ok": False, "total": 0, "updated": 0, "error": 0}
+        total_records = count_parsed_cde_trials(db)
+    finally:
+        db.close()
+
+    if total_records <= 0:
+        logger.info("  无待处理记录，跳过")
+        return {"ok": True, "total": 0, "updated": 0, "error": 0}
+
+    logger.info("  待处理记录数: %d", total_records)
     logger.info("-" * 60)
 
     # endregion
@@ -97,6 +98,7 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                     task,
                     start,
                     end,
+                    thread_idx + 1,
                     ethics_config,
                     logger,
                     position=thread_idx,

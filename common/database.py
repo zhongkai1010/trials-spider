@@ -256,6 +256,12 @@ class SQLiteClient:
         self.cursor.close()
         self.conn.close()
 
+    def __enter__(self) -> "SQLiteClient":
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self.close()
+
     def query(self, sql: str, params: Optional[Union[List, Tuple, Dict]] = None) -> List[Dict[str, Any]]:
         """
         执行 SQL 查询并返回所有结果（每行为字典）
