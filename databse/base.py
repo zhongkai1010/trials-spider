@@ -1,0 +1,234 @@
+"""SQLAlchemy 基础配置
+
+
+
+提供：
+
+- ``engine`` / ``async_engine`` — 同步/异步引擎
+
+- ``SessionLocal`` — 同步会话工厂
+
+- ``AsyncSessionLocal`` — 异步会话工厂
+
+- ``Base`` — 声明式基类（所有 model 继承此基类）
+
+- ``init_db`` — 初始化引擎（从配置文件读取数据库路径）
+
+- ``create_tables`` — 创建所有表
+
+- ``dispose_engine`` — 关闭引擎并释放连接池
+
+
+
+使用示例（同步）：
+
+
+
+    from sqlalchemy import select
+
+    from databse.base import SessionLocal, init_db
+
+    from databse.models import CdeTrial
+
+
+
+    init_db(db_path="D:/projects/trials-spider/data/spider-cde-trial.db")
+
+
+
+    with SessionLocal() as session:
+
+        rows = session.execute(select(CdeTrial).limit(5)).scalars().all()
+
+        for r in rows:
+
+            print(r.registration_number, r.drug_name)
+
+
+
+使用示例（异步）：
+
+
+
+    from sqlalchemy import select
+
+    from databse.base import AsyncSessionLocal, init_db
+
+    from databse.models import CdeTrial
+
+
+
+    async def main():
+
+        async with AsyncSessionLocal() as session:
+
+            rows = (await session.execute(select(CdeTrial).limit(5))).scalars().all()
+
+            for r in rows:
+
+                print(r.registration_number, r.drug_name)
+
+"""
+
+from __future__ import annotations
+
+import configparser
+import logging
+import os
+from pathlib import Path
+from typing import Optional
+
+from sqlalchemy import create_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+
+# 缺省数据库路径（可通过 init_db() 覆盖）
+
+# ---------------------------------------------------------------------------
+
+_DEFAULT_DB_PATH: str = ""
+
+_ECHO_SQL: bool = os.getenv("SQLALCHEMY_ECHO", "0").lower() in ("1", "true", "yes")
+
+
+# ---------------------------------------------------------------------------
+
+# 全局引擎 & 会话工厂（延迟初始化）
+
+# ---------------------------------------------------------------------------
+
+engine = None
+
+async_engine = None
+
+SessionLocal = None
+
+AsyncSessionLocal = None
+
+
+class Base(DeclarativeBase):
+    """声明式基类 —— 所有 ORM model 继承此类。"""
+
+
+# ---------------------------------------------------------------------------
+
+# 初始化
+
+# ---------------------------------------------------------------------------
+
+
+def _make_sqlite_url(db_path: str, async_mode: bool = False) -> str:
+    """根据数据库文件路径生成 SQLAlchemy URL。"""
+
+    if db_path == ":memory:":
+        return "sqlite+aiosqlite://" if async_mode else "sqlite://"
+
+    abs_path = Path(db_path).resolve()
+
+    url = abs_path.as_posix()
+
+    return f"sqlite+aiosqlite:///{url}" if async_mode else f"sqlite:///{url}"
+
+
+def init_db(
+    db_path: Optional[str] = None,
+    config_path: Optional[Path] = None,
+    section: str = "database",
+    echo: Optional[bool] = None,
+) -> None:
+    """初始化 SQLAlchemy 引擎和会话工厂。
+
+
+
+    可通过 ``db_path`` 直接指定，也可通过 ``config_path`` + ``section`` 从配置文件读取。
+
+    优先使用 ``db_path``。
+
+
+
+    Args:
+
+        db_path: SQLite 数据库文件路径（直接指定时）
+
+        config_path: 配置文件路径（与 ``section`` 配合使用）
+
+        section: 配置节点名，默认 ``database``
+
+        echo: 是否输出 SQL 日志；默认读取环境变量 ``SQLALCHEMY_ECHO``
+
+    """
+
+    global engine, async_engine, SessionLocal, AsyncSessionLocal, _DEFAULT_DB_PATH
+
+    # 1. 确定数据库路径
+
+    if db_path is None and config_path is not None:
+        config = configparser.ConfigParser()
+
+        config.read(config_path, encoding="utf-8")
+
+        db_path = config.get(section, "database_path", fallback="")
+
+    if not db_path:
+        db_path = _DEFAULT_DB_PATH
+
+    if not db_path:
+        db_path = ":memory:"
+
+    _DEFAULT_DB_PATH = db_path
+
+    echo = _ECHO_SQL if echo is None else echo
+
+    # 2. 创建同步引擎
+
+    sync_url = _make_sqlite_url(db_path, async_mode=False)
+
+    engine = create_engine(sync_url, echo=echo, connect_args={"check_same_thread": False})
+
+    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+    # 3. 创建异步引擎
+
+    async_url = _make_sqlite_url(db_path, async_mode=True)
+
+    async_engine = create_async_engine(async_url, echo=echo)
+
+    AsyncSessionLocal = async_sessionmaker(async_engine, expire_on_commit=False)
+
+    logger.info("SQLAlchemy 引擎已初始化: %s", sync_url)
+
+
+def create_tables() -> None:
+    """基于所有已导入的 ``Base`` 子类创建表。"""
+
+    if engine is None:
+        raise RuntimeError("请先调用 init_db() 初始化引擎")
+
+    Base.metadata.create_all(bind=engine)
+
+    logger.info("所有表已创建/验证完成")
+
+
+def dispose_engine() -> None:
+    """关闭引擎并释放连接池。"""
+
+    global engine, async_engine, SessionLocal, AsyncSessionLocal
+
+    if engine:
+        engine.dispose()
+
+    if async_engine:
+        async_engine.dispose()
+
+    engine = None
+
+    async_engine = None
+
+    SessionLocal = None
+
+    AsyncSessionLocal = None

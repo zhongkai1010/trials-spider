@@ -1,0 +1,334 @@
+"""CDE 药品审评 (cde) ORM 模型
+
+基于 ``apps/cde/database/db.py`` 建表 SQL 生成。
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import Column, DateTime, Integer, String, Text, func
+
+from databse.base import Base
+
+
+class CDEAccept(Base):
+    """受理品种表"""
+
+    __tablename__ = "cde_accept"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    acceptid_code = Column(String, comment="CDE 受理侧编码")
+    accept_id = Column(String, comment="受理号")
+    drug_name = Column(String, comment="药品名称")
+    drug_type = Column(String, comment="药品类型")
+    application_type = Column(String, comment="申请类型")
+    registration_class = Column(String, comment="注册分类")
+    company_name = Column(String, comment="企业名称")
+    acceptance_date = Column(String, comment="承办日期")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEAcceptReview(Base):
+    """审评进度表"""
+
+    __tablename__ = "cde_accept_review"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    acceptid_code = Column(String, comment="CDE 受理侧编码")
+    accept_id = Column(String, comment="受理号")
+    drug_name = Column(String, comment="药品名称")
+    drug_type = Column(String, comment="药品类型")
+    application_type = Column(String, comment="申请类型")
+    registration_class = Column(String, comment="注册分类")
+    company_name = Column(String, comment="企业名称")
+    acceptance_date = Column(String, comment="承办日期")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEReviewNew(Base):
+    """新报品种公示表"""
+
+    __tablename__ = "cde_review_new"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id = Column(String, comment="受理号")
+    drug_name = Column(String, comment="药品名称")
+    center_entry_time = Column(String, comment="进入中心时间")
+    review_status = Column(String, comment="审评状态")
+    pharmacology_toxicology = Column(String, comment="药理毒理")
+    clinical = Column(String, comment="临床")
+    pharmacy = Column(String, comment="药学")
+    statistics = Column(String, comment="统计")
+    clinical_pharmacology = Column(String, comment="临床药理")
+    compliance = Column(String, comment="合规")
+    remark = Column(String, comment="备注")
+    publicity_type = Column(String, comment="公示类型")
+    review_task_class = Column(String, comment="审评任务分类")
+    category = Column(String, comment="类别")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEReviewSupplement(Base):
+    """补充申请公示表"""
+
+    __tablename__ = "cde_review_supplement"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id = Column(String, comment="受理号")
+    drug_name = Column(String, comment="药品名称")
+    task_start_time = Column(String, comment="任务启动时间")
+    review_status = Column(String, comment="审评状态")
+    pharmacology_toxicology = Column(String, comment="药理毒理")
+    clinical = Column(String, comment="临床")
+    pharmacy = Column(String, comment="药学")
+    statistics = Column(String, comment="统计")
+    clinical_pharmacology = Column(String, comment="临床药理")
+    compliance = Column(String, comment="合规")
+    remark = Column(String, comment="备注")
+    publicity_type = Column(String, comment="公示类型")
+    review_department = Column(String, comment="审评部")
+    review_branch = Column(String, comment="综合/专业")
+    type = Column(String, comment="类型")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEReviewDirect(Base):
+    """直接审批公示表"""
+
+    __tablename__ = "cde_review_direct"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id = Column(String, comment="受理号")
+    drug_name = Column(String, comment="药品名称")
+    drug_type = Column(String, comment="药品类型")
+    acceptance_date = Column(String, comment="承办日期")
+    publicity_type = Column(String, comment="公示类型")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDECommunication(Base):
+    """沟通交流表"""
+
+    __tablename__ = "cde_communication"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    application_number = Column(String, comment="申请编号")
+    applicant_unit = Column(String, comment="申请单位")
+    meeting_type = Column(String, comment="会议类型")
+    received_time = Column(String, comment="收到时间")
+    current_status = Column(String, comment="当前状态")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEPriority(Base):
+    """优先审评表"""
+
+    __tablename__ = "cde_priority"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id = Column(String, comment="受理号")
+    drug_name = Column(String, comment="药品名称")
+    registrant = Column(String, comment="注册申请人")
+    acceptance_date = Column(String, comment="承办日期")
+    application_date = Column(String, comment="申请日期")
+    publicity_date = Column(String, comment="公示日期")
+    status = Column(String, comment="状态")
+    is_rare_disease = Column(String, comment="是否罕见病药物")
+    dosage_form = Column(String, comment="剂型")
+    specification = Column(String, comment="规格")
+    indication = Column(Text, comment="适应症")
+    reason = Column(Text, comment="优先审评理由")
+    paid_code = Column(String, comment="PAID 编码")
+    prid_code = Column(String, comment="PRID 编码")
+    acceptid_code = Column(String, comment="受理侧编码")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEBreakthrough(Base):
+    """突破性治疗表"""
+
+    __tablename__ = "cde_breakthrough"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id = Column(String, comment="受理号")
+    drug_name = Column(String, comment="药品名称")
+    registrant = Column(String, comment="注册申请人")
+    application_date = Column(String, comment="申请日期")
+    publicity_date = Column(String, comment="公示日期")
+    publicity_deadline = Column(String, comment="公示截止日期")
+    is_rare_disease = Column(String, comment="是否罕见病药物")
+    indication = Column(Text, comment="适应症")
+    reason = Column(Text, comment="拟纳入理由")
+    acceptid_code = Column(String, comment="受理侧编码")
+    bcaid_code = Column(String, comment="BCAID 编码")
+    bcnid_code = Column(String, comment="BCNID 编码")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEConsultation(Base):
+    """附条件批准公示表"""
+
+    __tablename__ = "cde_consultation"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    variety_name = Column(String, comment="品种名称")
+    marketing_authorization_holder = Column(String, comment="上市许可持有人")
+    indication = Column(String, comment="适应症")
+    conditional_approval_date = Column(String, comment="附条件批准时间")
+    conditional_study_years = Column(String, comment="研究时限")
+    certificate_validity = Column(String, comment="注册证书有效期")
+    variety_status = Column(String, comment="品种状态")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEProblem(Base):
+    """共性问题公示表"""
+
+    __tablename__ = "cde_problem"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    id_code = Column(String, comment="条目编码")
+    problem_type = Column(String, comment="类型")
+    answer_content = Column(Text, comment="回答内容")
+    problem_content = Column(Text, comment="问题内容")
+    publish_time = Column(String, comment="公示时间")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEDefault(Base):
+    """临床试验默示许可表"""
+
+    __tablename__ = "cde_default"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id = Column(String, comment="受理号")
+    drug_name = Column(String, comment="药品名称")
+    applicant_name = Column(String, comment="申请人名称")
+    indication = Column(String, comment="适应症")
+    registration_class = Column(String, comment="注册分类")
+    nid_code = Column(String, comment="NID 编码")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEMarketDrug(Base):
+    """上市药品目录表"""
+
+    __tablename__ = "cde_market_drug"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id = Column(String, comment="受理侧 ID")
+    acceptid_code = Column(String, comment="受理侧编码")
+    createddate = Column(String, comment="创建日期")
+    companys = Column(String, comment="企业名称")
+    drgnamecn = Column(String, comment="药品中文名称")
+    drugtype = Column(String, comment="药品类型")
+    registerkind = Column(String, comment="注册分类")
+    attachment = Column(Text, comment="附件")
+    is_downloaded = Column(Integer, nullable=False, default=0, comment="是否下载")
+    public_notice_date = Column(String, comment="公示日期")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEMaterialApi(Base):
+    """原料药登记列表表"""
+
+    __tablename__ = "cde_material_api"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    registration_number = Column(String, comment="登记号")
+    variety_name = Column(String, comment="品种名称")
+    company_name = Column(String, comment="企业名称")
+    company_address = Column(String, comment="企业地址")
+    product_source = Column(String, comment="产品来源")
+    package_spec = Column(String, comment="包装规格")
+    specification = Column(String, comment="规格")
+    update_date = Column(String, comment="更新日期")
+    co_review_with_preparation_result = Column(String, comment="与制剂共同审评审批结果")
+    validity_period = Column(String, comment="有效期")
+    remarks = Column(Text, comment="备注")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEMaterialCertificate(Base):
+    """药用辅料登记列表表"""
+
+    __tablename__ = "cde_material_certificate"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    registration_number = Column(String, comment="登记号")
+    variety_name = Column(String, comment="品种名称")
+    company_name = Column(String, comment="企业名称")
+    company_address = Column(String, comment="企业地址")
+    product_source = Column(String, comment="产品来源")
+    package_spec = Column(String, comment="包装规格")
+    specification = Column(String, comment="规格")
+    update_date = Column(String, comment="更新日期")
+    co_review_with_preparation_result = Column(String, comment="与制剂共同审评审批结果")
+    province = Column(String, comment="省份")
+    remarks = Column(Text, comment="备注")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEMaterialPackage(Base):
+    """药包材登记列表表"""
+
+    __tablename__ = "cde_material_package"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    registration_number = Column(String, comment="登记号")
+    variety_name = Column(String, comment="品种名称")
+    company_name = Column(String, comment="企业名称")
+    company_address = Column(String, comment="企业地址")
+    product_source = Column(String, comment="产品来源")
+    package_spec = Column(String, comment="包装规格")
+    specification = Column(String, comment="规格")
+    update_date = Column(String, comment="更新日期")
+    co_review_with_preparation_result = Column(String, comment="与制剂共同审评审批结果")
+    province = Column(String, comment="省份")
+    remarks = Column(Text, comment="备注")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
+
+
+class CDEChemicalDrug(Base):
+    """中国上市化学药品目录表"""
+
+    __tablename__ = "cde_chemical_drug"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    id_code = Column(String, comment="目录记录编码（业务唯一）")
+    approval_number = Column(String, comment="批准文号")
+    active_ingredient = Column(String, comment="活性成分（中文）")
+    active_ingredient_en = Column(String, comment="活性成分（英文）")
+    drug_name = Column(String, comment="药品通用名称（中文）")
+    drug_name_en = Column(String, comment="药品通用名称（英文）")
+    product_name = Column(String, comment="商品名（中文）")
+    product_name_en = Column(String, comment="商品名（英文）")
+    dosage_form = Column(String, comment="剂型")
+    route_of_administration = Column(String, comment="给药途径")
+    strength = Column(String, comment="规格")
+    is_reference_listed = Column(String, comment="是否参比制剂目录收载")
+    atc_code = Column(String, comment="ATC 代码")
+    approval_date = Column(String, comment="批准日期")
+    marketing_authorization_holder = Column(String, comment="上市许可持有人")
+    manufacturer = Column(String, comment="生产企业")
+    marketing_status = Column(String, comment="上市状态")
+    inclusion_category = Column(String, comment="收录类别")
+    package_insert = Column(String, comment="说明书链接或路径")
+    review_report = Column(String, comment="审评报告链接或路径")
+    is_downloaded = Column(Integer, nullable=False, default=0, comment="详情 HTML 是否已下载")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")

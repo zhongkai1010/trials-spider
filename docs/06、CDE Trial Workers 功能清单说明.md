@@ -2,22 +2,24 @@
 
 ## 概述
 
-`apps/cde_trial/workers` 目录包含 10 个 worker 模块，按顺序协作完成 CDE（国家药品监督管理局药品审评中心）药物临床试验数据的采集、处理、分析和归档流程。各 worker 由 `main.py` 统一调度执行。
+`apps/cde_trial/workers` 目录包含 12 个 worker 模块，按顺序协作完成 CDE（国家药品监督管理局药品审评中心）药物临床试验数据的采集、处理、分析和归档流程。各 worker 由 `main.py` 统一调度执行。
 
 ---
 
 ## Worker 执行顺序
 
-1. scraper - 数据抓取
-2. update - 滚动更新
-3. erratum - 勘误处理
-4. compare - 数据比较
-5. parser - 数据解析
-6. institution - 机构提取
-7. investigator - 研究者提取
-8. sponsor - 申办方提取
-9. archive - 数据归档
-10. unregister - 注销记录检测
+1. 1_scraper - 数据抓取
+2. 2_update - 滚动更新
+3. 3_erratum - 勘误处理
+4. 4_parser - 数据解析
+5. 5_institution - 机构提取
+6. 6_investigator - 研究者提取
+7. 7_sponsor - 申办方提取
+8. 8_drug - 药物信息提取
+9. 9_ethics - 伦理委员会信息提取
+10. 10_archive - 数据归档
+11. 11_unregister - 注销记录检测
+12. 12_compare - 数据比对
 
 ---
 
@@ -97,32 +99,7 @@
 
 ---
 
-### 4. compare - 数据比较
-
-**基本信息**
-
-- **功能**：比对新下载文件与数据库中原有数据，记录变更日志
-- **执行方式**：多线程（threading）
-- **输出**：变更记录写入 `cde_trials_change_logs` 表
-- **特性**：异步文件读取、差异检测算法
-
-**run 执行步骤**
-
-| 步骤 | 名称           | 说明                               |
-| ---- | -------------- | ---------------------------------- |
-| 1    | 初始化配置     | 加载 compare 配置                  |
-| 2    | 收集待比较文件 | 遍历下载目录，收集所有 HTML 文件   |
-| 3    | 任务分配       | 将文件列表按线程数切分             |
-| 4    | 批量读取文件   | 异步批量读取文件内容到缓存         |
-| 5    | 解析 HTML      | 将文件内容解析为结构化数据         |
-| 6    | 数据库比对     | 查询数据库中原有记录，与新数据比对 |
-| 7    | 差异检测       | 使用 `has_diff()` 判断是否存在差异 |
-| 8    | 记录变更日志   | 将有差异的记录写入变更日志表       |
-| 9    | 结果统计       | 输出成功数、失败数、写入条数       |
-
----
-
-### 5. parser - 数据解析
+### 4. parser - 数据解析
 
 **基本信息**
 
@@ -145,7 +122,7 @@
 
 ---
 
-### 6. institution - 机构提取
+### 5. institution - 机构提取
 
 **基本信息**
 
@@ -166,7 +143,7 @@
 
 ---
 
-### 7. investigator - 研究者提取
+### 6. investigator - 研究者提取
 
 **基本信息**
 
@@ -187,7 +164,7 @@
 
 ---
 
-### 8. sponsor - 申办方提取
+### 7. sponsor - 申办方提取
 
 **基本信息**
 
@@ -208,7 +185,70 @@
 
 ---
 
-### 9. archive - 数据归档
+### 8. drug - 药物信息提取
+
+**基本信息**
+
+- **功能**：从已解析的临床试验记录中提取试验药物信息，解析 `test_drug` JSON 字段，按项提取药品名称、剂型、规格、用法用量等，平铺写入药物明细表
+- **执行方式**：多线程（threading）
+- **输出**：药物明细数据写入 `cde_trials_drug` 表
+- **特性**：JSON 数组展开、药品名称智能解析
+
+**run 执行步骤**
+
+| 步骤 | 名称         | 说明                                                           |
+| ---- | ------------ | -------------------------------------------------------------- |
+| 1    | 初始化配置   | 加载 drug 配置，包括数据库路径、线程数、批量提交条数等         |
+| 2    | 统计待处理数 | 从 `cde_trials` 表统计已解析记录的总数                         |
+| 3    | 任务分配     | 将记录范围按线程数切分                                         |
+| 4    | 并发执行任务 | 使用 ThreadPoolExecutor 多线程并发执行药物提取                 |
+| 5    | 结果汇总     | 输出待处理总数、已提取更新数、执行异常数                       |
+
+**task 执行步骤**
+
+| 步骤 | 名称         | 说明                                                             |
+| ---- | ------------ | ---------------------------------------------------------------- |
+| 1    | 拉取区间数据 | 按偏移量和限制数从 `cde_trials` 表获取 `test_drug` 源数据       |
+| 2    | 解析 JSON    | 使用 `load_test_drug_items()` 将 `test_drug` 字段解析为列表      |
+| 3    | 名称解析     | 使用 `parse_test_drug_name()` 提取通用名（中/英）和商品名       |
+| 4    | 用法解析     | 使用 `parse_test_drug_usage()` 提取剂型、规格、用法用量、疗程   |
+| 5    | 批量写入     | 使用 `upsert_cde_trials_drug()` 批量写入，达 `batch_size` 后提交 |
+| 6    | 结果统计     | 输出成功试验数、失败试验数、写入药物明细行数                     |
+
+---
+
+### 9. ethics - 伦理委员会信息提取
+
+**基本信息**
+
+- **功能**：从已解析的临床试验记录中提取伦理委员会信息，解析 `ethics_committee_info` JSON 数组，提取委员会名称、审查结论、批准日期等，写入伦理信息表
+- **执行方式**：多线程（threading）
+- **输出**：伦理委员会数据写入 `cde_trials_ethics` 表
+- **特性**：JSON 数组展开、自动去重
+
+**run 执行步骤**
+
+| 步骤 | 名称         | 说明                                                           |
+| ---- | ------------ | -------------------------------------------------------------- |
+| 1    | 初始化配置   | 加载 ethics 配置，包括数据库路径、线程数、批量提交条数等       |
+| 2    | 统计待处理数 | 从 `cde_trials` 表统计已解析记录的总数                         |
+| 3    | 任务分配     | 将记录范围按线程数切分                                         |
+| 4    | 并发执行任务 | 使用 ThreadPoolExecutor 多线程并发执行伦理信息提取             |
+| 5    | 结果汇总     | 输出待处理总数、已提取更新数、执行异常数                       |
+
+**task 执行步骤**
+
+| 步骤 | 名称         | 说明                                                                 |
+| ---- | ------------ | -------------------------------------------------------------------- |
+| 1    | 拉取区间数据 | 按偏移量和限制数从 `cde_trials` 表获取 `ethics_committee_info` 源数据 |
+| 2    | 解析 JSON    | 使用 `loads_json_array_dict_items()` 将 JSON 字符串解析为对象列表    |
+| 3    | 逐项提取     | 遍历列表，提取委员会名称（`name`）、审查结论（`review_conclusion`）、批准日期（`approval_date`） |
+| 4    | 批量写入     | 使用 `upsert_cde_trials_ethics()` 批量写入，达 `batch_size` 后提交   |
+| 5    | 结果统计     | 输出成功试验数、失败试验数、写入伦理明细行数                         |
+
+---
+
+### 10. archive - 数据归档
 
 **基本信息**
 
@@ -230,7 +270,7 @@
 
 ---
 
-### 10. unregister - 注销记录检测
+### 11. unregister - 注销记录检测
 
 **基本信息**
 
@@ -252,29 +292,56 @@
 
 ---
 
+### 12. compare - 数据比对
+
+**基本信息**
+
+- **功能**：比对新下载的 HTML 文件与数据库中已有记录，检测数据变更并记录变更日志
+- **执行方式**：多线程（threading）
+- **输出**：变更记录写入 `cde_trials_change_logs` 表
+- **特性**：异步文件读取、差异检测算法
+
+**run 执行步骤**
+
+| 步骤 | 名称           | 说明                               |
+| ---- | -------------- | ---------------------------------- |
+| 1    | 初始化配置     | 加载 compare 配置                  |
+| 2    | 收集待比较文件 | 遍历下载目录，收集所有 HTML 文件   |
+| 3    | 任务分配       | 将文件列表按线程数切分             |
+| 4    | 批量读取文件   | 异步批量读取文件内容到缓存         |
+| 5    | 解析 HTML      | 将文件内容解析为结构化数据         |
+| 6    | 数据库比对     | 查询数据库中原有记录，与新数据比对 |
+| 7    | 差异检测       | 使用 `has_diff()` 判断是否存在差异 |
+| 8    | 记录变更日志   | 将有差异的记录写入变更日志表       |
+| 9    | 结果统计       | 输出成功数、失败数、写入条数       |
+
+---
+
 ## 执行场景
 
 ### 首次全量采集
 
 ```
-scraper → institution → investigator → sponsor → (unregister)
+scraper → parser → institution → investigator → sponsor → drug → ethics → (archive) → (unregister)
 ```
 
 - **scraper**：全量抓取并入库
-- **institution/investigator/sponsor**：提取关联数据
+- **parser**：解析 HTML 入库
+- **institution/investigator/sponsor/drug/ethics**：提取关联数据
+- **archive**（可选）：归档已处理文件
 - **unregister**（可选）：检测注销状态
 
 ### 增量更新
 
 ```
-update → compare → parser → institution → investigator → sponsor → (archive) → (unregister)
+update → parser → institution → investigator → sponsor → drug → ethics → (archive) → (compare) → (unregister)
 ```
 
 - **update**：增量下载 HTML 文件
-- **compare**：比对新旧数据，记录变更
 - **parser**：解析新文件入库
-- **institution/investigator/sponsor**：更新关联数据
+- **institution/investigator/sponsor/drug/ethics**：更新关联数据
 - **archive**（可选）：归档已处理文件
+- **compare**（可选，紧随 archive 之后）：比对新旧数据，记录变更
 - **unregister**（可选）：检测注销状态
 
 ---
@@ -292,8 +359,13 @@ python main.py
 
 ```bash
 cd apps/cde_trial
-python -m workers.1_scraper    # 单独执行抓取
-python -m workers.9_archive    # 单独执行归档
+python -m workers.1_scraper     # 单独执行抓取
+python -m workers.4_parser      # 单独执行解析
+python -m workers.5_institution # 单独执行机构提取
+python -m workers.8_drug        # 单独执行药物提取
+python -m workers.9_ethics      # 单独执行伦理信息提取
+python -m workers.10_archive    # 单独执行归档
+python -m workers.12_compare    # 单独执行数据比对
 ```
 
 ---
