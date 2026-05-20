@@ -1,8 +1,14 @@
-"""cde_trials_drug -- Repository"""
+"""cde_trials_drug -- Repository
+
+试验药明细按 (registration_number, drug_name, generic_name_cn, product_name, dosage_form, specification) 唯一 upsert
+
+迁移自 ``apps/cde_trial/database/cde_trials_drug.py``
+
+"""
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
 from databse.models import CDETrialDrug
 from databse.repositories.base import BaseRepository
@@ -12,4 +18,57 @@ class CDETrialsDrugRepository(BaseRepository[CDETrialDrug]):
     model = CDETrialDrug
 
     def list_by_registration_number(self, reg: str) -> List[CDETrialDrug]:
+
         return self.list_by(registration_number=reg, limit=-1)
+
+    def upsert(
+        self,
+        registration_number: str,
+        drug_name: Optional[str],
+        drug_type: Optional[str],
+        indication: Optional[str],
+        generic_name_cn: str,
+        generic_name_en: str,
+        product_name: str,
+        dosage_form: str,
+        specification: str,
+        dosage_usage: str,
+        treatment_duration: str,
+        *,
+        commit: bool = True,
+    ) -> None:
+        """按唯一约束 upsert 试验药明细.
+
+        Args:
+            registration_number: 登记号
+            commit: 是否自动提交
+        """
+        rn = (registration_number or "").strip()
+        if not rn:
+            return
+
+        def _s(v: Optional[str]) -> str:
+            return (v if v is not None else "").strip()
+
+        data = dict(
+            registration_number=rn,
+            drug_name=_s(drug_name),
+            drug_type=_s(drug_type),
+            indication=_s(indication),
+            generic_name_cn=_s(generic_name_cn),
+            generic_name_en=_s(generic_name_en),
+            product_name=_s(product_name),
+            dosage_form=_s(dosage_form),
+            specification=_s(specification),
+            dosage_usage=_s(dosage_usage),
+            treatment_duration=_s(treatment_duration),
+        )
+        unique_keys = [
+            "registration_number",
+            "drug_name",
+            "generic_name_cn",
+            "product_name",
+            "dosage_form",
+            "specification",
+        ]
+        self.batch_upsert([data], unique_keys=unique_keys, commit=commit)

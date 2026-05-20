@@ -1,66 +1,239 @@
-"""cde_trials -- Repository"""
+"""cde_trials -- Repository
 
-from __future__ import annotations
+临床试验主表 CRUD,批量 upsert,分页查询及比对查询
 
-from typing import List, Optional, Tuple
+迁移自 ``apps/cde_trial/database/cde_trials.py``
 
-from sqlalchemy import select, update
+"""
+
+from typing import Any, Dict, List, Optional, Tuple
+
+from sqlalchemy import update
 
 from databse.models import CDETrial
 from databse.repositories.base import BaseRepository
+
+# cde_trials 表:插入/更新使用的字段名列表(不含 registration_number)
+_CDE_TRIALS_DATA_FIELDS: List[str] = [
+    "first_public_info_date",
+    "related_registration_number",
+    "drug_name",
+    "former_name",
+    "drug_type",
+    "acceptance_number",
+    "indication",
+    "professional_title",
+    "popular_title",
+    "trial_protocol_number",
+    "latest_protocol_version",
+    "version_date",
+    "combined_medication",
+    "applicant_name",
+    "contact_name",
+    "contact_landline",
+    "contact_mobile",
+    "contact_email",
+    "contact_address",
+    "contact_zip_code",
+    "trial_purpose",
+    "trial_classification",
+    "trial_phase",
+    "design_type",
+    "randomization",
+    "blinding",
+    "trial_scope",
+    "age",
+    "gender",
+    "healthy_volunteers",
+    "inclusion_criteria",
+    "exclusion_criteria",
+    "test_drug",
+    "control_drug",
+    "primary_endpoints",
+    "secondary_endpoints",
+    "data_monitoring_committee",
+    "insurance_for_subjects",
+    "principal_investigator_info",
+    "participating_institutions_info",
+    "ethics_committee_info",
+    "trial_status",
+    "trial_status_desc",
+    "target_enrollment_domestic",
+    "target_enrollment_foreign",
+    "current_enrollment_domestic",
+    "current_enrollment_foreign",
+    "total_actual_enrollment_domestic",
+    "total_actual_enrollment_foreign",
+    "target_enrollment",
+    "current_enrollment",
+    "total_actual_enrollment",
+    "first_consent_date_domestic",
+    "first_consent_date_foreign",
+    "first_enrollment_date_domestic",
+    "first_enrollment_date_foreign",
+    "completion_date_domestic",
+    "completion_date_foreign",
+    "clinical_trial_results_summary",
+]
+
+# cde_trials 表:整型字段名集合
+_CDE_TRIALS_INT_FIELDS: frozenset[str] = frozenset(
+    {
+        "target_enrollment_domestic",
+        "target_enrollment_foreign",
+        "current_enrollment_domestic",
+        "current_enrollment_foreign",
+        "total_actual_enrollment_domestic",
+        "total_actual_enrollment_foreign",
+    }
+)
+
+# 与 utils.compare.COMPARE_FIELDS 对齐,用于按注册号查询以与 HTML 解析结果比对
+_CDE_TRIALS_COMPARE_FIELDS: List[str] = [
+    "related_registration_number",
+    "former_name",
+    "popular_title",
+    "latest_protocol_version",
+    "version_date",
+    "contact_name",
+    "contact_landline",
+    "contact_mobile",
+    "contact_email",
+    "contact_address",
+    "contact_zip_code",
+    "inclusion_criteria",
+    "exclusion_criteria",
+    "insurance_for_subjects",
+    "principal_investigator_info",
+    "participating_institutions_info",
+    "trial_status",
+    "current_enrollment_domestic",
+    "current_enrollment_foreign",
+]
 
 
 class CDETrialsRepository(BaseRepository[CDETrial]):
     model = CDETrial
 
     def count_parsed(self) -> int:
-        return self.count(is_parsed=1)
+        """统计已解析记录数."""
+        return self.session.query(self.model).filter(self.model.is_parsed == 1).count()
 
-    def count_unconfirmed(self) -> int:
-        return self.count(delete_status=0)
-
-    def fetch_all_registration_numbers(self) -> List[str]:
-        stmt = select(self.model.registration_number).distinct()
-
-        rows = self.session.execute(stmt).scalars().all()
-
-        return [r for r in rows if r and r.strip()]
-
-    def fetch_registration_numbers_unconfirmed(self) -> List[str]:
-        stmt = (
-            select(self.model.registration_number)
-            .where(self.model.delete_status == 0)
-            .order_by(self.model.registration_number)
-        )
-
-        rows = self.session.execute(stmt).scalars().all()
-
-        return [r for r in rows if r and r.strip()]
-
-    def get_by_registration_number(self, reg: str) -> Optional[CDETrial]:
-        return self.get_or_none(registration_number=reg)
-
-    def update_delete_status(self, reg: str, status: int) -> None:
-        rn = (reg or "").strip()
+    def fetch_for_compare(
+        self,
+        registration_number: str,
+    ) -> Optional[Tuple[Dict[str, Any], str]]:
+        rn = (registration_number or "").strip()
 
         if not rn:
+            return None
+        trial = self.get_or_none(registration_number=rn, is_parsed=1)
+        if not trial:
+            return None
+        updated_at = str(trial.updated_at or "")[:10] if trial.updated_at is not None else ""
+        old_data = {k: getattr(trial, k, None) for k in _CDE_TRIALS_COMPARE_FIELDS}
+        return (old_data, updated_at)
+
+    def fetch_parsed_range(
+        self,
+        offset: int,
+        limit: int,
+        columns: Optional[List[str]] = None,
+    ) -> List[Dict[str, Any]]:
+        """分页查询已解析记录(is_parsed=1),返回指定列的字典列表.
+
+        Args:
+            offset: 偏移量
+            limit: 返回条数上限
+            columns: 要返回的列名列表, None 时使用默认联系人相关字段
+
+        Returns:
+            字典列表
+        """
+        if columns is None:
+            columns = [
+                "registration_number",
+                "applicant_name",
+                "contact_name",
+                "contact_landline",
+                "contact_mobile",
+                "contact_email",
+                "contact_address",
+                "contact_zip_code",
+                "principal_investigator_info",
+                "participating_institutions_info",
+            ]
+        rows = (
+            self.session.query(self.model)
+            .filter(self.model.is_parsed == 1)
+            .order_by(self.model.registration_number)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+
+        return [{k: getattr(r, k, None) for k in columns} for r in rows]
+
+    def fetch_drug_source_range(self, offset: int, limit: int) -> List[Dict[str, Any]]:
+        """分页查询临床试验数据, 按 registration_number 排序."""
+        return self.fetch_parsed_range(offset, limit)
+
+    def update_delete_status(self, reg: str, status: int) -> None:
+        """更新删除状态."""
+        rn = (reg or "").strip()
+        if not rn:
             return
-
-        stmt = update(self.model).where(self.model.registration_number == rn).values(delete_status=status)
-
-        self.session.execute(stmt)
+        self.session.execute(update(self.model).where(self.model.registration_number == rn).values(is_delete=status))
         self.session.commit()
 
-    def update_delete_status_batch(self, updates: List[Tuple[str, int]]) -> None:
-        if not updates:
+    def upsert_detail(self, data: Dict[str, Any]) -> CDETrial:
+        """插入或更新一条临床试验详情.
+
+        Returns:
+            CDETrial 实例
+        """
+        rn = (data.get("registration_number") or "").strip()
+        if not rn:
+            raise ValueError("registration_number 不能为空")
+        existing = self.get_or_none(registration_number=rn)
+        if existing:
+            for f in _CDE_TRIALS_DATA_FIELDS:
+                if f in data:
+                    v = data[f]
+                    setattr(existing, f, v if f in _CDE_TRIALS_INT_FIELDS else (v or ""))
+            setattr(existing, "is_parsed", 1)
+            self.session.commit()
+            return existing
+        else:
+            kwargs = {"registration_number": rn, "is_parsed": 1}
+            for f in _CDE_TRIALS_DATA_FIELDS:
+                v = data.get(f)
+                kwargs[f] = v if f in _CDE_TRIALS_INT_FIELDS else (v or "")
+            self.session.add(self.model(**kwargs))
+            self.session.commit()
+            result = self.get_or_none(registration_number=rn)
+            assert result is not None
+            return result
+
+    def upsert_batch(self, data_list: List[Dict]) -> None:
+
+        if not data_list:
             return
-
-        for rn, status in updates:
-            rn = (rn or "").strip()
-
-            if rn:
-                self.session.execute(
-                    update(self.model).where(self.model.registration_number == rn).values(delete_status=status)
-                )
-
+        for data in data_list:
+            rn = (data.get("registration_number") or "").strip()
+            if not rn:
+                continue
+            existing = self.get_or_none(registration_number=rn)
+            if existing:
+                for f in _CDE_TRIALS_DATA_FIELDS:
+                    if f in data:
+                        v = data[f]
+                        setattr(existing, f, v if f in _CDE_TRIALS_INT_FIELDS else (v or ""))
+                setattr(existing, "is_parsed", 1)
+            else:
+                kwargs = {"registration_number": rn, "is_parsed": 1}
+                for f in _CDE_TRIALS_DATA_FIELDS:
+                    v = data.get(f)
+                    kwargs[f] = v if f in _CDE_TRIALS_INT_FIELDS else (v or "")
+                self.session.add(self.model(**kwargs))
         self.session.commit()

@@ -1,8 +1,9 @@
 """cde_material_certificate -- Repository
 
-药用辅料登记按 registration_number 唯一 upsert。
+药用辅料登记按 registration_number 唯一 upsert
 
-迁移自 ``apps/cde/database/cde_material_certificate.py``。
+迁移自 ``apps/cde/database/cde_material_certificate.py``
+
 """
 
 from typing import Any, Dict, List, Optional, Tuple
@@ -15,13 +16,12 @@ class CDEMaterialCertificateRepository(BaseRepository[CDEMaterialCertificate]):
     model = CDEMaterialCertificate
 
     def get_by_registration_number(self, reg: str) -> Optional[CDEMaterialCertificate]:
-        return self.get_or_none(registration_number=reg)
 
-    # ── 批量 upsert ──
+        return self.get_or_none(registration_number=reg)
 
     @staticmethod
     def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0) -> Optional[Dict[str, Any]]:
-        """将 API record 转为 model kwargs；登记号为空返回 None。"""
+        """将 API record 转为 model kwargs;登记号为空返回 None."""
         registration_number = str(record.get("djh") or "").strip()
         if not registration_number:
             return None
@@ -46,6 +46,5 @@ class CDEMaterialCertificateRepository(BaseRepository[CDEMaterialCertificate]):
         *,
         is_sync: int = 0,
     ) -> Tuple[int, int]:
-        """按登记号批量插入或更新药用辅料登记列表记录。"""
         data_list = [self._record_to_data(r, is_sync=is_sync) for r in records]
         return self.batch_upsert(data_list, unique_keys=["registration_number"])

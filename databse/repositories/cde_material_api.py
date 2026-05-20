@@ -1,10 +1,10 @@
 """cde_material_api -- Repository
 
-原料药登记按 registration_number 唯一 upsert。
+原料药登记按 registration_number 唯一 upsert
 
-迁移自 ``apps/cde/database/cde_material_api.py``。
+迁移自 ``apps/cde/database/cde_material_api.py``
+
 """
-
 from typing import Any, Dict, List, Optional, Tuple
 
 from databse.models import CDEMaterialApi
@@ -15,13 +15,12 @@ class CDEMaterialApiRepository(BaseRepository[CDEMaterialApi]):
     model = CDEMaterialApi
 
     def get_by_registration_number(self, reg: str) -> Optional[CDEMaterialApi]:
-        return self.get_or_none(registration_number=reg)
 
-    # ── 批量 upsert ──
+        return self.get_or_none(registration_number=reg)
 
     @staticmethod
     def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0) -> Optional[Dict[str, Any]]:
-        """将 API record 转为 model kwargs；登记号为空返回 None。"""
+        """将 API record 转为 model kwargs;登记号为空返回 None."""
         registration_number = str(record.get("djh") or "").strip()
         if not registration_number:
             return None
@@ -46,14 +45,15 @@ class CDEMaterialApiRepository(BaseRepository[CDEMaterialApi]):
         *,
         is_sync: int = 0,
     ) -> Tuple[int, int]:
-        """按登记号批量插入或更新原料药登记列表记录。
+        """按登记号批量插入或更新原料药登记列表记录.
 
         Args:
-            records: ``getYfbListHc`` 返回的 ``records`` 列表。
-            is_sync: 写入 ``is_sync`` 列，默认 0。
+            records: ``getYfbListHc`` 返回的 ``records`` 列表.
+            is_sync: 写入 ``is_sync`` 列, 默认 0.
 
         Returns:
-            ``(written, skipped)``。
+            ``(written, skipped)``.
         """
         data_list = [self._record_to_data(r, is_sync=is_sync) for r in records]
+
         return self.batch_upsert(data_list, unique_keys=["registration_number"])

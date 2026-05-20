@@ -1,6 +1,12 @@
-"""cde_material_package -- Repository"""
+"""cde_material_package -- Repository
 
-from typing import Optional
+药包材登记按 registration_number 唯一 upsert
+
+迁移自 ``apps/cde/database/cde_material_package.py``
+
+"""
+
+from typing import Any, Dict, List, Optional, Tuple
 
 from databse.models import CDEMaterialPackage
 from databse.repositories.base import BaseRepository
@@ -10,4 +16,35 @@ class CDEMaterialPackageRepository(BaseRepository[CDEMaterialPackage]):
     model = CDEMaterialPackage
 
     def get_by_registration_number(self, reg: str) -> Optional[CDEMaterialPackage]:
+
         return self.get_or_none(registration_number=reg)
+
+    @staticmethod
+    def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0) -> Optional[Dict[str, Any]]:
+        """将 API record 转为 model kwargs;登记号为空返回 None."""
+        registration_number = str(record.get("djh") or "").strip()
+        if not registration_number:
+            return None
+        return {
+            "registration_number": registration_number,
+            "variety_name": str(record.get("drgnamecn") or "").strip(),
+            "company_name": str(record.get("company") or "").strip(),
+            "company_address": str(record.get("regaddress") or "").strip(),
+            "product_source": str(record.get("source") or "").strip(),
+            "package_spec": str(record.get("packageform") or "").strip(),
+            "specification": str(record.get("specification") or "").strip(),
+            "update_date": str(record.get("updatedate") or "").strip(),
+            "co_review_with_preparation_result": str(record.get("glypzjspqk") or "").strip(),
+            "province": str(record.get("province") or "").strip(),
+            "remarks": str(record.get("memo") or "").strip(),
+            "is_sync": 1 if int(is_sync) == 1 else 0,
+        }
+
+    def upsert_batch(
+        self,
+        records: List[Dict[str, Any]],
+        *,
+        is_sync: int = 0,
+    ) -> Tuple[int, int]:
+        data_list = [self._record_to_data(r, is_sync=is_sync) for r in records]
+        return self.batch_upsert(data_list, unique_keys=["registration_number"])

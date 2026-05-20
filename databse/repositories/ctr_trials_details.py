@@ -1,16 +1,205 @@
-"""ctr_trials_details -- Repository"""
+"""ctr_trials_details -- Repository
 
-from typing import Optional
+ChiCTR 临床试验详情表 CRUD,解析状态管理,分页查询
+
+迁移自 ``apps/chictr/database/trials_details.py``
+
+"""
+
+from typing import List, Optional, Tuple
 
 from databse.models import CTRTrialDetail
 from databse.repositories.base import BaseRepository
+
+# 与 ctr_trials_details 业务字段一致(不含 is_parsed)
+_CTR_TRIALS_DETAILS_FIELDS: List[str] = [
+    "last_refreshed_date",
+    "registration_date",
+    "registration_status",
+    "registration_status_en",
+    "public_title",
+    "public_title_en",
+    "english_acronym",
+    "english_acronym_en",
+    "scientific_title",
+    "scientific_title_en",
+    "study_subject_id",
+    "applicant",
+    "applicant_en",
+    "study_leader",
+    "study_leader_en",
+    "applicant_phone",
+    "study_leader_phone",
+    "applicant_fax",
+    "study_leader_fax",
+    "applicant_email",
+    "study_leader_email",
+    "applicant_website",
+    "study_leader_website",
+    "applicant_address",
+    "applicant_address_en",
+    "study_leader_address",
+    "study_leader_address_en",
+    "applicant_postcode",
+    "study_leader_postcode",
+    "applicant_institution",
+    "applicant_institution_en",
+    "leader_affiliation",
+    "leader_affiliation_en",
+    "ethic_committee_approved",
+    "ethic_committee_approved_en",
+    "ethic_committee_no",
+    "ethic_committee_file",
+    "ethic_committee_name",
+    "ethic_committee_name_en",
+    "ethic_committee_approval_date",
+    "ethic_committee_contact_name",
+    "ethic_committee_contact_name_en",
+    "ethic_committee_contact_address",
+    "ethic_committee_contact_address_en",
+    "ethic_committee_contact_phone",
+    "ethic_committee_contact_email",
+    "primary_sponsor",
+    "primary_sponsor_en",
+    "primary_sponsor_address",
+    "primary_sponsor_address_en",
+    "secondary_sponsor",
+    "funding_source",
+    "funding_source_en",
+    "target_disease",
+    "target_disease_en",
+    "target_disease_code",
+    "target_disease_code_en",
+    "study_type",
+    "study_type_en",
+    "study_phase",
+    "study_phase_en",
+    "study_design",
+    "study_design_en",
+    "study_objectives",
+    "study_objectives_en",
+    "treatment_description",
+    "treatment_description_en",
+    "inclusion_criteria",
+    "inclusion_criteria_en",
+    "exclusion_criteria",
+    "exclusion_criteria_en",
+    "study_execution_start_time",
+    "study_execution_end_time",
+    "recruiting_start_time",
+    "recruiting_end_time",
+    "interventions",
+    "recruitment_locations",
+    "outcomes",
+    "sample_collection",
+    "recruiting_status",
+    "recruiting_status_en",
+    "participant_age",
+    "gender",
+    "randomization_method",
+    "randomization_method_en",
+    "result_publication",
+    "blinding",
+    "blinding_en",
+    "final_results",
+    "final_results_en",
+    "ipd_sharing",
+    "ipd_sharing_method",
+    "ipd_sharing_method_en",
+    "data_management",
+    "data_management_en",
+    "safety_committee",
+    "safety_committee_en",
+]
 
 
 class CTRTrialsDetailsRepository(BaseRepository[CTRTrialDetail]):
     model = CTRTrialDetail
 
+    def exists_by_registration_number(self, reg: str) -> bool:
+
+        return self.exists(registration_number=reg)
+
     def get_by_registration_number(self, reg: str) -> Optional[CTRTrialDetail]:
+
         return self.get_or_none(registration_number=reg)
 
-    def count_not_parsed(self) -> int:
-        return self.count(is_parsed=0)
+    def count_parsed(self) -> int:
+        """统计已解析记录数."""
+        return self.session.query(self.model).filter(self.model.is_parsed == 1).count()
+
+    def insert_or_replace(self, data: dict) -> bool:
+        """插入一条详情记录, (registration_number) 重复则跳过.
+
+        Returns:
+            True=已插入, False=冲突跳过
+        """
+        registration_number = (data.get("registration_number") or "").strip()
+        if not registration_number:
+            raise ValueError("registration_number 不能为空")
+
+        existing = self.get_or_none(registration_number=registration_number)
+        if existing:
+            return False
+
+        kwargs = {"registration_number": registration_number, "is_parsed": 1}
+        for f in _CTR_TRIALS_DETAILS_FIELDS:
+            kwargs[f] = data.get(f, "") or ""
+        self.session.add(self.model(**kwargs))
+        self.session.commit()
+        return True
+
+    def update_is_parsed(self, registration_number: str, is_parsed: int = 1) -> None:
+        """TBD."""
+        existing = self.get_or_none(registration_number=registration_number)
+        if existing:
+            setattr(existing, "is_parsed", is_parsed)
+            self.session.commit()
+
+    def reset_all_is_parsed(self) -> int:
+        """TBD."""
+        cnt = self.session.query(self.model).filter(self.model.is_parsed == 1).count()
+        self.session.query(self.model).filter(self.model.is_parsed == 1).update({"is_parsed": 0})
+        self.session.commit()
+        return cnt
+
+    def fetch_parsed_recruitment_range(self, limit: int, offset: int) -> List[Tuple[str, str]]:
+        """TBD."""
+        rows = (
+            self.session.query(self.model)
+            .filter(self.model.is_parsed == 1)
+            .order_by(self.model.registration_number)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            (
+                str(getattr(r, "registration_number") or ""),
+                str(getattr(r, "recruitment_locations") or ""),
+            )
+            for r in rows
+        ]
+
+    def fetch_parsed_investigator_range(self, limit: int, offset: int) -> List[Tuple[str, ...]]:
+        """TBD."""
+        rows = (
+            self.session.query(self.model)
+            .filter(self.model.is_parsed == 1)
+            .order_by(self.model.registration_number)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            (
+                r.registration_number or "",
+                r.study_leader or "",
+                r.study_leader_phone or "",
+                r.study_leader_fax or "",
+                r.study_leader_email or "",
+                r.study_leader_address or "",
+                r.leader_affiliation or "",
+            )
+            for r in rows
+        ]

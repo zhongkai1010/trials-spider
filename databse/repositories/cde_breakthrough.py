@@ -1,8 +1,9 @@
 """cde_breakthrough -- Repository
 
-突破性治疗公示按 bcnid_code 唯一 upsert。
+突破性治疗公示按 bcnid_code 唯一 upsert
 
-迁移自 ``apps/cde/database/cde_breakthrough.py``。
+迁移自 ``apps/cde/database/cde_breakthrough.py``
+
 """
 
 from typing import Any, Dict, List, Optional, Tuple
@@ -15,13 +16,12 @@ class CDEBreakthroughRepository(BaseRepository[CDEBreakthrough]):
     model = CDEBreakthrough
 
     def get_by_bcnid_code(self, code: str) -> Optional[CDEBreakthrough]:
-        return self.get_or_none(bcnid_code=code)
 
-    # ── 批量 upsert ──
+        return self.get_or_none(bcnid_code=code)
 
     @staticmethod
     def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0) -> Optional[Dict[str, Any]]:
-        """将合并后的单条 dict 转为 model kwargs；bcnidCODE 为空返回 None。"""
+        """将合并后的单条 dict 转为 model kwargs;bcnidCODE 为空返回 None."""
         bcnid_code = str(record.get("bcnidCODE") or "").strip()
         if not bcnid_code:
             return None
@@ -47,14 +47,15 @@ class CDEBreakthroughRepository(BaseRepository[CDEBreakthrough]):
         *,
         is_sync: int = 0,
     ) -> Tuple[int, int]:
-        """按 ``bcnid_code`` 批量插入或更新突破性治疗记录。
+        """按 ``bcnid_code`` 批量插入或更新突破性治疗记录.
 
         Args:
-            records: 每条为列表项与详情合并后的 dict。
-            is_sync: 写入 ``is_sync`` 列，默认 0。
+            records: 每条为列表项与详情合并后的 dict.
+            is_sync: 写入 ``is_sync`` 列,默认 0.
 
         Returns:
-            ``(written, skipped)``。
+            ``(written, skipped)``.
         """
         data_list = [self._record_to_data(r, is_sync=is_sync) for r in records]
+
         return self.batch_upsert(data_list, unique_keys=["bcnid_code"])

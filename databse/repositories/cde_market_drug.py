@@ -1,8 +1,9 @@
 """cde_market_drug -- Repository
 
-上市后变更公示按 acceptid_code 唯一 upsert。
+上市后变更公示按 acceptid_code 唯一 upsert
 
-迁移自 ``apps/cde/database/cde_market_drug.py``。
+迁移自 ``apps/cde/database/cde_market_drug.py``
+
 """
 
 from typing import Any, Dict, List, Optional, Tuple
@@ -15,13 +16,11 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
     model = CDEMarketDrug
 
     def get_by_acceptid_code(self, code: str) -> Optional[CDEMarketDrug]:
-        return self.get_or_none(acceptid_code=code)
 
-    # ── 批量 upsert ──
+        return self.get_or_none(acceptid_code=code)
 
     @staticmethod
     def _first_str(record: Dict[str, Any], keys: Tuple[str, ...]) -> str:
-        """按候选键顺序取第一个非空字符串。"""
         for key in keys:
             raw = record.get(key)
             if raw is None:
@@ -33,7 +32,7 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
 
     @staticmethod
     def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0) -> Optional[Dict[str, Any]]:
-        """将 API record 转为 model kwargs；acceptid_code 为空返回 None。"""
+        """将 API record 转为 model kwargs;acceptid_code 为空返回 None."""
         acceptid_code = CDEMarketDrugRepository._first_str(
             record,
             ("acceptidCODE", "acceptid_code", "acceptidCode", "ACCEPTIDCODE", "acceptIdCODE"),
@@ -48,32 +47,44 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
 
         return {
             "accept_id": CDEMarketDrugRepository._first_str(
-                record, ("accept_id", "acceptId", "ACCEPT_ID", "acceptid"),
+                record,
+                ("accept_id", "acceptId", "ACCEPT_ID", "acceptid"),
             ),
             "acceptid_code": acceptid_code,
             "createddate": CDEMarketDrugRepository._first_str(
-                record, ("createddate", "createDate", "createdDate", "createTime"),
+                record,
+                ("createddate", "createDate", "createdDate", "createTime"),
             ),
             "companys": CDEMarketDrugRepository._first_str(
-                record, ("companys", "company", "companysName", "applicant"),
+                record,
+                ("companys", "company", "companysName", "applicant"),
             ),
             "drgnamecn": CDEMarketDrugRepository._first_str(
-                record, ("drgnamecn", "drugName", "drug_name", "ypmc"),
+                record,
+                ("drgnamecn", "drugName", "drug_name", "ypmc"),
             ),
             "drugtype": CDEMarketDrugRepository._first_str(
-                record, ("drugtype", "drugType", "drug_type", "ypzl"),
+                record,
+                ("drugtype", "drugType", "drug_type", "ypzl"),
             ),
             "registerkind": CDEMarketDrugRepository._first_str(
-                record, ("registerkind", "registerKind", "register_kind", "zcdl"),
+                record,
+                ("registerkind", "registerKind", "register_kind", "zcdl"),
             ),
             "attachment": CDEMarketDrugRepository._first_str(
-                record, ("attachment", "fj", "fileUrl", "file_url", "annex"),
+                record,
+                ("attachment", "fj", "fileUrl", "file_url", "annex"),
             ),
             "public_notice_date": CDEMarketDrugRepository._first_str(
                 record,
                 (
-                    "public_notice_date", "publicNoticeDate", "noticeDate",
-                    "notice_date", "gsrq", "publicdate", "publicDate",
+                    "public_notice_date",
+                    "publicNoticeDate",
+                    "noticeDate",
+                    "notice_date",
+                    "gsrq",
+                    "publicdate",
+                    "publicDate",
                 ),
             ),
             "is_downloaded": is_downloaded,
@@ -86,40 +97,46 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
         *,
         is_sync: int = 0,
     ) -> Tuple[int, int]:
-        """按 ``acceptid_code`` 批量插入或更新上市后变更列表记录。
+        """按 ``acceptid_code`` 批量插入或更新上市后变更列表记录.
 
-        已下载详情的行不把 ``is_downloaded`` 回写为 0。
+        已下载详情的行不把 ``is_downloaded`` 回写为 0
 
         Args:
-            records: ``getPostMarketList`` 返回的 ``records`` 列表。
-            is_sync: 写入 ``is_sync`` 列，默认 0。
+            records: ``getPostMarketList`` 返回的 ``records`` 列表
+            is_sync: 写入 ``is_sync`` 列默认 0
 
         Returns:
-            ``(written, skipped)``。
+            ``(written, skipped)``
         """
         written, skipped = 0, 0
+
         for record in records:
             data = self._record_to_data(record, is_sync=is_sync)
+
             if data is None:
                 skipped += 1
+
                 continue
             existing = self.get_or_none(acceptid_code=data["acceptid_code"])
+
             if existing:
-                orig_downloaded = existing.is_downloaded
+                orig_downloaded = int(getattr(existing, "is_downloaded") or 0)
+
                 for k, v in data.items():
                     setattr(existing, k, v)
+
                 if orig_downloaded == 1:
-                    existing.is_downloaded = 1
+                    setattr(existing, "is_downloaded", 1)
             else:
                 self.session.add(self.model(**data))
             written += 1
+
         self.session.commit()
+
         return written, skipped
 
-    # ── 待处理列表 ──
-
     def list_pending_details(self) -> List[str]:
-        """查询 ``is_downloaded = 0`` 且 ``acceptid_code`` 非空的受理编码列表。"""
+        """TBD."""
         rows = (
             self.session.query(self.model)
             .filter(
@@ -130,22 +147,32 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
             .order_by(self.model.id)
             .all()
         )
-        return [r.acceptid_code for r in rows if r.acceptid_code]
-
-    # ── 详情更新 ──
+        result: List[str] = []
+        for r in rows:
+            code = str(getattr(r, "acceptid_code") or "")
+            if code:
+                result.append(code)
+        return result
 
     def update_from_detail(
         self,
         acceptid_code: str,
         payload: Dict[str, Any],
     ) -> None:
-        """用详情页解析结果更新业务列，并置 ``is_downloaded = 1``。"""
         existing = self.get_or_none(acceptid_code=acceptid_code.strip())
         if not existing:
             return
-        for field in ("accept_id", "drgnamecn", "createddate", "companys",
-                       "drugtype", "registerkind", "attachment", "public_notice_date"):
+        for field in (
+            "accept_id",
+            "drgnamecn",
+            "createddate",
+            "companys",
+            "drugtype",
+            "registerkind",
+            "attachment",
+            "public_notice_date",
+        ):
             if field in payload:
                 setattr(existing, field, str(payload.get(field) or ""))
-        existing.is_downloaded = 1
+        setattr(existing, "is_downloaded", 1)
         self.session.commit()

@@ -1,13 +1,12 @@
 """cde_chemical_drug -- Repository
 
-化学药品目录列表与详情写入，按 id_code 唯一 upsert。
+化学药品目录列表与详情写入按 id_code 唯一 upsert
 
-迁移自 ``apps/cde/database/cde_chemical_drug.py``。
+迁移自 ``apps/cde/database/cde_chemical_drug.py``
+
 """
 
 from typing import Any, Dict, List, Optional, Tuple
-
-from sqlalchemy import update
 
 from databse.models import CDEChemicalDrug
 from databse.repositories.base import BaseRepository
@@ -16,11 +15,9 @@ from databse.repositories.base import BaseRepository
 class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
     model = CDEChemicalDrug
 
-    # ── 列表批量 upsert ──
-
     @staticmethod
     def _list_record_to_data(rec: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """从 getList 单条 records 映射为 model kwargs。"""
+        """从 getList 单条 records 映射为 model kwargs."""
         id_code = str(rec.get("idCode") or rec.get("idcode") or "").strip()
         if not id_code:
             return None
@@ -42,11 +39,6 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
         self,
         records: List[Dict[str, Any]],
     ) -> Tuple[int, int]:
-        """按 ``id_code`` 批量插入或更新列表页字段；已下载详情的行不覆盖 ``is_downloaded``。
-
-        Returns:
-            ``(written, skipped)``。
-        """
         written, skipped = 0, 0
         for rec in records:
             data = self._list_record_to_data(rec)
@@ -56,31 +48,29 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
             existing = self.get_or_none(id_code=data["id_code"])
             if existing:
                 # 保留已下载标记
-                orig_downloaded = existing.is_downloaded
+                orig_downloaded = int(getattr(existing, "is_downloaded") or 0)
                 for k, v in data.items():
                     setattr(existing, k, v)
                 if orig_downloaded == 1:
-                    existing.is_downloaded = 1
+                    setattr(existing, "is_downloaded", 1)
             else:
                 self.session.add(self.model(**data))
             written += 1
         self.session.commit()
         return written, skipped
 
-    # ── 详情更新 ──
-
     @staticmethod
     def _detail_fields_to_data(id_code: str, fields: Dict[str, str]) -> Dict[str, Any]:
-        """将 ``extract_drug_detail_fields`` 返回的中文键字典转为 model kwargs。"""
+        """将 ``extract_drug_detail_fields`` 返回的中文键字典转为 model kwargs."""
         g = fields.get
         return {
             "id_code": id_code,
             "active_ingredient": str(g("活性成分") or "").strip(),
-            "active_ingredient_en": str(g("活性成分（英文）") or "").strip(),
+            "active_ingredient_en": str(g("活性成分英文") or "").strip(),
             "drug_name": str(g("药品名称") or "").strip(),
-            "drug_name_en": str(g("药品名称（英文）") or "").strip(),
+            "drug_name_en": str(g("药品名称英文") or "").strip(),
             "product_name": str(g("商品名") or "").strip(),
-            "product_name_en": str(g("商品名（英文）") or "").strip(),
+            "product_name_en": str(g("商品名英文") or "").strip(),
             "dosage_form": str(g("剂型") or "").strip(),
             "route_of_administration": str(g("给药途径") or "").strip(),
             "strength": str(g("规格") or "").strip(),
@@ -102,11 +92,6 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
         id_code: str,
         fields: Dict[str, str],
     ) -> Tuple[int, int]:
-        """按 ``id_code`` 更新详情字段并置 ``is_downloaded=1``。
-
-        Returns:
-            ``(updated, skipped)``。
-        """
         code = (id_code or "").strip()
         if not code:
             return 0, 1
@@ -120,25 +105,18 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
         return 1, 0
 
     def mark_downloaded(self, id_code: str) -> Tuple[int, int]:
-        """HTML 已落盘时将 ``is_downloaded`` 置为 1（不修改其它详情列）。
-
-        Returns:
-            (1, 0) 若更新到一行；(0, 1) 若无匹配 id_code。
-        """
         code = (id_code or "").strip()
         if not code:
             return 0, 1
         existing = self.get_or_none(id_code=code)
         if not existing:
             return 0, 1
-        existing.is_downloaded = 1
+        setattr(existing, "is_downloaded", 1)
         self.session.commit()
         return 1, 0
 
-    # ── 查询 ──
-
     def count_pending_details(self) -> int:
-        """``is_downloaded = 0`` 的条数（待抓详情）。"""
+        """TBD."""
         return self.count(is_downloaded=0)
 
     def fetch_pending_id_codes(
@@ -147,7 +125,6 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
         offset: int = 0,
         limit: int = 100,
     ) -> List[str]:
-        """按 ``id`` 升序分页取待处理 ``id_code``。"""
         rows = (
             self.session.query(self.model)
             .filter(self.model.is_downloaded == 0)
@@ -156,4 +133,12 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
             .limit(limit)
             .all()
         )
-        return [r.id_code for r in rows if r.id_code]
+        result_list: List[str] = []
+
+        for r in rows:
+            code = str(getattr(r, "id_code") or "")
+
+            if code:
+                result_list.append(code)
+
+        return result_list
