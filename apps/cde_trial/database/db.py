@@ -452,6 +452,94 @@ def create_cde_trials_ethics_table(db: SQLiteClient, logger: logging.Logger) -> 
             logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
 
 
+def create_cde_trials_statistics_table(db: SQLiteClient, logger: logging.Logger) -> None:
+    """创建 cde_trials_statistics 数据表（如果不存在）
+
+    用于存储每个试验的统计指标计算结果（入组率、时间效率、设计特征、复杂度等）。
+
+    Args:
+        db: SQLite 客户端对象
+        logger: 日志对象
+    """
+    table_name = "cde_trials_statistics"
+
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS cde_trials_statistics (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, -- 自增主键
+        registration_number TEXT UNIQUE NOT NULL, -- 登记号
+        enrollment_completion_rate_domestic REAL, -- 入组完成率（国内）%
+        enrollment_completion_rate_foreign REAL, -- 入组完成率（国外）%
+        enrollment_completion_rate_overall REAL, -- 入组完成率（整体）%
+        domestic_contribution_rate REAL, -- 国内贡献率 %
+        enrollment_speed_domestic REAL, -- 入组速度（国内）人/天
+        enrollment_speed_foreign REAL, -- 入组速度（国外）人/天
+        avg_enrollment_per_center_domestic REAL, -- 每中心平均入组数（国内）
+        avg_enrollment_per_center_foreign REAL, -- 每中心平均入组数（国外）
+        trial_total_duration_days INTEGER, -- 试验总时长（天）
+        startup_time_days INTEGER, -- 启动时间（天）
+        recruitment_period_days INTEGER, -- 招募期（天）
+        followup_period_days INTEGER, -- 随访期（天）
+        trial_phase TEXT, -- 试验分期
+        design_type TEXT, -- 设计类型
+        randomization TEXT, -- 随机化
+        blinding TEXT, -- 盲法
+        trial_scope TEXT, -- 试验范围
+        has_dmc INTEGER DEFAULT 0, -- 是否设DMC（0/1）
+        has_insurance INTEGER DEFAULT 0, -- 是否购买保险（0/1）
+        primary_endpoint_count INTEGER, -- 主要终点个数
+        secondary_endpoint_count INTEGER, -- 次要终点个数
+        inclusion_criteria_count INTEGER, -- 入选标准条目数
+        exclusion_criteria_count INTEGER, -- 排除标准条目数
+        criteria_total_count INTEGER, -- 标准总数
+        gender_requirement TEXT, -- 性别要求
+        age_requirement TEXT, -- 年龄要求
+        allows_healthy_volunteers INTEGER DEFAULT 0, -- 允许健康受试者（0/1）
+        participating_center_count INTEGER, -- 参与中心总数
+        domestic_center_count INTEGER, -- 国内中心数
+        foreign_center_count INTEGER, -- 国外中心数
+        pi_count INTEGER, -- 主要研究者人数
+        drug_type TEXT, -- 药物类型
+        test_drug_count INTEGER, -- 试验药品种数
+        control_drug_count INTEGER, -- 对照药品种数
+        is_combined_medication INTEGER DEFAULT 0, -- 是否联合用药（0/1）
+        trial_status TEXT, -- 试验状态
+        has_results_summary INTEGER DEFAULT 0, -- 是否有结果摘要（0/1）
+        is_terminated_early INTEGER DEFAULT 0, -- 是否提前终止（0/1）
+        enrollment_efficiency_index REAL, -- 入组效率指数
+        domestic_contribution_index REAL, -- 国内贡献指数
+        complexity_index REAL, -- 复杂性指数
+        calc_version TEXT DEFAULT '1.0', -- 计算规则版本
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- 创建时间
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP -- 更新时间
+    )
+    """
+    db.execute_and_commit(create_table_sql)
+    logger.info("  表 %s 初始化完成", table_name)
+
+    for index_sql, index_name in [
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_statistics_trial_phase "
+            "ON cde_trials_statistics(trial_phase)",
+            "idx_cde_trials_statistics_trial_phase",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_statistics_trial_status "
+            "ON cde_trials_statistics(trial_status)",
+            "idx_cde_trials_statistics_trial_status",
+        ),
+        (
+            "CREATE INDEX IF NOT EXISTS idx_cde_trials_statistics_drug_type "
+            "ON cde_trials_statistics(drug_type)",
+            "idx_cde_trials_statistics_drug_type",
+        ),
+    ]:
+        try:
+            db.execute_and_commit(index_sql)
+            logger.info("  索引 %s 创建成功", index_name)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("  索引 %s 已存在或创建跳过: %s", index_name, e)
+
+
 # ---------------------------------------------------------------------------
 # 表创建器列表：供 main.py 或其他入口统一调用初始化所有表
 # ---------------------------------------------------------------------------
@@ -463,4 +551,5 @@ table_creators = [
     create_cde_trials_sponsors_table,
     create_cde_trials_drug_table,
     create_cde_trials_ethics_table,
+    create_cde_trials_statistics_table,
 ]

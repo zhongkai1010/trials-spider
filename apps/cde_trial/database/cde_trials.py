@@ -216,6 +216,43 @@ def fetch_parsed_cde_trials_ethics_source_range(
     return [dict(r) for r in rows] if rows else []
 
 
+def fetch_parsed_cde_trials_statistics_source_range(
+    db: SQLiteClient,
+    offset: int,
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """分页查询 ``cde_trials`` 中已解析记录的统计计算所需字段。
+
+    用于 ``10_statistics``：按 ``registration_number`` 排序，与 ``count_parsed_cde_trials`` 计数顺序一致。
+
+    Args:
+        db: SQLite 客户端。
+        offset: ``LIMIT/OFFSET`` 中的偏移（从 0 起）。
+        limit: 最大返回行数。
+
+    Returns:
+        每行包含统计计算所需全部字段的字典列表。
+    """
+    db.execute(
+        """SELECT registration_number, drug_type, trial_phase, design_type,
+                  randomization, blinding, trial_scope, gender, age,
+                  healthy_volunteers, data_monitoring_committee, insurance_for_subjects,
+                  combined_medication, trial_status, clinical_trial_results_summary,
+                  inclusion_criteria, exclusion_criteria,
+                  primary_endpoints, secondary_endpoints,
+                  target_enrollment_domestic, target_enrollment_foreign,
+                  total_actual_enrollment_domestic, total_actual_enrollment_foreign,
+                  first_consent_date_domestic, first_consent_date_foreign,
+                  first_enrollment_date_domestic, first_enrollment_date_foreign,
+                  completion_date_domestic, completion_date_foreign
+           FROM cde_trials WHERE is_parsed = 1 ORDER BY registration_number
+           LIMIT ? OFFSET ?""",
+        (limit, offset),
+    )
+    rows = db.fetchall()
+    return [dict(r) for r in rows] if rows else []
+
+
 def _get_cde_trials_field_params(data: Dict) -> Tuple:
     """按 CDE_TRIALS_DATA_FIELDS 顺序从 data 提取 cde_trials 插入/更新参数。"""
     params = []

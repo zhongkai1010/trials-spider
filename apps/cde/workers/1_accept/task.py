@@ -8,10 +8,11 @@ import logging
 from contextlib import closing
 from typing import Dict
 
+from playwright.sync_api import sync_playwright
+
 from common.database import SQLiteClient
 from common.tqdm import create_tqdm
 from database.cde_accept import upsert_cde_accept_batch
-from playwright.sync_api import sync_playwright
 from utils.browser import close_browser, restart_browser
 from utils.page_accept import (
     click_laypage_confirm,

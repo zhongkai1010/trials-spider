@@ -72,6 +72,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import configparser
 import logging
 import os
@@ -223,7 +224,14 @@ def dispose_engine() -> None:
         engine.dispose()
 
     if async_engine:
-        async_engine.dispose()
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(async_engine.dispose())
+        else:
+            raise RuntimeError(
+                "dispose_engine() 无法在已运行的事件循环中关闭异步引擎，请在异步代码中调用 await dispose_engine_async()"
+            )
 
     engine = None
 
@@ -231,4 +239,20 @@ def dispose_engine() -> None:
 
     SessionLocal = None
 
+    AsyncSessionLocal = None
+
+
+async def dispose_engine_async() -> None:
+    """在异步上下文中关闭引擎并释放连接池。"""
+    global engine, async_engine, SessionLocal, AsyncSessionLocal
+
+    if engine:
+        engine.dispose()
+
+    if async_engine:
+        await async_engine.dispose()
+
+    engine = None
+    async_engine = None
+    SessionLocal = None
     AsyncSessionLocal = None

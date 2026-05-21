@@ -193,13 +193,13 @@ class CTRTrialsDetailsRepository(BaseRepository[CTRTrialDetail]):
         )
         return [
             (
-                r.registration_number or "",
-                r.study_leader or "",
-                r.study_leader_phone or "",
-                r.study_leader_fax or "",
-                r.study_leader_email or "",
-                r.study_leader_address or "",
-                r.leader_affiliation or "",
+                str(getattr(r, "registration_number") or ""),
+                str(getattr(r, "study_leader") or ""),
+                str(getattr(r, "study_leader_phone") or ""),
+                str(getattr(r, "study_leader_fax") or ""),
+                str(getattr(r, "study_leader_email") or ""),
+                str(getattr(r, "study_leader_address") or ""),
+                str(getattr(r, "leader_affiliation") or ""),
             )
             for r in rows
         ]

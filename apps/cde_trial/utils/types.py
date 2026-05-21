@@ -153,3 +153,12 @@ class CompareConfig(CDEConfig, DatabaseConfig):
     name: str = ""
     thread_count: int = 1
     batch_size: int = 50
+
+
+@dataclass
+class StatisticsConfig(DatabaseConfig):
+    """试验统计指标计算配置 [statistics]，聚合数据库配置。"""
+
+    name: str = ""
+    thread_count: int = 1
+    batch_size: int = 100

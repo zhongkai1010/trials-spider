@@ -27,6 +27,7 @@ from .types import (
     ParserConfig,
     ScraperConfig,
     SponsorConfig,
+    StatisticsConfig,
     UnregisterConfig,
     UpdateConfig,
 )
@@ -363,6 +364,29 @@ def load_ethics_config(
     batch_size = max(1, config.getint("ethics", "batch_size", fallback=100))
 
     cfg = EthicsConfig(
+        **asdict(db_cfg),
+        name=name,
+        thread_count=thread_count,
+        batch_size=batch_size,
+    )
+    if logger:
+        logger.info("  并发线程数: %d", cfg.thread_count)
+        logger.info("  批量提交条数: %d", cfg.batch_size)
+    return cfg
+
+
+def load_statistics_config(
+    config: ConfigParser,
+    logger: Optional[logging.Logger] = None,
+) -> StatisticsConfig:
+    """从 ConfigParser 加载 [statistics] 配置，并聚合 [database]，返回一份完整 StatisticsConfig。"""
+    db_cfg = load_database_config(config, logger)
+
+    name = config.get("statistics", "name", fallback="统计指标计算")
+    thread_count = max(1, config.getint("statistics", "thread_count", fallback=1))
+    batch_size = max(1, config.getint("statistics", "batch_size", fallback=100))
+
+    cfg = StatisticsConfig(
         **asdict(db_cfg),
         name=name,
         thread_count=thread_count,

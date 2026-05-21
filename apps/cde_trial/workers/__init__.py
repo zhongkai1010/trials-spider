@@ -1,7 +1,7 @@
 """CDE Workers 包
 
 提供所有 workers 的统一导入接口。
-目录按子目录前缀编号（1_scraper … 9_unregister、10_compare），
+目录按子目录前缀编号（1_scraper … 13_compare），
 与 `apps.cde_trial.main` 中 `main()` 的执行顺序在 compare/parser 段不完全一致：
 compare 仍先于 parser 运行，逻辑名与 `from workers.<name> import run` 路径不变。
 
@@ -15,9 +15,10 @@ compare 仍先于 parser 运行，逻辑名与 `from workers.<name> import run` 
 7. sponsor（申办方数据提取）
 8. drug（试验药物提取）
 9. ethics（伦理委员会信息提取）
-10. archive（数据归档）
-11. unregister（注销记录检测）
-12. compare（数据比较）
+10. statistics（统计指标计算）
+11. archive（数据归档）
+12. unregister（注销记录检测）
+13. compare（数据比较）
 """
 
 import sys
@@ -35,9 +36,10 @@ _WORKER_MAP = {
     "sponsor": "7_sponsor",
     "drug": "8_drug",
     "ethics": "9_ethics",
-    "archive": "10_archive",
-    "unregister": "11_unregister",
-    "compare": "12_compare",
+    "statistics": "10_statistics",
+    "archive": "11_archive",
+    "unregister": "12_unregister",
+    "compare": "13_compare",
 }
 
 
@@ -81,8 +83,8 @@ update, update_run = _import_worker("update", "2_update")
 # 3. erratum（勘误 / 错误处理，占位）
 erratum, erratum_run = _import_worker("erratum", "3_erratum")
 
-# 4. compare（数据比较；子目录为 12_compare）
-compare, compare_run = _import_worker("compare", "12_compare")
+# 4. compare（数据比较；子目录为 13_compare）
+compare, compare_run = _import_worker("compare", "13_compare")
 
 # 5. parser（数据解析）
 parser, parser_run = _import_worker("parser", "4_parser")
@@ -96,17 +98,20 @@ investigator, investigator_run = _import_worker("investigator", "6_investigator"
 # 8. sponsor（申办方数据提取）
 sponsor, sponsor_run = _import_worker("sponsor", "7_sponsor")
 
-# 8. drug（试验药物提取）
+# 9. drug（试验药物提取）
 drug, drug_run = _import_worker("drug", "8_drug")
 
-# 9. ethics（伦理委员会信息提取）
+# 10. ethics（伦理委员会信息提取）
 ethics, ethics_run = _import_worker("ethics", "9_ethics")
 
-# 10. archive（数据归档）
-archive, archive_run = _import_worker("archive", "10_archive")
+# 11. statistics（统计指标计算）
+statistics, statistics_run = _import_worker("statistics", "10_statistics")
 
-# 11. unregister（注销记录检测）
-unregister, unregister_run = _import_worker("unregister", "11_unregister")
+# 12. archive（数据归档）
+archive, archive_run = _import_worker("archive", "11_archive")
+
+# 13. unregister（注销记录检测）
+unregister, unregister_run = _import_worker("unregister", "12_unregister")
 
 __all__ = [
     "scraper",
@@ -119,6 +124,7 @@ __all__ = [
     "sponsor",
     "drug",
     "ethics",
+    "statistics",
     "archive",
     "unregister",
     "scraper_run",
@@ -131,6 +137,7 @@ __all__ = [
     "sponsor_run",
     "drug_run",
     "ethics_run",
+    "statistics_run",
     "archive_run",
     "unregister_run",
 ]
