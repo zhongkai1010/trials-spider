@@ -17,7 +17,7 @@ from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.file import get_file_content
 from common.tqdm import create_tqdm
 from databse.base import session_scope
@@ -185,6 +185,7 @@ class ParserWorker(BaseWorker):
         Returns:
             各线程返回的 inserted/skipped/error 统计字典列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个备案号区间的解析任务."""
             start, end = rng
@@ -229,11 +230,7 @@ class ParserWorker(BaseWorker):
             return True, False
 
         update_data: Dict[str, Any] = {
-            **{
-                field: parsed_data[field]
-                for field in _ALLOWED_FIELDS
-                if field in parsed_data
-            },
+            **{field: parsed_data[field] for field in _ALLOWED_FIELDS if field in parsed_data},
             "is_parsed": 1,
         }
         repo.update_institution_data(registration_number, update_data)

@@ -5,17 +5,17 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict
 
-from databse.base import get_session_local, init_db
-from common.base_worker import BaseWorker
-from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
-from common.tqdm import create_tqdm
-from databse.repositories.region_country_code import RegionCountryCodeRepository
-from databse.repositories.region_standard_flat import RegionStandardFlatRepository
-from databse.repositories.region_xzqh_mca import RegionXzqhMcaRepository
 from apps.region.utils.country_code import build_country_unified_rows
 from apps.region.utils.dmfw_mca import build_dmfw_flat_rows
 from apps.region.utils.xzqh_mca import build_xzqh_province_city_rows
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.tqdm import create_tqdm
+from databse.base import get_session_local, init_db
+from databse.repositories.region_country_code import RegionCountryCodeRepository
+from databse.repositories.region_standard_flat import RegionStandardFlatRepository
+from databse.repositories.region_xzqh_mca import RegionXzqhMcaRepository
 
 
 @dataclass

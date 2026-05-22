@@ -28,6 +28,7 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_material_api import CDEMaterialApiRepository
 
+
 @dataclass
 class MaterialApiConfig(BrowserConfig, DatabaseConfig):
     """[material_api] 原料药登记配置，含浏览器与数据库字段。"""
@@ -39,6 +40,7 @@ class MaterialApiConfig(BrowserConfig, DatabaseConfig):
     thread_count: int = 5
     max_browser_restarts: int = 5
     max_pages: int = -1
+
 
 class MaterialApiWorker(BaseWorker):
     """原料药登记 Worker：多线程逐页抓取并写入 cde_material_api 表。"""
@@ -135,6 +137,7 @@ class MaterialApiWorker(BaseWorker):
         task_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
         """在线程池中提交并收集各线程的分页抓取结果。"""
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(

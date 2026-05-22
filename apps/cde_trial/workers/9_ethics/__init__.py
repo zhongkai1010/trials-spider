@@ -1,5 +1,5 @@
 """ethics worker package."""
 
-from .run import EthicsWorker, EthicsConfig
+from .run import EthicsConfig, EthicsWorker
 
 __all__ = ["EthicsWorker", "EthicsConfig"]

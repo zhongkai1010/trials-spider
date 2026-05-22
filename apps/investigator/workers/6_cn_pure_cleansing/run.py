@@ -9,7 +9,7 @@ from typing import Any, ClassVar, Dict, List, NamedTuple, Optional, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
@@ -136,9 +136,7 @@ class CnPureCleansingWorker(BaseWorker):
         # region 步骤3: 多线程规范化 clean_name 并写库
         with self.step(3, "读取数据并多线程规范化+写库 clean_name"):
             with session_scope(database_path) as session:
-                rows = TrialsInvestigatorNamesRepository(session).fetch_all_by_category(
-                    category=_CATEGORY_CN_PURE
-                )
+                rows = TrialsInvestigatorNamesRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
             task_ranges = self.split_task_ranges(len(rows or []), cfg.thread_count)
             results = self._run_thread_on_rows(
                 cfg,
@@ -569,11 +567,7 @@ class CnPureCleansingWorker(BaseWorker):
                                 pbar.update(1)
                             continue
 
-                        segments = [
-                            part.strip()
-                            for part in normalized_clean_name.split(separator)
-                            if part.strip()
-                        ]
+                        segments = [part.strip() for part in normalized_clean_name.split(separator) if part.strip()]
                         if len(segments) <= 1:
                             # 拆分后仍只有一段则跳过
                             stats["skipped"] += 1
@@ -601,8 +595,7 @@ class CnPureCleansingWorker(BaseWorker):
                                 third_party_id=third_party_id,
                                 institution_name=str(row.get("institution_name") or "").strip() or None,
                                 clean_name=part_name,
-                                institution_clean_name=str(row.get("institution_clean_name") or "").strip()
-                                or None,
+                                institution_clean_name=str(row.get("institution_clean_name") or "").strip() or None,
                                 degree=str(row.get("degree") or "").strip() or None,
                                 title=str(row.get("title") or "").strip() or None,
                                 phone=str(row.get("phone") or "").strip() or None,

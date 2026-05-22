@@ -5,29 +5,35 @@
 步骤4: 多线程检查试验状态
 步骤5: 汇总结果
 """
+
 from __future__ import annotations
+
 import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from typing import Any, ClassVar, Dict, List, Optional, Tuple, cast
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.ctr_trials import CTRTrialsRepository
+
 DELETE_STATUS_EXISTS = 1
 DELETE_STATUS_NOT_FOUND = 2
 SEARCH_PROJ_BASE_URL = "https://www.chictr.org.cn/searchproj.html"
 NOT_FOUND_MARKER = "没有查询到任何符合条件的公开项目。"
 
+
 @dataclass
 class StatusCheckConfig(BrowserConfig, DatabaseConfig):
     """[status_check] 试验状态检查配置."""
+
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
@@ -36,9 +42,12 @@ class StatusCheckConfig(BrowserConfig, DatabaseConfig):
     history_download_dir: str = ""
     thread_count: Optional[int] = None
 
+
 class StatusCheckWorker(BaseWorker):
     """试验状态检查 Worker：检查 delete_status 并更新存在/不存在标记。"""
+
     SECTION: ClassVar[str] = "status_check"
+
     def load_config(self) -> Any:
         """加载 status_check、[chictr]、[browser]、[database] 配置。
         Returns:
@@ -158,6 +167,7 @@ class StatusCheckWorker(BaseWorker):
         Returns:
             各线程返回的统计字典列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个索引区间的状态检查任务。"""
             start, end = rng
@@ -171,9 +181,7 @@ class StatusCheckWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(
-            task_ranges, _submit, self._effective_thread_count(cfg)
-        )
+        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
 
     @staticmethod
     def _is_proj_not_found(html: str) -> bool:
@@ -241,9 +249,7 @@ class StatusCheckWorker(BaseWorker):
                                 for row in rows:
                                     total_processed += 1
                                     _rid = row.id
-                                    row_id: Optional[int] = (
-                                        int(cast(int, _rid)) if _rid is not None else None
-                                    )
+                                    row_id: Optional[int] = int(cast(int, _rid)) if _rid is not None else None
                                     reg_num = (str(row.registration_number or "")).strip()
                                     if not reg_num:
                                         error_count += 1
@@ -263,9 +269,7 @@ class StatusCheckWorker(BaseWorker):
                                             wait_until="domcontentloaded",
                                             timeout=page_timeout_ms,
                                         )
-                                        page.wait_for_load_state(
-                                            "networkidle", timeout=page_timeout_ms
-                                        )
+                                        page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
                                         html = page.content()
                                         if StatusCheckWorker._is_proj_not_found(html):
                                             status = DELETE_STATUS_NOT_FOUND

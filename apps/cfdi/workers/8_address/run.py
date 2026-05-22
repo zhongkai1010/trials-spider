@@ -20,7 +20,7 @@ from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS, ValidationError
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
@@ -196,6 +196,7 @@ class AddressWorker(BaseWorker):
         Returns:
             各线程返回的 inserted/skipped/error 统计字典列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个记录区间的地址解析任务."""
             start, end = rng

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List
+from typing import Any, ClassVar, Dict
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.http import post_request
 from databse.base import get_session_local, init_db
 from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository

@@ -1,5 +1,5 @@
 """archive worker package."""
 
-from .run import ArchiveWorker, ArchiveConfig
+from .run import ArchiveConfig, ArchiveWorker
 
 __all__ = ["ArchiveWorker", "ArchiveConfig"]

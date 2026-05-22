@@ -7,6 +7,7 @@
 步骤5: 检查并重置 is_update 状态
 步骤6: 汇总结果
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,7 +24,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.ctr_trials import CTRTrialsRepository
@@ -226,9 +227,7 @@ class ChangeScraperWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(
-            task_ranges, _submit, self._effective_thread_count(cfg)
-        )
+        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
 
     @staticmethod
     def _parse_version_date(raw: str) -> str:
@@ -318,145 +317,135 @@ class ChangeScraperWorker(BaseWorker):
 
         # region 1. 按偏移查询 is_update=0 的试验记录
         with session_scope(cfg.database_path) as session:
-                trials_repo = CTRTrialsRepository(session)
-                changes_repo = CTRTrialsChangesRepository(session)
-                try:
-                    rows = trials_repo.get_unupdated_dicts(limit=limit, offset=offset)
-                except Exception as exc:
-                    logger.warning("  线程 %d 查询 ctr_trials 失败: %s", thread_id, exc)
-                    return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 1}
+            trials_repo = CTRTrialsRepository(session)
+            changes_repo = CTRTrialsChangesRepository(session)
+            try:
+                rows = trials_repo.get_unupdated_dicts(limit=limit, offset=offset)
+            except Exception as exc:
+                logger.warning("  线程 %d 查询 ctr_trials 失败: %s", thread_id, exc)
+                return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 1}
 
-                if not rows:
-                    return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
-                # endregion
+            if not rows:
+                return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+            # endregion
 
-                # region 2. 初始化进度条与 Playwright 浏览器
-                pbar = create_tqdm(
-                    total=len(rows),
-                    desc=f"{cfg.name}[{start_index}-{end_index}]",
-                    unit="条",
-                    position=position,
-                )
-                try:
-                    with sync_playwright() as playwright:
-                        browser = create_browser(playwright, cfg)
+            # region 2. 初始化进度条与 Playwright 浏览器
+            pbar = create_tqdm(
+                total=len(rows),
+                desc=f"{cfg.name}[{start_index}-{end_index}]",
+                unit="条",
+                position=position,
+            )
+            try:
+                with sync_playwright() as playwright:
+                    browser = create_browser(playwright, cfg)
+                    try:
+                        context = create_browser_context(browser, cfg)
                         try:
-                            context = create_browser_context(browser, cfg)
-                            try:
-                                # endregion
-                                # region 3. 逐条打开 history_url 并写入 ctr_trials_changes
-                                for row in rows:
-                                    total_processed += 1
-                                    _rid = row.get("id")
-                                    row_id: Optional[int] = (
-                                        int(cast(int, _rid)) if _rid is not None else None
-                                    )
-                                    reg_num = (
-                                        str(row.get("registration_number") or "")
-                                    ).strip()
-                                    history_url = (str(row.get("history_url") or "")).strip()
+                            # endregion
+                            # region 3. 逐条打开 history_url 并写入 ctr_trials_changes
+                            for row in rows:
+                                total_processed += 1
+                                _rid = row.get("id")
+                                row_id: Optional[int] = int(cast(int, _rid)) if _rid is not None else None
+                                reg_num = (str(row.get("registration_number") or "")).strip()
+                                history_url = (str(row.get("history_url") or "")).strip()
 
-                                    if not history_url:
+                                if not history_url:
+                                    skipped += 1
+                                    if row_id is not None:
+                                        trials_repo.set_is_update(row_id, 1)
+                                    pbar.update(1)
+                                    continue
+
+                                page = create_browser_page(context)
+                                try:
+                                    page.goto(
+                                        history_url,
+                                        wait_until="domcontentloaded",
+                                        timeout=page_timeout_ms,
+                                    )
+                                    page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
+                                    html = page.content()
+                                except PlaywrightTimeoutError as exc:
+                                    logger.warning(
+                                        "  线程 %d 登记号=%s 加载超时: %s",
+                                        thread_id,
+                                        reg_num,
+                                        exc,
+                                    )
+                                    error += 1
+                                    pbar.update(1)
+                                    continue
+                                except Exception as exc:
+                                    logger.warning(
+                                        "  线程 %d 登记号=%s 异常: %s",
+                                        thread_id,
+                                        reg_num,
+                                        exc,
+                                    )
+                                    error += 1
+                                    pbar.update(1)
+                                    continue
+                                finally:
+                                    try:
+                                        page.close()
+                                    except Exception:
+                                        pass
+
+                                try:
+                                    if NO_DATA_TEXT in html:
                                         skipped += 1
                                         if row_id is not None:
                                             trials_repo.set_is_update(row_id, 1)
                                         pbar.update(1)
                                         continue
 
-                                    page = create_browser_page(context)
-                                    try:
-                                        page.goto(
-                                            history_url,
-                                            wait_until="domcontentloaded",
-                                            timeout=page_timeout_ms,
-                                        )
-                                        page.wait_for_load_state(
-                                            "networkidle", timeout=page_timeout_ms
-                                        )
-                                        html = page.content()
-                                    except PlaywrightTimeoutError as exc:
-                                        logger.warning(
-                                            "  线程 %d 登记号=%s 加载超时: %s",
-                                            thread_id,
-                                            reg_num,
-                                            exc,
-                                        )
-                                        error += 1
-                                        pbar.update(1)
-                                        continue
-                                    except Exception as exc:
-                                        logger.warning(
-                                            "  线程 %d 登记号=%s 异常: %s",
-                                            thread_id,
-                                            reg_num,
-                                            exc,
-                                        )
-                                        error += 1
-                                        pbar.update(1)
-                                        continue
-                                    finally:
-                                        try:
-                                            page.close()
-                                        except Exception:
-                                            pass
-
-                                    try:
-                                        if NO_DATA_TEXT in html:
-                                            skipped += 1
-                                            if row_id is not None:
-                                                trials_repo.set_is_update(row_id, 1)
-                                            pbar.update(1)
-                                            continue
-
-                                        base_url = history_url.split("?")[0]
-                                        if not base_url.endswith("/"):
-                                            base_url = base_url.rsplit("/", 1)[0] + "/"
-                                        entries = ChangeScraperWorker._parse_history_table(
-                                            html, base_url
-                                        )
-                                        if not entries:
-                                            skipped += 1
-                                            if row_id is not None:
-                                                trials_repo.set_is_update(row_id, 1)
-                                            pbar.update(1)
-                                            continue
-
-                                        for regno, version_time, file_url in entries:
-                                            if changes_repo.insert(
-                                                regno, version_time, file_url, is_download=0
-                                            ):
-                                                inserted += 1
-                                            else:
-                                                skipped += 1
+                                    base_url = history_url.split("?")[0]
+                                    if not base_url.endswith("/"):
+                                        base_url = base_url.rsplit("/", 1)[0] + "/"
+                                    entries = ChangeScraperWorker._parse_history_table(html, base_url)
+                                    if not entries:
+                                        skipped += 1
                                         if row_id is not None:
                                             trials_repo.set_is_update(row_id, 1)
-                                        pbar.set_postfix(
-                                            regno=reg_num[:16] if reg_num else "",
-                                            新增=len(entries),
-                                        )
-                                    except Exception as exc:
-                                        logger.warning(
-                                            "  线程 %d 登记号=%s 写入失败: %s",
-                                            thread_id,
-                                            reg_num,
-                                            exc,
-                                        )
-                                        error += 1
-                                    pbar.update(1)
-                                # endregion
-                            finally:
-                                try:
-                                    context.close()
-                                except Exception:
-                                    pass
+                                        pbar.update(1)
+                                        continue
+
+                                    for regno, version_time, file_url in entries:
+                                        if changes_repo.insert(regno, version_time, file_url, is_download=0):
+                                            inserted += 1
+                                        else:
+                                            skipped += 1
+                                    if row_id is not None:
+                                        trials_repo.set_is_update(row_id, 1)
+                                    pbar.set_postfix(
+                                        regno=reg_num[:16] if reg_num else "",
+                                        新增=len(entries),
+                                    )
+                                except Exception as exc:
+                                    logger.warning(
+                                        "  线程 %d 登记号=%s 写入失败: %s",
+                                        thread_id,
+                                        reg_num,
+                                        exc,
+                                    )
+                                    error += 1
+                                pbar.update(1)
+                            # endregion
                         finally:
                             try:
-                                browser.close()
+                                context.close()
                             except Exception:
                                 pass
-                finally:
-                    pbar.close()
-                # endregion
+                    finally:
+                        try:
+                            browser.close()
+                        except Exception:
+                            pass
+            finally:
+                pbar.close()
+            # endregion
 
         return {
             "total_processed": total_processed,

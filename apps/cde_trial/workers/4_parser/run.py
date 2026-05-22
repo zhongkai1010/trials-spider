@@ -15,14 +15,13 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Tuple
 
+from apps.cde_trial.constants import APP_NAME, FILE_ENCODING, LAST_UPDATED_COUNT_KEY
+from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
 from common.file import get_html_files, read_files_batch_async, read_status_value
 from common.tqdm import create_tqdm
-from apps.cde_trial.constants import APP_NAME, FILE_ENCODING, LAST_UPDATED_COUNT_KEY
-from apps.cde_trial.utils.page import parse_from_html
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_trials import CDETrialsRepository
 
@@ -86,7 +85,9 @@ class ParserWorker(BaseWorker):
 
         with self.step(2, "判断 last_updated_count 是否为 0"):
             status_file_path = Path(cfg.download_dir) / cfg.status_file
-            last_updated_count = read_status_value(status_file_path, LAST_UPDATED_COUNT_KEY, self.logger, "最后更新的记录个数")
+            last_updated_count = read_status_value(
+                status_file_path, LAST_UPDATED_COUNT_KEY, self.logger, "最后更新的记录个数"
+            )
             if last_updated_count is None:
                 self.logger.info("  last_updated_count 缺失，跳过本 worker")
                 return self.make_result(0, 0, 0, 0)
@@ -119,7 +120,9 @@ class ParserWorker(BaseWorker):
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
-    def _run_thread_parse(self, cfg: ParserConfig, file_list_str: List[str], task_ranges: List[Tuple[int, int]]) -> List[Dict[str, int]]:
+    def _run_thread_parse(
+        self, cfg: ParserConfig, file_list_str: List[str], task_ranges: List[Tuple[int, int]]
+    ) -> List[Dict[str, int]]:
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -132,6 +135,7 @@ class ParserWorker(BaseWorker):
                 self.logger,
                 position=idx,
             )
+
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
@@ -163,7 +167,9 @@ class ParserWorker(BaseWorker):
                 while current <= end_index and current < len(file_list_paths):
                     file_batch_end = min(current + config.file_batch_size - 1, end_index, len(file_list_paths) - 1)
                     file_batch_paths = [file_list_paths[i] for i in range(current, file_batch_end + 1)]
-                    read_result = asyncio.run(read_files_batch_async(file_batch_paths, FILE_ENCODING, logger, process_id))
+                    read_result = asyncio.run(
+                        read_files_batch_async(file_batch_paths, FILE_ENCODING, logger, process_id)
+                    )
                     for file in file_batch_paths:
                         if file not in read_result:
                             error_count += 1
@@ -190,7 +196,9 @@ class ParserWorker(BaseWorker):
                             pbar.set_postfix(文件=file.name)
                         except Exception as e:
                             error_count += 1
-                            logger.error("线程 %d: 文件 %s 解析或入库失败，错误: %s", process_id, file, e, exc_info=True)
+                            logger.error(
+                                "线程 %d: 文件 %s 解析或入库失败，错误: %s", process_id, file, e, exc_info=True
+                            )
                             pbar.set_postfix(文件="异常")
                         finally:
                             pbar.update(1)

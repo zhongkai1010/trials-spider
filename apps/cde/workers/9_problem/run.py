@@ -46,6 +46,7 @@ _TAB_STEPS = [
     ("化学仿制药共性问题", PROBLEM_TYPE_CHEMICAL, PROBLEM_TAB_CHEMICAL),
 ]
 
+
 @dataclass
 class ProblemConfig(BrowserConfig, DatabaseConfig):
     """[problem] 共性问题公示配置，含浏览器与数据库字段。"""
@@ -57,6 +58,7 @@ class ProblemConfig(BrowserConfig, DatabaseConfig):
     thread_count: int = 5
     max_browser_restarts: int = 5
     max_pages: int = -1
+
 
 class ProblemWorker(BaseWorker):
     """共性问题公示 Worker：单浏览器依次切换 tab、逐页抓取并写入 cde_problem 表。"""

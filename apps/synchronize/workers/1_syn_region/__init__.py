@@ -1,5 +1,5 @@
-"""区域数据同步 worker；单独运行：``python -m workers.1_syn_region.main``。"""
+"""区域数据同步 worker 包。"""
 
-from .run import run
+from .run import SynRegionConfig, SynRegionWorker
 
-__all__ = ["run"]
+__all__ = ["SynRegionConfig", "SynRegionWorker"]

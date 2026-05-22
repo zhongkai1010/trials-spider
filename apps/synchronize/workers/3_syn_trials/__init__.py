@@ -1,5 +1,5 @@
-"""trials 核心同步 worker；单独运行：``python -m workers.3_syn_trials.main``。"""
+"""trials-spider 核心数据同步 worker 包。"""
 
-from .run import run
+from .run import SynTrialsConfig, SynTrialsWorker
 
-__all__ = ["run"]
+__all__ = ["SynTrialsConfig", "SynTrialsWorker"]

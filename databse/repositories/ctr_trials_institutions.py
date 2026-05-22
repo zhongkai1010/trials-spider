@@ -70,9 +70,7 @@ class CTRTrialsInstitutionsRepository(BaseRepository[CTRTrialInstitution]):
 
     def fetch_range(self, offset: int, limit: int) -> List[Dict[str, Any]]:
         """分页查询参与机构记录."""
-        rows = (
-            self.session.query(self.model).order_by(self.model.id).offset(offset).limit(limit).all()
-        )
+        rows = self.session.query(self.model).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": r.id,

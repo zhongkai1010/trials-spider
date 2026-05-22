@@ -7,18 +7,16 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict, List
 
 import aiofiles
-
 from playwright.async_api import async_playwright
 
+from apps.cde_trial.constants import TOTAL_ITEMS_KEY, get_target_url
+from apps.cde_trial.utils.browser import fetch_single_page_content
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
 from common.file import read_status_value
 from common.tqdm import create_tqdm
-from apps.cde_trial.constants import TOTAL_ITEMS_KEY
-from apps.cde_trial.utils.browser import fetch_single_page_content
 
 
 @dataclass
@@ -47,7 +45,7 @@ class ErratumWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="勘误处理")
         log_filename = self.config.get(sec, "log_filename", fallback="cde_erratum.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=False)
-        target_url = self.config.get(sec, "target_url", fallback="")
+        target_url = get_target_url(self.config, sec)
         max_refresh_retries = self.config.getint(sec, "max_refresh_retries", fallback=2)
         download_dir = self.config.get("cde", "download_dir", fallback="")
         status_file = self.config.get("cde", "status_file", fallback="status.json")
@@ -159,8 +157,11 @@ class ErratumWorker(BaseWorker):
                         new_number_items,
                         html_content,
                     ) = await fetch_single_page_content(
-                        page, page_num=page_num, logger=logger,
-                        page_timeout=page_timeout, max_retries=max_refresh_retries,
+                        page,
+                        page_num=page_num,
+                        logger=logger,
+                        page_timeout=page_timeout,
+                        max_retries=max_refresh_retries,
                     )
                     diff_total_items = new_total_items - total_items
                     old_number_items = new_number_items - diff_total_items

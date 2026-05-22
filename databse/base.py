@@ -76,11 +76,11 @@ import asyncio
 import configparser
 import logging
 import os
-from pathlib import Path
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Generator, Optional, Sequence
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -117,6 +117,21 @@ AsyncSessionLocal: Optional[async_sessionmaker[AsyncSession]] = None
 
 class Base(DeclarativeBase):
     """声明式基类 —— 所有 ORM model 继承此类。"""
+
+
+def _apply_sqlite_connection_pragmas(dbapi_conn, _connection_record) -> None:
+    """为 SQLite 连接设置 WAL 与 busy_timeout，降低多线程读写锁冲突。"""
+    cursor = dbapi_conn.cursor()
+    cursor.execute("PRAGMA busy_timeout = 30000")
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.close()
+
+
+def _create_sqlite_engine(sync_url: str, *, echo: bool) -> object:
+    """创建已绑定 PRAGMA 的同步 SQLite 引擎。"""
+    eng = create_engine(sync_url, echo=echo, connect_args={"check_same_thread": False})
+    event.listens_for(eng, "connect")(_apply_sqlite_connection_pragmas)
+    return eng
 
 
 # ---------------------------------------------------------------------------
@@ -202,7 +217,7 @@ def init_db(
 
     sync_url = _make_sqlite_url(db_path, async_mode=False)
 
-    engine = create_engine(sync_url, echo=echo, connect_args={"check_same_thread": False})
+    engine = _create_sqlite_engine(sync_url, echo=echo)
 
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -247,11 +262,7 @@ def session_scope(db_path: str) -> Generator[Session, None, None]:
         raise ValueError("db_path 不能为空")
 
     sync_url = _make_sqlite_url(db_path.strip(), async_mode=False)
-    local_engine = create_engine(
-        sync_url,
-        echo=_ECHO_SQL,
-        connect_args={"check_same_thread": False},
-    )
+    local_engine = _create_sqlite_engine(sync_url, echo=_ECHO_SQL)
     local_session = sessionmaker(autocommit=False, autoflush=False, bind=local_engine)
     session = local_session()
     try:

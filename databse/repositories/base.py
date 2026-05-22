@@ -278,6 +278,8 @@ class BaseRepository(Generic[M]):
             else:
                 instance = self.model(**data)
                 self.session.add(instance)
+                if not commit:
+                    self.session.flush()
             written += 1
         if commit:
             self.session.commit()

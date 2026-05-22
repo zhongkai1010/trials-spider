@@ -6,7 +6,9 @@
 步骤5: 重置 ctr_trials_details.is_parsed
 步骤6: 汇总结果
 """
+
 from __future__ import annotations
+
 import logging
 import shutil
 from dataclasses import asdict, dataclass
@@ -14,18 +16,20 @@ from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
+from apps.chictr.utils.file import extract_registration_number
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS, ValidationError
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationError
 from common.file import get_html_files
 from common.tqdm import create_tqdm
-from apps.chictr.utils.file import extract_registration_number
 from databse.base import session_scope
 from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
+
 
 @dataclass
 class ArchiveConfig(DatabaseConfig):
     """[archive] 文件归档配置."""
+
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
@@ -34,9 +38,12 @@ class ArchiveConfig(DatabaseConfig):
     history_download_dir: str = ""
     thread_count: Optional[int] = None
 
+
 class ArchiveWorker(BaseWorker):
     """文件归档 Worker：将下载目录 html 移至 archive_dir 并重置 is_parsed。"""
+
     SECTION: ClassVar[str] = "archive"
+
     def load_config(self) -> Any:
         """加载 archive 与 [chictr] 节点配置。
         Returns:
@@ -195,6 +202,7 @@ class ArchiveWorker(BaseWorker):
         Returns:
             各线程返回的统计字典列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个文件索引区间的归档任务。"""
             start, end = rng
@@ -209,9 +217,7 @@ class ArchiveWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(
-            task_ranges, _submit, self._effective_thread_count(cfg)
-        )
+        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
 
     @staticmethod
     def _process_file_range(

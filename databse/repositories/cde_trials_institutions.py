@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+
+from sqlalchemy import case, func
 
 from databse.models import CDETrialInstitution
 from databse.repositories.base import BaseRepository
@@ -20,6 +22,27 @@ class CDETrialsInstitutionsRepository(BaseRepository[CDETrialInstitution]):
     def list_by_registration_number(self, reg: str) -> List[CDETrialInstitution]:
 
         return self.list_by(registration_number=reg, limit=-1)
+
+    def count_centers_by_registration_number(self, reg: str) -> Tuple[int, int, int]:
+        """统计指定登记号的参与中心数（总数、国内、国外）."""
+        rn = (reg or "").strip()
+        if not rn:
+            return 0, 0, 0
+        m = self.model
+        total, domestic, foreign = (
+            self.session.query(
+                func.count(),
+                func.sum(case((m.country_or_region == "中国", 1), else_=0)),
+                func.sum(case((m.country_or_region != "中国", 1), else_=0)),
+            )
+            .filter(m.registration_number == rn)
+            .one()
+        )
+        return (
+            int(total or 0),
+            int(domestic or 0),
+            int(foreign or 0),
+        )
 
     def upsert(
         self,

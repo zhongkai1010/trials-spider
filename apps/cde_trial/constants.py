@@ -3,9 +3,31 @@
 from __future__ import annotations
 
 import re
+from configparser import ConfigParser
 
 # 应用名称
 APP_NAME: str = "药物临床试验公示信息平台"
+
+# config.ini 中 CDE 公共节名
+CDE_CONFIG_SECTION: str = "cde"
+
+
+def get_target_url(config: ConfigParser, section: str = "") -> str:
+    """读取 CDE 列表页 URL：先 ``[section].target_url``，否则 ``[cde].target_url``。
+
+    Args:
+        config: 已加载的 config.ini。
+        section: Worker 节名（如 ``scraper``）；为空时仅读 ``[cde]``。
+
+    Returns:
+        去首尾空白后的目标 URL，未配置时为空字符串。
+    """
+    if section:
+        url = config.get(section, "target_url", fallback="").strip()
+        if url:
+            return url
+    return config.get(CDE_CONFIG_SECTION, "target_url", fallback="").strip()
+
 
 # 文件编码（解析 HTML 等）
 FILE_ENCODING: str = "utf-8"

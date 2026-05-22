@@ -8,7 +8,7 @@
 
 from typing import Dict, List, Optional, Tuple
 
-from databse.models import CFDIInstitution, CFDIInspection
+from databse.models import CFDIInspection, CFDIInstitution
 from databse.repositories.base import BaseRepository
 
 

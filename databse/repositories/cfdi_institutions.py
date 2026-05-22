@@ -76,9 +76,7 @@ class CFDIInstitutionsRepository(BaseRepository[CFDIInstitution]):
             "first_registration_time": inst.first_registration_time,
             "registration_time": inst.registration_time,
             "registration_status": inst.registration_status,
-            "registered_specialty_and_principal_investigator": (
-                inst.registered_specialty_and_principal_investigator
-            ),
+            "registered_specialty_and_principal_investigator": (inst.registered_specialty_and_principal_investigator),
             "supervision_inspection_info": inst.supervision_inspection_info,
             "updated_at": inst.updated_at,
         }
@@ -213,9 +211,7 @@ class CFDIInstitutionsRepository(BaseRepository[CFDIInstitution]):
             .count()
         )
 
-    def get_undownloaded_data_drug(
-        self, limit: Optional[int] = None, offset: int = 0
-    ) -> List[Tuple[str, str]]:
+    def get_undownloaded_data_drug(self, limit: Optional[int] = None, offset: int = 0) -> List[Tuple[str, str]]:
         """查询未下载的药物机构数据."""
         q = (
             self.session.query(self.model)
@@ -313,9 +309,7 @@ class CFDIInstitutionsRepository(BaseRepository[CFDIInstitution]):
             .count()
         )
 
-    def get_unupdated_data_drug(
-        self, limit: Optional[int] = None, offset: int = 0
-    ) -> List[Tuple[str, str]]:
+    def get_unupdated_data_drug(self, limit: Optional[int] = None, offset: int = 0) -> List[Tuple[str, str]]:
         """查询未更新的药物机构数据."""
         q = (
             self.session.query(self.model)

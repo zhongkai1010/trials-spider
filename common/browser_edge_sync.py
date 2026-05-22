@@ -9,6 +9,8 @@ CreepJS 回归与指纹维度说明见 ``tests/common/browser/creepjs.md``.
 # region 导入与依赖
 from typing import Any, Dict, Tuple
 
+from playwright.sync_api import Browser, BrowserContext, Page, Playwright
+
 from common.browser import (
     CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT,
     CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS,
@@ -24,7 +26,6 @@ from common.browser import (
     wire_chromium_navigator_hardware_patch_listeners_sync,
     wire_chromium_page_dedicated_worker_fingerprint_sync,
 )
-from playwright.sync_api import Browser, BrowserContext, Page, Playwright
 
 # endregion
 

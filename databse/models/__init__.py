@@ -46,6 +46,7 @@ from .cde_trial import (
     CDETrialInstitution,
     CDETrialInvestigator,
     CDETrialSponsor,
+    CDETrialStatistic,
 )
 
 # CFDI
@@ -96,6 +97,7 @@ __all__ = [
     "CDETrialInstitution",
     "CDETrialInvestigator",
     "CDETrialSponsor",
+    "CDETrialStatistic",
     # cde
     "CDEAccept",
     "CDEAcceptReview",

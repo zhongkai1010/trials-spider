@@ -1,5 +1,5 @@
 """parser worker package."""
 
-from .run import ParserWorker, ParserConfig
+from .run import ParserConfig, ParserWorker
 
 __all__ = ["ParserWorker", "ParserConfig"]

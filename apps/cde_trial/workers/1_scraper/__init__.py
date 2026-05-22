@@ -1,5 +1,5 @@
 """scraper worker package."""
 
-from .run import ScraperWorker, ScraperConfig
+from .run import ScraperConfig, ScraperWorker
 
 __all__ = ["ScraperWorker", "ScraperConfig"]

@@ -134,9 +134,7 @@ def build_xzqh_province_city_rows(
             )
 
             # 区/县级（county）
-            county_records = repo.get_distinct_counties_by_province_prefecture(
-                province_raw, prefecture_raw
-            )
+            county_records = repo.get_distinct_counties_by_province_prefecture(province_raw, prefecture_raw)
             for county_row in county_records:
                 district_raw = (county_row.get("county") or "").strip()
                 if not district_raw:

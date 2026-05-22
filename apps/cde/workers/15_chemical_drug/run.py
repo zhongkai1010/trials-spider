@@ -17,12 +17,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
-from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
-from databse.base import get_session_local, init_db
-from databse.repositories.cde_chemical_drug import CDEChemicalDrugRepository
+from playwright.sync_api import Page, sync_playwright
+
 from apps.cde.utils.browser import close_browser, restart_browser
 from apps.cde.utils.page_chemical_drug import (
     close_pages_safely,
@@ -32,10 +28,16 @@ from apps.cde.utils.page_chemical_drug import (
     open_detail_batch,
     records_from_getlist_json,
 )
-from playwright.sync_api import Page, sync_playwright
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_chemical_drug import CDEChemicalDrugRepository
 
 DETAIL_PAGE_BATCH_SIZE = 10
 LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD = 10
+
 
 @dataclass
 class ChemicalDrugConfig(BrowserConfig, DatabaseConfig):
@@ -49,6 +51,7 @@ class ChemicalDrugConfig(BrowserConfig, DatabaseConfig):
     max_browser_restarts: int = 5
     max_pages: int = -1
     save_dir: str = ""
+
 
 class ChemicalDrugWorker(BaseWorker):
     """中国上市化学药品目录 Worker：列表分页抓取 → 详情 HTML 下载 → 详情解析入库。"""
@@ -200,6 +203,7 @@ class ChemicalDrugWorker(BaseWorker):
         list_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
         """在线程池中提交并收集各线程的列表分页抓取结果。"""
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -222,6 +226,7 @@ class ChemicalDrugWorker(BaseWorker):
         save_dir_s: str,
     ) -> List[Dict[str, int]]:
         """在线程池中提交并收集各线程的详情 HTML 下载结果。"""
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -296,9 +301,10 @@ class ChemicalDrugWorker(BaseWorker):
         except Exception as exc:
             raise DatabaseError("解析详情入库失败", context={"save_dir": save_dir_s}, cause=exc) from exc
 
-        self.logger.info("  详情 HTML 入库完成: 文件数=%d, 更新=%d, 跳过=%d, 失败=%d", len(paths), inserted, skipped, err)
+        self.logger.info(
+            "  详情 HTML 入库完成: 文件数=%d, 更新=%d, 跳过=%d, 失败=%d", len(paths), inserted, skipped, err
+        )
         return {"inserted": inserted, "skipped": skipped, "error": err}
-
 
     @staticmethod
     def _process_list_range(
@@ -414,7 +420,6 @@ class ChemicalDrugWorker(BaseWorker):
                 return repo.upsert_list_batch(records)
         except Exception:
             raise
-
 
     @staticmethod
     def _process_detail_range(

@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import databse.models  # noqa: F401 — 注册 ORM 表元数据
-
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.database import load_database_config

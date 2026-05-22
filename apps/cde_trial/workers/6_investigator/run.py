@@ -13,17 +13,16 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Tuple
 
+from apps.cde_trial.constants import APP_NAME
+from apps.cde_trial.utils.extract import extract_investigators
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
 from common.str_utils import val
 from common.tqdm import create_tqdm
-from apps.cde_trial.constants import APP_NAME
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_trials import CDETrialsRepository
 from databse.repositories.cde_trials_investigators import CDETrialsInvestigatorsRepository
-from apps.cde_trial.utils.extract import extract_investigators
 
 
 @dataclass
@@ -103,6 +102,7 @@ class InvestigatorWorker(BaseWorker):
                 self.logger,
                 position=idx,
             )
+
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
@@ -146,6 +146,8 @@ class InvestigatorWorker(BaseWorker):
                         trials_since_commit = 0
                 except Exception as e:
                     error_count += 1
+                    session.rollback()
+                    trials_since_commit = 0
                     logger.error(
                         "线程 %d: registration_number=%s 处理失败: %s",
                         process_id,

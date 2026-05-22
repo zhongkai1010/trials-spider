@@ -1,9 +1,12 @@
 """ChiCTR 列表抓取 run 模块."""
 
 from __future__ import annotations
+
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, Optional, Tuple
+from typing import Any, ClassVar, Dict, Tuple
+
+from playwright.sync_api import sync_playwright
 
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
@@ -13,13 +16,15 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
 from databse.repositories.ctr_trials import CTRTrialsRepository
-from playwright.sync_api import sync_playwright
 from utils.browser import LIST_BASE_URL, fetch_chictr_total_pages, get_table_rows_from_page
+
 BASE_URL = "https://www.chictr.org.cn/searchproj.html"
+
 
 @dataclass
 class ScraperConfig(BrowserConfig, DatabaseConfig):
     """[scraper] 列表抓取配置，含浏览器、数据库与 chictr 路径字段。"""
+
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
@@ -27,6 +32,7 @@ class ScraperConfig(BrowserConfig, DatabaseConfig):
     archive_dir: str = ""
     history_download_dir: str = ""
     exists_cumulative_count: int = -1
+
 
 class ScraperWorker(BaseWorker):
     """ChiCTR 列表抓取 Worker：顺序翻页解析表格并写入 ctr_trials。"""

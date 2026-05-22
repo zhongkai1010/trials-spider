@@ -31,6 +31,7 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_market_drug import CDEMarketDrugRepository
 
+
 @dataclass
 class MarketConfig(BrowserConfig, DatabaseConfig):
     """[market] 上市药品信息配置，含浏览器与数据库字段。"""
@@ -42,6 +43,7 @@ class MarketConfig(BrowserConfig, DatabaseConfig):
     thread_count: int = 5
     max_browser_restarts: int = 5
     max_pages: int = -1
+
 
 class MarketWorker(BaseWorker):
     """上市药品信息 Worker：多线程逐页抓取并写入 cde_market_drug 表，含详情补全。"""
@@ -141,6 +143,7 @@ class MarketWorker(BaseWorker):
         task_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
         """在线程池中提交并收集各线程的分页抓取结果。"""
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(

@@ -1,5 +1,5 @@
-"""CDE 同步 worker；单独运行：``python -m workers.4_syn_cde.main``。"""
+"""CDE 数据同步 worker 包。"""
 
-from .run import run
+from .run import SynCDEConfig, SynCDEWorker
 
-__all__ = ["run"]
+__all__ = ["SynCDEConfig", "SynCDEWorker"]

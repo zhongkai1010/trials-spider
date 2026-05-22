@@ -9,7 +9,7 @@ from typing import Any, ClassVar, Dict, List, Set, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
@@ -77,9 +77,7 @@ class CnMatchWorker(BaseWorker):
         with self.step(2, "读取 trials_standard_investigators 全量标准数据"):
             try:
                 with session_scope(database_path) as session:
-                    standard_rows = TrialsStandardInvestigatorsRepository(
-                        session
-                    ).fetch_all_for_institution_name_sync()
+                    standard_rows = TrialsStandardInvestigatorsRepository(session).fetch_all_for_institution_name_sync()
             except Exception as exc:
                 raise DatabaseError(
                     "读取标准研究者数据失败",

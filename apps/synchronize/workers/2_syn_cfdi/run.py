@@ -1,127 +1,141 @@
-"""CFDI 数据同步 run 模块。
+"""CFDI 数据同步 Worker。
 
-从 ``cfdi_database_path``（SQLite）迁移到 Web MySQL，按表扫描 ``is_sync=0`` 并同步。
+从 CFDI SQLite 迁移到 Web MySQL，按表扫描 ``is_sync=0`` 并同步。
 """
 
 from __future__ import annotations
 
-import logging
-from configparser import ConfigParser
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.log import LogConfig, load_log_config, tqdm_console_guard
-from common.worker import worker_run
-from utils.config import load_syn_cfdi_worker_config
-from utils.sqlite import open_sqlite
-from utils.types import SynCFDIWorkerConfig
+from common.base_worker import BaseWorker
+from utils.sync import count_pending_rows, sync_one_table
 
-from .task import (
-    task_cfdi_institution_changes,
-    task_cfdi_institutions,
-    task_cfdi_inspections,
-    task_cfdi_investigators,
-)
-
-TaskFunc = Callable[[int, SynCFDIWorkerConfig, logging.Logger, str], Dict[str, int]]
+TABLE_NAME = Tuple[str, str, str]
 
 
-def _count_pending_rows(db_path: Path, table_name: str, logger: logging.Logger) -> int:
-    """统计指定表 ``is_sync=0`` 的总数（表不存在时返回 0）。"""
-    conn = open_sqlite(db_path, busy_timeout_ms=60000, use_wal=False)
-    try:
-        row = conn.execute(f"SELECT COUNT(*) FROM {table_name} WHERE is_sync = 0").fetchone()
-        return int(row[0]) if row else 0
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("  统计失败（表可能未创建）: %s, err=%s", table_name, exc)
-        return 0
-    finally:
-        conn.close()
+@dataclass
+class SynCFDIConfig:
+    """[syn_cfdi] 与 [database] 合并后的配置。"""
+
+    section: str = "syn_cfdi"
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 1
+
+    cfdi_database_path: str = ""
+
+    web_db_host: str = "127.0.0.1"
+    web_db_port: int = 33061
+    web_db_user: str = "root"
+    web_db_password: str = ""
+    web_db_database: str = "trials-web-api"
+
+    busy_timeout_ms: int = 60000
+    use_wal_mode: bool = True
 
 
-def _run_step(
-    step_no: int,
-    step_title: str,
-    table_name: str,
-    task_func: TaskFunc,
-    cfg: SynCFDIWorkerConfig,
-    logger: logging.Logger,
-    log_config: LogConfig,
-) -> Dict[str, int]:
-    """执行单个步骤：先统计 ``is_sync=0`` 总数，再单线程调用 task。"""
-    logger.info("步骤%d: %s", step_no, step_title)
-    total = _count_pending_rows(Path(cfg.cfdi_database_path), table_name, logger)
-    logger.info("  表 %s is_sync=0 总数: %d", table_name, total)
-    if total <= 0:
-        logger.info("  无需处理，跳过执行")
-        logger.info("-" * 60)
-        return {"total": 0, "processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+class SynCFDIWorker(BaseWorker):
+    """CFDI 数据同步 Worker。"""
 
-    logger.info("  同步模式: 单线程（整批调用 task）")
+    SECTION: ClassVar[str] = "syn_cfdi"
 
-    pbar_desc = f"步骤{step_no} {table_name}"
-    with tqdm_console_guard(logger, log_config=log_config):
-        stats = task_func(total, cfg, logger, pbar_desc)
-
-    inserted = int(stats.get("inserted", 0))
-    skipped = int(stats.get("skipped", 0))
-    error = int(stats.get("error", 0))
-    logger.info("  步骤结果: 总数=%d 插入=%d 跳过=%d 失败=%d", total, inserted, skipped, error)
-    logger.info("-" * 60)
-
-    return {
-        "total": total,
-        "processed": int(stats.get("processed", 0)),
-        "inserted": inserted,
-        "skipped": skipped,
-        "error": error,
-    }
-
-
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """syn_cfdi 主流程。"""
-    # region 步骤1: 加载配置和初始化
-
-    logger.info("步骤1: 加载配置和初始化")
-    cfg = load_syn_cfdi_worker_config(config, logger)
-    logger.info("  当前任务: %s (%s)", cfg.display_name, cfg.section)
-    logger.info("  cfdi 数据库: %s", cfg.cfdi_database_path)
-    logger.info("  同步目标: Web MySQL")
-    logger.info("-" * 60)
-
-    # endregion
-
-    log_config = load_log_config(config, section)
-    log_config.clear_all = False
-
-    steps: list[tuple[int, str, str, TaskFunc]] = [
-        (2, "同步cfdi_institutions表", "cfdi_institutions", task_cfdi_institutions),
-        (3, "同步cfdi_investigators表", "cfdi_investigators", task_cfdi_investigators),
-        (4, "同步cfdi_inspections表", "cfdi_inspections", task_cfdi_inspections),
-        (5, "同步cfdi_institution_changes表", "cfdi_institution_changes", task_cfdi_institution_changes),
+    _TABLES: ClassVar[List[TABLE_NAME]] = [
+        ("步骤2", "cfdi_institutions", "cfdi_institution"),
+        ("步骤3", "cfdi_investigators", "cfdi_investigator"),
+        ("步骤4", "cfdi_inspections", "cfdi_inspection"),
+        ("步骤5", "cfdi_institution_changes", "cfdi_institution_change"),
     ]
 
-    total = 0
-    inserted = 0
-    skipped = 0
-    error = 0
+    def load_config(self) -> Any:
+        sec = self.SECTION
+        db_sec = "database"
 
-    for step_no, step_title, table_name, task_func in steps:
-        stats = _run_step(step_no, step_title, table_name, task_func, cfg, logger, log_config)
-        total += stats["total"]
-        inserted += stats["inserted"]
-        skipped += stats["skipped"]
-        error += stats["error"]
+        def _g(key: str, fallback: str = "") -> str:
+            return self.config.get(db_sec, key, fallback=fallback).strip()
 
-    return {
-        "ok": error == 0,
-        "total": total,
-        "inserted": inserted,
-        "skipped": skipped,
-        "error": error,
-    }
+        name = self.config.get(sec, "name", fallback="同步 CFDI 数据").strip() or "同步 CFDI 数据"
+        log_filename = self.config.get(sec, "log_filename", fallback="").strip() or ""
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = max(1, self.config.getint(sec, "thread_count", fallback=1))
 
+        cfdi_database_path = _g("cfdi_database_path", "")
 
-def run(section: str, config: ConfigParser, logger: Optional[logging.Logger] = None) -> Dict[str, Any]:
-    """run 入口，供 ``worker_mian_run`` / ``worker_main`` 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+        web_db_host = _g("web_db_host", "127.0.0.1") or "127.0.0.1"
+        web_db_port = self.config.getint(db_sec, "web_db_port", fallback=33061)
+        web_db_user = _g("web_db_user", "root") or "root"
+        web_db_password = _g("web_db_password", "")
+        web_db_database = _g("web_db_database", "trials-web-api") or "trials-web-api"
+
+        busy_timeout_ms = self.config.getint(db_sec, "busy_timeout_ms", fallback=60000)
+        use_wal_mode = self.config.getboolean(db_sec, "use_wal_mode", fallback=True)
+
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  cfdi 数据库: %s", cfdi_database_path)
+            self.logger.info("  同步目标: Web MySQL (%s:%d/%s)", web_db_host, web_db_port, web_db_database)
+
+        return SynCFDIConfig(
+            section=sec,
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=thread_count,
+            cfdi_database_path=cfdi_database_path,
+            web_db_host=web_db_host,
+            web_db_port=web_db_port,
+            web_db_user=web_db_user,
+            web_db_password=web_db_password,
+            web_db_database=web_db_database,
+            busy_timeout_ms=busy_timeout_ms,
+            use_wal_mode=use_wal_mode,
+        )
+
+    def execute(self) -> Dict[str, Any]:
+        return self._execute_steps()
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        with self.step(1, "加载配置和初始化"):
+            cfg: SynCFDIConfig = self.load_config_safe()
+            if not cfg.enabled:
+                self.logger.info("  任务已禁用")
+                return self.make_result(0, 0, 0, 0)
+            source_db = Path(cfg.cfdi_database_path)
+            if not source_db.is_file():
+                self.logger.error("  cfdi 数据库不存在: %s", source_db)
+                return self.make_result(0, 0, 0, 1)
+
+        total_all = 0
+        inserted_all = 0
+        skipped_all = 0
+        error_all = 0
+
+        for step_label, source_table, target_table in self._TABLES:
+            with self.step(0, step_label):
+                pending = count_pending_rows(str(source_db), source_table, cfg, self.logger)
+                self.logger.info("  表 %s is_sync=0 总数: %d", source_table, pending)
+                total_all += pending
+                if pending <= 0:
+                    self.logger.info("  无需处理，跳过执行")
+                    continue
+
+                stats = sync_one_table(
+                    cfg,
+                    str(source_db),
+                    source_table,
+                    target_table,
+                    self.logger,
+                    f"{step_label} {source_table}",
+                )
+                inserted_all += int(stats.get("inserted", 0) or 0)
+                skipped_all += int(stats.get("skipped", 0) or 0)
+                error_all += int(stats.get("error", 0) or 0)
+
+        with self.step(99, "结果统计", end_division=False):
+            self.logger.info(
+                "  总待处理: %d, 插入: %d, 跳过: %d, 失败: %d", total_all, inserted_all, skipped_all, error_all
+            )
+
+        return self.make_result(total_all, inserted_all, skipped_all, error_all)

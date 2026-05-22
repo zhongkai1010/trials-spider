@@ -13,14 +13,13 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
+from apps.cde_trial.constants import APP_NAME
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
 from common.json_utils import loads_json_array_dict_items
 from common.str_utils import val
 from common.tqdm import create_tqdm
-from apps.cde_trial.constants import APP_NAME
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_trials import CDETrialsRepository
 from databse.repositories.cde_trials_ethics import CDETrialsEthicsRepository
@@ -103,6 +102,7 @@ class EthicsWorker(BaseWorker):
                 self.logger,
                 position=idx,
             )
+
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
@@ -130,7 +130,9 @@ class EthicsWorker(BaseWorker):
         with get_session_local()() as session:
             trials_repo = CDETrialsRepository(session)
             ethics_repo = CDETrialsEthicsRepository(session)
-            rows = trials_repo.fetch_parsed_range(start_index, total, columns=["registration_number", "ethics_committee_info"])
+            rows = trials_repo.fetch_parsed_range(
+                start_index, total, columns=["registration_number", "ethics_committee_info"]
+            )
             for r in rows:
                 reg = val(r.get("registration_number"))
                 if not reg:

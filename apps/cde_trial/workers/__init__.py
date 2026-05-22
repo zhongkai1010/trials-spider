@@ -56,20 +56,33 @@ _CONFIG_CLASSES = {
 }
 
 
+def _register_module_aliases() -> None:
+    """注册短名子模块，供 ``python -m workers.update`` 等批处理脚本使用。"""
+    pkg = __name__
+    for alias, dir_name in _WORKER_DIRS.items():
+        mod = import_module(f".{dir_name}", package=pkg)
+        sys.modules[f"{pkg}.{alias}"] = mod
+        sys.modules.setdefault(f"{pkg}.{dir_name}", mod)
+
+
 def _get_worker(name: str):
     new_dir = _WORKER_DIRS[name]
     class_name = _WORKER_CLASSES[name]
-    module = import_module(f".{new_dir}", package="apps.cde_trial.workers")
-    sys.modules[f"apps.cde_trial.workers.{name}"] = module
-    sys.modules[f"apps.cde_trial.workers.{new_dir}"] = module
+    pkg = __name__
+    module = import_module(f".{new_dir}", package=pkg)
+    sys.modules[f"{pkg}.{name}"] = module
+    sys.modules.setdefault(f"{pkg}.{new_dir}", module)
     return getattr(module, class_name)
 
 
 def _get_config(name: str):
     new_dir = _WORKER_DIRS[name]
     class_name = _CONFIG_CLASSES[name]
-    module = import_module(f".{new_dir}", package="apps.cde_trial.workers")
+    module = import_module(f".{new_dir}", package=__name__)
     return getattr(module, class_name)
+
+
+_register_module_aliases()
 
 
 ScraperWorker = _get_worker("scraper")
@@ -101,12 +114,30 @@ UnregisterConfig = _get_config("unregister")
 CompareConfig = _get_config("compare")
 
 __all__ = [
-    "ScraperWorker", "UpdateWorker", "ErratumWorker", "ParserWorker",
-    "InstitutionWorker", "InvestigatorWorker", "SponsorWorker", "DrugWorker",
-    "EthicsWorker", "StatisticsWorker", "ArchiveWorker", "UnregisterWorker",
+    "ScraperWorker",
+    "UpdateWorker",
+    "ErratumWorker",
+    "ParserWorker",
+    "InstitutionWorker",
+    "InvestigatorWorker",
+    "SponsorWorker",
+    "DrugWorker",
+    "EthicsWorker",
+    "StatisticsWorker",
+    "ArchiveWorker",
+    "UnregisterWorker",
     "CompareWorker",
-    "ScraperConfig", "UpdateConfig", "ErratumConfig", "ParserConfig",
-    "InstitutionConfig", "InvestigatorConfig", "SponsorConfig", "DrugConfig",
-    "EthicsConfig", "StatisticsConfig", "ArchiveConfig", "UnregisterConfig",
+    "ScraperConfig",
+    "UpdateConfig",
+    "ErratumConfig",
+    "ParserConfig",
+    "InstitutionConfig",
+    "InvestigatorConfig",
+    "SponsorConfig",
+    "DrugConfig",
+    "EthicsConfig",
+    "StatisticsConfig",
+    "ArchiveConfig",
+    "UnregisterConfig",
     "CompareConfig",
 ]

@@ -11,12 +11,8 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
-from common.exceptions import ScrapeError, STEP_ABORT_EXCEPTIONS
-from databse.base import get_session_local, init_db
-from databse.repositories.cde_material_package import CDEMaterialPackageRepository
+from playwright.sync_api import sync_playwright
+
 from apps.cde.utils.browser import close_browser, restart_browser
 from apps.cde.utils.page_accept import content_id_from_url
 from apps.cde.utils.page_material_package import (
@@ -26,7 +22,13 @@ from apps.cde.utils.page_material_package import (
     set_material_package_laypage_limits_per_page,
     switch_to_material_package_tab,
 )
-from playwright.sync_api import sync_playwright
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import STEP_ABORT_EXCEPTIONS
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_material_package import CDEMaterialPackageRepository
+
 
 @dataclass
 class MaterialPackageConfig(BrowserConfig, DatabaseConfig):
@@ -39,6 +41,7 @@ class MaterialPackageConfig(BrowserConfig, DatabaseConfig):
     thread_count: int = 5
     max_browser_restarts: int = 5
     max_pages: int = -1
+
 
 class MaterialPackageWorker(BaseWorker):
     """药包材登记 Worker：多线程逐页抓取登记数据并写入 cde_material_package 表。"""
@@ -135,6 +138,7 @@ class MaterialPackageWorker(BaseWorker):
         task_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
         """在线程池中提交并收集各线程的分页抓取结果。"""
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(

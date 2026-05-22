@@ -5,7 +5,10 @@
 迁移自 ``apps/cde_trial/database/cde_trials_ethics.py``
 
 """
+
 from typing import List, Optional
+
+from sqlalchemy import func
 
 from databse.models import CDETrialEthic
 from databse.repositories.base import BaseRepository
@@ -18,9 +21,16 @@ class CDETrialsEthicsRepository(BaseRepository[CDETrialEthic]):
 
         return self.list_by(registration_number=reg, limit=-1)
 
+    def min_approval_date_by_registration_number(self, reg: str) -> Optional[str]:
+        """取指定登记号最早的伦理批准日期."""
+        rn = (reg or "").strip()
+        if not rn:
+            return None
+        m = self.model
+        return self.session.query(func.min(m.approval_date)).filter(m.registration_number == rn).scalar()
+
     def upsert(
         self,
-
         registration_number: str,
         name: str,
         review_conclusion: Optional[str] = None,

@@ -13,17 +13,16 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Tuple
 
+from apps.cde_trial.constants import APP_NAME
+from apps.cde_trial.utils.test_drug_parse import load_test_drug_items, parse_test_drug_name, parse_test_drug_usage
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
 from common.str_utils import val
 from common.tqdm import create_tqdm
-from apps.cde_trial.constants import APP_NAME
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_trials import CDETrialsRepository
 from databse.repositories.cde_trials_drug import CDETrialsDrugRepository
-from apps.cde_trial.utils.test_drug_parse import load_test_drug_items, parse_test_drug_name, parse_test_drug_usage
 
 
 @dataclass
@@ -103,6 +102,7 @@ class DrugWorker(BaseWorker):
                 self.logger,
                 position=idx,
             )
+
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
@@ -131,11 +131,11 @@ class DrugWorker(BaseWorker):
             trials_repo = CDETrialsRepository(session)
             drug_repo = CDETrialsDrugRepository(session)
             _drug_columns = [
-                "registration_number", "applicant_name", "contact_name",
-                "contact_landline", "contact_mobile", "contact_email",
-                "contact_address", "contact_zip_code",
-                "principal_investigator_info", "participating_institutions_info",
-                "test_drug", "control_drug",
+                "registration_number",
+                "drug_name",
+                "drug_type",
+                "indication",
+                "test_drug",
             ]
             rows = trials_repo.fetch_parsed_range(start_index, total, columns=_drug_columns)
             for r in rows:
@@ -152,8 +152,7 @@ class DrugWorker(BaseWorker):
                     for item in items:
                         name_parts = parse_test_drug_name(item.get("name"))
                         usage_parts = parse_test_drug_usage(item.get("usage"))
-                        upsert_cde_trials_drug(
-                            db,
+                        drug_repo.upsert(
                             registration_number=reg,
                             drug_name=drug_name,
                             drug_type=drug_type,
@@ -175,6 +174,8 @@ class DrugWorker(BaseWorker):
                         trials_since_commit = 0
                 except Exception as e:
                     error_trials += 1
+                    session.rollback()
+                    trials_since_commit = 0
                     logger.error(
                         "线程 %d: registration_number=%s 处理失败: %s",
                         process_id,

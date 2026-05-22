@@ -7,6 +7,7 @@
 步骤5: 迁移文件到归档目录
 步骤6: 汇总结果
 """
+
 from __future__ import annotations
 
 import logging
@@ -115,9 +116,7 @@ class ChangeParserWorker(BaseWorker):
         # region 步骤1: 加载配置并校验历史版本下载目录
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
-            history_download_dir = Path(
-                self.require_str(cfg.history_download_dir, "history_download_dir")
-            ).resolve()
+            history_download_dir = Path(self.require_str(cfg.history_download_dir, "history_download_dir")).resolve()
             if not history_download_dir.is_dir():
                 raise ValidationError(
                     "历史版本下载目录不存在或不是目录",
@@ -242,9 +241,7 @@ class ChangeParserWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(
-            task_ranges, _submit, self._effective_thread_count(cfg)
-        )
+        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
 
     @staticmethod
     def _process_file_range(
@@ -320,9 +317,7 @@ class ChangeParserWorker(BaseWorker):
                             inserted += 1
                         else:
                             skipped += 1
-                        pbar.set_postfix(
-                            登记号=(data.get("registration_number") or "")[:16]
-                        )
+                        pbar.set_postfix(登记号=(data.get("registration_number") or "")[:16])
                     except Exception as exc:
                         logger.warning(
                             "  线程 %d 写入失败 %s: %s",

@@ -11,7 +11,7 @@ from rapidfuzz import fuzz, process  # pyright: ignore[reportMissingImports]
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
 from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
@@ -62,9 +62,7 @@ class CnSimilarityWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         min_similarity_to_insert = self.config.getfloat(sec, "min_similarity_to_insert", fallback=0.0)
-        similarity_use_province_bucket = self.config.getboolean(
-            sec, "similarity_use_province_bucket", fallback=True
-        )
+        similarity_use_province_bucket = self.config.getboolean(sec, "similarity_use_province_bucket", fallback=True)
         similarity_fallback_all_when_bucket_empty = self.config.getboolean(
             sec, "similarity_fallback_all_when_bucket_empty", fallback=True
         )
@@ -133,9 +131,7 @@ class CnSimilarityWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    standard_pairs = TrialsStandardInstitutionsRepository(
-                        session
-                    ).fetch_all_names_with_region_and_id()
+                    standard_pairs = TrialsStandardInstitutionsRepository(session).fetch_all_names_with_region_and_id()
             except Exception as exc:
                 raise DatabaseError(
                     "预加载标准机构名称失败",
@@ -304,9 +300,7 @@ class CnSimilarityWorker(BaseWorker):
             with session_scope(cfg.database_path) as session:
                 names_repo = TrialsInstitutionNamesRepository(session)
                 similarity_repo = TrialsInstitutionSimilarityRepository(session)
-                rows = names_repo.fetch_candidates_range(
-                    start_idx, total, category="cn_pure", is_manual=0
-                )
+                rows = names_repo.fetch_candidates_range(start_idx, total, category="cn_pure", is_manual=0)
 
                 insert_batch: list[tuple[object, ...]] = []
                 batch_size = 200
@@ -390,8 +384,8 @@ class CnSimilarityWorker(BaseWorker):
                             best_target = ""
 
                         if best_target:
-                            target_id, target_province, target_city, target_district = (
-                                standard_region_by_name.get(best_target, (None, "", "", ""))
+                            target_id, target_province, target_city, target_district = standard_region_by_name.get(
+                                best_target, (None, "", "", "")
                             )
                             insert_batch.append(
                                 (
@@ -412,9 +406,7 @@ class CnSimilarityWorker(BaseWorker):
                                 )
                             )
                             if len(insert_batch) >= batch_size:
-                                stats["inserted"] += similarity_repo.insert_similarity_rows(
-                                    insert_batch
-                                )
+                                stats["inserted"] += similarity_repo.insert_similarity_rows(insert_batch)
                                 insert_batch.clear()
                         else:
                             stats["skipped"] += 1

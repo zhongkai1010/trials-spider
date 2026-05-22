@@ -9,9 +9,10 @@ import logging
 from typing import Any, Dict, List
 from urllib.parse import urlparse
 
+from playwright.sync_api import Locator, Page, sync_playwright
+
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from playwright.sync_api import Locator, Page, sync_playwright
 
 PAGE_ID = "acceptVarietyInfoPage"
 

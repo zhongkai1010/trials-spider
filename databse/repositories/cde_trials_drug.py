@@ -21,6 +21,13 @@ class CDETrialsDrugRepository(BaseRepository[CDETrialDrug]):
 
         return self.list_by(registration_number=reg, limit=-1)
 
+    def count_by_registration_number(self, reg: str) -> int:
+        """统计指定登记号的试验药明细条数."""
+        rn = (reg or "").strip()
+        if not rn:
+            return 0
+        return self.count(registration_number=rn)
+
     def upsert(
         self,
         registration_number: str,

@@ -1,25 +1,29 @@
 """ChiCTR 详情页下载 run 模块."""
 
 from __future__ import annotations
+
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Tuple
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
 from databse.repositories.ctr_trials import CTRTrialsRepository
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 from utils.browser import build_proj_url, save_page_and_mark
+
 
 @dataclass
 class DownloadConfig(BrowserConfig, DatabaseConfig):
     """[download] 详情页下载配置。"""
+
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
@@ -27,6 +31,7 @@ class DownloadConfig(BrowserConfig, DatabaseConfig):
     archive_dir: str = ""
     history_download_dir: str = ""
     thread_count: int = 5
+
 
 class DownloadWorker(BaseWorker):
     """ChiCTR 详情页下载 Worker：多线程下载 HTML 并标记 is_download。"""
@@ -147,6 +152,7 @@ class DownloadWorker(BaseWorker):
         Returns:
             各线程返回的 inserted/skipped/error 统计字典列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个索引区间的下载任务。"""
             start, end = rng

@@ -155,8 +155,7 @@ class StandardWorker(BaseWorker):
             )
             write_inserted = inserted + updated
             self.logger.info(
-                "  写入统计: total=%d, inserted=%d, updated=%d, "
-                "计入成功=%d（inserted+updated）, skipped=%d, error=%d",
+                "  写入统计: total=%d, inserted=%d, updated=%d, 计入成功=%d（inserted+updated）, skipped=%d, error=%d",
                 total_processed,
                 inserted,
                 updated,
@@ -408,9 +407,7 @@ class StandardWorker(BaseWorker):
 
                     aliases_norm = normalize_aliases(item.get("aliases") or [])
                     aliases_sorted = sorted(aliases_norm, key=lambda x: (len(str(x)), str(x)))
-                    aliases_json = (
-                        json.dumps(aliases_sorted, ensure_ascii=False) if aliases_sorted else None
-                    )
+                    aliases_json = json.dumps(aliases_sorted, ensure_ascii=False) if aliases_sorted else None
 
                     # upsert 标准机构记录（含 aliases JSON）
                     result = standard_repo.upsert(

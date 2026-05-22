@@ -13,102 +13,51 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from contextlib import closing
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from playwright.async_api import async_playwright
 
+from apps.cde_trial.constants import APP_NAME, TOTAL_ITEMS_KEY, get_target_url
+from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_total_items
+from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
-from common.database import DatabaseConfig, SQLiteClient, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from common.database import DatabaseConfig, load_database_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
-from apps.cde_trial.constants import APP_NAME, TOTAL_ITEMS_KEY
-from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_total_items
-from apps.cde_trial.utils.page import parse_from_html
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_trials import CDETrialsRepository
 
 
-_CDE_TRIALS_FIELDS: List[str] = [
-    "registration_number",
-    "first_public_info_date",
-    "related_registration_number",
-    "drug_name",
-    "former_name",
-    "drug_type",
-    "acceptance_number",
-    "indication",
-    "professional_title",
-    "popular_title",
-    "trial_protocol_number",
-    "latest_protocol_version",
-    "version_date",
-    "combined_medication",
-    "applicant_name",
-    "contact_name",
-    "contact_landline",
-    "contact_mobile",
-    "contact_email",
-    "contact_address",
-    "contact_zip_code",
-    "trial_purpose",
-    "trial_classification",
-    "trial_phase",
-    "design_type",
-    "randomization",
-    "blinding",
-    "trial_scope",
-    "age",
-    "gender",
-    "healthy_volunteers",
-    "inclusion_criteria",
-    "exclusion_criteria",
-    "test_drug",
-    "control_drug",
-    "primary_endpoints",
-    "secondary_endpoints",
-    "data_monitoring_committee",
-    "insurance_for_subjects",
-    "principal_investigator_info",
-    "participating_institutions_info",
-    "ethics_committee_info",
-    "trial_status",
-    "trial_status_desc",
-    "target_enrollment_domestic",
-    "target_enrollment_foreign",
-    "current_enrollment_domestic",
-    "current_enrollment_foreign",
-    "total_actual_enrollment_domestic",
-    "total_actual_enrollment_foreign",
-    "target_enrollment",
-    "current_enrollment",
-    "total_actual_enrollment",
-    "first_consent_date_domestic",
-    "first_consent_date_foreign",
-    "first_enrollment_date_domestic",
-    "first_enrollment_date_foreign",
-    "completion_date_domestic",
-    "completion_date_foreign",
-    "clinical_trial_results_summary",
-    "is_parsed",
-]
+def _upsert_cde_trials_batch_sync(data_list: List[Dict]) -> None:
+    """批量 upsert cde_trials（同步，须在 init_db 之后调用）.
 
-
-def _upsert_cde_trials_batch(db: SQLiteClient, data_list: List[Dict]) -> None:
+    Args:
+        data_list: 待写入记录列表。
+    """
     if not data_list:
         return
-    field_names = [f for f in _CDE_TRIALS_FIELDS]
-    placeholders = ",".join(["?" for _ in field_names])
-    columns = ",".join(field_names)
-    sql = f"INSERT OR REPLACE INTO cde_trials ({columns}) VALUES ({placeholders})"
-    rows = []
-    for d in data_list:
-        row = [d.get(f) for f in field_names]
-        rows.append(row)
-    db.executemany(sql, rows)
+    with get_session_local()() as session:
+        CDETrialsRepository(session).upsert_batch(data_list)
+
+
+async def _flush_cde_trials_batch(
+    data_list: List[Dict],
+    write_lock: asyncio.Lock,
+) -> None:
+    """在 asyncio 锁保护下批量写库，避免多协程同时写同一 SQLite 文件。
+
+    Args:
+        data_list: 待写入记录列表。
+        write_lock: 步骤 6 内共享的写库锁。
+    """
+    if not data_list:
+        return
+    async with write_lock:
+        await asyncio.to_thread(_upsert_cde_trials_batch_sync, data_list)
 
 
 @dataclass
@@ -139,7 +88,7 @@ class ScraperWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="数据抓取")
         log_filename = self.config.get(sec, "log_filename", fallback="cde_scraper.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        target_url = self.config.get(sec, "target_url", fallback="")
+        target_url = get_target_url(self.config, sec)
         max_refresh_retries = self.config.getint(sec, "max_refresh_retries", fallback=5)
         thread_count = self.config.getint(sec, "thread_count", fallback=10)
         db_batch_size = self.config.getint(sec, "db_batch_size", fallback=100)
@@ -148,6 +97,7 @@ class ScraperWorker(BaseWorker):
         status_file = self.config.get("cde", "status_file", fallback="status.json")
         if self.logger:
             self.logger.info("  任务名称: %s", name)
+            self.logger.info("  目标网址: %s", target_url or "(未配置)")
             self.logger.info("  最大刷新重试次数: %d", max_refresh_retries)
             self.logger.info("  并发数: %d", thread_count)
             self.logger.info("  数据库批量提交条数: %d", db_batch_size)
@@ -173,10 +123,15 @@ class ScraperWorker(BaseWorker):
     async def _execute_async(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: ScraperConfig = self.load_config_safe()
+            self.require_str(cfg.target_url, "target_url")
+            init_db(db_path=cfg.database_path)
 
         with self.step(2, "获取当前最新总记录数"):
             total_items = await get_trial_total_items(
-                cfg.target_url, cfg, self.logger, max_refresh_retries=cfg.max_refresh_retries,
+                cfg.target_url,
+                cfg,
+                self.logger,
+                max_refresh_retries=cfg.max_refresh_retries,
             )
             self.logger.info("  总记录数获取成功: %d", total_items)
 
@@ -198,7 +153,9 @@ class ScraperWorker(BaseWorker):
             self.logger.info("  需要处理的页数: %d", handle_total_items)
 
         with self.step(5, "任务分配"):
-            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(handle_total_items, cfg.thread_count, start_index=1)
+            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(
+                handle_total_items, cfg.thread_count, start_index=1
+            )
             self.logger.info("  并发数: %d", cfg.thread_count)
             self.logger.info("  处理总个数: %d", handle_total_items)
             self.logger.info("  任务数: %d", len(task_ranges))
@@ -209,10 +166,19 @@ class ScraperWorker(BaseWorker):
             total_processed = 0
             total_success = 0
             total_error = 0
+            db_write_lock = asyncio.Lock()
             with self.tqdm_console_guard():
                 async with async_playwright() as playwright:
                     coros = [
-                        ScraperWorker._task(start_page, end_page, cfg, self.logger, playwright, position=i)
+                        ScraperWorker._task(
+                            start_page,
+                            end_page,
+                            cfg,
+                            self.logger,
+                            playwright,
+                            position=i,
+                            db_write_lock=db_write_lock,
+                        )
                         for i, (start_page, end_page) in enumerate(task_ranges)
                     ]
                     self.logger.info("  启动 %d 个并发任务", len(coros))
@@ -228,13 +194,21 @@ class ScraperWorker(BaseWorker):
                             total_error += e
                             self.logger.info(
                                 "  任务 [%d-%d] 执行完成: 处理=%d, 成功=%d, 失败=%d",
-                                start_page, end_page, p, s, e,
+                                start_page,
+                                end_page,
+                                p,
+                                s,
+                                e,
                             )
                         else:
                             task_error_count = end_page - start_page + 1
                             total_error += task_error_count
                             self.logger.error(
-                                "  任务 [%d-%d] 执行失败: %s", start_page, end_page, res, exc_info=True,
+                                "  任务 [%d-%d] 执行失败: %s",
+                                start_page,
+                                end_page,
+                                res,
+                                exc_info=True,
                             )
 
         with self.step(7, "结果汇总和统计", end_division=False):
@@ -254,13 +228,13 @@ class ScraperWorker(BaseWorker):
         logger: logging.Logger,
         playwright: Any,
         position: int,
+        db_write_lock: asyncio.Lock,
     ) -> Dict[str, int]:
         result: Dict[str, int] = {"processed": 0, "success": 0, "error": 0}
         range_id = f"{start_page}-{end_page}"
         total_count = end_page - start_page + 1
         browser = None
         context = None
-        db = SQLiteClient(config.database_path, config)
         pbar = create_tqdm(
             total=total_count,
             desc=f"{APP_NAME}[{start_page}-{end_page}]",
@@ -303,22 +277,32 @@ class ScraperWorker(BaseWorker):
                         result["processed"] += 1
                         result["success"] += 1
                         if len(data_buffer) >= db_batch_size:
-                            _upsert_cde_trials_batch(db, data_buffer)
+                            await _flush_cde_trials_batch(data_buffer, db_write_lock)
                             data_buffer.clear()
                         pbar.set_postfix(页=page_num, 文件=registration_number)
                     except RuntimeError as e:
                         result["processed"] += 1
                         result["error"] += 1
-                        logger.error("  任务 %s 范围 [%d-%d]: 第 %d 页失败，%s", range_id, start_page, end_page, page_num, str(e))
+                        logger.error(
+                            "  任务 %s 范围 [%d-%d]: 第 %d 页失败，%s", range_id, start_page, end_page, page_num, str(e)
+                        )
                         pbar.set_postfix(页=page_num, 文件=str(e) or "失败")
                     except Exception as e:
                         result["processed"] += 1
                         result["error"] += 1
-                        logger.error("任务 %s 范围 [%d-%d]: 处理第 %d 页异常，错误 = %s", range_id, start_page, end_page, page_num, e, exc_info=True)
+                        logger.error(
+                            "任务 %s 范围 [%d-%d]: 处理第 %d 页异常，错误 = %s",
+                            range_id,
+                            start_page,
+                            end_page,
+                            page_num,
+                            e,
+                            exc_info=True,
+                        )
                         pbar.set_postfix(页=page_num, 文件="异常")
                     pbar.update(1)
                 if data_buffer:
-                    _upsert_cde_trials_batch(db, data_buffer)
+                    await _flush_cde_trials_batch(data_buffer, db_write_lock)
                     data_buffer.clear()
             finally:
                 try:
@@ -332,9 +316,5 @@ class ScraperWorker(BaseWorker):
                 except Exception:
                     pass
         finally:
-            try:
-                db.close()
-            except Exception:
-                pass
             pbar.close()
         return result

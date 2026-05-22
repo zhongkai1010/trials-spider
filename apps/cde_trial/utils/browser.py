@@ -253,6 +253,10 @@ async def get_trial_total_items(
     Returns:
         总记录数（失败返回 0）
     """
+    if not (url or "").strip():
+        logger.error("get_trial_total_items: target_url 未配置，无法打开列表页")
+        return 0
+
     total_pages = 0
     selector = "#toolbar_top span.f00"  # 最后一个 span.f00 为总数，与 get_total_items_by_locator 一致
     page_timeout = getattr(browser_config, "page_timeout", 30000)

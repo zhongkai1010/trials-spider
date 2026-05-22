@@ -1,6 +1,7 @@
 """ChiCTR 详情页解析 run 模块."""
 
 from __future__ import annotations
+
 import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
@@ -9,16 +10,18 @@ from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.file import get_html_files
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
 from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
 from utils.parser_details import parse_from_html
 
+
 @dataclass
 class ParserConfig(DatabaseConfig):
     """[parser] 详情页解析配置。"""
+
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
@@ -26,6 +29,7 @@ class ParserConfig(DatabaseConfig):
     archive_dir: str = ""
     history_download_dir: str = ""
     thread_count: int = 1
+
 
 class ParserWorker(BaseWorker):
     """ChiCTR 详情页解析 Worker：多线程解析 HTML 写入 ctr_trials_details。"""
@@ -145,6 +149,7 @@ class ParserWorker(BaseWorker):
         Returns:
             各线程返回的 inserted/skipped/error 统计字典列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个文件索引区间的解析任务。"""
             start, end = rng

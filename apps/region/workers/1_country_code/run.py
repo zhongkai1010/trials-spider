@@ -7,14 +7,14 @@ from datetime import date
 from pathlib import Path
 from typing import Any, ClassVar, Dict
 
-from databse.base import get_session_local, init_db
-from databse.repositories.region_country_code import RegionCountryCodeRepository
+from apps.region.utils.parser_country_code import parse_html_to_list
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_manager import BrowserManager
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import BrowserError, DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
-from apps.region.utils.parser_country_code import parse_html_to_list
+from common.exceptions import STEP_ABORT_EXCEPTIONS, BrowserError, DatabaseError, ScrapeError
+from databse.base import get_session_local, init_db
+from databse.repositories.region_country_code import RegionCountryCodeRepository
 
 
 @dataclass

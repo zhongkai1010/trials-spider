@@ -15,12 +15,6 @@ from pathlib import Path
 from typing import Any, Dict, Type
 
 import databse.models  # noqa: F401 — 注册 ORM 表元数据
-
-from common.config import load_config
-from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION, RESULT_ERROR, RESULT_INSERTED, RESULT_OK, RESULT_SKIPPED, RESULT_TOTAL, WORKER_ENABLED
-from common.database import load_database_config
-from common.log import load_log_config, setup_logger_from_config
-from databse.base import create_tables, init_db
 from apps.region.workers import (
     ClassificationWorker,
     CountryCodeWorker,
@@ -29,6 +23,20 @@ from apps.region.workers import (
     XzqhMcaWorker,
 )
 from common.base_worker import BaseWorker
+from common.config import load_config
+from common.constants import (
+    CONFIG_MAIN_NAME,
+    CONFIG_MAIN_SECTION,
+    RESULT_ERROR,
+    RESULT_INSERTED,
+    RESULT_OK,
+    RESULT_SKIPPED,
+    RESULT_TOTAL,
+    WORKER_ENABLED,
+)
+from common.database import load_database_config
+from common.log import load_log_config, setup_logger_from_config
+from databse.base import create_tables, init_db
 
 
 def _run_worker(worker_cls: Type[BaseWorker], config, logger) -> Dict[str, Any]:

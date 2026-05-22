@@ -1,5 +1,5 @@
-"""ChiCTR 同步 worker；单独运行：``python -m workers.5_syn_chictr.main``。"""
+"""ChiCTR 数据同步 worker 包。"""
 
-from .run import run
+from .run import SynChictrConfig, SynChictrWorker
 
-__all__ = ["run"]
+__all__ = ["SynChictrConfig", "SynChictrWorker"]

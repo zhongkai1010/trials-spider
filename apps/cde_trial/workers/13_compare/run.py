@@ -5,14 +5,9 @@ import shutil
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
-from common.file import append_status_pair_to_list_key, read_status_pairs
-from common.tqdm import create_tqdm
+from apps.cde_trial.constants import get_target_url
 from apps.cde_trial.utils.compare import (
     adjacent_date_pairs_newer_first,
     compare_one_registration_pair,
@@ -20,10 +15,16 @@ from apps.cde_trial.utils.compare import (
     format_compare_zip_pair_label,
     list_compare_main_html_files,
     list_date_zip_stems_descending,
+    load_done_compare_pairs_from_status,
     match_main_paths_batch,
     remove_compare_extract_directories,
 )
 from apps.cde_trial.utils.file import build_reg_no_html_path_index
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.file import append_status_pair_to_list_key
+from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_trials_change_logs import CDETrialsChangeLogsRepository
 
@@ -54,7 +55,7 @@ class CompareWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="数据对比")
         log_filename = self.config.get(sec, "log_filename", fallback="cde_compare.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        target_url = self.config.get(sec, "target_url", fallback="")
+        target_url = get_target_url(self.config, sec)
         thread_count = self.config.getint(sec, "thread_count", fallback=1)
         batch_size = self.config.getint(sec, "batch_size", fallback=50)
         save_dir = self.config.get("cde", "save_dir", fallback="")
@@ -89,7 +90,7 @@ class CompareWorker(BaseWorker):
             status_path = save_dir / cfg.status_file
 
         with self.step(2, "读取 save_dir 下状态文件中的已比对日期对"):
-            ok_status, done_pairs = read_status_pairs(status_path, "compare", self.logger)
+            ok_status, done_pairs = load_done_compare_pairs_from_status(status_path, self.logger)
             if not ok_status:
                 self.logger.warning("  读取状态文件失败")
                 done_pairs = set()
@@ -109,7 +110,9 @@ class CompareWorker(BaseWorker):
             done_set = done_pairs or set()
             pending: List[Tuple[str, str]] = [(n, o) for n, o in all_pairs if (n, o) not in done_set]
             skipped = len(all_pairs) - len(pending)
-            self.logger.info("  相邻日期对总数: %d（已过滤已记录 %d 对，待处理 %d 对）", len(all_pairs), skipped, len(pending))
+            self.logger.info(
+                "  相邻日期对总数: %d（已过滤已记录 %d 对，待处理 %d 对）", len(all_pairs), skipped, len(pending)
+            )
 
         with self.step(4, "循环处理待比对日期对（共 %d 对）" % len(pending)):
             pair_failures = 0
@@ -146,15 +149,30 @@ class CompareWorker(BaseWorker):
                 self.logger.info("  主目录 HTML 数量: %d", main_file_count)
                 compare_by_reg = build_reg_no_html_path_index(compare_dir)
                 self.logger.info("  对比目录已索引注册号 %d 个", len(compare_by_reg))
-                self.logger.info("  按注册号对齐并解析比对（每批主文件数: %d，线程数: %d）", cfg.batch_size, cfg.thread_count)
+                self.logger.info(
+                    "  按注册号对齐并解析比对（每批主文件数: %d，线程数: %d）", cfg.batch_size, cfg.thread_count
+                )
                 res = CompareWorker._process_pair(
-                    cfg, main_dir, compare_dir, main_html_files, compare_by_reg,
-                    newer, older, self.logger, idx,
+                    cfg,
+                    main_dir,
+                    compare_dir,
+                    main_html_files,
+                    compare_by_reg,
+                    newer,
+                    older,
+                    self.logger,
+                    idx,
                 )
                 change_logs_written += int(res.get("written", 0) or 0)
                 compare_file_errors += int(res.get("errors", 0) or 0)
                 if res.get("ok", False):
-                    append_status_pair_to_list_key(status_path, "compare", newer, older, self.logger)
+                    append_status_pair_to_list_key(
+                        status_path,
+                        "compare",
+                        (newer, older),
+                        self.logger,
+                        "已比对日期对",
+                    )
                     pairs_status_written += 1
                 else:
                     pair_failures += 1
@@ -210,9 +228,14 @@ class CompareWorker(BaseWorker):
                         futures = [
                             executor.submit(
                                 compare_one_registration_pair,
-                                reg_no, older_stem, main_stem,
-                                compare_dir=compare_dir, main_dir=main_dir,
-                                older=older, newer=newer, logger=logger,
+                                reg_no,
+                                older_stem,
+                                main_stem,
+                                compare_dir=compare_dir,
+                                main_dir=main_dir,
+                                older=older,
+                                newer=newer,
+                                logger=logger,
                             )
                             for reg_no, older_stem, main_stem in matched
                         ]

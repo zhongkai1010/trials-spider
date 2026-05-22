@@ -8,10 +8,10 @@ from typing import Any, Dict, Optional
 
 class WorkerError(Exception):
     """Worker 执行异常
-    
+
     包含结构化的错误信息，便于问题定位。
     """
-    
+
     def __init__(
         self,
         code: str,
@@ -30,21 +30,21 @@ class WorkerError(Exception):
         self.message = message
         self.context = context or {}
         self.cause = cause
-        
+
         # 构建完整错误消息
         context_str = self._format_context()
         full_message = f"[{code}] {message}"
         if context_str:
             full_message += f" | {context_str}"
-        
+
         super().__init__(full_message)
-    
+
     def _format_context(self) -> str:
         """格式化上下文信息"""
         if not self.context:
             return ""
         return "; ".join([f"{k}={v}" for k, v in self.context.items()])
-    
+
     def __str__(self) -> str:
         """返回完整的错误字符串"""
         return super().__str__()
@@ -52,7 +52,7 @@ class WorkerError(Exception):
 
 class ConfigError(WorkerError):
     """配置错误"""
-    
+
     def __init__(
         self,
         message: str,
@@ -64,7 +64,7 @@ class ConfigError(WorkerError):
 
 class BrowserError(WorkerError):
     """浏览器操作错误"""
-    
+
     def __init__(
         self,
         message: str,
@@ -76,7 +76,7 @@ class BrowserError(WorkerError):
 
 class ScrapeError(WorkerError):
     """数据抓取错误"""
-    
+
     def __init__(
         self,
         message: str,
@@ -88,7 +88,7 @@ class ScrapeError(WorkerError):
 
 class DatabaseError(WorkerError):
     """数据库操作错误"""
-    
+
     def __init__(
         self,
         message: str,
@@ -100,7 +100,7 @@ class DatabaseError(WorkerError):
 
 class ValidationError(WorkerError):
     """数据验证错误"""
-    
+
     def __init__(
         self,
         message: str,

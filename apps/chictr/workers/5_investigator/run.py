@@ -1,6 +1,7 @@
 """ChiCTR 研究者信息解析 run 模块."""
 
 from __future__ import annotations
+
 import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
@@ -12,16 +13,19 @@ from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS, ValidationError
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
 from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
 from databse.repositories.ctr_trials_investigators import CTRTrialsInvestigatorsRepository
+
 DEFAULT_COUNTRY = "中国"
+
 
 @dataclass
 class InvestigatorConfig(DatabaseConfig):
     """[investigator] 研究者信息解析配置。"""
+
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
@@ -30,6 +34,7 @@ class InvestigatorConfig(DatabaseConfig):
     history_download_dir: str = ""
     thread_count: int = 1
     address_json_path: str = ""
+
 
 class InvestigatorWorker(BaseWorker):
     """ChiCTR 研究者信息解析 Worker：从详情研究负责人字段写入研究者表。"""
@@ -166,6 +171,7 @@ class InvestigatorWorker(BaseWorker):
         Returns:
             各线程返回的 inserted/skipped/error 统计字典列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个索引区间的研究者解析任务。"""
             start, end = rng

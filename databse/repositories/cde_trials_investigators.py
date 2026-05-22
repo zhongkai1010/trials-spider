@@ -23,6 +23,13 @@ class CDETrialsInvestigatorsRepository(BaseRepository[CDETrialInvestigator]):
 
         return self.list_by(registration_number=reg, limit=-1)
 
+    def count_principal_by_registration_number(self, reg: str) -> int:
+        """统计指定登记号的主要研究者人数."""
+        rn = (reg or "").strip()
+        if not rn:
+            return 0
+        return self.count(registration_number=rn, is_principal_investigator=1)
+
     def upsert(
         self,
         registration_number: str,
@@ -121,6 +128,8 @@ class CDETrialsInvestigatorsRepository(BaseRepository[CDETrialInvestigator]):
             self.session.add(self.model(**data))
             if commit:
                 self.session.commit()
+            else:
+                self.session.flush()
 
     def _processable_filter(self):
         """可写入研究者汇总表的有效记录过滤条件."""

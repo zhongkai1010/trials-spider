@@ -194,7 +194,14 @@ def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
                     }
                 )
 
-    return out
+    # 同一试验内 (机构, 姓名) 去重；主要研究者标记优先保留
+    deduped: Dict[tuple[str, str, str], Dict[str, Any]] = {}
+    for item in out:
+        key = (item["registration_number"], item["institution_name"], item["name"])
+        prev = deduped.get(key)
+        if prev is None or int(item.get("is_principal_investigator") or 0) == 1:
+            deduped[key] = item
+    return list(deduped.values())
 
 
 def extract_sponsors(row: Dict[str, Any]) -> List[Dict[str, Any]]:

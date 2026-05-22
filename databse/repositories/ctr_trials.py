@@ -24,11 +24,7 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
         rn = (reg or "").strip()
         if not rn:
             return False
-        stmt = (
-            select(func.count())
-            .select_from(self.model)
-            .where(self.model.registration_number == rn)
-        )
+        stmt = select(func.count()).select_from(self.model).where(self.model.registration_number == rn)
         return (self.session.execute(stmt).scalar() or 0) > 0
 
     def get_by_registration_number(self, reg: str) -> Optional[CTRTrial]:

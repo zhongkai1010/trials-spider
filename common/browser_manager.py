@@ -6,11 +6,11 @@
     with BrowserManager(playwright, config, target_url) as manager:
         page = manager.page
         # 使用 page 进行操作
-        
+
     # 退出 with 块后，浏览器自动关闭
 """
 
-from typing import Optional, Tuple
+from typing import Optional
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright
 
@@ -38,27 +38,27 @@ class BrowserManager:
         self.browser_config = browser_config
         self.target_url = target_url
         self.timeout_ms = timeout_ms
-        
+
         # 浏览器实例
         self._browser: Optional[Browser] = None
         self._context: Optional[BrowserContext] = None
         self._page: Optional[Page] = None
-        
+
     @property
     def browser(self) -> Optional[Browser]:
         """获取浏览器实例"""
         return self._browser
-    
+
     @property
     def context(self) -> Optional[BrowserContext]:
         """获取浏览器上下文"""
         return self._context
-    
+
     @property
     def page(self) -> Optional[Page]:
         """获取页面实例"""
         return self._page
-    
+
     def _init_browser(self):
         """初始化浏览器"""
         self._browser = create_browser(self.playwright, self.browser_config)
@@ -68,25 +68,25 @@ class BrowserManager:
         self._page.goto(self.target_url, timeout=self.timeout_ms)
         self._page.wait_for_load_state("domcontentloaded", timeout=self.timeout_ms)
         self._page.wait_for_load_state("networkidle", timeout=self.timeout_ms)
-    
+
     def _close_browser(self):
         """安全关闭浏览器"""
         close_browser(self._browser, self._context)
         self._browser = None
         self._context = None
         self._page = None
-    
+
     def __enter__(self) -> "BrowserManager":
         """进入上下文，初始化浏览器"""
         self._init_browser()
         return self
-    
+
     def __exit__(self, exc_type, exc_val, exc_tb):
         """退出上下文，关闭浏览器"""
         self._close_browser()
         # 不处理异常，让上层处理
         return False
-    
+
     def restart(self) -> None:
         """重启浏览器（关闭并重新打开）"""
         self._close_browser()

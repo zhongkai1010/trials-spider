@@ -16,7 +16,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
 from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
@@ -153,9 +153,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             if ignore_set:
                 original_count = len(grouped_rows)
                 grouped_rows = [
-                    row
-                    for row in grouped_rows
-                    if str(row.get("clean_name") or "").strip() not in ignore_set
+                    row for row in grouped_rows if str(row.get("clean_name") or "").strip() not in ignore_set
                 ]
                 self.logger.info(
                     "  根据忽略文件过滤分组: 原始=%d, 过滤后=%d",
@@ -249,9 +247,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    latest_standard_list = TrialsStandardInstitutionsRepository(
-                        session
-                    ).fetch_all_for_cn_match()
+                    latest_standard_list = TrialsStandardInstitutionsRepository(session).fetch_all_for_cn_match()
                 self.logger.info("  最新标准可匹配名称数: %d", len(latest_standard_list))
             except Exception as exc:
                 self.logger.error("  获取最新标准机构列表失败: %s", exc, exc_info=True)

@@ -1,5 +1,5 @@
 """compare worker package."""
 
-from .run import CompareWorker, CompareConfig
+from .run import CompareConfig, CompareWorker
 
 __all__ = ["CompareWorker", "CompareConfig"]

@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import logging
 import shutil
 import zipfile
 from dataclasses import asdict, dataclass
@@ -20,7 +19,7 @@ from typing import Any, ClassVar, Dict
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS, ValidationError
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository

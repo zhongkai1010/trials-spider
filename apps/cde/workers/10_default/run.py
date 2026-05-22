@@ -28,6 +28,7 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_default import CDEDefaultRepository
 
+
 @dataclass
 class DefaultConfig(BrowserConfig, DatabaseConfig):
     """[default] 临床试验默示许可配置，含浏览器与数据库字段。"""
@@ -39,6 +40,7 @@ class DefaultConfig(BrowserConfig, DatabaseConfig):
     thread_count: int = 5
     max_browser_restarts: int = 5
     max_pages: int = -1
+
 
 class DefaultWorker(BaseWorker):
     """临床试验默示许可 Worker：多线程逐页抓取并写入 cde_default 表。"""
@@ -135,6 +137,7 @@ class DefaultWorker(BaseWorker):
         task_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
         """在线程池中提交并收集各线程的分页抓取结果。"""
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(

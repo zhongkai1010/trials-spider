@@ -23,7 +23,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.ctr_trials_changes import CTRTrialsChangesRepository
@@ -60,9 +60,7 @@ class ChangeDownloadWorker(BaseWorker):
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
         name = self.config.get(sec, "name", fallback="历史版本详情下载")
-        log_filename = self.config.get(
-            sec, "log_filename", fallback="chictr_change_download.log"
-        )
+        log_filename = self.config.get(sec, "log_filename", fallback="chictr_change_download.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         raw_tc = self.config.get(sec, "thread_count", fallback="None")
         if raw_tc is None or str(raw_tc).strip().lower() == "none":
@@ -121,9 +119,7 @@ class ChangeDownloadWorker(BaseWorker):
         # region 步骤1: 加载配置并创建历史版本下载目录
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
-            history_download_dir = Path(
-                self.require_str(cfg.history_download_dir, "history_download_dir")
-            ).resolve()
+            history_download_dir = Path(self.require_str(cfg.history_download_dir, "history_download_dir")).resolve()
             history_download_dir.mkdir(parents=True, exist_ok=True)
             self.logger.info("  历史版本下载目录: %s", history_download_dir)
         # endregion
@@ -197,9 +193,7 @@ class ChangeDownloadWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(
-            task_ranges, _submit, self._effective_thread_count(cfg)
-        )
+        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
 
     @staticmethod
     def _process_range(
@@ -267,9 +261,7 @@ class ChangeDownloadWorker(BaseWorker):
                                     row_id = row.get("id")
                                     if row_id is not None:
                                         row_id = int(row_id)
-                                    reg_num = (
-                                        str(row.get("registration_number") or "")
-                                    ).strip()
+                                    reg_num = (str(row.get("registration_number") or "")).strip()
                                     version_time = (str(row.get("version_time") or "")).strip()
                                     file_url = (str(row.get("file_url") or "")).strip()
 
@@ -285,9 +277,7 @@ class ChangeDownloadWorker(BaseWorker):
                                             wait_until="domcontentloaded",
                                             timeout=page_timeout_ms,
                                         )
-                                        page.wait_for_load_state(
-                                            "networkidle", timeout=page_timeout_ms
-                                        )
+                                        page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
                                         content = filter_script_tags(page.content())
                                         save_change_detail_html(
                                             content,
@@ -298,9 +288,7 @@ class ChangeDownloadWorker(BaseWorker):
                                         if row_id is not None:
                                             changes_repo.set_is_download_by_id(row_id, 1)
                                         total_success += 1
-                                        pbar.set_postfix(
-                                            登记号=(reg_num or "")[:20] if reg_num else ""
-                                        )
+                                        pbar.set_postfix(登记号=(reg_num or "")[:20] if reg_num else "")
                                     except PlaywrightTimeoutError as exc:
                                         logger.warning(
                                             "  线程 %d 登记号=%s 加载超时: %s",

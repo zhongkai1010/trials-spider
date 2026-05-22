@@ -5,7 +5,7 @@
 - 步骤日志与分隔线
 - 多线程任务调度（split_tasks + ThreadPoolExecutor）
 
-子类实现 ``execute()`` 承载具体业务逻辑。
+子类实现 ``execute()`` 或 ``_execute_steps()`` 承载具体业务逻辑。
 """
 
 from __future__ import annotations
@@ -15,25 +15,15 @@ import logging
 import os
 import sys
 from abc import ABC, abstractmethod
-from contextlib import contextmanager
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from configparser import ConfigParser
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, ClassVar, Dict, Generator, List, Optional, Tuple, TypeVar
 
 T = TypeVar("T", bound="BaseWorker")
 
 from common.config import get_config_worker_name, load_config
-from common.exceptions import (
-    BrowserError,
-    ConfigError,
-    DatabaseError,
-    ScrapeError,
-    STEP_ABORT_EXCEPTIONS,
-    ValidationError,
-    WorkerError,
-    WorkerStepExit,
-)
 from common.constants import (
     RESULT_ERROR,
     RESULT_INSERTED,
@@ -42,11 +32,16 @@ from common.constants import (
     RESULT_TOTAL,
     WORKER_NAME,
 )
+from common.exceptions import (
+    STEP_ABORT_EXCEPTIONS,
+    ConfigError,
+    ValidationError,
+    WorkerError,
+)
 from common.log import (
     get_logger_from_config,
     load_log_config,
     log_division,
-    restore_handlers_from_config,
     tqdm_console_guard as _tqdm_console_guard,
 )
 from common.thread import split_tasks
@@ -58,6 +53,24 @@ class BaseWorker(ABC):
     """Worker 基类：内部控制日志格式与线程调度，业务由子类 ``execute()`` 实现。"""
 
     SECTION: ClassVar[str] = ""
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """子类仅实现 ``_execute_steps`` 时自动提供 ``execute``，避免遗漏导致无法实例化。"""
+        super().__init_subclass__(**kwargs)
+        if "_execute_steps" not in cls.__dict__ or "execute" in cls.__dict__:
+            return
+        abstracts = getattr(cls, "__abstractmethods__", frozenset())
+        if "execute" not in abstracts:
+            return
+
+        def execute(self: BaseWorker) -> Dict[str, Any]:
+            try:
+                return self._execute_steps()
+            except STEP_ABORT_EXCEPTIONS:
+                return self.empty_result()
+
+        cls.execute = execute  # type: ignore[method-assign]
+        cls.__abstractmethods__ = frozenset(abstracts - {"execute"})
 
     def __init__(self, config: ConfigParser, logger: logging.Logger) -> None:
         section = type(self).SECTION
@@ -165,9 +178,19 @@ class BaseWorker(ABC):
     def load_config(self) -> Any:
         """加载 worker 专用配置（子类实现）。"""
 
-    @abstractmethod
     def execute(self) -> Dict[str, Any]:
-        """执行业务逻辑，返回标准结果 dict。"""
+        """执行业务逻辑，返回标准结果 dict。
+
+        子类可覆写；若仅实现 ``_execute_steps()``，则默认委托给该方法并捕获步骤中止异常。
+        """
+        if "_execute_steps" in self.__class__.__dict__:
+            try:
+                return self._execute_steps()
+            except STEP_ABORT_EXCEPTIONS:
+                return self.empty_result()
+        raise NotImplementedError(
+            f"{self.__class__.__name__} 须实现 execute() 或 _execute_steps()",
+        )
 
     @contextmanager
     def step(
@@ -284,8 +307,10 @@ class BaseWorker(ABC):
         results: List[ThreadResult] = []
         log_config = load_log_config(self.config, self.section)
 
-        with self.tqdm_console_guard() if use_section_handlers else _tqdm_console_guard(
-            self.logger, log_config=log_config
+        with (
+            self.tqdm_console_guard()
+            if use_section_handlers
+            else _tqdm_console_guard(self.logger, log_config=log_config)
         ):
             with ThreadPoolExecutor(max_workers=workers) as executor:
                 futures: List[Future] = []

@@ -4,10 +4,11 @@ import json
 import logging
 from typing import Any
 
+from playwright.sync_api import Locator, Page, sync_playwright
+
+from apps.cde.utils.page_accept import content_id_from_url
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from playwright.sync_api import Locator, Page, sync_playwright
-from apps.cde.utils.page_accept import content_id_from_url
 
 GET_COMMUNICATION_LIST_API = "**/main/xxgk/getCommunicationList*"
 

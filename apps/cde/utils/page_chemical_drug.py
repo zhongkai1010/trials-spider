@@ -7,9 +7,10 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from playwright.sync_api import BrowserContext, Page, sync_playwright
+
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from playwright.sync_api import BrowserContext, Page, sync_playwright
 
 GET_LIST_URL_GLOB = "**/hymlj/getList*"
 PAGE_TIMEOUT_MS_DEFAULT = 60000

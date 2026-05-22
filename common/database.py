@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, TypeVar, Union
 
+from sqlalchemy.exc import OperationalError as SAOperationalError
+
 from common.constants import (
     DATABASE_BUSY_TIMEOUT_MS,
     DATABASE_CREATE_IF_NOT_EXISTS,
@@ -64,7 +66,7 @@ def retry_on_database_lock(
         try:
             op()
             return
-        except sqlite3.OperationalError as e:
+        except (sqlite3.OperationalError, SAOperationalError) as e:
             last_err = e
             msg = str(e).lower()
             if ("locked" in msg or "busy" in msg) and attempt < max_retries - 1:
@@ -199,14 +201,29 @@ class SQLiteClient:
         seq_of_params: Sequence[Union[Sequence[Any], Dict[Any, Any]]],
     ) -> sqlite3.Cursor:
         """
-        批量执行参数化 SQL 语句
+        批量执行参数化 SQL 语句。遇到 database is locked / busy 时自动重试。
+
         Args:
             sql: SQL 语句
             seq_of_params: 参数序列
+
         Returns:
             cursor: 结果游标
         """
-        return self.cursor.executemany(sql, seq_of_params)
+        last_err = None
+        for attempt in range(self.config.db_max_retries):
+            try:
+                return self.cursor.executemany(sql, seq_of_params)
+            except sqlite3.OperationalError as e:
+                last_err = e
+                msg = str(e).lower()
+                if ("locked" in msg or "busy" in msg) and attempt < self.config.db_max_retries - 1:
+                    time.sleep(self.config.db_retry_delay)
+                else:
+                    raise
+        if last_err is not None:
+            raise last_err
+        raise RuntimeError("executemany: unexpected state")
 
     def fetchone(self) -> Optional[sqlite3.Row]:
         """

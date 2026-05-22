@@ -5,17 +5,17 @@
 步骤3: 汇总结果
 """
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict
 
+from apps.cde.utils.page_review_direct import scrape_review_direct_list_batches
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, ScrapeError
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_review_direct import CDEReviewDirectRepository
-from apps.cde.utils.page_review_direct import scrape_review_direct_list_batches
+
 
 @dataclass
 class ReviewDirectConfig(BrowserConfig, DatabaseConfig):
@@ -25,6 +25,7 @@ class ReviewDirectConfig(BrowserConfig, DatabaseConfig):
     log_filename: str = ""
     enabled: bool = True
     target_url: str = ""
+
 
 class ReviewDirectWorker(BaseWorker):
     """直接审批公示 Worker：单进程遍历公示类型批次抓取并写入 cde_review_direct 表。"""

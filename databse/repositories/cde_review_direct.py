@@ -5,6 +5,7 @@
 迁移自 ``apps/cde/database/cde_review_direct.py``
 
 """
+
 from typing import Any, Dict, List, Optional, Tuple
 
 from databse.models import CDEReviewDirect
@@ -20,10 +21,10 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
 
     @staticmethod
     def _record_to_data(
-            record: Dict[str, Any],
+        record: Dict[str, Any],
         *,
         publicity_type: str,
-            is_sync: int = 0,
+        is_sync: int = 0,
     ) -> Optional[Dict[str, Any]]:
         """将 API record 转为 model kwargs;受理号为空返回 None."""
         accept_id = str(record.get("acceptid") or "").strip()

@@ -1,7 +1,8 @@
 """诊断脚本：确认 safety_committee 位置"""
 
-from selectolax.parser import HTMLParser
 from pathlib import Path
+
+from selectolax.parser import HTMLParser
 
 # 检查两个 HTML 文件
 for name in ["2022_07_31_ChiCTR2200062039.html", "2022_07_24_ChiCTR2200055235.html"]:

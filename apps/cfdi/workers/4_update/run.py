@@ -9,7 +9,7 @@ from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
 from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
@@ -224,6 +224,7 @@ class UpdateWorker(BaseWorker):
         Returns:
             各线程 inserted/skipped/error 统计列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个索引区间的更新任务."""
             start, end = rng

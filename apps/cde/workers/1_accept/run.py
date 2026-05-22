@@ -11,12 +11,8 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
-from databse.base import get_session_local, init_db
-from databse.repositories.cde_accept import CDEAcceptRepository
+from playwright.sync_api import sync_playwright
+
 from apps.cde.utils.browser import close_browser, restart_browser
 from apps.cde.utils.page_accept import (
     click_laypage_confirm,
@@ -27,7 +23,14 @@ from apps.cde.utils.page_accept import (
     set_laypage_limits_per_page,
     set_year_dropdown,
 )
-from playwright.sync_api import sync_playwright
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import STEP_ABORT_EXCEPTIONS
+from common.tqdm import create_tqdm
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_accept import CDEAcceptRepository
+
 
 @dataclass
 class AcceptConfig(BrowserConfig, DatabaseConfig):
@@ -41,6 +44,7 @@ class AcceptConfig(BrowserConfig, DatabaseConfig):
     year_range: str = ""
     max_browser_restarts: int = 5
     max_pages: int = -1
+
 
 class AcceptWorker(BaseWorker):
     """受理品种目录 Worker：多线程逐页抓取品种数据并写入 cde_accept 表。"""
@@ -141,6 +145,7 @@ class AcceptWorker(BaseWorker):
         task_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
         """在线程池中提交并收集各线程的分页抓取结果。"""
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -189,6 +194,14 @@ class AcceptWorker(BaseWorker):
         if page_count <= 0:
             return {"inserted": 0, "skipped": 0, "error": 0}
 
+        pbar = create_tqdm(
+            total=page_count,
+            desc=f"线程{thread_id} [页{start_page}-{end_page})",
+            unit="页",
+            position=thread_id - 1,
+            leave=True,
+        )
+
         inserted, skipped, err = 0, 0, 0
         current_page = start_page
         restart_count = 0
@@ -225,6 +238,7 @@ class AcceptWorker(BaseWorker):
                         inc, skp = AcceptWorker._upsert_batch(cfg, records, logger)
                         inserted += inc
                         skipped += skp
+                        pbar.update(1)
                         current_page = this_page + 1
 
                     except Exception as exc:
@@ -251,6 +265,8 @@ class AcceptWorker(BaseWorker):
             logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
             err = 1
             close_browser(browser, context)
+        finally:
+            pbar.close()
 
         return {"inserted": inserted, "skipped": skipped, "error": err}
 
@@ -281,6 +297,3 @@ class AcceptWorker(BaseWorker):
                 return repo.upsert_batch(records, is_sync=is_sync)
         except Exception:
             raise
-
-
-

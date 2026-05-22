@@ -1,5 +1,5 @@
-"""CFDI 同步 worker；单独运行：``python -m workers.2_syn_cfdi.main``。"""
+"""CFDI 数据同步 worker 包。"""
 
-from .run import run
+from .run import SynCFDIConfig, SynCFDIWorker
 
-__all__ = ["run"]
+__all__ = ["SynCFDIConfig", "SynCFDIWorker"]

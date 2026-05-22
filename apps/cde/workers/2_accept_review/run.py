@@ -11,12 +11,8 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
-from databse.base import get_session_local, init_db
-from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
+from playwright.sync_api import sync_playwright
+
 from apps.cde.utils.browser import close_browser, restart_browser
 from apps.cde.utils.page_accept_review import (
     click_laypage_confirm,
@@ -28,7 +24,14 @@ from apps.cde.utils.page_accept_review import (
     set_year_dropdown,
     switch_to_review,
 )
-from playwright.sync_api import sync_playwright
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import STEP_ABORT_EXCEPTIONS
+from common.tqdm import create_tqdm
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
+
 
 @dataclass
 class AcceptReviewConfig(BrowserConfig, DatabaseConfig):
@@ -42,6 +45,7 @@ class AcceptReviewConfig(BrowserConfig, DatabaseConfig):
     year_range: str = ""
     max_browser_restarts: int = 5
     max_pages: int = -1
+
 
 class AcceptReviewWorker(BaseWorker):
     """审评进度 Worker：多线程逐页抓取在审品种数据并写入 cde_accept_review 表。"""
@@ -141,6 +145,7 @@ class AcceptReviewWorker(BaseWorker):
         task_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
         """在线程池中提交并收集各线程的分页抓取结果。"""
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -189,6 +194,14 @@ class AcceptReviewWorker(BaseWorker):
         if page_count <= 0:
             return {"inserted": 0, "skipped": 0, "error": 0}
 
+        pbar = create_tqdm(
+            total=page_count,
+            desc=f"线程{thread_id} [页{start_page}-{end_page})",
+            unit="页",
+            position=thread_id - 1,
+            leave=True,
+        )
+
         inserted, skipped, err = 0, 0, 0
         current_page = start_page
         restart_count = 0
@@ -227,6 +240,7 @@ class AcceptReviewWorker(BaseWorker):
                             inc, skp = AcceptReviewWorker._upsert_one(cfg, rec, logger)
                             inserted += inc
                             skipped += skp
+                        pbar.update(1)
                         current_page = this_page + 1
 
                     except Exception as exc:
@@ -253,6 +267,8 @@ class AcceptReviewWorker(BaseWorker):
             logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
             err = 1
             close_browser(browser, context)
+        finally:
+            pbar.close()
 
         return {"inserted": inserted, "skipped": skipped, "error": err}
 
@@ -281,6 +297,3 @@ class AcceptReviewWorker(BaseWorker):
                 return repo.upsert(record, is_sync=is_sync)
         except Exception:
             raise
-
-
-

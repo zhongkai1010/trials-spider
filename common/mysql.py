@@ -66,9 +66,7 @@ def connect_trials_web_mysql() -> PyMySQLConnection:
         WEB_MYSQL_DATABASE = os.getenv("WEB_MYSQL_DATABASE")
 
         if not all([WEB_MYSQL_HOST, WEB_MYSQL_PORT, WEB_MYSQL_USER, WEB_MYSQL_PASSWORD, WEB_MYSQL_DATABASE]):
-            raise RuntimeError(
-                "WEB_MYSQL_* constants import failed and required environment variables are not all set"
-            )
+            raise RuntimeError("WEB_MYSQL_* constants import failed and required environment variables are not all set")
 
     return connect_mysql(
         host=WEB_MYSQL_HOST,

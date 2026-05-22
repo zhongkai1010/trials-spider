@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.ctr_trials_investigators import CTRTrialsInvestigatorsRepository
@@ -186,9 +186,7 @@ class CtrWorker(BaseWorker):
         try:
             # region 2. 从 CTR 库按区间拉取可处理记录
             with session_scope(cfg.ctr_db_path) as read_session:
-                rows = CTRTrialsInvestigatorsRepository(read_session).fetch_processable_range(
-                    start_idx, total
-                )
+                rows = CTRTrialsInvestigatorsRepository(read_session).fetch_processable_range(start_idx, total)
             # endregion
 
             # region 3. 清洗字段并 upsert 到研究者名称表
@@ -233,8 +231,7 @@ class CtrWorker(BaseWorker):
                     except Exception as exc:
                         stats["error"] += 1
                         logger.error(
-                            "  CTR 写入失败: registration_number=%r, institution_name=%r, "
-                            "investigator_name=%r, err=%s",
+                            "  CTR 写入失败: registration_number=%r, institution_name=%r, investigator_name=%r, err=%s",
                             row.get("registration_number"),
                             row.get("institution_name"),
                             row.get("investigator_name"),

@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.ctr_trials_institutions import CTRTrialsInstitutionsRepository
@@ -131,6 +131,7 @@ class CtrWorker(BaseWorker):
         Returns:
             各线程返回的 inserted/skipped/error 统计字典列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个索引区间的处理任务。"""
             start, end = rng

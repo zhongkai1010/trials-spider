@@ -119,6 +119,20 @@ class CDETrialsRepository(BaseRepository[CDETrial]):
         """统计已解析记录数."""
         return self.session.query(self.model).filter(self.model.is_parsed == 1).count()
 
+    def count_delete_status_zero(self) -> int:
+        """统计 delete_status=0（待确认注销状态）的记录数."""
+        return self.count(delete_status=0)
+
+    def list_registration_numbers_delete_status_zero(self) -> List[str]:
+        """按登记号排序返回 delete_status=0 的全部登记号."""
+        rows = (
+            self.session.query(self.model.registration_number)
+            .filter(self.model.delete_status == 0)
+            .order_by(self.model.registration_number)
+            .all()
+        )
+        return [(r[0] or "").strip() for r in rows if (r[0] or "").strip()]
+
     def fetch_for_compare(
         self,
         registration_number: str,
@@ -183,7 +197,9 @@ class CDETrialsRepository(BaseRepository[CDETrial]):
         rn = (reg or "").strip()
         if not rn:
             return
-        self.session.execute(update(self.model).where(self.model.registration_number == rn).values(is_delete=status))
+        self.session.execute(
+            update(self.model).where(self.model.registration_number == rn).values(delete_status=status)
+        )
         self.session.commit()
 
     def upsert_detail(self, data: Dict[str, Any]) -> CDETrial:

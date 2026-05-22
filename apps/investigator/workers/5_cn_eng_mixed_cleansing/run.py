@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Dict, List
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from databse.base import get_session_local, init_db
 from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
 from utils.name import normalize_name, remove_ascii_digits, remove_ascii_letters
@@ -39,9 +39,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         db_cfg = load_database_config(self.config, self.logger)
         sec = "cn_eng_mixed_cleansing"
         name = self.config.get(sec, "name", fallback="中英混合研究者名称清洗")
-        log_filename = self.config.get(
-            sec, "log_filename", fallback="investigator.cn_eng_mixed_cleansing.log"
-        )
+        log_filename = self.config.get(sec, "log_filename", fallback="investigator.cn_eng_mixed_cleansing.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         if self.logger:
             self.logger.info("  任务名称: %s", name)

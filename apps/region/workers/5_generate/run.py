@@ -8,11 +8,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List
 
-from databse.base import get_session_local, init_db
 from common.address import build_region_json_structure, region_json_to_dict
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ScrapeError
+from databse.base import get_session_local, init_db
 from databse.repositories.region_standard_flat import RegionStandardFlatRepository
 
 
@@ -42,7 +42,9 @@ class GenerateWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="生成地址 JSON")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         log_filename = self.config.get(sec, "log_filename", fallback="region_generate_address.log")
-        output_path = self.config.get(sec, "output_path", fallback="D:\\projects\\trials-spider\\data\\region\\address.json")
+        output_path = self.config.get(
+            sec, "output_path", fallback="D:\\projects\\trials-spider\\data\\region\\address.json"
+        )
         if self.logger:
             self.logger.info("  任务名称: %s", name)
             self.logger.info("  日志文件名: %s", log_filename)
@@ -86,9 +88,7 @@ class GenerateWorker(BaseWorker):
                     DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc)
                 )
 
-            output_path = self._resolve_output_path(
-                self.require_str(generate_config.output_path, "output_path")
-            )
+            output_path = self._resolve_output_path(self.require_str(generate_config.output_path, "output_path"))
             self.logger.info("  address.json 输出路径: %s", output_path)
         # endregion
 
@@ -118,9 +118,7 @@ class GenerateWorker(BaseWorker):
         # region 步骤4: 写入 address.json
         with self.step(4, "写入 address.json"):
             if region_data is None:
-                return self.on_step_error(
-                    ScrapeError("无数据结构，无法写入", context={"section": self.section})
-                )
+                return self.on_step_error(ScrapeError("无数据结构，无法写入", context={"section": self.section}))
             try:
                 self._write_json(output_path, region_data)
             except ScrapeError as exc:

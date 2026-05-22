@@ -47,9 +47,7 @@ def resolve_modules_for_db_path(db_path: str) -> Tuple[str, ...]:
         raise ValueError("db_path 不能为空")
 
     if db_path.strip() == ":memory:":
-        raise ValueError(
-            "内存数据库 :memory: 无法自动推断模型模块，请对 create_tables(modules=[...]) 显式指定"
-        )
+        raise ValueError("内存数据库 :memory: 无法自动推断模型模块，请对 create_tables(modules=[...]) 显式指定")
 
     basename = Path(db_path).name.lower()
     modules = DB_BASENAME_TO_MODULES.get(basename)
@@ -70,12 +68,7 @@ def _iter_model_classes(module_name: str) -> Iterable[Type[DeclarativeBase]]:
         if attr_name.startswith("_"):
             continue
         obj = getattr(mod, attr_name)
-        if (
-            isinstance(obj, type)
-            and issubclass(obj, Base)
-            and obj is not Base
-            and hasattr(obj, "__tablename__")
-        ):
+        if isinstance(obj, type) and issubclass(obj, Base) and obj is not Base and hasattr(obj, "__tablename__"):
             yield obj
 
 

@@ -7,12 +7,12 @@ from datetime import date
 from pathlib import Path
 from typing import Any, ClassVar, Dict
 
-from databse.base import get_session_local, init_db
-from databse.repositories.region_dmfw_mca import RegionDmfwMcaRepository
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ScrapeError
 from common.http import get_request
+from databse.base import get_session_local, init_db
+from databse.repositories.region_dmfw_mca import RegionDmfwMcaRepository
 
 from .task import ROOT_PATH, save_root_response, task
 

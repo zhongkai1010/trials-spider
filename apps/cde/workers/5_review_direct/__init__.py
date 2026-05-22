@@ -1,5 +1,5 @@
 """直接审批公示 worker 包。"""
 
-from .run import ReviewDirectWorker, ReviewDirectConfig
+from .run import ReviewDirectConfig, ReviewDirectWorker
 
 __all__ = ["ReviewDirectWorker", "ReviewDirectConfig"]

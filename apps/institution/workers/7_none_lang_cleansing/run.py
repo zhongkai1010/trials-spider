@@ -9,7 +9,7 @@ from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
 from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
@@ -192,9 +192,7 @@ class NoneLangCleansingWorker(BaseWorker):
         try:
             with session_scope(cfg.database_path) as session:
                 repo = TrialsInstitutionNamesRepository(session)
-                rows = repo.fetch_candidates_range(
-                    start_idx, total, category=_CATEGORY, is_manual=0
-                )
+                rows = repo.fetch_candidates_range(start_idx, total, category=_CATEGORY, is_manual=0)
                 for row in rows:
                     try:
                         record_id_raw = row.get("id")

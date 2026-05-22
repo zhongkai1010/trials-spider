@@ -1,7 +1,7 @@
 """
 数据同步至 Web
 
-执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一执行）。
+执行流程：依次执行各 sync worker。
 1. syn_region - 区域数据
 2. syn_cfdi - CFDI
 3. syn_trials - trials-spider 核心
@@ -22,19 +22,18 @@ path_setup.ensure_project_paths()
 from common.config import load_config  # noqa: E402, I001
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION  # noqa: E402, I001
 from common.log import load_log_config, setup_logger_from_config  # noqa: E402, I001
-from common.worker import worker_mian_run  # noqa: E402, I001
 
 from workers import (  # noqa: E402, I001
-    syn_cde_run,
-    syn_cfdi_run,
-    syn_chictr_run,
-    syn_region_run,
-    syn_trials_run,
+    SynCDEWorker,
+    SynCFDIWorker,
+    SynChictrWorker,
+    SynRegionWorker,
+    SynTrialsWorker,
 )
 
 
 def main() -> None:
-    """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
+    """主函数：程序入口，依次执行各 sync worker。"""
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
@@ -47,21 +46,25 @@ def main() -> None:
     logger.info("=" * 60)
 
     workers = [
-        ("syn_region", syn_region_run, True),
-        ("syn_cfdi", syn_cfdi_run, True),
-        ("syn_trials", syn_trials_run, True),
-        ("syn_cde", syn_cde_run, True),
-        ("syn_chictr", syn_chictr_run, True),
+        (SynRegionWorker, "syn_region"),
+        (SynCFDIWorker, "syn_cfdi"),
+        (SynTrialsWorker, "syn_trials"),
+        (SynCDEWorker, "syn_cde"),
+        (SynChictrWorker, "syn_chictr"),
     ]
 
-    for section, run_func, add_blank_lines in workers:
-        worker_mian_run(
-            section=section,
-            run_func=run_func,
-            logger=logger,
-            config=config,
-            add_blank_lines=add_blank_lines,
-        )
+    for worker_cls, section in workers:
+        enabled = config.getboolean(section, "enabled", fallback=False)
+        name = config.get(section, "name", fallback=section).strip() or section
+        logger.info("-" * 60)
+        logger.info("[%s] 开始", name)
+        logger.info("-" * 60)
+        if enabled:
+            worker_cls.main()
+        else:
+            logger.info("[%s] 任务已禁用", name)
+        logger.info("")
+        logger.info("")
 
     logger.info("=" * 60)
     logger.info("%s 任务结束执行", app_name)

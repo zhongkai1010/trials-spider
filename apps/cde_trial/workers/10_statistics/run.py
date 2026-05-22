@@ -12,20 +12,27 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
+from apps.cde_trial.constants import APP_NAME
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from common.database import DatabaseConfig, load_database_config, retry_on_database_lock
 from common.str_utils import val
 from common.tqdm import create_tqdm
-from apps.cde_trial.constants import APP_NAME
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_trials import CDETrialsRepository
-from sqlalchemy import text
+from databse.repositories.cde_trials_drug import CDETrialsDrugRepository
+from databse.repositories.cde_trials_ethics import CDETrialsEthicsRepository
+from databse.repositories.cde_trials_institutions import CDETrialsInstitutionsRepository
+from databse.repositories.cde_trials_investigators import CDETrialsInvestigatorsRepository
+from databse.repositories.cde_trials_statistics import CDETrialsStatisticsRepository
+
+# 多线程写入 cde_trials_statistics 时串行化 commit，避免 SQLite database is locked
+_STATISTICS_DB_WRITE_LOCK = threading.Lock()
 
 
 @dataclass
@@ -90,6 +97,12 @@ class StatisticsWorker(BaseWorker):
         with self.step(5, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["error"]
+            self.logger.info("  处理总数: %d", total)
+            self.logger.info("  成功试验: %d", agg["inserted"])
+            self.logger.info("  跳过数: %d", agg["skipped"])
+            self.logger.info("  失败试验: %d", agg["error"])
+            if total > 0:
+                self.logger.info("  成功率: %.2f%%", agg["inserted"] / total * 100)
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
@@ -105,6 +118,7 @@ class StatisticsWorker(BaseWorker):
                 self.logger,
                 position=idx,
             )
+
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     # ============================================================
@@ -175,7 +189,14 @@ class StatisticsWorker(BaseWorker):
         return 1 if s in ("是", "有", "是（Yes）", "Yes", "yes") else 0
 
     @staticmethod
-    def _compute_statistics(row: dict, session) -> dict:
+    def _compute_statistics(
+        row: dict,
+        *,
+        drug_repo: CDETrialsDrugRepository,
+        inst_repo: CDETrialsInstitutionsRepository,
+        inv_repo: CDETrialsInvestigatorsRepository,
+        eth_repo: CDETrialsEthicsRepository,
+    ) -> dict:
         reg = val(row.get("registration_number")) or ""
         result: dict[str, Any] = {"registration_number": reg}
 
@@ -223,11 +244,7 @@ class StatisticsWorker(BaseWorker):
         result["primary_endpoint_count"] = StatisticsWorker._count_items(primary_e)
         result["secondary_endpoint_count"] = StatisticsWorker._count_items(secondary_e)
 
-        try:
-            drug_row = session.execute(text("SELECT COUNT(*) AS n FROM cde_trials_drug WHERE registration_number = :reg"), {"reg": reg}).mappings().fetchone()
-            result["test_drug_count"] = int(drug_row["n"]) if drug_row else 0
-        except Exception:
-            result["test_drug_count"] = 0
+        result["test_drug_count"] = drug_repo.count_by_registration_number(reg)
         result["control_drug_count"] = 0
 
         target_domestic = row.get("target_enrollment_domestic")
@@ -248,25 +265,7 @@ class StatisticsWorker(BaseWorker):
         result["enrollment_completion_rate_overall"] = StatisticsWorker._safe_ratio(actual_overall, target_overall)
         result["domestic_contribution_rate"] = StatisticsWorker._safe_ratio(actual_dom, actual_overall)
 
-        total_centers = 0
-        domestic_centers = 0
-        foreign_centers = 0
-        try:
-            inst_row = session.execute(
-                text(
-                    "SELECT "
-                    "  COUNT(*) AS total_centers, "
-                    "  SUM(CASE WHEN country_or_region = '中国' THEN 1 ELSE 0 END) AS domestic_centers, "
-                    "  SUM(CASE WHEN country_or_region != '中国' THEN 1 ELSE 0 END) AS foreign_centers "
-                    "FROM cde_trials_institutions WHERE registration_number = :reg"
-                ),
-                {"reg": reg},
-            ).mappings().fetchone()
-            total_centers = int(inst_row["total_centers"]) if inst_row else 0
-            domestic_centers = int(inst_row["domestic_centers"]) if inst_row else 0
-            foreign_centers = int(inst_row["foreign_centers"]) if inst_row else 0
-        except Exception:
-            pass
+        total_centers, domestic_centers, foreign_centers = inst_repo.count_centers_by_registration_number(reg)
         result["participating_center_count"] = total_centers
         result["domestic_center_count"] = domestic_centers
         result["foreign_center_count"] = foreign_centers
@@ -276,18 +275,7 @@ class StatisticsWorker(BaseWorker):
         )
         result["avg_enrollment_per_center_foreign"] = None
 
-        try:
-            pi_row = session.execute(
-                text(
-                    "SELECT COUNT(*) AS n FROM cde_trials_investigators "
-                    "WHERE registration_number = :reg AND is_principal_investigator = 1"
-                ),
-                {"reg": reg},
-            ).mappings().fetchone()
-            pi_count = int(pi_row["n"]) if pi_row else 0
-        except Exception:
-            pi_count = 0
-        result["pi_count"] = pi_count
+        result["pi_count"] = inv_repo.count_principal_by_registration_number(reg)
 
         consent_dom = StatisticsWorker._parse_date(val(row.get("first_consent_date_domestic")))
         completion_dom = StatisticsWorker._parse_date(val(row.get("completion_date_domestic")))
@@ -295,14 +283,7 @@ class StatisticsWorker(BaseWorker):
 
         result["trial_total_duration_days"] = StatisticsWorker._days_between(consent_dom, completion_dom)
 
-        try:
-            eth_row = session.execute(
-                text("SELECT MIN(approval_date) AS earliest FROM cde_trials_ethics WHERE registration_number = :reg"),
-                {"reg": reg},
-            ).mappings().fetchone()
-            earliest_approval = StatisticsWorker._parse_date(val(eth_row["earliest"]) if eth_row else None)
-        except Exception:
-            earliest_approval = None
+        earliest_approval = StatisticsWorker._parse_date(val(eth_repo.min_approval_date_by_registration_number(reg)))
         result["startup_time_days"] = StatisticsWorker._days_between(earliest_approval, consent_dom)
 
         result["recruitment_period_days"] = StatisticsWorker._days_between(enrollment_dom, completion_dom)
@@ -363,22 +344,50 @@ class StatisticsWorker(BaseWorker):
         init_db(db_path=cfg.database_path)
         with get_session_local()() as session:
             trials_repo = CDETrialsRepository(session)
+            drug_repo = CDETrialsDrugRepository(session)
+            inst_repo = CDETrialsInstitutionsRepository(session)
+            inv_repo = CDETrialsInvestigatorsRepository(session)
+            eth_repo = CDETrialsEthicsRepository(session)
+            stats_repo = CDETrialsStatisticsRepository(session)
             _stats_columns = [
-                "registration_number", "test_drug", "control_drug", "drug_type",
-                "target_enrollment_domestic", "target_enrollment_foreign", "target_enrollment",
-                "current_enrollment_domestic", "current_enrollment_foreign", "current_enrollment",
-                "total_actual_enrollment_domestic", "total_actual_enrollment_foreign", "total_actual_enrollment",
-                "first_consent_date_domestic", "first_consent_date_foreign",
-                "first_enrollment_date_domestic", "first_enrollment_date_foreign",
-                "completion_date_domestic", "completion_date_foreign",
-                "participating_institutions_info", "principal_investigator_info",
-                "trial_phase", "design_type", "randomization", "blinding", "trial_scope",
-                "data_monitoring_committee", "insurance_for_subjects",
-                "primary_endpoints", "secondary_endpoints",
-                "inclusion_criteria", "exclusion_criteria",
-                "gender", "age", "healthy_volunteers",
+                "registration_number",
+                "test_drug",
+                "control_drug",
+                "drug_type",
+                "target_enrollment_domestic",
+                "target_enrollment_foreign",
+                "target_enrollment",
+                "current_enrollment_domestic",
+                "current_enrollment_foreign",
+                "current_enrollment",
+                "total_actual_enrollment_domestic",
+                "total_actual_enrollment_foreign",
+                "total_actual_enrollment",
+                "first_consent_date_domestic",
+                "first_consent_date_foreign",
+                "first_enrollment_date_domestic",
+                "first_enrollment_date_foreign",
+                "completion_date_domestic",
+                "completion_date_foreign",
+                "participating_institutions_info",
+                "principal_investigator_info",
+                "trial_phase",
+                "design_type",
+                "randomization",
+                "blinding",
+                "trial_scope",
+                "data_monitoring_committee",
+                "insurance_for_subjects",
+                "primary_endpoints",
+                "secondary_endpoints",
+                "inclusion_criteria",
+                "exclusion_criteria",
+                "gender",
+                "age",
+                "healthy_volunteers",
                 "combined_medication",
-                "trial_status", "clinical_trial_results_summary",
+                "trial_status",
+                "clinical_trial_results_summary",
             ]
             rows = trials_repo.fetch_parsed_range(start_index, total, columns=_stats_columns)
             for r in rows:
@@ -388,15 +397,27 @@ class StatisticsWorker(BaseWorker):
                     pbar.update(1)
                     continue
                 try:
-                    stats = StatisticsWorker._compute_statistics(r, session)
-                    _upsert_statistics(session, stats)
+                    stats = StatisticsWorker._compute_statistics(
+                        r,
+                        drug_repo=drug_repo,
+                        inst_repo=inst_repo,
+                        inv_repo=inv_repo,
+                        eth_repo=eth_repo,
+                    )
+                    stats_repo.upsert_row(stats, commit=False)
                     success_trials += 1
                     trials_since_commit += 1
                     if trials_since_commit >= batch_size:
-                        session.commit()
+                        StatisticsWorker._commit_statistics_session(
+                            session,
+                            max_retries=cfg.db_max_retries,
+                            retry_delay=cfg.db_retry_delay,
+                        )
                         trials_since_commit = 0
                 except Exception as e:
                     error_trials += 1
+                    session.rollback()
+                    trials_since_commit = 0
                     logger.error(
                         "线程 %d: registration_number=%s 处理失败: %s",
                         process_id,
@@ -408,7 +429,11 @@ class StatisticsWorker(BaseWorker):
                 pbar.update(1)
 
             if trials_since_commit > 0:
-                session.commit()
+                StatisticsWorker._commit_statistics_session(
+                    session,
+                    max_retries=cfg.db_max_retries,
+                    retry_delay=cfg.db_retry_delay,
+                )
             logger.info(
                 "线程 %d: 范围 [%d-%d] 完成，成功试验=%d，失败试验=%d",
                 process_id,
@@ -426,39 +451,22 @@ class StatisticsWorker(BaseWorker):
             "error": error_trials,
         }
 
-def _upsert_statistics(session, data):
-    cols = [
-        "registration_number", "enrollment_completion_rate_domestic",
-        "enrollment_completion_rate_foreign", "enrollment_completion_rate_overall",
-        "domestic_contribution_rate", "enrollment_speed_domestic",
-        "enrollment_speed_foreign", "avg_enrollment_per_center_domestic",
-        "avg_enrollment_per_center_foreign", "trial_total_duration_days",
-        "startup_time_days", "recruitment_period_days", "followup_period_days",
-        "trial_phase", "design_type", "randomization", "blinding",
-        "trial_scope", "has_dmc", "has_insurance",
-        "primary_endpoint_count", "secondary_endpoint_count",
-        "inclusion_criteria_count", "exclusion_criteria_count",
-        "criteria_total_count", "gender_requirement", "age_requirement",
-        "allows_healthy_volunteers", "participating_center_count",
-        "domestic_center_count", "foreign_center_count", "pi_count",
-        "drug_type", "test_drug_count", "control_drug_count",
-        "is_combined_medication", "trial_status", "has_results_summary",
-        "is_terminated_early", "enrollment_efficiency_index",
-        "domestic_contribution_index", "complexity_index", "calc_version",
-    ]
-    reg = (data.get("registration_number") or "").strip()
-    if not reg:
-        return
-    params = {"registration_number": reg}
-    for col in cols[1:]:
-        params[col] = data.get(col)
-    set_parts = [f"{col} = :{col}" for col in cols[1:]]
-    set_parts.append("updated_at = CURRENT_TIMESTAMP")
-    set_clause = ", ".join(set_parts)
-    cols_str = ", ".join(cols)
-    values_str = ", ".join([f":{col}" for col in cols])
-    sql = text(
-        f"INSERT INTO cde_trials_statistics ({cols_str}) VALUES ({values_str}) "
-        f"ON CONFLICT(registration_number) DO UPDATE SET {set_clause}"
-    )
-    session.execute(sql, params)
+    @staticmethod
+    def _commit_statistics_session(
+        session,
+        *,
+        max_retries: int = 5,
+        retry_delay: float = 0.3,
+    ) -> None:
+        """提交统计批次事务，带写锁与 database is locked 重试。"""
+
+        def _op() -> None:
+            with _STATISTICS_DB_WRITE_LOCK:
+                session.commit()
+
+        retry_on_database_lock(
+            _op,
+            desc="commit cde_trials_statistics batch",
+            max_retries=max_retries,
+            retry_delay=retry_delay,
+        )

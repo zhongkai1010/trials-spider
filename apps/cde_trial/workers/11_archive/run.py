@@ -9,7 +9,6 @@
 步骤7: 结果汇总和统计
 """
 
-import logging
 import shutil
 import zipfile
 from dataclasses import asdict, dataclass
@@ -17,15 +16,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar, Dict
 
+from apps.cde_trial.constants import LAST_UPDATED_COUNT_KEY
+from apps.cde_trial.utils.file import stem_to_reg_no
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS
 from common.file import read_status_value
-from databse.base import get_session_local, init_db
 from common.tqdm import create_tqdm
-from apps.cde_trial.constants import LAST_UPDATED_COUNT_KEY
-from apps.cde_trial.utils.file import stem_to_reg_no
+from databse.base import get_session_local, init_db
 
 
 @dataclass
@@ -76,7 +74,9 @@ class ArchiveWorker(BaseWorker):
             try:
                 with get_session_local()() as session:
                     from sqlalchemy import text, update
+
                     from databse.repositories.cde_trials import CDETrialsRepository
+
                     session.execute(update(CDETrialsRepository.model).values(is_parsed=0))
                     session.commit()
                     reset_count = session.execute(text("SELECT changes()")).fetchone()[0]
@@ -110,7 +110,11 @@ class ArchiveWorker(BaseWorker):
                 html_files = [p for p in download_path.iterdir() if p.is_file() and p.suffix.lower() == ".html"]
                 with self.tqdm_console_guard():
                     pbar = create_tqdm(
-                        total=len(html_files), desc="步骤4 复制HTML到all", unit="个", leave=True, position=0,
+                        total=len(html_files),
+                        desc="步骤4 复制HTML到all",
+                        unit="个",
+                        leave=True,
+                        position=0,
                     )
                     try:
                         for file_path in html_files:
@@ -123,7 +127,10 @@ class ArchiveWorker(BaseWorker):
                                 copy_error_count += 1
                                 self.logger.error(
                                     "  复制失败: %s -> %s, 错误: %s",
-                                    file_path.name, dest_file.name, e, exc_info=True,
+                                    file_path.name,
+                                    dest_file.name,
+                                    e,
+                                    exc_info=True,
                                 )
                             finally:
                                 pbar.update(1)
@@ -156,7 +163,11 @@ class ArchiveWorker(BaseWorker):
                     success_paths: list = []
                     with self.tqdm_console_guard():
                         pbar = create_tqdm(
-                            total=len(file_list), desc="步骤6 打包zip", unit="个", leave=True, position=0,
+                            total=len(file_list),
+                            desc="步骤6 打包zip",
+                            unit="个",
+                            leave=True,
+                            position=0,
                         )
                         try:
                             with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -168,7 +179,10 @@ class ArchiveWorker(BaseWorker):
                                     except OSError as e:
                                         error_count += 1
                                         self.logger.error(
-                                            "  打包失败: %s, 错误: %s", file_path.name, e, exc_info=True,
+                                            "  打包失败: %s, 错误: %s",
+                                            file_path.name,
+                                            e,
+                                            exc_info=True,
                                         )
                                     finally:
                                         pbar.update(1)

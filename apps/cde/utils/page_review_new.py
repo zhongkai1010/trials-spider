@@ -6,10 +6,11 @@ import logging
 from collections.abc import Iterator
 from typing import Any
 
+from playwright.sync_api import Locator, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
+
+from apps.cde.utils.page_accept import content_id_from_url
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from playwright.sync_api import Locator, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
-from apps.cde.utils.page_accept import content_id_from_url
 
 # 列表页「查询」触发的 XHR，与首次加载共用
 NEW_TASK_LIST_API = "https://www.cde.org.cn/main/xxgk/getNewTaskList*"

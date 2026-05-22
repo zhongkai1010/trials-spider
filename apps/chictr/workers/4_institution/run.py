@@ -1,6 +1,7 @@
 """ChiCTR 机构信息解析 run 模块."""
 
 from __future__ import annotations
+
 import json
 import logging
 from dataclasses import asdict, dataclass
@@ -9,15 +10,17 @@ from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
 from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
 from databse.repositories.ctr_trials_institutions import CTRTrialsInstitutionsRepository
 
+
 @dataclass
 class InstitutionConfig(DatabaseConfig):
     """[institution] 机构信息解析配置。"""
+
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
@@ -25,6 +28,7 @@ class InstitutionConfig(DatabaseConfig):
     archive_dir: str = ""
     history_download_dir: str = ""
     thread_count: int = 1
+
 
 class InstitutionWorker(BaseWorker):
     """ChiCTR 机构信息解析 Worker：从详情 recruitment_locations 写入机构表。"""
@@ -138,6 +142,7 @@ class InstitutionWorker(BaseWorker):
         Returns:
             各线程返回的 inserted/skipped/error 统计字典列表。
         """
+
         def _submit(executor, idx, rng):
             """向线程池提交单个索引区间的机构解析任务。"""
             start, end = rng
@@ -179,7 +184,6 @@ class InstitutionWorker(BaseWorker):
 
             result.append(
                 {
-
                     "institution_hospital": (item.get("institution_hospital") or "").strip(),
                     "level": (item.get("level") or "").strip(),
                     "country": (item.get("country") or "").strip(),
@@ -251,9 +255,7 @@ class InstitutionWorker(BaseWorker):
                         pbar.update(1)
                         continue
 
-                    locations = InstitutionWorker._parse_recruitment_locations_chinese(
-                        recruitment_locations_raw
-                    )
+                    locations = InstitutionWorker._parse_recruitment_locations_chinese(recruitment_locations_raw)
                     for idx, loc in enumerate(locations):
                         institution_name = loc.get("institution_hospital") or ""
                         if not institution_name:

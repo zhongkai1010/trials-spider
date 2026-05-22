@@ -1,5 +1,5 @@
 """unregister worker package."""
 
-from .run import UnregisterWorker, UnregisterConfig
+from .run import UnregisterConfig, UnregisterWorker
 
 __all__ = ["UnregisterWorker", "UnregisterConfig"]

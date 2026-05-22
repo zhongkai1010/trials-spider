@@ -8,15 +8,15 @@ from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
 from playwright.async_api import Browser, BrowserContext, Page, async_playwright
 
+from apps.cde_trial.constants import LAST_UPDATED_COUNT_KEY, TOTAL_ITEMS_KEY, get_target_url
+from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_total_items
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import ScrapeError
 from common.file import flush_file_buffer, read_status_value, write_status_value
 from common.tqdm import create_tqdm
-from apps.cde_trial.constants import LAST_UPDATED_COUNT_KEY, TOTAL_ITEMS_KEY
-from apps.cde_trial.utils.browser import fetch_single_page_content
 
 
 async def _close_browser(context: Optional[BrowserContext], browser: Optional[Browser]) -> None:
@@ -32,7 +32,9 @@ async def _close_browser(context: Optional[BrowserContext], browser: Optional[Br
         pass
 
 
-async def _open_browser(playwright: Any, config: "UpdateConfig", url: str, logger: logging.Logger, range_id: str) -> Optional[Tuple[Browser, BrowserContext, Page]]:
+async def _open_browser(
+    playwright: Any, config: "UpdateConfig", url: str, logger: logging.Logger, range_id: str
+) -> Optional[Tuple[Browser, BrowserContext, Page]]:
     browser: Optional[Browser] = None
     try:
         browser = await create_browser(playwright, config)
@@ -74,7 +76,7 @@ class UpdateWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="滚动更新")
         log_filename = self.config.get(sec, "log_filename", fallback="cde_update.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        target_url = self.config.get(sec, "target_url", fallback="")
+        target_url = get_target_url(self.config, sec)
         max_quantity = self.config.getint(sec, "max_quantity", fallback=8000)
         thread_count = self.config.getint(sec, "thread_count", fallback=1)
         file_batch_size = self.config.getint(sec, "file_batch_size", fallback=100)
@@ -85,7 +87,11 @@ class UpdateWorker(BaseWorker):
         status_file = self.config.get("cde", "status_file", fallback="status.json")
         if self.logger:
             self.logger.info("  任务名称: %s", name)
-            self.logger.info("  最大记录数: %d", max_quantity)
+            self.logger.info("  目标网址: %s", target_url or "(未配置)")
+            if max_quantity == -1:
+                self.logger.info("  最大记录数: -1（不限制，按网站总记录数下载）")
+            else:
+                self.logger.info("  最大记录数: %d", max_quantity)
             self.logger.info("  并发数: %d", thread_count)
             self.logger.info("  文件批量保存条数: %d", file_batch_size)
             self.logger.info("  最大刷新重试次数: %d", max_refresh_retries)
@@ -114,18 +120,40 @@ class UpdateWorker(BaseWorker):
     async def _execute_async(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: UpdateConfig = self.load_config_safe()
+            self.require_str(cfg.target_url, "target_url")
 
         with self.step(2, "获取总记录数"):
             status_file_path = Path(cfg.download_dir) / cfg.status_file
             total_items = read_status_value(status_file_path, TOTAL_ITEMS_KEY, self.logger, "总记录数")
             if total_items is None:
-                self.logger.info("  总记录数为空，使用 max_quantity=%d", cfg.max_quantity)
-                total_items = cfg.max_quantity
-            max_items = max(total_items, 1) if total_items else cfg.max_quantity
-            self.logger.info("  当前总记录数: %d，限制: %d", total_items, max_items)
+                if cfg.max_quantity == -1:
+                    self.logger.info("  状态文件无 total_items，从网站动态获取总记录数")
+                    total_items = await get_trial_total_items(
+                        cfg.target_url,
+                        cfg,
+                        self.logger,
+                        max_refresh_retries=cfg.max_refresh_retries,
+                    )
+                    if total_items <= 0:
+                        raise ScrapeError("从网站获取总记录数失败或为 0")
+                    write_status_value(
+                        status_file_path,
+                        TOTAL_ITEMS_KEY,
+                        total_items,
+                        self.logger,
+                        "总记录数",
+                    )
+                else:
+                    self.logger.info("  总记录数为空，使用 max_quantity=%d", cfg.max_quantity)
+                    total_items = cfg.max_quantity
+            cap = cfg.max_quantity if cfg.max_quantity > 0 else total_items
+            max_items = min(total_items, cap) if cap > 0 else total_items
+            self.logger.info("  当前总记录数: %d，本次上限: %d", total_items, max_items)
 
         with self.step(3, "获取最后更新记录个数"):
-            last_updated_count = read_status_value(status_file_path, LAST_UPDATED_COUNT_KEY, self.logger, "最后更新的记录个数")
+            last_updated_count = read_status_value(
+                status_file_path, LAST_UPDATED_COUNT_KEY, self.logger, "最后更新的记录个数"
+            )
             if last_updated_count is None:
                 self.logger.info("  last_updated_count 缺失，将重新全量下载")
                 last_updated_count = 0
@@ -136,7 +164,7 @@ class UpdateWorker(BaseWorker):
             if need_download <= 0:
                 self.logger.info("  无需下载：总记录数=%d 不大于最后更新记录个数=%d", max_items, last_updated_count)
                 return self.make_result(0, 0, 0, 0)
-            if need_download > cfg.max_quantity:
+            if cfg.max_quantity > 0 and need_download > cfg.max_quantity:
                 need_download = cfg.max_quantity
             self.logger.info("  需要下载的个数: %d", need_download)
 
@@ -146,7 +174,9 @@ class UpdateWorker(BaseWorker):
             self.logger.info("  记录范围: %d -> %d", start_page, end_page)
 
         with self.step(6, "任务分配"):
-            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(need_download, cfg.thread_count, start_index=start_page)
+            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(
+                need_download, cfg.thread_count, start_index=start_page
+            )
             self.logger.info("  并发数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
             for i, (s, e) in enumerate(task_ranges, 1):
                 self.logger.info("    任务 %d: start_page=%d, end_page=%d", i, s, e)
@@ -159,8 +189,13 @@ class UpdateWorker(BaseWorker):
                 async with async_playwright() as playwright:
                     coros = [
                         UpdateWorker._task(
-                            start_page, end_page, cfg, self.logger, playwright,
-                            position=i, total_items=total_items,
+                            start_page,
+                            end_page,
+                            cfg,
+                            self.logger,
+                            playwright,
+                            position=i,
+                            total_items=total_items,
                         )
                         for i, (start_page, end_page) in enumerate(task_ranges)
                     ]
@@ -176,15 +211,26 @@ class UpdateWorker(BaseWorker):
                             total_success += s_ok
                             total_error += err
                             self.logger.info(
-                                "  任务 [%d-%d] 完成: 处理=%d, 成功=%d, 失败=%d", s, e, p, s_ok, err,
+                                "  任务 [%d-%d] 完成: 处理=%d, 成功=%d, 失败=%d",
+                                s,
+                                e,
+                                p,
+                                s_ok,
+                                err,
                             )
                         else:
                             self.logger.error("  任务 [%d-%d] 异常: %s", s, e, res, exc_info=True)
-                            total_error += (e - s + 1)
+                            total_error += e - s + 1
 
         with self.step(8, "更新状态文件"):
             new_last_updated = last_updated_count + total_success
-            write_status_value(status_file_path, LAST_UPDATED_COUNT_KEY, new_last_updated, self.logger)
+            write_status_value(
+                status_file_path,
+                LAST_UPDATED_COUNT_KEY,
+                new_last_updated,
+                self.logger,
+                "最后更新的记录个数",
+            )
             self.logger.info("  last_updated_count 已更新: %d -> %d", last_updated_count, new_last_updated)
 
         with self.step(9, "结果汇总和统计", end_division=False):
@@ -242,8 +288,11 @@ class UpdateWorker(BaseWorker):
                         new_number_items,
                         html_content,
                     ) = await fetch_single_page_content(
-                        page, page_num=page_num, logger=logger,
-                        page_timeout=page_timeout, max_retries=max_refresh_retries,
+                        page,
+                        page_num=page_num,
+                        logger=logger,
+                        page_timeout=page_timeout,
+                        max_retries=max_refresh_retries,
                     )
                     diff_total_items = new_total_items - total_items
                     old_number_items = new_number_items - diff_total_items
@@ -267,7 +316,15 @@ class UpdateWorker(BaseWorker):
                     result["processed"] += 1
                     result["error"] += 1
                     error_count += 1
-                    logger.error("任务 %s 范围 [%d-%d]: 处理第 %d 页异常，错误 = %s", range_id, start_page, end_page, page_num, e, exc_info=True)
+                    logger.error(
+                        "任务 %s 范围 [%d-%d]: 处理第 %d 页异常，错误 = %s",
+                        range_id,
+                        start_page,
+                        end_page,
+                        page_num,
+                        e,
+                        exc_info=True,
+                    )
                     pbar.set_postfix(页=page_num, 文件="异常")
                 pbar.update(1)
                 if max_errors != -1 and error_count >= max_errors:
@@ -278,7 +335,14 @@ class UpdateWorker(BaseWorker):
                         result["error"] += remaining
                         pbar.update(remaining)
                         break
-                    logger.warning("任务 %s: 累计错误 %d 达到上限 %d，重启浏览器（第 %d/%d 次）", range_id, error_count, max_errors, browser_restarts, max_browser_restarts)
+                    logger.warning(
+                        "任务 %s: 累计错误 %d 达到上限 %d，重启浏览器（第 %d/%d 次）",
+                        range_id,
+                        error_count,
+                        max_errors,
+                        browser_restarts,
+                        max_browser_restarts,
+                    )
                     if file_buffer:
                         await flush_file_buffer(file_buffer, download_dir, logger, range_id)
                         file_buffer.clear()

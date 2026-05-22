@@ -11,7 +11,7 @@ from typing import Any, ClassVar, Dict, List, Mapping, Optional, Tuple
 from common.address import RegionJson, load_region_json
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
 from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
@@ -103,9 +103,7 @@ class CnMatchWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    standard_list = TrialsStandardInstitutionsRepository(
-                        session
-                    ).fetch_all_for_cn_match()
+                    standard_list = TrialsStandardInstitutionsRepository(session).fetch_all_for_cn_match()
                 self.logger.info("  预加载标准机构可匹配名称数: %d", len(standard_list))
                 standard_index = build_standard_index_for_cn_match(standard_list)
                 del standard_list
@@ -255,9 +253,7 @@ class CnMatchWorker(BaseWorker):
         try:
             with session_scope(cfg.database_path) as session:
                 repo = TrialsInstitutionNamesRepository(session)
-                rows = repo.fetch_candidates_range(
-                    start_idx, total, category="cn_pure", is_manual=0
-                )
+                rows = repo.fetch_candidates_range(start_idx, total, category="cn_pure", is_manual=0)
 
                 for row in rows:
                     try:
@@ -271,9 +267,7 @@ class CnMatchWorker(BaseWorker):
                                 pbar.update(1)
                             continue
 
-                        matched = apply_standard_match(
-                            repo, record_id, standard_index.get(clean_name)
-                        )
+                        matched = apply_standard_match(repo, record_id, standard_index.get(clean_name))
                         # 标准名命中则计为 inserted
                         if matched:
                             stats["inserted"] += 1

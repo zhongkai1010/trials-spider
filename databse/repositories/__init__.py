@@ -38,6 +38,7 @@ from .cde_trials_ethics import CDETrialsEthicsRepository
 from .cde_trials_institutions import CDETrialsInstitutionsRepository
 from .cde_trials_investigators import CDETrialsInvestigatorsRepository
 from .cde_trials_sponsors import CDETrialsSponsorsRepository
+from .cde_trials_statistics import CDETrialsStatisticsRepository
 from .cfdi_inspections import CFDIInspectionsRepository
 from .cfdi_institution_changes import CFDIInstitutionChangesRepository
 from .cfdi_institutions import CFDIInstitutionsRepository
@@ -83,6 +84,7 @@ __all__ = [
     "CDETrialsInstitutionsRepository",
     "CDETrialsInvestigatorsRepository",
     "CDETrialsSponsorsRepository",
+    "CDETrialsStatisticsRepository",
     "CFDIInspectionsRepository",
     "CFDIInstitutionChangesRepository",
     "CFDIInstitutionsRepository",

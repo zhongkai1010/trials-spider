@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
 from common.database import DatabaseConfig, load_database_config
-from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.cde_trials_investigators import CDETrialsInvestigatorsRepository
@@ -184,9 +184,7 @@ class CdeWorker(BaseWorker):
         try:
             # region 2. 从 CDE 库按区间拉取可处理记录
             with session_scope(cfg.cde_db_path) as read_session:
-                rows = CDETrialsInvestigatorsRepository(read_session).fetch_processable_range(
-                    start_idx, total
-                )
+                rows = CDETrialsInvestigatorsRepository(read_session).fetch_processable_range(start_idx, total)
             # endregion
 
             # region 3. 清洗字段并 upsert 到研究者名称表

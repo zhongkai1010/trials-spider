@@ -1,5 +1,5 @@
 """update worker package."""
 
-from .run import UpdateWorker, UpdateConfig
+from .run import UpdateConfig, UpdateWorker
 
 __all__ = ["UpdateWorker", "UpdateConfig"]

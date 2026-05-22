@@ -9,19 +9,19 @@ import sys
 from pathlib import Path
 
 from apps.cde_trial.workers import (
-    ScraperWorker,
-    UpdateWorker,
-    ErratumWorker,
+    ArchiveWorker,
     CompareWorker,
-    ParserWorker,
+    DrugWorker,
+    ErratumWorker,
+    EthicsWorker,
     InstitutionWorker,
     InvestigatorWorker,
+    ParserWorker,
+    ScraperWorker,
     SponsorWorker,
-    DrugWorker,
-    EthicsWorker,
     StatisticsWorker,
-    ArchiveWorker,
     UnregisterWorker,
+    UpdateWorker,
 )
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
