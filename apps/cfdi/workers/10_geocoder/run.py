@@ -1,111 +1,224 @@
-"""CFDI 地理编码 run 模块
+"""CFDI 地理编码 run 模块.
 
-提供 run 入口及执行逻辑（由 common.worker.worker_run 统一调度）：
-1. 加载配置和初始化
-2. 读取待地理编码补全记录
-3. 执行地理编码任务
-4. 结果汇总和统计
+步骤1: 加载配置和初始化
+步骤2: 读取待地理编码补全记录
+步骤3: 执行地理编码任务
+步骤4: 汇总结果
 """
 
+from __future__ import annotations
+
 import logging
-from configparser import ConfigParser
-from contextlib import closing
-from typing import Any, Dict, Optional
+import time
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List
 
-from common.database import SQLiteClient
-from common.log import remove_console_handlers, restore_handlers_form_section
-from common.worker import worker_run
-from database.cfdi_institutions import get_institutions_without_city_or_district
-from utils.config import load_geocoder_config
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.tqdm import create_tqdm
+from databse.base import session_scope
+from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from utils.geocoder import call_geocoder_api, extract_address_components
 
-from .task import task
+
+@dataclass
+class GeocoderConfig(DatabaseConfig):
+    """[geocoder] 地理编码配置."""
+
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    request_delay: float = 0.1
 
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """CFDI 地理编码主流程。数据库可由 main 中 run_with_database 预先初始化。"""
+class GeocoderWorker(BaseWorker):
+    """地理编码 Worker：通过腾讯地图 API 补全省市区。"""
 
-    # region 步骤1: 加载配置和初始化
+    SECTION: ClassVar[str] = "geocoder"
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        geocoder_config = load_geocoder_config(config, logger)
-        logger.info("-" * 60)
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    def load_config(self) -> Any:
+        """加载 geocoder 节点配置。
 
-    # endregion
+        Returns:
+            解析后的 ``GeocoderConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "geocoder"
+        name = self.config.get(sec, "name", fallback="地理编码")
+        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_geocoder.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        request_delay = self.config.getfloat(sec, "request_delay", fallback=0.1)
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  请求延迟: %.2f 秒", request_delay)
+        return GeocoderConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            request_delay=request_delay,
+        )
 
-    # region 步骤2: 读取待地理编码补全记录
+    def execute(self) -> Dict[str, Any]:
+        """执行地理编码全流程。
 
-    logger.info("步骤2: 读取待地理编码补全记录")
-
-    try:
-        with closing(SQLiteClient(geocoder_config.database_path, geocoder_config)) as db:
-            pending_rows = get_institutions_without_city_or_district(db)
-    except Exception as e:
-        logger.error("  读取待处理记录失败: %s", e, exc_info=True)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    pending_total = len(pending_rows)
-    logger.info("  待地理编码补全记录总数: %d", pending_total)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 执行地理编码任务
-
-    logger.info("步骤3: 执行地理编码任务")
-
-    geocoder_success = 0
-    geocoder_error = 0
-
-    if pending_total == 0:
-        logger.info("  待处理数为 0，跳过执行")
-        logger.info("-" * 60)
-    else:
-        remove_console_handlers(logger)
-
+        Returns:
+            标准结果 dict；步骤中止时返回空结果。
+        """
         try:
-            geocoder_success, geocoder_error = task(geocoder_config, logger, pending_rows)
-            logger.info("  地理编码任务完成，成功=%d，失败=%d", geocoder_success, geocoder_error)
-        except Exception as e:
-            logger.error("  地理编码任务失败: %s", e, exc_info=True)
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
-        finally:
-            restore_handlers_form_section(logger, config, section)
-        logger.info("-" * 60)
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行地理编码补全。"""
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
 
-    # endregion
+        with self.step(2, "读取待地理编码补全记录"):
+            pending_rows = self._load_pending_rows(cfg)
+            pending_total = len(pending_rows)
+            self.logger.info("  待地理编码补全记录总数: %d", pending_total)
 
-    # region 步骤4: 结果汇总和统计
+        if pending_total == 0:
+            return self.empty_result(ok=True)
 
-    logger.info("步骤4: 结果汇总和统计")
+        with self.step(3, "执行地理编码任务"):
+            success, error = self._run_geocoding(cfg, pending_rows)
+            self.logger.info("  地理编码任务完成，成功=%d，失败=%d", success, error)
 
-    total_processed = geocoder_success + geocoder_error
+        with self.step(4, "汇总结果", end_division=False):
+            total = success + error
+            rate = (success / total * 100) if total > 0 else 0.0
+            self.logger.info("  总处理数: %d", total)
+            self.logger.info("  总成功率: %.2f%%", rate)
 
-    logger.info("  地理编码任务: 成功=%d，失败=%d", geocoder_success, geocoder_error)
-    logger.info("  总处理数: %d", total_processed)
-    logger.info(
-        "  总成功率: %.2f%%",
-        (geocoder_success / total_processed * 100) if total_processed > 0 else 0,
-    )
+        return self.make_result(success + error, success, 0, error)
 
-    return {
-        "ok": True,
-        "total": total_processed,
-        "inserted": geocoder_success,
-        "skipped": 0,
-        "error": geocoder_error,
-    }
+    def _load_pending_rows(self, cfg: GeocoderConfig) -> List[Dict[str, Any]]:
+        """读取待地理编码的机构记录。
 
-    # endregion
+        Args:
+            cfg: 含 database_path 的配置。
 
+        Returns:
+            待处理记录列表。
+        """
+        try:
+            with session_scope(cfg.database_path) as session:
+                return CFDIInstitutionsRepository(session).list_without_city_or_district()
+        except Exception as exc:
+            raise DatabaseError(
+                "读取待地理编码记录失败",
+                context={"database_path": cfg.database_path},
+                cause=exc,
+            ) from exc
 
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """CFDI 地理编码 run 入口，供 worker_mian_run / worker_main 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+    def _run_geocoding(
+        self,
+        cfg: GeocoderConfig,
+        rows: List[Dict[str, Any]],
+    ) -> tuple[int, int]:
+        """逐条调用地理编码 API 并更新数据库。
+
+        Args:
+            cfg: 地理编码配置。
+            rows: 待处理记录列表。
+
+        Returns:
+            (成功数, 失败数)。
+        """
+        success_count = 0
+        error_count = 0
+        with self.tqdm_console_guard():
+            pbar = create_tqdm(
+                total=len(rows),
+                desc="地理编码补全",
+                unit="条",
+                ncols=120,
+                position=0,
+                leave=True,
+            )
+            try:
+                with session_scope(cfg.database_path) as session:
+                    repo = CFDIInstitutionsRepository(session)
+                    for row in rows:
+                        registration_number = row["registration_number"]
+                        address = row.get("address") or ""
+                        try:
+                            inserted, failed = GeocoderWorker._geocode_single(
+                                repo,
+                                registration_number,
+                                address,
+                                self.logger,
+                            )
+                            success_count += inserted
+                            error_count += failed
+                        except Exception as exc:
+                            error_count += 1
+                            self.logger.error(
+                                "  地址补全异常: registration_number=%s, address=%s, error=%s",
+                                registration_number,
+                                address,
+                                exc,
+                                exc_info=True,
+                            )
+                        pbar.update(1)
+                        if cfg.request_delay > 0:
+                            time.sleep(cfg.request_delay)
+            finally:
+                pbar.close()
+        return success_count, error_count
+
+    @staticmethod
+    def _geocode_single(
+        repo: CFDIInstitutionsRepository,
+        registration_number: str,
+        address: str,
+        logger: logging.Logger,
+    ) -> tuple[int, int]:
+        """对单条记录调用 API 并写入省市区。
+
+        Args:
+            repo: 机构 Repository。
+            registration_number: 备案号。
+            address: 地址字符串。
+            logger: 日志对象。
+
+        Returns:
+            (成功 0/1, 失败 0/1)。
+        """
+        result = call_geocoder_api(address, logger)
+        if not result:
+            logger.warning(
+                "  地理编码 API 无可用结果: registration_number=%s, address=%s",
+                registration_number,
+                address,
+            )
+            return 0, 1
+
+        province, city, district = extract_address_components(result)
+        if not province and not city and not district:
+            logger.warning(
+                "  地理编码结果中无省市区: registration_number=%s, address=%s",
+                registration_number,
+                address,
+            )
+            return 0, 1
+
+        repo.update_province_city_district(
+            registration_number,
+            province or "",
+            city or "",
+            district or "",
+            is_manual=1,
+        )
+        logger.debug(
+            "  地址补全成功: registration_number=%s, province=%s, city=%s, district=%s",
+            registration_number,
+            province,
+            city,
+            district,
+        )
+        return 1, 0

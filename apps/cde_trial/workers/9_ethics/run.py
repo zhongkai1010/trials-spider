@@ -1,149 +1,197 @@
-"""CDE 伦理委员会信息提取 run 模块
+"""伦理委员会信息提取 run 模块。
 
-提供 run 入口及 ThreadPoolExecutor 并发逻辑：
-1. 加载配置和初始化
-2. 统计所有记录
-3. 任务分配
-4. 并发执行伦理委员会信息提取任务
-5. 结果汇总和统计
-
-该模块负责协调整个伦理委员会信息提取流程，包括配置加载、任务分配和结果统计。
+步骤1: 加载配置和初始化
+步骤2: 统计所有记录
+步骤3: 任务分配
+步骤4: 多线程提取伦理委员会数据
+步骤5: 结果汇总和统计
 """
 
+from __future__ import annotations
+
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from configparser import ConfigParser
-from typing import Any, Dict, List, Optional, Tuple
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
-from common.database import SQLiteClient
-from common.log import remove_console_handlers, restore_handlers_form_section
-from common.thread import split_tasks
-from common.worker import worker_run
-from database.cde_trials import count_parsed_cde_trials
-from utils.config import load_ethics_config
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from common.json_utils import loads_json_array_dict_items
+from common.str_utils import val
+from common.tqdm import create_tqdm
+from apps.cde_trial.constants import APP_NAME
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_trials import CDETrialsRepository
+from databse.repositories.cde_trials_ethics import CDETrialsEthicsRepository
 
-from .task import task
+
+@dataclass
+class EthicsConfig(BrowserConfig, DatabaseConfig):
+    """[ethics] 伦理委员会信息提取配置。"""
+
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 5
+    batch_size: int = 100
 
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """CDE 伦理委员会信息提取主流程
+class EthicsWorker(BaseWorker):
+    """伦理委员会提取 Worker：多线程从 cde_trials 提取伦理信息到 cde_trials_ethics。"""
 
-    执行流程：
-    1. 加载配置和初始化
-    2. 统计所有记录
-    3. 任务分配
-    4. 并发执行伦理委员会信息提取任务
-    5. 结果汇总和统计
+    SECTION: ClassVar[str] = "ethics"
 
-    Args:
-        logger: 日志对象
-        config: 配置对象
-        section: 配置节点名称
+    def load_config(self) -> Any:
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "ethics"
+        name = self.config.get(sec, "name", fallback="伦理委员会信息提取")
+        log_filename = self.config.get(sec, "log_filename", fallback="cde_ethics.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=1)
+        batch_size = self.config.getint(sec, "batch_size", fallback=100)
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  并发线程数: %d", thread_count)
+            self.logger.info("  批量提交条数: %d", batch_size)
+        return EthicsConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+            batch_size=max(1, batch_size),
+        )
 
-    Returns:
-        包含执行结果统计的字典
-    """
-    # region 步骤1: 加载配置和初始化
+    def _execute_steps(self) -> Dict[str, Any]:
+        with self.step(1, "加载配置和初始化"):
+            cfg: EthicsConfig = self.load_config_safe()
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        ethics_config = load_ethics_config(config, logger)
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "updated": 0, "error": 0}
+        with self.step(2, "统计所有记录"):
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                total_count = CDETrialsRepository(session).count_parsed()
+            if total_count <= 0:
+                self.logger.info("  无记录，跳过")
+                return self.empty_result(ok=True)
+            self.logger.info("  记录总数: %d", total_count)
 
-    # endregion
+        with self.step(3, "任务分配"):
+            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
+            self.logger.info("  线程数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
 
-    # region 步骤2: 统计所有记录
+        with self.step(4, "多线程提取伦理委员会数据"):
+            results = self._run_thread_fetch(cfg, task_ranges)
 
-    logger.info("步骤2: 统计所有记录")
+        with self.step(5, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["error"]
 
-    db = SQLiteClient(ethics_config.database_path, ethics_config)
-    try:
-        total_records = count_parsed_cde_trials(db)
-    finally:
-        db.close()
+        return self.make_result(total, agg["inserted"], 0, agg["error"])
 
-    if total_records <= 0:
-        logger.info("  无待处理记录，跳过")
-        return {"ok": True, "total": 0, "updated": 0, "error": 0}
+    def _run_thread_fetch(self, cfg: EthicsConfig, task_ranges: List[Tuple[int, int]]) -> List[Dict[str, int]]:
+        def _submit(executor, idx, rng):
+            start, end = rng
+            return executor.submit(
+                EthicsWorker._process_range,
+                start,
+                end,
+                idx,
+                cfg,
+                self.logger,
+                position=idx,
+            )
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
-    logger.info("  待处理记录数: %d", total_records)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 任务分配
-
-    logger.info("步骤3: 任务分配")
-    thread_count = max(1, getattr(ethics_config, "thread_count", 10))
-    batch_size = max(1, getattr(ethics_config, "batch_size", 100))
-    task_ranges: List[Tuple[int, int]] = split_tasks(total_records, thread_count, start_index=0)
-    logger.info("  待处理数量: %d，线程数: %d，批量提交条数: %d", total_records, len(task_ranges), batch_size)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 并发执行任务
-
-    logger.info("步骤4: 并发执行任务")
-    updated_total = 0
-    error_count = 0
-
-    remove_console_handlers(logger)
-    try:
-        with ThreadPoolExecutor(max_workers=thread_count) as executor:
-            future_map = {
-                executor.submit(
-                    task,
-                    start,
-                    end,
-                    thread_idx + 1,
-                    ethics_config,
-                    logger,
-                    position=thread_idx,
-                ): (start, end, thread_idx)
-                for thread_idx, (start, end) in enumerate(task_ranges)
-            }
-            for future in as_completed(future_map):
-                start, end, thread_idx = future_map[future]
+    @staticmethod
+    def _process_range(
+        start_index: int,
+        end_index: int,
+        process_id: int,
+        cfg: EthicsConfig,
+        logger: logging.Logger,
+        position: int = 0,
+    ) -> Dict[str, int]:
+        total = end_index - start_index + 1
+        pbar = create_tqdm(
+            total=total,
+            desc=f"{APP_NAME}-伦理委员会[{start_index}-{end_index}]",
+            unit="条",
+            position=position,
+        )
+        rows_upserted = 0
+        success_trials = 0
+        error_trials = 0
+        batch_size = max(1, cfg.batch_size)
+        trials_since_commit = 0
+        init_db(db_path=cfg.database_path)
+        with get_session_local()() as session:
+            trials_repo = CDETrialsRepository(session)
+            ethics_repo = CDETrialsEthicsRepository(session)
+            rows = trials_repo.fetch_parsed_range(start_index, total, columns=["registration_number", "ethics_committee_info"])
+            for r in rows:
+                reg = val(r.get("registration_number"))
+                if not reg:
+                    error_trials += 1
+                    pbar.update(1)
+                    continue
                 try:
-                    result = future.result()
-                    updated_total += int(result or 0)
+                    items = loads_json_array_dict_items(r.get("ethics_committee_info"))
+                    for item in items:
+                        name = EthicsWorker._item_str(item, "name")
+                        if not name:
+                            continue
+                        conclusion = EthicsWorker._item_str(item, "review_conclusion")
+                        approval = EthicsWorker._item_str(item, "approval_date")
+                        ethics_repo.upsert(
+                            registration_number=reg,
+                            name=name,
+                            review_conclusion=conclusion,
+                            approval_date=approval,
+                            commit=False,
+                        )
+                        rows_upserted += 1
+                    success_trials += 1
+                    trials_since_commit += 1
+                    if trials_since_commit >= batch_size:
+                        session.commit()
+                        trials_since_commit = 0
                 except Exception as e:
-                    error_count += 1
-                    logger.warning("  区间 [%d,%d] 执行异常: %s", start, end, e, exc_info=True)
-    finally:
-        restore_handlers_form_section(logger, config, section)
+                    error_trials += 1
+                    logger.error(
+                        "线程 %d: registration_number=%s 处理失败: %s",
+                        process_id,
+                        reg,
+                        e,
+                        exc_info=True,
+                    )
+                pbar.set_postfix(注册号=reg[:20] if reg else "")
+                pbar.update(1)
 
-    logger.info("  提取完成: %d 条", updated_total)
-    logger.info("-" * 60)
+            if trials_since_commit > 0:
+                session.commit()
+            logger.info(
+                "线程 %d: 范围 [%d-%d] 完成，成功试验=%d，失败试验=%d，写入伦理明细行=%d",
+                process_id,
+                start_index,
+                end_index,
+                success_trials,
+                error_trials,
+                rows_upserted,
+            )
+        pbar.close()
 
-    # endregion
+        return {
+            "inserted": rows_upserted,
+            "skipped": 0,
+            "error": error_trials,
+        }
 
-    # region 步骤5: 结果汇总
-
-    logger.info("步骤5: 结果汇总")
-    logger.info("  待处理总数: %d", total_records)
-    logger.info("  已提取更新: %d", updated_total)
-    logger.info("  执行异常数: %d", error_count)
-
-    # endregion
-
-    return {
-        "ok": error_count == 0,
-        "total": total_records,
-        "updated": updated_total,
-        "error": error_count,
-    }
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """CDE 伦理委员会信息提取入口函数。"""
-    if logger is None:
-        logger = logging.getLogger(__name__)
-    return worker_run(section, config, run_func=_run, logger=logger)
+    @staticmethod
+    def _item_str(item: Dict[str, Any], key: str) -> Optional[str]:
+        v = item.get(key)
+        if v is None:
+            return None
+        return val(str(v))

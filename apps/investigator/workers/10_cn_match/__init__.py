@@ -1,5 +1,5 @@
-"""中文研究者名称匹配 worker 包。"""
+"""中文研究者名称匹配 worker 包."""
 
-from .run import run
+from .run import CnMatchConfig, CnMatchWorker
 
-__all__ = ["run"]
+__all__ = ["CnMatchWorker", "CnMatchConfig"]

@@ -6,9 +6,9 @@
 
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
-from databse.models import CFDIInspection
+from databse.models import CFDIInstitution, CFDIInspection
 from databse.repositories.base import BaseRepository
 
 
@@ -63,6 +63,26 @@ class CFDIInspectionsRepository(BaseRepository[CFDIInspection]):
             count += w
 
         return count
+
+    def list_institutions_with_inspections(self) -> List[Tuple[str, str, str]]:
+        """查询含监督检查 JSON 且已解析的机构记录."""
+        rows = (
+            self.session.query(CFDIInstitution)
+            .filter(
+                CFDIInstitution.supervision_inspection_info.isnot(None),
+                CFDIInstitution.supervision_inspection_info != "",
+                CFDIInstitution.is_parsed == 1,
+            )
+            .all()
+        )
+        return [
+            (
+                str(r.registration_number or ""),
+                str(r.institution_name or ""),
+                str(r.supervision_inspection_info or ""),
+            )
+            for r in rows
+        ]
 
     def sync_from_json(
         self,

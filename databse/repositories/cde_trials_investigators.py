@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy import func
 
 from databse.models import CDETrialInvestigator
 from databse.repositories.base import BaseRepository
@@ -119,3 +121,44 @@ class CDETrialsInvestigatorsRepository(BaseRepository[CDETrialInvestigator]):
             self.session.add(self.model(**data))
             if commit:
                 self.session.commit()
+
+    def _processable_filter(self):
+        """可写入研究者汇总表的有效记录过滤条件."""
+        m = self.model
+        return (
+            func.trim(func.coalesce(m.registration_number, "")) != "",
+            func.trim(func.coalesce(m.institution_name, "")) != "",
+            func.trim(func.coalesce(m.name, "")) != "",
+        )
+
+    def count_processable(self) -> int:
+        """统计可处理的 CDE 研究者记录数."""
+        return self.session.query(self.model).filter(*self._processable_filter()).count()
+
+    def fetch_processable_range(self, offset: int, limit: int) -> List[Dict[str, Any]]:
+        """分页读取可处理的 CDE 研究者记录."""
+        rows = (
+            self.session.query(self.model)
+            .filter(*self._processable_filter())
+            .order_by(self.model.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": r.id,
+                "registration_number": r.registration_number,
+                "institution_name": r.institution_name,
+                "name": r.name,
+                "degree": r.degree,
+                "professional_title": r.professional_title,
+                "phone": r.phone,
+                "email": r.email,
+                "country_or_region": r.country_or_region,
+                "province": r.province,
+                "city": r.city,
+                "postal_address": r.postal_address,
+            }
+            for r in rows
+        ]

@@ -5,9 +5,10 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Date, DateTime, Integer, String, Text, func
+from sqlalchemy import Column, DateTime, Integer, String, Text, func
 
 from databse.base import Base
+from databse.types import FlexibleDate
 
 
 class CTRTrial(Base):
@@ -20,7 +21,7 @@ class CTRTrial(Base):
     institution = Column(String, comment="研究机构")
     trial_id = Column(String, comment="试验ID")
     research_type = Column(String, comment="研究类型")
-    registration_time = Column(Date, comment="注册时间")
+    registration_time = Column(FlexibleDate, comment="注册时间")
     history_url = Column(String, comment="历史URL")
     is_download = Column(Integer, default=0, comment="是否已下载")
     is_sync = Column(Integer, nullable=False, default=0)

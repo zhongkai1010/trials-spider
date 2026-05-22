@@ -1,194 +1,175 @@
-"""CDE 机构提取 run 模块
+"""机构数据提取 run 模块。
 
-提供 run 入口及 ThreadPoolExecutor 并发逻辑：
-1. 加载配置和初始化
-2. 统计所有记录
-3. 任务分配
-4. 并发执行机构提取任务
-5. 结果汇总和统计
-
-该模块负责协调整个机构提取流程，包括配置加载、任务分配和结果统计。
+步骤1: 加载配置和初始化
+步骤2: 统计所有记录
+步骤3: 任务分配
+步骤4: 多线程提取机构数据
+步骤5: 结果汇总和统计
 """
 
+from __future__ import annotations
+
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from configparser import ConfigParser
-from typing import Any, Dict, List, Optional, Tuple
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.database import SQLiteClient
-from common.log import (
-    load_log_config,
-    remove_console_handlers,
-    restore_handlers_form_section,
-    restore_handlers_from_config,
-)
-from common.thread import split_tasks
-from common.worker import worker_run
-from database.cde_trials import count_parsed_cde_trials
-from utils.config import load_institution_config
-
-from .task import task
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from common.str_utils import val
+from common.tqdm import create_tqdm
+from apps.cde_trial.constants import APP_NAME
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_trials import CDETrialsRepository
+from databse.repositories.cde_trials_institutions import CDETrialsInstitutionsRepository
+from apps.cde_trial.utils.extract import extract_institutions
 
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """CDE 机构提取主流程
+@dataclass
+class InstitutionConfig(BrowserConfig, DatabaseConfig):
+    """[institution] 机构提取配置。"""
 
-    执行流程：
-    1. 加载配置和初始化
-    2. 统计所有记录
-    3. 任务分配
-    4. 并发执行机构提取任务
-    5. 结果汇总和统计
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 5
+    batch_size: int = 100
 
-    Args:
-        logger: 日志对象
-        config: 配置对象
-        section: 配置节点名称
 
-    Returns:
-        包含执行结果统计的字典
-    """
-    # region 步骤1: 加载配置和初始化
+class InstitutionWorker(BaseWorker):
+    """机构提取 Worker：多线程从 cde_trials 提取机构信息到 cde_trials_institutions。"""
 
-    logger.info("步骤1: 加载配置和初始化")
+    SECTION: ClassVar[str] = "institution"
 
-    try:
-        institution_config = load_institution_config(config, logger)
+    def load_config(self) -> Any:
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "institution"
+        name = self.config.get(sec, "name", fallback="机构提取")
+        log_filename = self.config.get(sec, "log_filename", fallback="cde_institution.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=1)
+        batch_size = self.config.getint(sec, "batch_size", fallback=100)
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  并发线程数: %d", thread_count)
+            self.logger.info("  批量提交条数: %d", batch_size)
+        return InstitutionConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+            batch_size=max(1, batch_size),
+        )
 
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    def _execute_steps(self) -> Dict[str, Any]:
+        with self.step(1, "加载配置和初始化"):
+            cfg: InstitutionConfig = self.load_config_safe()
 
-    logger.info("-" * 60)
+        with self.step(2, "统计所有记录"):
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                total_count = CDETrialsRepository(session).count_parsed()
+            if total_count <= 0:
+                self.logger.info("  无记录，跳过")
+                return self.empty_result(ok=True)
+            self.logger.info("  记录总数: %d", total_count)
 
-    # endregion
+        with self.step(3, "任务分配"):
+            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
+            self.logger.info("  线程数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
 
-    # region 步骤2: 统计所有记录
+        with self.step(4, "多线程提取机构数据"):
+            results = self._run_thread_fetch(cfg, task_ranges)
 
-    logger.info("步骤2: 统计所有记录")
+        with self.step(5, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["skipped"] + agg["error"]
 
-    db = SQLiteClient(institution_config.database_path, institution_config)
-    try:
-        total_count = count_parsed_cde_trials(db)
-    finally:
-        db.close()
+        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
-    if total_count <= 0:
-        logger.info("  无记录，跳过")
-        return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    def _run_thread_fetch(self, cfg: InstitutionConfig, task_ranges: List[Tuple[int, int]]) -> List[Dict[str, int]]:
+        def _submit(executor, idx, rng):
+            start, end = rng
+            return executor.submit(
+                InstitutionWorker._process_range,
+                start,
+                end,
+                idx,
+                cfg,
+                self.logger,
+                position=idx,
+            )
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
-    logger.info("  记录总数: %d", total_count)
-    logger.info("-" * 60)
+    @staticmethod
+    def _process_range(
+        start_index: int,
+        end_index: int,
+        process_id: int,
+        institution_config: InstitutionConfig,
+        logger: logging.Logger,
+        position: int = 0,
+    ) -> Dict[str, int]:
+        total = end_index - start_index + 1
+        pbar = create_tqdm(
+            total=total,
+            desc=f"{APP_NAME}-机构[{start_index}-{end_index}]",
+            unit="条",
+            position=position,
+        )
+        success_count = 0
+        error_count = 0
+        batch_size = max(1, institution_config.batch_size)
+        trials_since_commit = 0
+        init_db(db_path=institution_config.database_path)
+        with get_session_local()() as session:
+            trials_repo = CDETrialsRepository(session)
+            inst_repo = CDETrialsInstitutionsRepository(session)
+            rows = trials_repo.fetch_parsed_range(start_index, total)
+            for r in rows:
+                reg = val(r.get("registration_number"))
+                if not reg:
+                    error_count += 1
+                    pbar.update(1)
+                    continue
+                try:
+                    for inst in extract_institutions(r):
+                        inst_repo.upsert(**inst, commit=False)
+                    success_count += 1
+                    trials_since_commit += 1
+                    if trials_since_commit >= batch_size:
+                        session.commit()
+                        trials_since_commit = 0
+                except Exception as e:
+                    error_count += 1
+                    logger.error(
+                        "线程 %d: registration_number=%s 处理失败: %s",
+                        process_id,
+                        reg,
+                        e,
+                        exc_info=True,
+                    )
+                pbar.set_postfix(注册号=reg[:20] if reg else "")
+                pbar.update(1)
 
-    # endregion
+            if trials_since_commit > 0:
+                session.commit()
+            logger.info(
+                "线程 %d: 范围 [%d-%d] 完成，成功=%d，失败=%d",
+                process_id,
+                start_index,
+                end_index,
+                success_count,
+                error_count,
+            )
+        pbar.close()
 
-    # region 步骤3: 任务分配
-
-    logger.info("步骤3: 任务分配")
-
-    task_ranges = split_tasks(total_count, institution_config.thread_count, start_index=0)
-    task_args: List[Tuple] = [
-        (start, end, i + 1, institution_config, logger, i) for i, (start, end) in enumerate(task_ranges)
-    ]
-
-    logger.info("  线程数: %d", institution_config.thread_count)
-    logger.info("  任务数: %d", len(task_ranges))
-    logger.info("  任务分配:")
-    for i, (start, end) in enumerate(task_ranges, 1):
-        logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 并发执行机构提取任务
-
-    logger.info("步骤4: 并发执行机构提取任务")
-    logger.info("-" * 60)
-
-    remove_console_handlers(logger)
-    executor = None
-    total_success = 0
-    total_error = 0
-
-    try:
-        executor = ThreadPoolExecutor(max_workers=institution_config.thread_count)
-        future_to_args = {executor.submit(task, *args): args for args in task_args}
-        logger.info("  开始执行机构提取任务...")
-        logger.info("  启动 %d 个并发任务", len(future_to_args))
-
-        for future in as_completed(future_to_args):
-            try:
-                res = future.result()
-                success = res.get("success", 0)
-                error = res.get("error", 0)
-                total_success += success
-                total_error += error
-                logger.info("  任务执行完成: 成功=%d, 失败=%d", success, error)
-            except Exception as e:
-                logger.error("  任务异常: %s", e, exc_info=True)
-    except KeyboardInterrupt:
-        logger.warning("  收到用户中断（Ctrl+C）")
-        if executor:
-            executor.shutdown(wait=False)
         return {
-            "ok": False,
-            "total": total_count,
-            "inserted": 0,
+            "inserted": success_count,
             "skipped": 0,
-            "error": total_count,
+            "error": error_count,
         }
-    except SystemExit:
-        logger.warning("  收到系统退出信号")
-        if executor:
-            executor.shutdown(wait=False)
-        return {
-            "ok": False,
-            "total": total_count,
-            "inserted": 0,
-            "skipped": 0,
-            "error": total_count,
-        }
-    except Exception as e:
-        logger.error("  机构提取异常: %s", e, exc_info=True)
-        if executor:
-            executor.shutdown(wait=False)
-        raise
-    finally:
-        if executor:
-            try:
-                executor.shutdown(wait=True)
-            except Exception:
-                pass
-        # 恢复控制台 / 文件 handler 时，继续使用当前节点里的 log_filename
-        restore_handlers_form_section(logger, config, section)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤5: 结果汇总和统计
-
-    logger.info("步骤5: 结果汇总和统计")
-
-    success_rate = (total_success / total_count * 100) if total_count > 0 else 0
-    logger.info("  处理总数: %d", total_count)
-    logger.info("  成功提取: %d", total_success)
-    logger.info("  提取失败: %d", total_error)
-    logger.info("  提取成功率: %.2f%%", success_rate)
-
-    # endregion
-
-    return {
-        "ok": True,
-        "total": total_count,
-        "inserted": total_success,
-        "skipped": 0,
-        "error": total_error,
-    }
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    return worker_run(section, config, run_func=_run, logger=logger)

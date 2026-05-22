@@ -1,5 +1,5 @@
-"""CFDI数据机构名称清理与映射 worker 包. 提供 run 供 main 调用; 单独运行请执行 workers.1_cfdi.main."""
+"""标准机构名称基础数据 worker 包."""
 
-from .run import run
+from .run import StandardConfig, StandardWorker
 
-__all__ = ["run"]
+__all__ = ["StandardWorker", "StandardConfig"]

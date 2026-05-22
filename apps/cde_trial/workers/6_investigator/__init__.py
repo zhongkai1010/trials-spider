@@ -1,8 +1,5 @@
-"""CDE 研究者提取（investigator）worker 包
+"""investigator worker package."""
 
-提供 run 供 main 或上层调用；单独运行请执行 workers.investigator.main。
-"""
+from .run import InvestigatorWorker, InvestigatorConfig
 
-from .run import run
-
-__all__ = ["run"]
+__all__ = ["InvestigatorWorker", "InvestigatorConfig"]

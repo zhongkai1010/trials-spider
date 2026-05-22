@@ -1,5 +1,5 @@
-"""NMPA 优先审评 worker 包。"""
+"""优先审评 worker 包。"""
 
-from .run import run
+from .run import PriorityWorker, PriorityConfig
 
-__all__ = ["run"]
+__all__ = ["PriorityWorker", "PriorityConfig"]

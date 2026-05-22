@@ -1,20 +1,10 @@
 """采集区划信息 worker 单独运行入口."""
 
-from pathlib import Path
-
-from common.worker import worker_main
-
-from .run import run
+from .run import DmfwMcaWorker
 
 
 def main() -> None:
-    """主函数：执行采集区划信息任务的入口点."""
-    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    worker_main(
-        section="dmfw_mca",
-        config_path=config_path,
-        run_func=run,
-    )
+    DmfwMcaWorker.main()
 
 
 if __name__ == "__main__":

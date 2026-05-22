@@ -1,150 +1,311 @@
-"""CFDI 数据解析 run 模块
+"""CFDI 数据解析 run 模块.
 
-提供 run 入口及执行逻辑（由 common.worker.worker_run 统一调度）：
-1. 加载配置和初始化
-2. 检查 cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量须为 0 才执行，否则跳过
-3. 从下载目录 glob *.html 得到待解析列表，分解任务并并发执行解析
-4. 结果汇总
+步骤1: 加载配置和初始化
+步骤2: 检查是否可执行
+步骤3: 获取待解析 HTML 并划分任务
+步骤4: 多线程解析写入
+步骤5: 汇总结果
 """
 
+from __future__ import annotations
+
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from configparser import ConfigParser
-from contextlib import closing
+import os
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.database import SQLiteClient
-from common.log import remove_console_handlers, restore_handlers_form_section
-from common.thread import split_tasks
-from common.worker import worker_run
-from database.cfdi_institutions import get_cfdi_institutions_not_updated_not_deleted_count
-from utils.config import load_parser_config
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.file import get_file_content
+from common.tqdm import create_tqdm
+from databse.base import session_scope
+from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from utils.page import parse_from_html
 
-from .task import task
+_ALLOWED_FIELDS = [
+    "institution_name",
+    "institution_level",
+    "address",
+    "other_address",
+    "contact_person",
+    "contact_info",
+    "first_registration_time",
+    "registration_time",
+    "registration_status",
+    "registered_specialty_and_principal_investigator",
+    "supervision_inspection_info",
+]
 
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """CFDI 数据解析主流程。仅当 is_update=1 且 is_deleted=0 的数量为 0 时执行。"""
-    # region 步骤1: 加载配置和初始化
-    logger.info("步骤1: 加载配置和初始化")
+@dataclass
+class ParserConfig(DatabaseConfig):
+    """[parser] 数据解析配置."""
 
-    try:
-        parser_config = load_parser_config(config, logger)
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    max_download_count: int = 500
+    download_dir: str = ""
+    save_dir: str = ""
+    status_file: str = ""
+    thread_count: int = 4
 
-    download_dir = Path(parser_config.download_dir)
-    thread_count = parser_config.thread_count
 
-    logger.info("-" * 60)
-    # endregion
+class ParserWorker(BaseWorker):
+    """CFDI 数据解析 Worker：多线程解析 HTML 并更新 cfdi_institutions."""
 
-    # region 步骤2: 检查是否可执行（is_update=1 且 is_deleted=0 的数量须为 0）
-    logger.info("步骤2: 检查是否可执行（is_update=1 且 is_deleted=0 的数量须为 0）")
-    try:
-        with closing(SQLiteClient(parser_config.database_path, parser_config)) as db:
-            updated_count = get_cfdi_institutions_not_updated_not_deleted_count(db)
-        if updated_count > 0:
-            logger.info(
-                "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
-                updated_count,
-            )
-            return {"ok": True, "total": 0, "inserted": 0, "skipped": 1, "error": 0}
-    except Exception as e:
-        logger.error("  查询数据库失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    SECTION: ClassVar[str] = "parser"
 
-    logger.info("  条件满足，继续执行")
-    logger.info("-" * 60)
-    # endregion
+    def load_config(self) -> Any:
+        """加载 parser、[cfdi]、[database] 配置.
 
-    # region 步骤3: 从下载目录获取 HTML 文件并分解任务
-    logger.info("步骤3: 从下载目录获取 HTML 并分解任务")
+        Returns:
+            解析后的 ``ParserConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "parser"
+        name = self.config.get(sec, "name", fallback="数据解析")
+        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_parser.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        raw_tc = self.config.get(sec, "thread_count", fallback="None")
+        if raw_tc is None or str(raw_tc).strip().lower() == "none":
+            thread_count = os.cpu_count() or 4
+            tc_label = f"自动 = {thread_count}"
+        else:
+            thread_count = max(1, int(raw_tc))
+            tc_label = str(thread_count)
+        max_download_count = self.config.getint("cfdi", "max_download_count", fallback=500)
+        download_dir = self.config.get("cfdi", "download_dir", fallback="")
+        save_dir = self.config.get("cfdi", "save_dir", fallback="")
+        status_file = self.config.get("cfdi", "status_file", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  解析目录（download_dir）: %s", download_dir)
+            self.logger.info("  线程数: %s", tc_label)
+        return ParserConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            max_download_count=max_download_count,
+            download_dir=download_dir,
+            save_dir=save_dir,
+            status_file=status_file,
+            thread_count=thread_count,
+        )
 
-    html_files = [f for f in download_dir.glob("*.html") if f.is_file()]
-    registration_numbers = [f.stem for f in html_files]
-    total_count = len(registration_numbers)
+    def execute(self) -> Dict[str, Any]:
+        """执行数据解析全流程.
 
-    if total_count == 0:
-        logger.info("  下载目录下无 HTML 文件: %s", download_dir)
-        return {"ok": True, "total": 0, "inserted": 0, "skipped": 1, "error": 0}
-
-    logger.info("  待解析文件数: %d", total_count)
-
-    task_ranges = split_tasks(total_count, thread_count, start_index=0)
-    logger.info("  线程数: %d，任务数: %d", thread_count, len(task_ranges))
-    for i, (s, e) in enumerate(task_ranges, 1):
-        logger.info("    任务 %d: start_index=%d, end_index=%d", i, s, e)
-    logger.info("-" * 60)
-    # endregion
-
-    # region 步骤4: 并发执行解析任务
-    logger.info("步骤4: 并发执行解析任务")
-
-    parser_success = 0
-    parser_error = 0
-
-    try:
-        remove_console_handlers(logger)
-        executor = ThreadPoolExecutor(max_workers=thread_count)
+        Returns:
+            标准结果 dict；步骤中止时返回空结果。
+        """
         try:
-            futures = {
-                executor.submit(
-                    task,
-                    registration_numbers[s : e + 1],
-                    parser_config,
-                    logger,
-                    i,
-                ): (s, e)
-                for i, (s, e) in enumerate(task_ranges, 1)
-            }
-            for future in as_completed(futures):
-                s, e, _files = future.result()
-                parser_success += s
-                parser_error += e
-        except KeyboardInterrupt:
-            logger.warning("\n" + "-" * 60)
-            logger.warning("  收到中断信号（Ctrl+C）")
-            logger.warning("-" * 60)
-            executor.shutdown(wait=False)
-            raise
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行：加载配置 → 前置检查 → 分片 → 多线程解析 → 汇总.
+
+        Returns:
+            含 total、inserted、skipped、error 的统计字典。
+        """
+        # region 步骤1: 加载配置和初始化
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            download_dir = Path(cfg.download_dir)
+        # endregion
+
+        # region 步骤2: 检查是否可执行
+        with self.step(2, "检查是否可执行（is_update=1 且 is_deleted=0 的数量须为 0）"):
+            try:
+                with session_scope(cfg.database_path) as session:
+                    pending_count = CFDIInstitutionsRepository(session).count_not_updated_not_deleted()
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询待更新机构数量失败",
+                    context={"database_path": cfg.database_path},
+                    cause=exc,
+                ) from exc
+            if pending_count > 0:
+                self.logger.info(
+                    "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
+                    pending_count,
+                )
+                return self.make_result(0, 0, 1, 0)
+            self.logger.info("  条件满足，继续执行")
+        # endregion
+
+        # region 步骤3: 获取待解析 HTML 并划分任务
+        with self.step(3, "从下载目录获取 HTML 并分解任务"):
+            html_files = [f for f in download_dir.glob("*.html") if f.is_file()]
+            registration_numbers = [f.stem for f in html_files]
+            total_count = len(registration_numbers)
+            if total_count == 0:
+                self.logger.info("  下载目录下无 HTML 文件: %s", download_dir)
+                return self.make_result(0, 0, 1, 0)
+            self.logger.info("  待解析文件数: %d", total_count)
+            task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
+            self.logger.info("  线程数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
+        # endregion
+
+        # region 步骤4: 多线程解析写入
+        with self.step(4, "多线程解析写入"):
+            results = self._run_thread_fetch(cfg, task_ranges, registration_numbers)
+        # endregion
+
+        # region 步骤5: 汇总结果
+        with self.step(5, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["error"]
+            self.logger.info("  解析任务: 成功=%d，失败=%d", agg["inserted"], agg["error"])
+            self.logger.info("  总处理数: %d", total)
+            if total > 0:
+                self.logger.info("  总成功率: %.2f%%", agg["inserted"] / total * 100)
+        # endregion
+
+        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
+
+    def _run_thread_fetch(
+        self,
+        cfg: ParserConfig,
+        task_ranges: List[Tuple[int, int]],
+        registration_numbers: List[str],
+    ) -> List[Dict[str, int]]:
+        """在线程池中提交各备案号区间的解析任务.
+
+        Args:
+            cfg: 含 thread_count、database_path 的配置。
+            task_ranges: 各线程负责的 (start, end) 闭区间列表。
+            registration_numbers: 全部待解析备案号列表。
+
+        Returns:
+            各线程返回的 inserted/skipped/error 统计字典列表。
+        """
+        def _submit(executor, idx, rng):
+            """向线程池提交单个备案号区间的解析任务."""
+            start, end = rng
+            return executor.submit(
+                ParserWorker._process_range,
+                start,
+                end + 1,
+                idx,
+                cfg,
+                registration_numbers,
+                self.logger,
+            )
+
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+
+    @staticmethod
+    def _process_single_institution(
+        registration_number: str,
+        html_dir: Path,
+        repo: CFDIInstitutionsRepository,
+        logger: logging.Logger,
+    ) -> Tuple[bool, bool]:
+        """处理单个机构：读取 HTML、解析并更新数据库.
+
+        Args:
+            registration_number: 备案号。
+            html_dir: HTML 文件目录。
+            repo: 机构 Repository。
+            logger: 日志对象。
+
+        Returns:
+            (是否成功, 是否跳过)。
+        """
+        html_file = html_dir / f"{registration_number}.html"
+        if not html_file.exists():
+            logger.warning("  文件不存在: %s", html_file)
+            return False, True
+
+        html_content = get_file_content(str(html_file), encoding="utf-8")
+        parsed_data = parse_from_html(html_content, registration_number)
+        if not parsed_data:
+            return True, False
+
+        update_data: Dict[str, Any] = {
+            **{
+                field: parsed_data[field]
+                for field in _ALLOWED_FIELDS
+                if field in parsed_data
+            },
+            "is_parsed": 1,
+        }
+        repo.update_institution_data(registration_number, update_data)
+        return True, False
+
+    @staticmethod
+    def _process_range(
+        start_index: int,
+        end_index: int,
+        thread_id: int,
+        cfg: ParserConfig,
+        registration_numbers: List[str],
+        logger: logging.Logger,
+    ) -> Dict[str, int]:
+        """按半开区间 [start_index, end_index) 解析备案号对应 HTML.
+
+        Args:
+            start_index: 起始偏移（含）。
+            end_index: 结束偏移（不含）。
+            thread_id: 线程编号。
+            cfg: 含 download_dir、database_path 的配置。
+            registration_numbers: 全部待解析备案号列表。
+            logger: 日志对象。
+
+        Returns:
+            inserted（成功）、skipped、error 计数。
+        """
+        slice_regs = registration_numbers[start_index:end_index]
+        if not slice_regs:
+            return {"inserted": 0, "skipped": 0, "error": 0}
+
+        html_dir = Path(cfg.download_dir)
+        success_count = 0
+        error_count = 0
+        thread_pbar = create_tqdm(
+            total=len(slice_regs),
+            desc=f"线程{thread_id}",
+            unit="条",
+            ncols=120,
+            position=thread_id - 1,
+            leave=True,
+        )
+        try:
+            with session_scope(cfg.database_path) as session:
+                repo = CFDIInstitutionsRepository(session)
+                for reg_no in slice_regs:
+                    try:
+                        success, skipped = ParserWorker._process_single_institution(
+                            reg_no,
+                            html_dir,
+                            repo,
+                            logger,
+                        )
+                        if skipped:
+                            error_count += 1
+                            logger.warning("  跳过处理: registration_number=%s", reg_no)
+                        elif success:
+                            success_count += 1
+                            logger.info("  处理成功: registration_number=%s", reg_no)
+                        else:
+                            error_count += 1
+                            logger.error("  处理失败: registration_number=%s", reg_no)
+                    except Exception as exc:
+                        error_count += 1
+                        logger.error(
+                            "  处理异常: registration_number=%s, error=%s",
+                            reg_no,
+                            exc,
+                            exc_info=True,
+                        )
+                    thread_pbar.update(1)
         finally:
-            executor.shutdown(wait=True)
-        logger.info("  解析任务完成，成功=%d，失败=%d", parser_success, parser_error)
-    except Exception as e:
-        logger.error("  解析任务失败: %s", e, exc_info=True)
-    finally:
-        restore_handlers_form_section(logger, config, section)
-    logger.info("-" * 60)
-    # endregion
+            thread_pbar.close()
 
-    # region 步骤5: 结果汇总
-    logger.info("步骤5: 结果汇总")
-
-    total_processed = parser_success + parser_error
-    logger.info("  解析任务: 成功=%d，失败=%d", parser_success, parser_error)
-    logger.info("  总处理数: %d", total_processed)
-    logger.info(
-        "  总成功率: %.2f%%",
-        (parser_success / total_processed * 100) if total_processed > 0 else 0,
-    )
-
-    return {
-        "ok": True,
-        "total": total_processed,
-        "inserted": parser_success,
-        "skipped": 0,
-        "error": parser_error,
-    }
-    # endregion
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """CFDI 数据解析 run 入口，供 worker_mian_run / worker_main 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+        return {"inserted": success_count, "skipped": 0, "error": error_count}

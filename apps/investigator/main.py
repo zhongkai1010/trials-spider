@@ -1,84 +1,95 @@
-"""
-研究者信息清理与映射.
+"""研究者信息清理与映射。
 
-执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一加载配置、创建 logger、执行任务）。
-1. 1_standard - 标准研究者信息基础数据
-2. 2_cde - CDE数据研究者信息清理与映射
-3. 3_ctr - CTR数据研究者信息清理与映射
-4. 4_institution_name - 机构名称规范化
-5. 5_cn_eng_mixed_cleansing - 中英混合研究者名称清洗
-6. 6_cn_pure_cleansing - 纯中文研究者名称清洗
-7. 7_eng_pure_cleansing - 纯英文研究者名称清洗
-8. 8_none_lang_cleansing - 无语言研究者名称清洗
-9. 9_classify - 研究者名称分类
-10. 10_cn_match - 中文研究者名称匹配
+依次执行 10 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
 """
 
 import os
 import sys
 from pathlib import Path
 
-from apps.investigator.database.db import (
-    create_trials_investigator_names_table,
-    create_trials_standard_investigators_table,
-)
+import databse.models  # noqa: F401 — 注册 ORM 表元数据
+
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
+from common.database import load_database_config
 from common.log import load_log_config, setup_logger_from_config
-from common.worker import run_with_database, worker_mian_run
-from workers.cde import run as run_cde  # type: ignore
-from workers.classify import run as run_classify  # type: ignore
-from workers.cn_eng_mixed_cleansing import run as run_cn_eng_mixed_cleansing  # type: ignore
-from workers.cn_match import run as run_cn_match  # type: ignore
-from workers.cn_pure_cleansing import run as run_cn_pure_cleansing  # type: ignore
-from workers.ctr import run as run_ctr  # type: ignore
-from workers.eng_pure_cleansing import run as run_eng_pure_cleansing  # type: ignore
-from workers.institution_name import run as run_institution_name  # type: ignore
-from workers.none_lang_cleansing import run as run_none_lang_cleansing  # type: ignore
-from workers.standard import run as run_standard  # type: ignore
+from databse.base import create_tables, init_db
+from workers import (
+    CdeWorker,
+    ClassifyWorker,
+    CnEngMixedCleansingWorker,
+    CnMatchWorker,
+    CnPureCleansingWorker,
+    CtrWorker,
+    EngPureCleansingWorker,
+    InstitutionNameWorker,
+    NoneLangCleansingWorker,
+    StandardWorker,
+)
+
+_WORKER_CLASSES = [
+    StandardWorker,
+    CdeWorker,
+    CtrWorker,
+    InstitutionNameWorker,
+    CnEngMixedCleansingWorker,
+    CnPureCleansingWorker,
+    EngPureCleansingWorker,
+    NoneLangCleansingWorker,
+    ClassifyWorker,
+    CnMatchWorker,
+]
 
 
 def main() -> None:
-    """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
+    """主函数：加载配置、初始化数据库并依次执行各 Worker。
+
+    从 ``config.ini`` 读取各 Worker 的 enabled 开关；禁用的 Worker 仅记录日志后跳过。
+    每个 Worker 的 ``execute()`` 结果会汇总写入日志（新增/跳过/失败条数）。
+    """
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
-    log_config = load_log_config(config)
     app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
+    log_config = load_log_config(config)
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)
     logger.info("%s 任务开始执行", app_name)
     logger.info("=" * 60)
 
-    table_creators = [
-        create_trials_investigator_names_table,
-        create_trials_standard_investigators_table,
-    ]
+    db_cfg = load_database_config(config, logger)
     logger.info("  初始化数据库表结构")
-    run_with_database(config, table_creators, logger)
+    init_db(db_path=db_cfg.database_path)
+    create_tables()
     logger.info("  数据库表结构初始化完成")
 
-    workers = [
-        ("standard", run_standard, True),
-        ("cde", run_cde, True),
-        ("ctr", run_ctr, True),
-        ("institution_name", run_institution_name, True),
-        ("cn_eng_mixed_cleansing", run_cn_eng_mixed_cleansing, True),
-        ("cn_pure_cleansing", run_cn_pure_cleansing, True),
-        ("eng_pure_cleansing", run_eng_pure_cleansing, True),
-        ("none_lang_cleansing", run_none_lang_cleansing, True),
-        ("classify", run_classify, True),
-        ("cn_match", run_cn_match, True),
-    ]
-    for section, run_func, add_blank_lines in workers:
-        worker_mian_run(
-            section=section,
-            run_func=run_func,
-            logger=logger,
-            config=config,
-            add_blank_lines=add_blank_lines,
+    for worker_cls in _WORKER_CLASSES:
+        section = worker_cls.SECTION
+        name = config.get(section, "name", fallback=section)
+        enabled = config.getboolean(section, "enabled", fallback=True)
+        if not enabled:
+            logger.info("  [%s] 已禁用，跳过", section)
+            continue
+        logger.info("  开始执行: %s", name)
+        worker = worker_cls(config, logger)
+        result = worker.execute()
+        ok = result.get("ok", False)
+        inserted = result.get("inserted", 0)
+        skipped = result.get("skipped", 0)
+        total = result.get("total", 0)
+        error = result.get("error", 0)
+        logger.info(
+            "  %s: %s — 新增 %d, 跳过 %d, 失败 %d",
+            name,
+            "成功" if ok else "部分失败",
+            inserted,
+            skipped,
+            error,
         )
+        if total > 0 and total != inserted + skipped + error:
+            logger.info("    明细: 总 %d, 新增 %d, 跳过 %d, 错误 %d", total, inserted, skipped, error)
+        logger.info("")
 
     logger.info("=" * 60)
     logger.info("%s 任务结束执行", app_name)

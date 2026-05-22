@@ -1,5 +1,5 @@
-"""NMPA 上市药品 worker 包。"""
+"""上市药品信息 worker 包。"""
 
-from .run import run
+from .run import MarketWorker, MarketConfig
 
-__all__ = ["run"]
+__all__ = ["MarketWorker", "MarketConfig"]

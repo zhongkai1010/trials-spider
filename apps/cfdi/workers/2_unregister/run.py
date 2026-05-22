@@ -1,185 +1,275 @@
-"""CFDI 注销记录检测 run 模块
+"""CFDI 注销记录检测 run 模块."""
 
-提供 run 入口及执行逻辑（由 common.worker.worker_run 统一调度）：
-1. 加载配置和初始化（API、数据库）
-2. 数据库初始化（如需）
-3. 请求药物和医疗器械 API 汇总全部备案号，与 cfdi_institutions 对比并标记删除
-4. 结果汇总和统计
-"""
+from __future__ import annotations
 
 import logging
-from configparser import ConfigParser
-from typing import Any, Dict, Optional, Set
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, Set
 
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
 from common.http import post_request
-from common.log import remove_console_handlers, restore_handlers_form_section
-from common.worker import worker_run
-from utils.config import load_unregister_config
-
-from .task import task
+from databse.base import get_session_local, init_db
+from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
 
 
-def _fetch_registration_numbers_from_api(
-    method: str,
-    page_size: int,
-    url: str,
-    headers: Dict[str, str],
-    timeout: float,
-    retry_count: int,
-    request_delay: float,
-    logger: logging.Logger,
-) -> Set[str]:
-    """从 API 分页获取指定 method 下的全部 recordNo（备案号）
+@dataclass
+class UnregisterConfig(DatabaseConfig):
+    """[unregister] 注销记录检测配置，含 [cfdi]、[api] 字段."""
 
-    Args:
-        method: 接口方法，如 handle06（药物）、handle05（医疗器械）
-        page_size: 每页数量
-        url: 请求 URL
-        headers: 请求头
-        timeout: 超时时间（秒）
-        retry_count: 重试次数
-        request_delay: 重试前等待时间（秒）
-        logger: 日志对象
+    max_download_count: int = 500
+    download_dir: str = ""
+    save_dir: str = ""
+    status_file: str = ""
+    base_url: str = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do"
+    retry_count: int = 3
+    timeout: float = 30.0
+    user_agent: str = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    )
+    referer: str = "https://beian.cfdi.org.cn/"
+    request_delay: float = 1.0
+    name: str = "注销记录检测"
+    log_filename: str = ""
+    enabled: bool = True
+    page_size: int = 5000
 
-    Returns:
-        Set[str]: 备案号集合
-    """
-    result_set: Set[str] = set()
-    cur_page = 1
 
-    while True:
-        result = post_request(
-            url=url,
-            logger=logger,
-            data={"pageSize": page_size, "curPage": cur_page},
-            params={
-                "method": method,
-            },
-            headers=headers,
-            timeout=timeout,
+class UnregisterWorker(BaseWorker):
+    """CFDI 注销记录检测 Worker：对比 API 备案号与库内记录并标记 is_deleted。"""
+
+    SECTION: ClassVar[str] = "unregister"
+
+    def load_config(self) -> Any:
+        """加载 unregister、[cfdi]、[api]、[database] 节点配置。
+
+        Returns:
+            解析后的 UnregisterConfig 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        max_download_count = self.config.getint("cfdi", "max_download_count", fallback=500)
+        download_dir = self.config.get("cfdi", "download_dir", fallback="")
+        save_dir = self.config.get("cfdi", "save_dir", fallback="")
+        status_file = self.config.get("cfdi", "status_file", fallback="")
+        base_url = self.config.get(
+            "api",
+            "base_url",
+            fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do",
+        )
+        retry_count = self.config.getint("api", "retry_count", fallback=3)
+        timeout = self.config.getfloat("api", "timeout", fallback=30.0)
+        user_agent = self.config.get(
+            "api",
+            "user_agent",
+            fallback="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        )
+        referer = self.config.get("api", "referer", fallback="https://beian.cfdi.org.cn/")
+        request_delay = self.config.getfloat("api", "request_delay", fallback=1.0)
+        sec = "unregister"
+        name = self.config.get(sec, "name", fallback="注销记录检测")
+        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_unregister.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        page_size = self.config.getint(sec, "page_size", fallback=5000)
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  每页数量: %d", page_size)
+        return UnregisterConfig(
+            **asdict(db_cfg),
+            max_download_count=max_download_count,
+            download_dir=download_dir,
+            save_dir=save_dir,
+            status_file=status_file,
+            base_url=base_url,
             retry_count=retry_count,
+            timeout=timeout,
+            user_agent=user_agent,
+            referer=referer,
             request_delay=request_delay,
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            page_size=page_size,
         )
 
-        if not isinstance(result, dict) or not result.get("success"):
-            logger.warning("  %s 请求返回格式错误或 success 为 False，已获取页=%d", method, cur_page)
-            break
+    def execute(self) -> Dict[str, Any]:
+        """执行注销记录检测全流程。
 
-        data_list = result.get("data", [])
-        if not data_list:
-            break
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
+        """
+        try:
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
-        for item in data_list:
-            if isinstance(item, dict):
-                record_no = (item.get("recordNo") or "").strip()
-                if record_no:
-                    result_set.add(record_no)
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行：加载配置 → 汇总 API 备案号 → 标记删除 → 汇总。
 
-        if len(data_list) < page_size:
-            break
-        cur_page += 1
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典。
+        """
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
 
-    return result_set
+        with self.step(2, "请求 API 汇总备案号"):
+            api_registration_numbers = self._fetch_all_registration_numbers(cfg)
+            self.logger.info("  API 合并备案号总数: %d", len(api_registration_numbers))
 
+        with self.step(3, "对比数据库并标记删除"):
+            try:
+                with self.tqdm_console_guard():
+                    marked, error = UnregisterWorker._mark_deleted(cfg, api_registration_numbers, self.logger)
+            except DatabaseError as exc:
+                return self.on_step_error(exc)
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """CFDI 注销记录检测主流程。数据库由 main 中 run_with_database 初始化。"""
-    # region 步骤1: 加载配置
+        with self.step(4, "汇总结果", end_division=False):
+            total = marked + error
+            self.logger.info("  标记删除: %d，失败: %d", marked, error)
 
-    logger.info("步骤1: 初始化配置")
+        return self.make_result(total, marked, 0, error)
 
-    try:
-        unregister_config = load_unregister_config(config, logger)
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    def _fetch_all_registration_numbers(self, cfg: UnregisterConfig) -> Set[str]:
+        """请求药物与医疗器械接口，合并全部备案号.
 
-    api_headers = {
-        "Accept": "application/json, text/javascript, */*; q=0.01",
-        "Accept-Language": "zh-CN,zh;q=0.9",
-        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-        "X-Requested-With": "XMLHttpRequest",
-    }
-    if unregister_config.user_agent:
-        api_headers["User-Agent"] = unregister_config.user_agent
-    if unregister_config.referer:
-        api_headers["Referer"] = unregister_config.referer
+        Args:
+            cfg: unregister 配置。
 
-    logger.info("-" * 60)
-    # endregion
-
-    # region 步骤2: 执行注销记录检测任务（请求 API 汇总备案号、对比、标记删除）
-    logger.info("步骤2: 执行注销记录检测任务")
-
-    # 请求药物、医疗器械接口，汇总 API 中的全部备案号
-    api_registration_numbers: Set[str] = set()
-    logger.info("  请求药物接口（handle06）...")
-    api_registration_numbers |= _fetch_registration_numbers_from_api(
-        "handle06",
-        unregister_config.page_size,
-        unregister_config.base_url,
-        api_headers,
-        unregister_config.timeout,
-        unregister_config.retry_count,
-        unregister_config.request_delay,
-        logger,
-    )
-    logger.info("  请求医疗器械接口（handle05）...")
-    api_registration_numbers |= _fetch_registration_numbers_from_api(
-        "handle05",
-        unregister_config.page_size,
-        unregister_config.base_url,
-        api_headers,
-        unregister_config.timeout,
-        unregister_config.retry_count,
-        unregister_config.request_delay,
-        logger,
-    )
-    logger.info("  API 合并备案号总数: %d", len(api_registration_numbers))
-
-    remove_console_handlers(logger)
-
-    unregister_marked = 0
-    unregister_error = 0
-
-    try:
-        unregister_marked, unregister_error = task(
-            unregister_config,
-            api_registration_numbers,
-            logger,
+        Returns:
+            API 端备案号集合。
+        """
+        api_headers = UnregisterWorker._api_headers(cfg)
+        result_set: Set[str] = set()
+        self.logger.info("  请求药物接口（handle06）...")
+        result_set |= UnregisterWorker._fetch_registration_numbers_from_api(
+            "handle06",
+            cfg.page_size,
+            cfg.base_url,
+            api_headers,
+            cfg.timeout,
+            cfg.retry_count,
+            cfg.request_delay,
+            self.logger,
         )
-        logger.info("  注销记录检测任务完成，标记删除=%d，失败=%d", unregister_marked, unregister_error)
-    except Exception as e:
-        logger.error("  注销记录检测任务失败: %s", e, exc_info=True)
+        self.logger.info("  请求医疗器械接口（handle05）...")
+        result_set |= UnregisterWorker._fetch_registration_numbers_from_api(
+            "handle05",
+            cfg.page_size,
+            cfg.base_url,
+            api_headers,
+            cfg.timeout,
+            cfg.retry_count,
+            cfg.request_delay,
+            self.logger,
+        )
+        return result_set
 
-    finally:
-        # 恢复控制台 / 文件 handler 时，使用 unregister 节点对应 section 的日志配置
-        restore_handlers_form_section(logger, config, section)
-    logger.info("-" * 60)
-    # endregion
+    @staticmethod
+    def _api_headers(cfg: UnregisterConfig) -> Dict[str, str]:
+        """从配置构建 API 请求头."""
+        headers = {
+            "Accept": "application/json, text/javascript, */*; q=0.01",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+            "X-Requested-With": "XMLHttpRequest",
+        }
+        if cfg.user_agent:
+            headers["User-Agent"] = cfg.user_agent
+        if cfg.referer:
+            headers["Referer"] = cfg.referer
+        return headers
 
-    # region 步骤3: 结果汇总和统计
-    logger.info("步骤3: 结果汇总和统计")
+    @staticmethod
+    def _fetch_registration_numbers_from_api(
+        method: str,
+        page_size: int,
+        url: str,
+        headers: Dict[str, str],
+        timeout: float,
+        retry_count: int,
+        request_delay: float,
+        logger: logging.Logger,
+    ) -> Set[str]:
+        """分页请求 API 并收集全部 recordNo.
 
-    total_processed = unregister_marked + unregister_error
+        Args:
+            method: 接口 method，如 handle06、handle05。
+            page_size: 每页数量。
+            url: 请求 URL。
+            headers: 请求头。
+            timeout: 超时秒数。
+            retry_count: 重试次数。
+            request_delay: 重试间隔。
+            logger: 日志器。
 
-    logger.info("  注销记录检测任务: 标记删除=%d，失败=%d", unregister_marked, unregister_error)
-    logger.info("  总处理数: %d", total_processed)
+        Returns:
+            备案号集合。
+        """
+        result_set: Set[str] = set()
+        cur_page = 1
+        while True:
+            result = post_request(
+                url=url,
+                logger=logger,
+                data={"pageSize": page_size, "curPage": cur_page},
+                params={"method": method},
+                headers=headers,
+                timeout=timeout,
+                retry_count=retry_count,
+                request_delay=request_delay,
+            )
+            if not isinstance(result, dict) or not result.get("success"):
+                logger.warning("  %s 请求返回格式错误或 success 为 False，已获取页=%d", method, cur_page)
+                break
+            data_list = result.get("data", [])
+            if not data_list:
+                break
+            for item in data_list:
+                if isinstance(item, dict):
+                    record_no = (item.get("recordNo") or "").strip()
+                    if record_no:
+                        result_set.add(record_no)
+            if len(data_list) < page_size:
+                break
+            cur_page += 1
+        return result_set
 
-    return {
-        "ok": True,
-        "total": total_processed,
-        "inserted": unregister_marked,
-        "skipped": 0,
-        "error": unregister_error,
-    }
-    # endregion
+    @staticmethod
+    def _mark_deleted(
+        cfg: UnregisterConfig,
+        api_registration_numbers: Set[str],
+        logger: logging.Logger,
+    ) -> tuple[int, int]:
+        """将不在 API 集合中的备案号标记为 is_deleted=1.
 
+        Args:
+            cfg: unregister 配置。
+            api_registration_numbers: API 端全部备案号。
+            logger: 日志器。
 
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """CFDI 注销记录检测 run 入口，供 worker_mian_run / worker_main 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+        Returns:
+            ``(marked_count, error_count)``。
+
+        Raises:
+            DatabaseError: 数据库操作失败。
+        """
+        try:
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                repo = CFDIInstitutionsRepository(session)
+                db_list = repo.get_all_registration_numbers()
+                to_mark = [r for r in db_list if r not in api_registration_numbers]
+                if not to_mark:
+                    logger.info("  没有需要标记删除的记录")
+                    return 0, 0
+                logger.info(
+                    "  数据库备案号总数: %d，不在 API 中需标记删除: %d",
+                    len(db_list),
+                    len(to_mark),
+                )
+                marked_count = repo.mark_deleted_by_registration_numbers(to_mark)
+                logger.info("  已标记删除: %d 条", marked_count)
+                return marked_count, 0
+        except Exception as exc:
+            raise DatabaseError("注销记录检测数据库操作失败", cause=exc) from exc

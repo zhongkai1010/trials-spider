@@ -1,5 +1,5 @@
-"""纯中文名称清洗 worker 包. 提供 run 供 main 调用; 单独运行请执行 workers.5_cn_pure_cleansing.main."""
+"""CN_PURE clean_name 后处理 worker 包."""
 
-from .run import run
+from .run import CleansingConfig, CnPureCleansingWorker
 
-__all__ = ["run"]
+__all__ = ["CnPureCleansingWorker", "CleansingConfig"]

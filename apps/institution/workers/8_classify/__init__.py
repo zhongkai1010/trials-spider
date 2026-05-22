@@ -1,5 +1,5 @@
-"""数据分类 worker 包. 提供 run 供 main 调用; 单独运行请执行 workers.8_classify.main."""
+"""数据分类 worker 包."""
 
-from .run import run
+from .run import ClassifyConfig, ClassifyWorker
 
-__all__ = ["run"]
+__all__ = ["ClassifyWorker", "ClassifyConfig"]

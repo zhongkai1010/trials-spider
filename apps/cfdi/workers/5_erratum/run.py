@@ -1,110 +1,206 @@
-"""CFDI 勘误 run 模块"""
+"""CFDI 勘误 run 模块.
+
+步骤1: 加载配置和初始化
+步骤2: 检查是否可执行勘误
+步骤3: 统计待处理 HTML 文件
+步骤4: 执行勘误任务
+步骤5: 汇总结果
+"""
+
+from __future__ import annotations
 
 import logging
-from configparser import ConfigParser
-from contextlib import closing
+import shutil
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.database import SQLiteClient
-from common.log import remove_console_handlers, restore_handlers_form_section
-from common.worker import worker_run
-from database.cfdi_institutions import get_cfdi_institutions_not_updated_not_deleted_count
-from utils.config import load_database_config, load_erratum_config
-
-from .task import task
-
-
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """勘误主流程：加载 [erratum].process_dir、temp_dir，处理目录并重命名不一致文件，结果汇总。"""
-
-    # region 步骤1: 加载配置
-
-    logger.info("步骤1: 初始化配置")
-
-    try:
-        erratum_config = load_erratum_config(config, logger)
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    logger.info("-" * 60)
-
-    # region 步骤2: 检查是否可执行勘误（is_update=1 且 is_deleted=0 的数量须为 0）
-
-    logger.info("步骤2: 检查是否可执行勘误（is_update=1 且 is_deleted=0 的数量须为 0）")
-    try:
-        db_cfg = load_database_config(config, logger)
-        with closing(SQLiteClient(db_cfg.database_path, db_cfg)) as db:
-            updated_count = get_cfdi_institutions_not_updated_not_deleted_count(db)
-        if updated_count > 0:
-            logger.info(
-                "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
-                updated_count,
-            )
-            return {"ok": True, "total": 0, "inserted": 0, "skipped": 1, "error": 0}
-    except Exception as e:
-        logger.error("  查询数据库失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 处理目录
-
-    logger.info("步骤3: 处理目录")
-
-    # 统计目录下的 HTML 文件总数
-    html_files = list(Path(erratum_config.download_dir).glob("*.html"))
-    html_files = [f for f in html_files if f.is_file()]
-    total_files = len(html_files)
-
-    logger.info("  文件总数: %d", total_files)
-    if total_files == 0:
-        logger.info("  目录下无 HTML 文件，跳过勘误")
-        return {"ok": True, "total": 0, "inserted": 0, "skipped": 1, "error": 0}
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 执行勘误任务
-
-    logger.info("步骤4: 执行勘误任务")
-
-    remove_console_handlers(logger)
-    renamed = 0
-    err = 0
-
-    try:
-        renamed, err = task(erratum_config, total_files, html_files, logger)
-        logger.info("  勘误完成，重命名=%d，失败=%d", renamed, err)
-    except Exception as e:
-        logger.error("  勘误任务失败: %s", e, exc_info=True)
-    finally:
-        restore_handlers_form_section(logger, config, section)
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤5: 结果汇总
-
-    logger.info("步骤5: 结果汇总")
-
-    total = renamed + err
-    logger.info("  重命名: %d，失败: %d，合计: %d", renamed, err, total)
-
-    return {"ok": True, "total": total, "inserted": renamed, "skipped": 0, "error": err}
-
-    # endregion
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.file import get_file_content
+from common.tqdm import create_tqdm
+from databse.base import session_scope
+from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from utils.page import get_registration_number_from_html
 
 
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """CFDI 勘误 run 入口，供 worker_mian_run / worker_main 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+@dataclass
+class ErratumConfig(DatabaseConfig):
+    """[erratum] 勘误配置."""
+
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    max_download_count: int = 500
+    download_dir: str = ""
+    save_dir: str = ""
+    status_file: str = ""
+
+
+class ErratumWorker(BaseWorker):
+    """CFDI 勘误 Worker：按 HTML 内备案号重命名不一致的文件名."""
+
+    SECTION: ClassVar[str] = "erratum"
+
+    def load_config(self) -> Any:
+        """加载 erratum、[cfdi]、[database] 配置.
+
+        Returns:
+            解析后的 ``ErratumConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "erratum"
+        name = self.config.get(sec, "name", fallback="勘误")
+        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_erratum.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        max_download_count = self.config.getint("cfdi", "max_download_count", fallback=500)
+        download_dir = self.config.get("cfdi", "download_dir", fallback="")
+        save_dir = self.config.get("cfdi", "save_dir", fallback="")
+        status_file = self.config.get("cfdi", "status_file", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  下载目录: %s", download_dir)
+        return ErratumConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            max_download_count=max_download_count,
+            download_dir=download_dir,
+            save_dir=save_dir,
+            status_file=status_file,
+        )
+
+    def execute(self) -> Dict[str, Any]:
+        """执行勘误全流程.
+
+        Returns:
+            标准结果 dict；步骤中止时返回空结果。
+        """
+        try:
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行：加载配置 → 前置检查 → 统计文件 → 勘误 → 汇总.
+
+        Returns:
+            含 total、inserted、skipped、error 的统计字典。
+        """
+        # region 步骤1: 加载配置和初始化
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+        # endregion
+
+        # region 步骤2: 检查是否可执行勘误
+        with self.step(2, "检查是否可执行勘误（is_update=1 且 is_deleted=0 的数量须为 0）"):
+            try:
+                with session_scope(cfg.database_path) as session:
+                    pending_count = CFDIInstitutionsRepository(session).count_not_updated_not_deleted()
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询待更新机构数量失败",
+                    context={"database_path": cfg.database_path},
+                    cause=exc,
+                ) from exc
+            if pending_count > 0:
+                self.logger.info(
+                    "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
+                    pending_count,
+                )
+                return self.make_result(0, 0, 1, 0)
+        # endregion
+
+        # region 步骤3: 统计待处理 HTML 文件
+        with self.step(3, "统计待处理 HTML 文件"):
+            html_files = [f for f in Path(cfg.download_dir).glob("*.html") if f.is_file()]
+            total_files = len(html_files)
+            self.logger.info("  文件总数: %d", total_files)
+            if total_files == 0:
+                self.logger.info("  目录下无 HTML 文件，跳过勘误")
+                return self.make_result(0, 0, 1, 0)
+        # endregion
+
+        # region 步骤4: 执行勘误任务
+        with self.step(4, "执行勘误任务"):
+            with self.tqdm_console_guard():
+                renamed, err = ErratumWorker._process_files(cfg, html_files, self.logger)
+            self.logger.info("  勘误完成，重命名=%d，失败=%d", renamed, err)
+        # endregion
+
+        # region 步骤5: 汇总结果
+        with self.step(5, "汇总结果", end_division=False):
+            total = renamed + err
+            self.logger.info("  重命名: %d，失败: %d，合计: %d", renamed, err, total)
+        # endregion
+
+        return self.make_result(total, renamed, 0, err)
+
+    @staticmethod
+    def _process_files(
+        cfg: ErratumConfig,
+        html_files: List[Path],
+        logger: logging.Logger,
+    ) -> Tuple[int, int]:
+        """遍历 HTML 文件，按备案号重命名不一致的文件.
+
+        Args:
+            cfg: 含 download_dir 的勘误配置。
+            html_files: 待处理的 HTML 路径列表。
+            logger: 日志对象。
+
+        Returns:
+            (重命名数, 失败数)。
+        """
+        process_dir = Path(cfg.download_dir)
+        temp_dir = process_dir / ".temp"
+        temp_dir.mkdir(parents=True, exist_ok=True)
+
+        renamed = 0
+        errors = 0
+
+        pbar = create_tqdm(
+            total=len(html_files),
+            desc="  处理文件",
+            unit="个",
+            ncols=120,
+            leave=True,
+            position=0,
+        )
+        try:
+            for f in html_files:
+                try:
+                    html = get_file_content(str(f), encoding="utf-8")
+                    reg_no = get_registration_number_from_html(html)
+                    if not reg_no or f.stem == reg_no:
+                        continue
+                    temp_path = temp_dir / f"{reg_no}.html"
+                    if temp_path.exists():
+                        temp_path.unlink()
+                    logger.info("  重命名文件: %s -> %s.html (备案号: %s)", f.name, reg_no, reg_no)
+                    shutil.move(str(f), str(temp_path))
+                    renamed += 1
+                except (OSError, ValueError) as exc:
+                    errors += 1
+                    logger.debug("  处理失败: %s, %s", f.name, exc)
+                finally:
+                    pbar.update(1)
+        finally:
+            pbar.close()
+
+        for fp in temp_dir.glob("*.html"):
+            dest = process_dir / fp.name
+            try:
+                if dest.exists():
+                    dest.unlink()
+                shutil.move(str(fp), str(dest))
+            except (OSError, ValueError) as exc:
+                errors += 1
+                logger.debug("  剪切回原目录失败: %s -> %s, %s", fp, dest, exc)
+
+        if temp_dir.exists():
+            shutil.rmtree(temp_dir)
+
+        return renamed, errors

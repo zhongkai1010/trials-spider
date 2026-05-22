@@ -1,276 +1,568 @@
-"""NMPA 药品目录 worker run 模块。
+"""中国上市化学药品目录 run 模块。
 
 步骤1: 加载配置和初始化
-步骤2: 打开链接，获取处理的总页数
-步骤3: 根据总页数计算每个任务的处理范围（列表）
-步骤4: 根据任务范围处理列表数据（多线程，调用 task_list）
-步骤5: 获取 cde_chemical_drug 中 is_downloaded=0 的总条数
-步骤6: 根据待详情条数与线程数计算任务处理范围
-步骤7: 根据任务范围保存详情 HTML（多线程，调用 task_download，落盘后 is_downloaded=1）
-步骤8: 读取 save_dir 下 ``*.html`` 总数并打印
-步骤9: 读取 save_dir 中 HTML 解析并写入数据库（task_import_details_from_save_dir）
+步骤2: 获取总页数
+步骤3: 划分列表任务范围
+步骤4: 多线程列表分页抓取
+步骤5: 获取待抓详情条数
+步骤6: 划分详情任务范围
+步骤7: 多线程详情 HTML 下载
+步骤8: save_dir 下 HTML 文件总数
+步骤9: 解析 HTML 写入数据库
 步骤10: 汇总结果
 """
 
 import logging
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from configparser import ConfigParser
-from contextlib import closing
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
-from common.database import SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
-from common.worker import worker_run
-from database.cde_chemical_drug import count_cde_chemical_drug_pending_details
-from utils.config import load_chemical_drug_config
-from utils.page_chemical_drug import get_drug_list_total_pages
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_chemical_drug import CDEChemicalDrugRepository
+from apps.cde.utils.browser import close_browser, restart_browser
+from apps.cde.utils.page_chemical_drug import (
+    close_pages_safely,
+    extract_drug_detail_fields_from_html,
+    fetch_list_page_json,
+    get_drug_list_total_pages,
+    open_detail_batch,
+    records_from_getlist_json,
+)
+from playwright.sync_api import Page, sync_playwright
 
-from .task import task_download, task_list, task_parse
+DETAIL_PAGE_BATCH_SIZE = 10
+LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD = 10
 
+@dataclass
+class ChemicalDrugConfig(BrowserConfig, DatabaseConfig):
+    """[chemical_drug] 中国上市化学药品目录配置，含浏览器与数据库字段。"""
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    target_url: str = ""
+    thread_count: int = 5
+    max_browser_restarts: int = 5
+    max_pages: int = -1
+    save_dir: str = ""
 
-    # region 步骤1: 加载配置和初始化
+class ChemicalDrugWorker(BaseWorker):
+    """中国上市化学药品目录 Worker：列表分页抓取 → 详情 HTML 下载 → 详情解析入库。"""
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        chemical_drug_config = load_chemical_drug_config(config, logger)
-    except Exception as e:
-        logger.error("  加载配置失败: %s", e)
-        return {"ok": False, "inserted": 0, "skipped": 0, "error": 1}
+    SECTION: ClassVar[str] = "chemical_drug"
 
-    target_url = (chemical_drug_config.target_url or "").strip()
-    if not target_url:
-        logger.warning("  target_url 未配置，跳过抓取")
-        return {"ok": True, "inserted": 0, "skipped": 0, "error": 0}
+    def load_config(self) -> Any:
+        """加载 chemical_drug 节点配置。
 
-    save_dir_s = (getattr(chemical_drug_config, "save_dir", "") or "").strip()
-    log_config = load_log_config(config, section)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤2: 打开链接，获取处理的总页数
-
-    logger.info("步骤2: 打开链接，获取处理的总页数")
-    total_pages = get_drug_list_total_pages(chemical_drug_config, target_url, logger=logger)
-    max_pages = int(getattr(chemical_drug_config, "max_pages", -1) or -1)
-    pages_to_process = total_pages if max_pages == -1 else min(max_pages, total_pages)
-    logger.info("  总页数: %d, 实际处理页数: %d", total_pages, pages_to_process)
-    if pages_to_process <= 0:
-        logger.info("  没有需要处理的列表页，本 worker 跳过")
-        logger.info("-" * 60)
-        return {"ok": True, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 根据总页数计算每个任务的处理范围（列表）
-
-    logger.info("步骤3: 根据总页数计算每个任务的处理范围（列表）")
-    thread_count = max(1, int(getattr(chemical_drug_config, "thread_count", 5) or 5))
-    list_ranges: List[Tuple[int, int]] = split_tasks(pages_to_process, thread_count, start_index=1)
-    thread_count = len(list_ranges)
-    logger.info("  线程数: %d, 任务数: %d", thread_count, len(list_ranges))
-    for i, (start_page, end_page) in enumerate(list_ranges, 1):
-        logger.info(
-            "    列表任务 %d: 页码 [%d, %d] (页数: %d)",
-            i,
-            start_page,
-            end_page,
-            end_page - start_page + 1,
+        Returns:
+            ``ChemicalDrugConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "chemical_drug"
+        name = self.config.get(sec, "name", fallback="中国上市化学药品目录")
+        log_filename = self.config.get(sec, "log_filename", fallback="cde_chemical_drug.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=5)
+        target_url = self.config.get(sec, "target_url", fallback="")
+        max_browser_restarts = self.config.getint(sec, "max_browser_restarts", fallback=5)
+        max_pages = self.config.getint(sec, "max_pages", fallback=-1)
+        save_dir = self.config.get(sec, "save_dir", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  目标网址: %s", target_url or "(未配置)")
+        return ChemicalDrugConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+            target_url=target_url,
+            max_browser_restarts=max(1, max_browser_restarts),
+            max_pages=max_pages,
+            save_dir=save_dir,
         )
-    logger.info("-" * 60)
 
-    # endregion
+    def execute(self) -> Dict[str, Any]:
+        """执行化学药品目录采集全流程。
 
-    # region 步骤4: 根据任务范围处理列表数据（多线程）
+        Returns:
+            标准结果 dict。
+        """
+        try:
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
-    logger.info("步骤4: 根据任务范围处理列表数据（多线程）")
-    remove_console_handlers(logger)
-    list_results: List[Dict[str, int]] = []
-    try:
-        with ThreadPoolExecutor(max_workers=thread_count) as executor:
-            futures: List[Future[Dict[str, int]]] = []
-            for i, (start_page, end_page) in enumerate(list_ranges, 1):
-                futures.append(
-                    executor.submit(
-                        task_list,
-                        start_page,
-                        end_page + 1,
-                        i,
-                        chemical_drug_config,
-                        config,
-                        logger,
-                    )
-                )
-            pending = set(futures)
-            while pending:
-                done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
-                for f in done:
-                    try:
-                        r = f.result()
-                        if isinstance(r, dict):
-                            list_results.append(r)
-                    except Exception as ex:
-                        logger.error("  列表线程执行异常: %s", ex, exc_info=True)
-    finally:
-        restore_handlers_from_config(logger, log_config)
-    logger.info("-" * 60)
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行 10 个步骤。"""
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            target_url = self.require_str(cfg.target_url, "target_url")
+            save_dir_s = (cfg.save_dir or "").strip()
 
-    # endregion
+        with self.step(2, "获取总页数"):
+            total_pages = get_drug_list_total_pages(cfg, target_url, logger=self.logger)
+            max_pages = cfg.max_pages
+            pages_to_process = total_pages if max_pages == -1 else min(max_pages, total_pages)
+            self.logger.info("  总页数: %d, 实际处理页数: %d", total_pages, pages_to_process)
+            if pages_to_process <= 0:
+                self.logger.info("  没有需要处理的列表页")
+                return self.empty_result(ok=True)
 
-    # region 步骤5: 获取 cde_chemical_drug 中 is_downloaded=0 的总条数
+        with self.step(3, "划分列表任务范围"):
+            list_ranges = self.split_task_ranges(pages_to_process, cfg.thread_count, start_index=1)
+            thread_count = len(list_ranges)
+            self.logger.info("  线程数: %d, 任务数: %d", thread_count, len(list_ranges))
+            for i, (s, e) in enumerate(list_ranges, 1):
+                self.logger.info("    列表任务 %d: 页码 [%d, %d]", i, s, e)
 
-    logger.info("步骤5: 获取 cde_chemical_drug 中 is_downloaded=0 的总条数")
-    with closing(SQLiteClient(chemical_drug_config.database_path, chemical_drug_config)) as db:
-        pending_detail = count_cde_chemical_drug_pending_details(db)
-    logger.info("  待抓详情条数: %d", pending_detail)
-    logger.info("-" * 60)
+        with self.step(4, "多线程列表分页抓取"):
+            list_results = self._run_list_fetch(cfg, target_url, list_ranges)
 
-    # endregion
+        with self.step(5, "获取待抓详情条数"):
+            pending_detail = self._count_pending_details(cfg)
+            self.logger.info("  待抓详情条数: %d", pending_detail)
 
-    # region 步骤6: 根据待详情条数与线程数计算任务处理范围
+        with self.step(6, "划分详情任务范围"):
+            detail_results: List[Dict[str, int]] = []
+            detail_ranges: List[Tuple[int, int]] = []
+            if pending_detail <= 0:
+                self.logger.info("  无待抓详情，跳过步骤7")
+            else:
+                detail_ranges = self.split_task_ranges(pending_detail, thread_count, start_index=0)
+                self.logger.info("  详情任务数: %d", len(detail_ranges))
+                for i, (s, e) in enumerate(detail_ranges, 1):
+                    self.logger.info("    详情任务 %d: 下标 [%d, %d]", i, s, e)
 
-    logger.info("步骤6: 根据待详情条数与线程数计算任务处理范围")
-    detail_results: List[Dict[str, int]] = []
-    detail_ranges: List[Tuple[int, int]] = []
-    if pending_detail <= 0:
-        logger.info("  无待抓详情，跳过步骤7")
-        logger.info("-" * 60)
-    else:
-        detail_ranges = split_tasks(pending_detail, thread_count, start_index=0)
-        logger.info("  详情任务数: %d", len(detail_ranges))
-        for i, (start_rank, end_rank) in enumerate(detail_ranges, 1):
-            logger.info(
-                "    详情任务 %d: 下标 [%d, %d] (条数: %d)",
-                i,
-                start_rank,
-                end_rank,
-                end_rank - start_rank + 1,
+        with self.step(7, "多线程详情 HTML 下载"):
+            if pending_detail > 0:
+                if not save_dir_s:
+                    self.logger.error("  save_dir 未配置，无法保存详情 HTML")
+                    detail_results = [{"inserted": 0, "skipped": 0, "error": 1}]
+                else:
+                    detail_results = self._run_download_fetch(cfg, target_url, detail_ranges, save_dir_s)
+
+        with self.step(8, "save_dir 下 HTML 文件总数"):
+            if not save_dir_s:
+                html_total = 0
+                self.logger.warning("  save_dir 未配置，HTML 文件数记为 0")
+            else:
+                html_dir = Path(save_dir_s)
+                if not html_dir.is_dir():
+                    html_total = 0
+                    self.logger.warning("  save_dir 不可用（非目录或不存在）: %s", html_dir)
+                else:
+                    html_total = len(list(html_dir.glob("*.html")))
+            self.logger.info("  HTML 文件总数: %d (save_dir=%s)", html_total, save_dir_s or "(未配置)")
+
+        with self.step(9, "解析 HTML 写入数据库"):
+            import_result: Dict[str, int] = {"inserted": 0, "skipped": 0, "error": 0}
+            if save_dir_s and Path(save_dir_s).is_dir():
+                import_result = self._parse_details_from_dir(cfg)
+            else:
+                self.logger.info("  跳过（save_dir 未配置或目录不存在）")
+
+        with self.step(10, "汇总结果", end_division=False):
+            li = sum(int(r.get("inserted", 0)) for r in list_results)
+            ls = sum(int(r.get("skipped", 0)) for r in list_results)
+            le = sum(int(r.get("error", 0)) for r in list_results)
+            d_saved = sum(int(r.get("inserted", 0)) for r in detail_results)
+            dsk = sum(int(r.get("skipped", 0)) for r in detail_results)
+            de = sum(int(r.get("error", 0)) for r in detail_results)
+            ii = int(import_result.get("inserted", 0))
+            isk = int(import_result.get("skipped", 0))
+            ie = int(import_result.get("error", 0))
+            self.logger.info("  列表 — 新增: %d, 跳过: %d, 失败标记: %d", li, ls, le)
+            self.logger.info("  详情 HTML 保存 — 成功文件数: %d, 跳过: %d, 失败标记: %d", d_saved, dsk, de)
+            self.logger.info("  详情入库 — 更新行: %d, 跳过: %d, 失败: %d", ii, isk, ie)
+            self.logger.info(
+                "  合计 — 列表新增+详情入库更新: %d, 跳过: %d, 失败: %d",
+                li + ii,
+                ls + isk + dsk,
+                le + de + ie,
             )
-        logger.info("-" * 60)
 
-    # endregion
+        inserted = li + ii
+        skipped = ls + isk + dsk
+        error = le + de + ie
+        return self.make_result(html_total + li, inserted, skipped, error)
 
-    # region 步骤7: 根据任务范围保存详情 HTML（多线程）
+    def _run_list_fetch(
+        self,
+        cfg: ChemicalDrugConfig,
+        target_url: str,
+        list_ranges: List[Tuple[int, int]],
+    ) -> List[Dict[str, int]]:
+        """在线程池中提交并收集各线程的列表分页抓取结果。"""
+        def _submit(executor, idx, rng):
+            start, end = rng
+            return executor.submit(
+                ChemicalDrugWorker._process_list_range,
+                start,
+                end + 1,
+                idx,
+                cfg,
+                target_url,
+                self.logger,
+            )
 
-    if pending_detail > 0:
-        if not save_dir_s:
-            logger.error("  save_dir 未配置，无法保存详情 HTML，跳过步骤7")
-            detail_results = [{"inserted": 0, "skipped": 0, "error": 1}]
-        else:
-            logger.info("步骤7: 根据任务范围保存详情 HTML（多线程，写入 save_dir）")
-            remove_console_handlers(logger)
-            try:
-                with ThreadPoolExecutor(max_workers=thread_count) as executor:
-                    futures2: List[Future[Dict[str, int]]] = []
-                    for i, (start_rank, end_rank) in enumerate(detail_ranges, 1):
-                        futures2.append(
-                            executor.submit(
-                                task_download,
-                                start_rank,
-                                end_rank,
-                                i,
-                                chemical_drug_config,
-                                config,
-                                logger,
+        return self.run_thread_pool(list_ranges, _submit, len(list_ranges))
+
+    def _run_download_fetch(
+        self,
+        cfg: ChemicalDrugConfig,
+        target_url: str,
+        detail_ranges: List[Tuple[int, int]],
+        save_dir_s: str,
+    ) -> List[Dict[str, int]]:
+        """在线程池中提交并收集各线程的详情 HTML 下载结果。"""
+        def _submit(executor, idx, rng):
+            start, end = rng
+            return executor.submit(
+                ChemicalDrugWorker._process_detail_range,
+                start,
+                end,
+                idx,
+                cfg,
+                target_url,
+                save_dir_s,
+                self.logger,
+            )
+
+        return self.run_thread_pool(detail_ranges, _submit, len(detail_ranges))
+
+    def _count_pending_details(self, cfg: ChemicalDrugConfig) -> int:
+        """查询 cde_chemical_drug 中 is_downloaded=0 的总条数。
+
+        Args:
+            cfg: worker 配置。
+
+        Returns:
+            待抓详情条数。
+        """
+        try:
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                repo = CDEChemicalDrugRepository(session)
+                return repo.count_pending_details()
+        except Exception:
+            raise
+
+    def _parse_details_from_dir(self, cfg: ChemicalDrugConfig) -> Dict[str, int]:
+        """扫描 ``save_dir`` 下 ``*.html``，解析后写入 ``cde_chemical_drug``。
+
+        Args:
+            cfg: worker 配置。
+
+        Returns:
+            ``{"inserted": n, "skipped": n, "error": n}``。
+        """
+        save_dir_s = (cfg.save_dir or "").strip()
+        root = Path(save_dir_s)
+        if not root.is_dir():
+            self.logger.error("  save_dir 不是目录或不存在: %s", root)
+            return {"inserted": 0, "skipped": 0, "error": 1}
+
+        paths = sorted(root.glob("*.html"))
+        if not paths:
+            self.logger.info("  save_dir 下无 *.html 文件，跳过入库")
+            return {"inserted": 0, "skipped": 0, "error": 0}
+
+        inserted, skipped, err = 0, 0, 0
+        try:
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                repo = CDEChemicalDrugRepository(session)
+                for path in paths:
+                    id_code = path.stem.strip()
+                    if not id_code:
+                        err += 1
+                        continue
+                    try:
+                        html = path.read_text(encoding="utf-8")
+                        fields = extract_drug_detail_fields_from_html(html)
+                        u, s = repo.update_detail(id_code, fields)
+                        inserted += u
+                        skipped += s
+                    except Exception as exc:
+                        self.logger.error("  详情入库失败 %s: %s", path.name, exc, exc_info=True)
+                        err += 1
+        except Exception as exc:
+            raise DatabaseError("解析详情入库失败", context={"save_dir": save_dir_s}, cause=exc) from exc
+
+        self.logger.info("  详情 HTML 入库完成: 文件数=%d, 更新=%d, 跳过=%d, 失败=%d", len(paths), inserted, skipped, err)
+        return {"inserted": inserted, "skipped": skipped, "error": err}
+
+
+    @staticmethod
+    def _process_list_range(
+        start_page: int,
+        end_page: int,
+        thread_id: int,
+        cfg: ChemicalDrugConfig,
+        target_url: str,
+        logger: logging.Logger,
+    ) -> Dict[str, int]:
+        """处理列表页码区间 ``[start_page, end_page)``（右开），降序处理。
+
+        Args:
+            start_page: 起始页码（含）。
+            end_page: 结束页码（不含）。
+            thread_id: 线程编号。
+            cfg: worker 配置。
+            target_url: 列表页 URL。
+            logger: 日志器。
+
+        Returns:
+            ``{"inserted": n, "skipped": n, "error": n}``。
+        """
+        timeout_ms = int(getattr(cfg, "page_timeout", 600000) or 600000)
+        max_restarts = max(1, int(getattr(cfg, "max_browser_restarts", 5) or 5))
+
+        page_count = end_page - start_page
+        if page_count <= 0:
+            return {"inserted": 0, "skipped": 0, "error": 0}
+
+        inserted, skipped, err = 0, 0, 0
+        current_page = end_page - 1
+        restart_count = 0
+        browser, context, page = None, None, None
+
+        try:
+            with sync_playwright() as playwright:
+                while current_page >= start_page:
+                    try:
+                        if browser is None:
+                            browser, context, page = restart_browser(
+                                playwright,
+                                cfg,
+                                target_url,
+                                timeout_ms=timeout_ms,
                             )
+                        assert page is not None
+                        data = fetch_list_page_json(page, current_page, timeout_ms)
+
+                        records = records_from_getlist_json(data)
+                        inc, skp = ChemicalDrugWorker._upsert_list_batch(cfg, records, logger)
+                        inserted += inc
+                        skipped += skp
+
+                        if skipped >= LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD:
+                            logger.info(
+                                "  线程 %d 列表: 累计跳过 %d 条（阈值 %d），提前结束降序抓取（当前页 %d）",
+                                thread_id,
+                                skipped,
+                                LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD,
+                                current_page,
+                            )
+                            break
+                        current_page -= 1
+
+                    except Exception as exc:
+                        logger.error(
+                            "  线程 %d 列表第 %d 页异常: %s (重启 %d/%d)",
+                            thread_id,
+                            current_page,
+                            exc,
+                            restart_count + 1,
+                            max_restarts,
+                            exc_info=True,
                         )
-                    pending2 = set(futures2)
-                    while pending2:
-                        done2, pending2 = wait(pending2, timeout=0.1, return_when=FIRST_COMPLETED)
-                        for f in done2:
-                            try:
-                                r2 = f.result()
-                                if isinstance(r2, dict):
-                                    detail_results.append(r2)
-                            except Exception as ex2:
-                                logger.error("  详情线程执行异常: %s", ex2, exc_info=True)
-            finally:
-                restore_handlers_from_config(logger, log_config)
-            logger.info("-" * 60)
+                        close_browser(browser, context)
+                        browser, context, page = None, None, None
+                        restart_count += 1
+                        if restart_count > max_restarts:
+                            logger.error("  线程 %d 重启次数已达上限，放弃", thread_id)
+                            err = 1
+                            break
+        except Exception as exc:
+            logger.error("  线程 %d 列表任务异常: %s", thread_id, exc, exc_info=True)
+            err = 1
+        finally:
+            close_browser(browser, context)
 
-    # endregion
+        return {"inserted": inserted, "skipped": skipped, "error": err}
 
-    # region 步骤8: save_dir 下 HTML 文件总数
+    @staticmethod
+    def _upsert_list_batch(
+        cfg: ChemicalDrugConfig,
+        records: list,
+        logger: logging.Logger,
+    ) -> Tuple[int, int]:
+        """将列表 API records 批量写入 cde_chemical_drug。
 
-    logger.info("步骤8: save_dir 下 HTML 文件总数")
-    if not save_dir_s:
-        html_total = 0
-        logger.warning("  save_dir 未配置，HTML 文件数记为 0")
-    else:
-        html_dir = Path(save_dir_s)
-        if not html_dir.is_dir():
-            html_total = 0
-            logger.warning("  save_dir 不可用（非目录或不存在）: %s", html_dir)
-        else:
-            html_total = len(list(html_dir.glob("*.html")))
-    logger.info("  HTML 文件总数: %d (save_dir=%s)", html_total, save_dir_s or "(未配置)")
-    logger.info("-" * 60)
+        Args:
+            cfg: worker 配置（含 ``database_path``）。
+            records: getList 返回的 record 列表。
+            logger: 日志器。
 
-    # endregion
-
-    # region 步骤9: 读取 save_dir 中 HTML 解析写入数据库
-
-    logger.info("步骤9: 读取 save_dir 中 HTML 并解析写入数据库")
-    import_result: Dict[str, int] = {"inserted": 0, "skipped": 0, "error": 0}
-    if save_dir_s and Path(save_dir_s).is_dir():
-        import_result = task_parse(chemical_drug_config, config, logger)
-    else:
-        logger.info("  跳过步骤9（save_dir 未配置或目录不存在）")
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤10: 汇总结果
-
-    logger.info("步骤10: 汇总结果")
-    li = sum(int(r.get("inserted", 0)) for r in list_results)
-    ls = sum(int(r.get("skipped", 0)) for r in list_results)
-    le = sum(int(r.get("error", 0)) for r in list_results)
-    d_saved = sum(int(r.get("inserted", 0)) for r in detail_results)
-    dsk = sum(int(r.get("skipped", 0)) for r in detail_results)
-    de = sum(int(r.get("error", 0)) for r in detail_results)
-    ii = int(import_result.get("inserted", 0))
-    isk = int(import_result.get("skipped", 0))
-    ie = int(import_result.get("error", 0))
-    logger.info("  列表 — 新增: %d, 跳过: %d, 失败标记: %d", li, ls, le)
-    logger.info("  详情 HTML 保存(步骤7) — 成功文件数: %d, 跳过: %d, 失败标记: %d", d_saved, dsk, de)
-    logger.info("  详情入库(步骤9) — 更新行: %d, 跳过: %d, 失败: %d", ii, isk, ie)
-    logger.info(
-        "  合计 — 列表新增+详情入库更新: %d, 跳过: %d, 失败: %d",
-        li + ii,
-        ls + isk + dsk,
-        le + de + ie,
-    )
-    logger.info("-" * 60)
-
-    inserted = li + ii
-    skipped = ls + isk + dsk
-    error = le + de + ie
-    ok = error == 0 and le == 0 and de == 0 and ie == 0
-
-    # endregion
-
-    return {
-        "ok": ok,
-        "inserted": inserted,
-        "skipped": skipped,
-        "error": error,
-        "list_inserted": li,
-        "list_skipped": ls,
-        "list_error": le,
-        "detail_html_saved": d_saved,
-        "detail_html_skipped": dsk,
-        "detail_html_error": de,
-        "detail_updated": ii,
-        "detail_import_skipped": isk,
-        "detail_import_error": ie,
-    }
+        Returns:
+            ``(written, skipped)``。
+        """
+        if not records:
+            return 0, 0
+        try:
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                repo = CDEChemicalDrugRepository(session)
+                return repo.upsert_list_batch(records)
+        except Exception:
+            raise
 
 
-def run(section: str, config: ConfigParser, logger: Optional[logging.Logger] = None) -> Dict[str, Any]:
-    return worker_run(section, config, run_func=_run, logger=logger)
+    @staticmethod
+    def _process_detail_range(
+        start_rank: int,
+        end_rank: int,
+        thread_id: int,
+        cfg: ChemicalDrugConfig,
+        target_url: str,
+        save_dir_s: str,
+        logger: logging.Logger,
+    ) -> Dict[str, int]:
+        """处理待详情行下标闭区间 ``[start_rank, end_rank]``（含端点）。
+
+        Args:
+            start_rank: 起始下标（含）。
+            end_rank: 结束下标（含）。
+            thread_id: 线程编号。
+            cfg: worker 配置。
+            target_url: 列表页 URL。
+            save_dir_s: 详情 HTML 保存目录路径。
+            logger: 日志器。
+
+        Returns:
+            ``{"inserted": n, "skipped": n, "error": n}``。
+        """
+        timeout_ms = int(getattr(cfg, "page_timeout", 600000) or 600000)
+        max_restarts = max(1, int(getattr(cfg, "max_browser_restarts", 5) or 5))
+        limit = end_rank - start_rank + 1
+        if limit <= 0:
+            return {"inserted": 0, "skipped": 0, "error": 0}
+
+        save_root = Path(save_dir_s)
+        try:
+            save_root.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            logger.error("  线程 %d: 无法创建 save_dir %s: %s", thread_id, save_root, exc)
+            return {"inserted": 0, "skipped": 0, "error": 1}
+
+        try:
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                repo = CDEChemicalDrugRepository(session)
+                id_codes = repo.fetch_pending_id_codes(offset=start_rank, limit=limit)
+        except Exception as exc:
+            logger.error("  线程 %d: 读取待抓详情列表失败: %s", thread_id, exc, exc_info=True)
+            return {"inserted": 0, "skipped": 0, "error": 1}
+
+        if not id_codes:
+            return {"inserted": 0, "skipped": 0, "error": 0}
+
+        saved, skipped, err = 0, 0, 0
+        restart_count = 0
+        browser, context = None, None
+        batch_start = 0
+        reuse_list_page: Optional[Page] = None
+
+        try:
+            with sync_playwright() as playwright:
+                while batch_start < len(id_codes):
+                    chunk = id_codes[batch_start : batch_start + DETAIL_PAGE_BATCH_SIZE]
+                    try:
+                        if browser is None:
+                            browser, context, reuse_list_page = restart_browser(
+                                playwright,
+                                cfg,
+                                target_url,
+                                timeout_ms=timeout_ms,
+                            )
+                        assert context is not None
+
+                        logger.info(
+                            "  线程 %d 详情批: %d 条 (首 id_code=%s)",
+                            thread_id,
+                            len(chunk),
+                            (chunk[0][:20] + "…") if chunk and len(chunk[0]) > 20 else (chunk[0] if chunk else ""),
+                        )
+
+                        pages_batch = open_detail_batch(
+                            context,
+                            chunk,
+                            timeout_ms,
+                            reuse_page=reuse_list_page,
+                        )
+                        reuse_list_page = None
+                        try:
+                            for p, idc in zip(pages_batch, chunk):
+                                try:
+                                    html = p.content()
+                                    out_path = save_root / f"{idc.strip()}.html"
+                                    out_path.write_text(html, encoding="utf-8")
+                                    u, s = ChemicalDrugWorker._mark_downloaded(cfg, idc, logger)
+                                    saved += u
+                                    skipped += s
+                                except OSError as oe:
+                                    logger.error("  线程 %d 写入 %s 失败: %s", thread_id, idc, oe, exc_info=True)
+                                    err += 1
+                        finally:
+                            close_pages_safely(pages_batch)
+
+                        batch_start += len(chunk)
+
+                    except Exception as exc:
+                        logger.error(
+                            "  线程 %d 详情批异常 (offset=%d, 条数=%d): %s (重启 %d/%d)",
+                            thread_id,
+                            batch_start,
+                            len(chunk),
+                            exc,
+                            restart_count + 1,
+                            max_restarts,
+                            exc_info=True,
+                        )
+                        close_browser(browser, context)
+                        browser, context = None, None
+                        reuse_list_page = None
+                        restart_count += 1
+                        if restart_count > max_restarts:
+                            logger.error("  线程 %d 详情重启次数已达上限，放弃", thread_id)
+                            err = 1
+                            break
+        except Exception as exc:
+            logger.error("  线程 %d 详情任务异常: %s", thread_id, exc, exc_info=True)
+            err = 1
+        finally:
+            close_browser(browser, context)
+
+        return {"inserted": saved, "skipped": skipped, "error": err}
+
+    @staticmethod
+    def _mark_downloaded(
+        cfg: ChemicalDrugConfig,
+        id_code: str,
+        logger: logging.Logger,
+    ) -> Tuple[int, int]:
+        """将指定 id_code 的 is_downloaded 标记为 1。
+
+        Args:
+            cfg: worker 配置（含 ``database_path``）。
+            id_code: 药品编码。
+            logger: 日志器。
+
+        Returns:
+            ``(updated, skipped)``。
+        """
+        try:
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                repo = CDEChemicalDrugRepository(session)
+                return repo.mark_downloaded(id_code)
+        except Exception:
+            raise

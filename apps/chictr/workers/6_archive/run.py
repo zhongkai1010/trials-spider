@@ -1,248 +1,297 @@
-"""ChiCTR 文件归档 run 模块。
-
-职责：
-1. 加载配置和初始化
-2. 根据配置读取下载目录所有 html 文件，打印文件总数
-3. 根据配置线程数和文件总数，计算任务分配范围
-4. 开启多线程执行范围任务
-5. 将 ctr_trials_details 全部数据 is_parsed 置为 0
-6. 汇总结果
+"""ChiCTR 文件归档 run 模块.
+步骤1: 加载配置和初始化
+步骤2: 读取下载目录 html 文件
+步骤3: 划分任务范围（无文件时仅重置 is_parsed）
+步骤4: 多线程执行归档
+步骤5: 重置 ctr_trials_details.is_parsed
+步骤6: 汇总结果
 """
-
+from __future__ import annotations
 import logging
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from configparser import ConfigParser
+import shutil
+from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
-from apps.chictr.database.trials_details import reset_all_is_parsed
-from apps.chictr.utils.config import load_archive_config
-from apps.chictr.utils.types import ArchiveConfig
-from common.database import SQLiteClient
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS, ValidationError
 from common.file import get_html_files
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
-from common.worker import worker_run
+from common.tqdm import create_tqdm
+from apps.chictr.utils.file import extract_registration_number
+from databse.base import session_scope
+from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
 
-from .task import task
+@dataclass
+class ArchiveConfig(DatabaseConfig):
+    """[archive] 文件归档配置."""
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    download_dir: str = ""
+    archive_dir: str = ""
+    history_download_dir: str = ""
+    thread_count: Optional[int] = None
 
-# 与 task.task 返回值一致：total_processed/success/error 为 int，error_details 为 List[Dict[str, str]]
-ArchiveTaskResult = Dict[str, Union[int, List[Dict[str, str]]]]
-
-
-def _run(
-    section: str,
-    config: ConfigParser,
-    logger: logging.Logger,
-) -> Dict[str, int | bool]:
-    """ChiCTR 文件归档主流程。"""
-
-    # region 步骤1: 加载配置和初始化
-
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        archive_config = load_archive_config(config, logger)
-    except Exception as e:
-        logger.error("  加载配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    download_dir = Path(archive_config.download_dir or "").resolve()
-    if not download_dir.as_posix().strip():
-        logger.error("  下载目录未配置或为空")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    if not download_dir.exists() or not download_dir.is_dir():
-        logger.error("  下载目录不存在或不是目录: %s", download_dir)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    log_config = load_log_config(config, section)
-    logger.info("  下载目录: %s", download_dir)
-    logger.info("  归档目录: %s", archive_config.archive_dir or "")
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤2: 根据配置读取下载目录所有 html 文件，打印文件总数
-
-    logger.info("步骤2: 根据配置读取下载目录所有 html 文件")
-    raw_files = get_html_files(download_dir)
-    if not raw_files:
-        logger.info("  没有需要归档的 html 文件")
-        logger.info("-" * 60)
-        return _reset_is_parsed_and_return(archive_config, logger, 0, 0, 0)
-
-    file_list: List[Path] = sorted(raw_files, key=lambda p: p.name)
-    total_files = len(file_list)
-    logger.info("  文件总数: %d", total_files)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 根据配置线程数和文件总数，计算任务分配范围
-
-    logger.info("步骤3: 根据线程数和文件总数计算任务分配范围")
-    thread_count = getattr(archive_config, "thread_count", None)
-    if thread_count is None:
-        thread_count = cpu_count() or 1
-        logger.info("  线程数: 自动 = %d", thread_count)
-    else:
-        thread_count = max(1, int(thread_count))
-        logger.info("  线程数: %d", thread_count)
-
-    task_ranges: List[Tuple[int, int]] = split_tasks(total_files, thread_count, start_index=0)
-    logger.info("  任务数: %d", len(task_ranges))
-    logger.info("  任务范围明细（索引闭区间 [start, end]）:")
-    for i, (start_idx, end_idx) in enumerate(task_ranges, 1):
-        logger.info("    任务 %d: [%d, %d] (条数: %d)", i, start_idx, end_idx, end_idx - start_idx + 1)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 开启多线程执行范围任务
-
-    logger.info("步骤4: 开启多线程执行归档任务")
-    remove_console_handlers(logger)
-
-    results: List[ArchiveTaskResult] = []
-    futures: List[Future[ArchiveTaskResult]] = []
-
-    try:
-        with ThreadPoolExecutor(max_workers=thread_count) as executor:
-            for i, (start_idx, end_idx) in enumerate(task_ranges, 1):
-                futures.append(
-                    executor.submit(
-                        task,
-                        start_idx,
-                        end_idx,
-                        i,
-                        archive_config,
-                        logger,
-                        file_list,
-                    )
-                )
-
-            pending = set(futures)
-            while pending:
-                done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
-                for f in done:
-                    try:
-                        res = f.result()
-                        if isinstance(res, dict):
-                            results.append(res)
-                    except Exception as e:
-                        logger.error("  线程执行异常: %s", e, exc_info=True)
-    finally:
-        restore_handlers_from_config(logger, log_config)
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤5: 将 ctr_trials_details 全部数据 is_parsed 置为 0
-
-    logger.info("步骤5: 将 ctr_trials_details 全部记录 is_parsed 置为 0")
-
-    def _int(v: Union[int, List[Dict[str, str]]], default: int = 0) -> int:
-        return int(v) if isinstance(v, int) else default
-
-    total_archived = sum(_int(r.get("success", 0)) for r in results)
-    total_archive_error = sum(_int(r.get("error", 0)) for r in results)
-    total_archive_processed = sum(_int(r.get("total_processed", 0)) for r in results)
-
-    rows_updated = 0
-    db = SQLiteClient(archive_config.database_path, archive_config)
-    try:
-        rows_updated = reset_all_is_parsed(db)
-        logger.info("  已更新 is_parsed=0 的记录数: %d", rows_updated)
-    except Exception as e:
-        logger.error("  更新 is_parsed 失败: %s", e)
-    finally:
-        try:
-            db.close()
-        except Exception:
-            pass
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤6: 汇总结果
-
-    logger.info("步骤6: 汇总结果")
-    logger.info("  归档处理文件数: %d", total_archive_processed)
-    logger.info("  归档成功: %d", total_archived)
-    logger.info("  归档失败: %d", total_archive_error)
-    logger.info("  ctr_trials_details is_parsed 置 0 行数: %d", rows_updated)
-    if total_archive_processed > 0:
-        logger.info(
-            "  归档成功率: %.2f%%",
-            (total_archived / total_archive_processed * 100),
+class ArchiveWorker(BaseWorker):
+    """文件归档 Worker：将下载目录 html 移至 archive_dir 并重置 is_parsed。"""
+    SECTION: ClassVar[str] = "archive"
+    def load_config(self) -> Any:
+        """加载 archive 与 [chictr] 节点配置。
+        Returns:
+            ``ArchiveConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "archive"
+        download_dir = self.config.get("chictr", "download_dir", fallback="")
+        archive_dir = self.config.get("chictr", "archive_dir", fallback="")
+        history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
+        name = self.config.get(sec, "name", fallback="文件归档")
+        log_filename = self.config.get(sec, "log_filename", fallback="chictr_archive.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        raw_tc = self.config.get(sec, "thread_count", fallback="None")
+        if raw_tc is None or str(raw_tc).strip().lower() == "none":
+            thread_count: Optional[int] = None
+        else:
+            thread_count = max(1, int(raw_tc))
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  归档目录: %s", archive_dir)
+            self.logger.info(
+                "  线程数: %s",
+                thread_count if thread_count is not None else "自动",
+            )
+        return ArchiveConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            download_dir=download_dir,
+            archive_dir=archive_dir,
+            history_download_dir=history_download_dir,
+            thread_count=thread_count,
         )
-    all_error_details: List[Dict[str, str]] = []
-    for r in results:
-        details = r.get("error_details") or []
-        if isinstance(details, list):
-            all_error_details.extend(details)
-    if all_error_details:
-        logger.info("  失败明细（文件 / 原因）:")
-        for item in all_error_details[:50]:
-            f = item.get("file", "")
-            reason = item.get("reason", "")
-            logger.info("    %s: %s", f or "(未配置)", reason)
-        if len(all_error_details) > 50:
-            logger.info("    ... 共 %d 条失败记录", len(all_error_details))
-    logger.info("-" * 60)
 
-    # endregion
-
-    return {
-        "ok": total_archive_error == 0,
-        "total": total_archive_processed,
-        "inserted": total_archived,
-        "skipped": 0,
-        "error": total_archive_error,
-    }
-
-
-def _reset_is_parsed_and_return(
-    archive_config: ArchiveConfig,
-    logger: logging.Logger,
-    total_archive_processed: int,
-    total_archived: int,
-    total_archive_error: int,
-) -> Dict[str, int | bool]:
-    """无文件时仅执行步骤5（is_parsed 置 0）并返回结果。"""
-    logger.info("步骤5: 将 ctr_trials_details 全部记录 is_parsed 置为 0")
-    rows_updated = 0
-    db = SQLiteClient(archive_config.database_path, archive_config)
-    try:
-        rows_updated = reset_all_is_parsed(db)
-        logger.info("  已更新 is_parsed=0 的记录数: %d", rows_updated)
-    except Exception as e:
-        logger.error("  更新 is_parsed 失败: %s", e)
-    finally:
+    def execute(self) -> Dict[str, Any]:
+        """执行归档全流程。
+        Returns:
+            标准结果 dict；步骤中止时返回空结果。
+        """
         try:
-            db.close()
-        except Exception:
-            pass
-    logger.info("-" * 60)
-    logger.info("步骤6: 汇总结果")
-    logger.info("  归档处理文件数: %d", total_archive_processed)
-    logger.info("  ctr_trials_details is_parsed 置 0 行数: %d", rows_updated)
-    logger.info("-" * 60)
-    return {
-        "ok": True,
-        "total": total_archive_processed,
-        "inserted": total_archived,
-        "skipped": 0,
-        "error": total_archive_error,
-    }
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
+    def _effective_thread_count(self, cfg: ArchiveConfig) -> int:
+        """解析实际使用的线程数。
+        Args:
+            cfg: 含 thread_count 的归档配置；为 None 时使用 CPU 核数。
+        Returns:
+            至少为 1 的线程数。
+        """
+        if cfg.thread_count is None:
+            return max(1, cpu_count() or 1)
+        return max(1, int(cfg.thread_count))
 
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, int | bool]:
-    """ChiCTR 文件归档 run 入口，供 worker_main_run 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行：加载配置 → 枚举文件 → 分片归档 → 重置 is_parsed → 汇总。
+        Returns:
+            含 total、inserted、error 等键的统计字典。
+        """
+        # region 步骤1: 加载配置并校验下载目录
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            download_dir = Path(self.require_str(cfg.download_dir, "download_dir")).resolve()
+            if not download_dir.is_dir():
+                raise ValidationError(
+                    "下载目录不存在或不是目录",
+                    context={"download_dir": str(download_dir)},
+                )
+            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  归档目录: %s", cfg.archive_dir or "")
+        # endregion
+
+        # region 步骤2: 读取下载目录 html 文件
+        raw_files: Optional[List[Path]] = None
+        file_list: List[Path] = []
+        total_files = 0
+        with self.step(2, "读取下载目录 html 文件"):
+            raw_files = get_html_files(download_dir)
+            if not raw_files:
+                self.logger.info("  没有需要归档的 html 文件")
+            else:
+                file_list = sorted(raw_files, key=lambda p: p.name)
+                total_files = len(file_list)
+                self.logger.info("  文件总数: %d", total_files)
+        # endregion
+        if not raw_files:
+            # region 步骤3: 无文件时仅重置 is_parsed
+            with self.step(3, "重置 ctr_trials_details.is_parsed", end_division=False):
+                rows_updated = self._reset_all_is_parsed(cfg)
+                self.logger.info("  已更新 is_parsed=0 的记录数: %d", rows_updated)
+            # endregion
+            return self.empty_result(ok=True)
+
+        # region 步骤3: 划分任务范围
+        with self.step(3, "划分任务范围"):
+            thread_count = self._effective_thread_count(cfg)
+            task_ranges = self.split_task_ranges(total_files, thread_count, start_index=0)
+            self.logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
+        # endregion
+
+        # region 步骤4: 多线程执行归档
+        with self.step(4, "多线程执行归档"):
+            results = self._run_thread_fetch(cfg, task_ranges, file_list)
+        # endregion
+
+        # region 步骤5: 重置 ctr_trials_details.is_parsed
+        with self.step(5, "重置 ctr_trials_details.is_parsed"):
+            rows_updated = self._reset_all_is_parsed(cfg)
+            self.logger.info("  已更新 is_parsed=0 的记录数: %d", rows_updated)
+        # endregion
+
+        # region 步骤6: 汇总结果
+        with self.step(6, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = sum(int(r.get("total_processed", 0)) for r in results)
+            self.logger.info("  归档处理文件数: %d", total)
+            self.logger.info("  归档成功: %d", agg["inserted"])
+            self.logger.info("  归档失败: %d", agg["error"])
+        # endregion
+        return self.make_result(total, agg["inserted"], 0, agg["error"])
+
+    def _reset_all_is_parsed(self, cfg: ArchiveConfig) -> int:
+        """将全部 ctr_trials_details.is_parsed 置 0。
+        Args:
+            cfg: 含 database_path 的配置。
+        Returns:
+            更新的行数。
+        Raises:
+            DatabaseError: 数据库更新失败时抛出。
+        """
+        try:
+            with session_scope(cfg.database_path) as session:
+                return CTRTrialsDetailsRepository(session).reset_all_is_parsed()
+        except Exception as exc:
+            raise DatabaseError(
+                "重置 is_parsed 失败",
+                context={"database_path": cfg.database_path},
+                cause=exc,
+            ) from exc
+
+    def _run_thread_fetch(
+        self,
+        cfg: ArchiveConfig,
+        task_ranges: List[Tuple[int, int]],
+        file_list: List[Path],
+    ) -> List[Dict[str, int]]:
+        """在线程池中提交各文件索引区间的归档任务。
+        Args:
+            cfg: 归档配置。
+            task_ranges: 各线程负责的 (start, end) 闭区间列表。
+            file_list: 待归档的 html 文件路径列表。
+        Returns:
+            各线程返回的统计字典列表。
+        """
+        def _submit(executor, idx, rng):
+            """向线程池提交单个文件索引区间的归档任务。"""
+            start, end = rng
+            return executor.submit(
+                ArchiveWorker._process_file_range,
+                start,
+                end,
+                idx,
+                cfg,
+                file_list,
+                self.logger,
+                idx - 1,
+            )
+
+        return self.run_thread_pool(
+            task_ranges, _submit, self._effective_thread_count(cfg)
+        )
+
+    @staticmethod
+    def _process_file_range(
+        start_index: int,
+        end_index: int,
+        thread_id: int,
+        cfg: ArchiveConfig,
+        file_list: List[Path],
+        logger: logging.Logger,
+        position: int = 0,
+    ) -> Dict[str, int]:
+        """按索引闭区间迁移 file_list 中的 html 到 archive_dir/登记号/。
+        Args:
+            start_index: 区间起始文件索引（含）。
+            end_index: 区间结束文件索引（含）。
+            thread_id: 线程编号。
+            cfg: 含 archive_dir 的归档配置。
+            file_list: 待迁移的 html 文件路径列表。
+            logger: 用于记录单文件迁移失败的日志器。
+            position: tqdm 纵向位置偏移。
+        Returns:
+            total_processed、inserted（成功）、error 等计数。
+        """
+        total_processed = 0
+        success = 0
+        error = 0
+        if start_index > end_index or start_index >= len(file_list):
+            return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+        # region 1. 初始化进度条与归档目录
+        end_clamped = min(end_index, len(file_list) - 1)
+        slice_count = end_clamped - start_index + 1
+        pbar = create_tqdm(
+            total=slice_count,
+            desc=f"{cfg.name}[{start_index}-{end_clamped}]",
+            unit="文件",
+            position=position,
+        )
+        archive_dir = Path(cfg.archive_dir or "").resolve()
+        if not archive_dir.as_posix().strip():
+            logger.warning("  线程 %d 归档目录未配置", thread_id)
+            pbar.close()
+            return {
+                "total_processed": slice_count,
+                "inserted": 0,
+                "skipped": 0,
+                "error": slice_count,
+            }
+        # endregion
+
+        # region 2. 逐文件提取登记号并迁移到归档目录
+        try:
+            for i in range(start_index, end_clamped + 1):
+                if i >= len(file_list):
+                    break
+                total_processed += 1
+                file_path = file_list[i]
+                filename = file_path.name
+                regno = extract_registration_number(filename)
+                if not regno:
+                    error += 1
+                    pbar.update(1)
+                    continue
+                target_dir = archive_dir / regno
+                target_path = target_dir / filename
+                try:
+                    target_dir.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(file_path), str(target_path))
+                    success += 1
+                    pbar.set_postfix(regno=regno[:20])
+                except (OSError, shutil.Error) as exc:
+                    logger.warning("  线程 %d 迁移失败 %s: %s", thread_id, filename, exc)
+                    error += 1
+                pbar.update(1)
+        finally:
+            pbar.close()
+        # endregion
+        return {
+            "total_processed": total_processed,
+            "inserted": success,
+            "skipped": 0,
+            "error": error,
+        }

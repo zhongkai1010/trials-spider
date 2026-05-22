@@ -14,7 +14,7 @@
 
 - ``init_db`` — 初始化引擎（从配置文件读取数据库路径）
 
-- ``create_tables`` — 创建所有表
+- ``create_tables`` — 按数据库文件仅创建对应 models 模块中的表
 
 - ``dispose_engine`` — 关闭引擎并释放连接池
 
@@ -77,11 +77,12 @@ import configparser
 import logging
 import os
 from pathlib import Path
-from typing import Optional
+from contextlib import contextmanager
+from typing import Generator, Optional, Sequence
 
 from sqlalchemy import create_engine
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,8 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _DEFAULT_DB_PATH: str = ""
+
+_BOUND_MODULES: Optional[tuple[str, ...]] = None
 
 _ECHO_SQL: bool = os.getenv("SQLALCHEMY_ECHO", "0").lower() in ("1", "true", "yes")
 
@@ -107,9 +110,9 @@ engine = None
 
 async_engine = None
 
-SessionLocal = None
+SessionLocal: Optional[sessionmaker[Session]] = None
 
-AsyncSessionLocal = None
+AsyncSessionLocal: Optional[async_sessionmaker[AsyncSession]] = None
 
 
 class Base(DeclarativeBase):
@@ -164,7 +167,7 @@ def init_db(
 
     """
 
-    global engine, async_engine, SessionLocal, AsyncSessionLocal, _DEFAULT_DB_PATH
+    global engine, async_engine, SessionLocal, AsyncSessionLocal, _DEFAULT_DB_PATH, _BOUND_MODULES
 
     # 1. 确定数据库路径
 
@@ -182,6 +185,16 @@ def init_db(
         db_path = ":memory:"
 
     _DEFAULT_DB_PATH = db_path
+
+    _BOUND_MODULES = None
+    if db_path and db_path != ":memory:":
+        try:
+            from databse.model_registry import resolve_modules_for_db_path
+
+            _BOUND_MODULES = resolve_modules_for_db_path(db_path)
+            logger.debug("数据库 %s 绑定模型模块: %s", Path(db_path).name, _BOUND_MODULES)
+        except ValueError as exc:
+            logger.warning("%s", exc)
 
     echo = _ECHO_SQL if echo is None else echo
 
@@ -204,15 +217,101 @@ def init_db(
     logger.info("SQLAlchemy 引擎已初始化: %s", sync_url)
 
 
-def create_tables() -> None:
-    """基于所有已导入的 ``Base`` 子类创建表。"""
+def get_session_local() -> sessionmaker[Session]:
+    """返回已初始化的同步会话工厂（须先调用 ``init_db()``）。
 
+    Returns:
+        绑定当前引擎的 ``sessionmaker``，可用于 ``with get_session_local()() as session:``。
+
+    Raises:
+        RuntimeError: 尚未调用 ``init_db()`` 时。
+    """
+    if SessionLocal is None:
+        raise RuntimeError("请先调用 init_db() 初始化引擎")
+    return SessionLocal
+
+
+@contextmanager
+def session_scope(db_path: str) -> Generator[Session, None, None]:
+    """为独立数据库路径创建临时会话（不修改全局 ``init_db`` 状态）。
+
+    适用于 CDE/CTR/CFDI 等外部库路径，以及多线程中按路径隔离访问。
+
+    Args:
+        db_path: SQLite 数据库文件路径。
+
+    Yields:
+        绑定该路径的 SQLAlchemy ``Session``。
+    """
+    if not (db_path or "").strip():
+        raise ValueError("db_path 不能为空")
+
+    sync_url = _make_sqlite_url(db_path.strip(), async_mode=False)
+    local_engine = create_engine(
+        sync_url,
+        echo=_ECHO_SQL,
+        connect_args={"check_same_thread": False},
+    )
+    local_session = sessionmaker(autocommit=False, autoflush=False, bind=local_engine)
+    session = local_session()
+    try:
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+        local_engine.dispose()
+
+
+def create_tables(
+    db_path: Optional[str] = None,
+    modules: Optional[Sequence[str]] = None,
+) -> None:
+    """按数据库文件或 models 子模块创建表（非全库全表）。
+
+    默认使用 ``init_db`` 时绑定的路径与模块；也可显式传入 ``db_path`` / ``modules``。
+
+    Args:
+        db_path: SQLite 路径；默认取 ``init_db`` 时的路径。
+        modules: ``databse.models`` 子模块名，如 ``("region",)``；默认由 ``db_path`` 推断。
+
+    Raises:
+        RuntimeError: 未调用 ``init_db``。
+        ValueError: 无法推断模块且未显式指定 ``modules``。
+    """
     if engine is None:
         raise RuntimeError("请先调用 init_db() 初始化引擎")
 
-    Base.metadata.create_all(bind=engine)
+    from databse.model_registry import get_tables_for_modules, resolve_modules_for_db_path
 
-    logger.info("所有表已创建/验证完成")
+    path = (db_path or _DEFAULT_DB_PATH or "").strip()
+
+    if modules is not None:
+        module_names = tuple(modules)
+    elif _BOUND_MODULES is not None and db_path is None:
+        module_names = _BOUND_MODULES
+    elif path and path != ":memory:":
+        module_names = resolve_modules_for_db_path(path)
+    else:
+        raise ValueError(
+            "无法确定要创建的表：请先 init_db(有效 db_path)，"
+            "或对 create_tables(modules=('region',)) 显式指定 models 子模块。"
+        )
+
+    tables = get_tables_for_modules(module_names)
+    table_names = [t.name for t in tables]
+
+    Base.metadata.create_all(bind=engine, tables=tables)
+
+    logger.info(
+        "表已创建/验证完成（库=%s，模块=%s，共 %d 张: %s）",
+        Path(path).name if path else "?",
+        ",".join(module_names),
+        len(table_names),
+        ", ".join(table_names),
+    )
 
 
 def dispose_engine() -> None:

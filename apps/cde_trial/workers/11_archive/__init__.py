@@ -1,8 +1,5 @@
-"""CDE 数据归档 worker 包
+"""archive worker package."""
 
-提供 run 供 main.py 调用；单独运行请执行 workers.archive.main。
-"""
+from .run import ArchiveWorker, ArchiveConfig
 
-from .run import run
-
-__all__ = ["run"]
+__all__ = ["ArchiveWorker", "ArchiveConfig"]

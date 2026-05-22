@@ -1,168 +1,298 @@
-"""中文研究者名称匹配 run 模块。"""
+"""中文研究者名称匹配 run 模块."""
 
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from configparser import ConfigParser
-from typing import Dict, Optional
+import threading
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List, Set, Tuple
 
-from common.database import SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
-from common.worker import worker_run
-from database.trials_investigator_names import count_trials_investigator_names
-from database.trials_standard_investigators import fetch_all_for_institution_name_sync
-from utils.config import load_cn_match_config
-
-from .task import task
+from databse.base import session_scope
+from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from databse.repositories.trials_standard_investigators import TrialsStandardInvestigatorsRepository
 
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, int | bool]:
-    """中文研究者名称匹配主流程。"""
+@dataclass
+class CnMatchConfig(DatabaseConfig):
+    """[cn_match] 中文研究者名称匹配配置."""
 
-    # region 步骤1: 加载配置和初始化
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 20
 
-    logger.info("步骤1: 加载配置和初始化")
-    worker_config = load_cn_match_config(config, logger)
-    thread_count = max(1, config.getint(section, "thread_count", fallback=20))
-    logger.info("  任务名称: %s", worker_config.name)
-    logger.info("  并发线程数: %d", thread_count)
-    logger.info("  主库路径: %s", worker_config.database_path)
-    logger.info("-" * 60)
 
-    # endregion
+class CnMatchWorker(BaseWorker):
+    """中文研究者名称匹配 Worker。"""
 
-    # region 步骤2: 读取 trials_standard_investigators 全量标准数据
+    SECTION: ClassVar[str] = "cn_match"
 
-    logger.info("步骤2: 读取 trials_standard_investigators 全量标准数据")
-    db_step2 = SQLiteClient(worker_config.database_path, worker_config)
-    standard_rows: list[dict] = []
-    try:
-        standard_rows = fetch_all_for_institution_name_sync(db_step2)
-        logger.info("  标准研究者记录数: %d", len(standard_rows))
-    finally:
-        db_step2.close()
-    logger.info("-" * 60)
+    def load_config(self) -> Any:
+        """加载 cn_match 节点配置。
 
-    # endregion
+        Returns:
+            解析后的 CnMatchConfig 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "cn_match"
+        name = self.config.get(sec, "name", fallback="中文研究者名称匹配")
+        log_filename = self.config.get(sec, "log_filename", fallback="investigator.cn_match.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+        return CnMatchConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+        )
 
-    # region 步骤3: 查询 trials_investigator_names 待处理总数
+    def execute(self) -> Dict[str, Any]:
+        """执行中文研究者名称匹配全流程。
 
-    logger.info("步骤3: 查询 trials_investigator_names 待处理总数")
-    db_step3 = SQLiteClient(worker_config.database_path, worker_config)
-    try:
-        total = count_trials_investigator_names(db_step3)
-        logger.info("  需处理记录数: %d", total)
-    finally:
-        db_step3.close()
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 划分任务范围
-
-    logger.info("步骤4: 根据线程数和处理条数划分任务范围")
-    ranges = split_tasks(total, thread_count, start_index=0)
-    logger.info("  切片数量: %d", len(ranges))
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤5: 多线程处理
-
-    logger.info("步骤5: 开启多线程池按任务范围处理")
-    processed = 0
-    inserted = 0
-    updated = 0
-    skipped = 0
-    error = 0
-    if ranges:
-        log_config = load_log_config(config, section)
-        remove_console_handlers(logger)
-        pbar_list = []
-        for idx, (start, end) in enumerate(ranges):
-            pbar_list.append(
-                create_tqdm(
-                    total=(end - start + 1),
-                    desc=f"[{config.get(section, 'name')}] 线程{idx + 1}({start}-{end})",
-                    unit="条",
-                    ncols=120,
-                    leave=True,
-                    position=idx,
-                )
-            )
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
+        """
         try:
-            with ThreadPoolExecutor(max_workers=thread_count) as executor:
-                futures = {
-                    executor.submit(
-                        task,
-                        worker_config=worker_config,
-                        start=start,
-                        end=end,
-                        standard_rows=standard_rows,
-                        logger=logger,
-                        pbar=pbar_list[idx],
-                    ): (start, end)
-                    for idx, (start, end) in enumerate(ranges)
-                }
-                for future in as_completed(futures):
-                    start, end = futures[future]
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        """预加载标准研究者、构建二元键索引并多线程匹配 is_manual。
+
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典。
+        """
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            database_path = self.require_str(cfg.database_path, "database_path")
+
+        with self.step(2, "读取 trials_standard_investigators 全量标准数据"):
+            try:
+                with session_scope(database_path) as session:
+                    standard_rows = TrialsStandardInvestigatorsRepository(
+                        session
+                    ).fetch_all_for_institution_name_sync()
+            except Exception as exc:
+                raise DatabaseError(
+                    "读取标准研究者数据失败",
+                    context={"database_path": database_path},
+                    cause=exc,
+                ) from exc
+            pair_index = CnMatchWorker._build_cn_match_pair_index(standard_rows)
+            self.logger.info("  标准研究者记录数: %d", len(standard_rows))
+            self.logger.info("  匹配键对数: %d", len(pair_index))
+
+        with self.step(3, "查询 trials_investigator_names 待处理总数"):
+            try:
+                with session_scope(database_path) as session:
+                    total_rows = TrialsInvestigatorNamesRepository(session).count_all_names()
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询研究者名称记录总数失败",
+                    context={"database_path": database_path},
+                    cause=exc,
+                ) from exc
+            self.logger.info("  需处理记录数: %d", total_rows)
+            if total_rows <= 0:
+                # 无待处理记录则提前返回
+                return self.empty_result(ok=True)
+
+        with self.step(4, "划分任务范围"):
+            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
+            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+
+        with self.step(5, "多线程按任务范围处理"):
+            results = self._run_thread_fetch(cfg, task_ranges, pair_index)
+
+        with self.step(6, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["skipped"] + agg["error"]
+
+        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
+
+    def _run_thread_fetch(
+        self,
+        cfg: CnMatchConfig,
+        task_ranges: List[Tuple[int, int]],
+        pair_index: Set[Tuple[str, str]],
+    ) -> List[Dict[str, int]]:
+        """在线程池中按任务范围并发执行中文匹配。
+
+        Args:
+            cfg: worker 配置。
+            task_ranges: 各线程负责的 ``(start_idx, end_idx)`` 闭区间列表。
+            pair_index: 标准研究者 ``(clean_name, institution_clean_name)`` 键集合。
+
+        Returns:
+            各线程 ``_process_range`` 返回的统计字典列表。
+        """
+        pbar_lock = threading.Lock()
+
+        def _submit(executor, idx, rng):
+            """向线程池提交单个区间的处理任务。
+
+            Args:
+                executor: ``ThreadPoolExecutor`` 实例。
+                idx: 任务序号（从 1 开始）。
+                rng: ``(start_idx, end_idx)`` 闭区间。
+
+            Returns:
+                ``executor.submit`` 返回的 Future。
+            """
+            start, end = rng
+            return executor.submit(
+                CnMatchWorker._process_range,
+                start,
+                end,
+                idx,
+                cfg,
+                pair_index,
+                self.logger,
+                idx - 1,
+                self.worker_name,
+                pbar_lock,
+            )
+
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+
+    @staticmethod
+    def _build_cn_match_pair_index(
+        standard_rows: List[Dict[str, Any]],
+    ) -> Set[Tuple[str, str]]:
+        """构建标准研究者匹配键集合 ``(clean_name, institution_clean_name)``。
+
+        Args:
+            standard_rows: ``trials_standard_investigators`` 全量记录。
+
+        Returns:
+            去重后的二元键集合；任一字段为空则跳过该行。
+        """
+        pairs: Set[Tuple[str, str]] = set()
+        for row in standard_rows or []:
+            clean_name = str(row.get("clean_name") or "").strip()
+            institution_clean_name = str(row.get("institution_clean_name") or "").strip()
+            # 二元键均需非空
+            if not clean_name or not institution_clean_name:
+                continue
+            pairs.add((clean_name, institution_clean_name))
+        return pairs
+
+    @staticmethod
+    def _process_range(
+        start_idx: int,
+        end_idx: int,
+        thread_id: int,
+        cfg: CnMatchConfig,
+        pair_index: Set[Tuple[str, str]],
+        logger: logging.Logger,
+        position: int = 0,
+        worker_name: str = "中文匹配",
+        pbar_lock: threading.Lock | None = None,
+    ) -> Dict[str, int]:
+        """处理指定区间：按 ``(clean_name, institution_clean_name)`` 命中标准键则更新 is_manual。
+
+        Args:
+            start_idx: 区间起始行索引（含）。
+            end_idx: 区间结束行索引（含）。
+            thread_id: 线程编号（用于日志与进度条描述）。
+            cfg: worker 配置。
+            pair_index: 标准研究者二元键集合。
+            logger: 子线程日志记录器。
+            position: tqdm 纵向位置；默认 0。
+            worker_name: 进度条前缀名称。
+            pbar_lock: 多线程共享的 tqdm 锁；为 None 时新建锁。
+
+        Returns:
+            含 inserted、skipped、error 计数的统计字典。
+        """
+        # region 1. 初始化进度条与统计
+        _lock = pbar_lock if pbar_lock is not None else threading.Lock()
+        stats = {"inserted": 0, "skipped": 0, "error": 0}
+        limit = end_idx - start_idx + 1
+        pbar = create_tqdm(
+            total=limit,
+            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            unit="条",
+            position=position,
+            leave=True,
+        )
+        # endregion
+
+        # region 2. 拉取记录并逐条匹配标准键
+        try:
+            with session_scope(cfg.database_path) as session:
+                repo = TrialsInvestigatorNamesRepository(session)
+                rows = repo.fetch_for_cn_match_range(offset=start_idx, limit=limit)
+                for row in rows or []:
                     try:
-                        result = future.result()
-                        processed += int(result.get("total", 0))
-                        inserted += int(result.get("inserted", 0))
-                        updated += int(result.get("updated", 0))
-                        skipped += int(result.get("skipped", 0))
-                        error += int(result.get("error", 0))
-                        logger.info(
-                            "  切片[%d-%d] 完成: total=%d, inserted=%d, updated=%d, skipped=%d, error=%d",
-                            start,
-                            end,
-                            int(result.get("total", 0)),
-                            int(result.get("inserted", 0)),
-                            int(result.get("updated", 0)),
-                            int(result.get("skipped", 0)),
-                            int(result.get("error", 0)),
+                        raw_id = row.get("id")
+                        if raw_id is None:
+                            # 缺少 id 则跳过
+                            stats["skipped"] += 1
+                            with _lock:
+                                pbar.update(1)
+                            continue
+                        row_id = int(raw_id)
+
+                        if int(row.get("is_manual") or 0) == 1:
+                            # 已人工标记则跳过
+                            stats["skipped"] += 1
+                            with _lock:
+                                pbar.update(1)
+                            continue
+
+                        clean_name = str(row.get("clean_name") or "").strip()
+                        institution_clean_name = str(row.get("institution_clean_name") or "").strip()
+                        if not clean_name or not institution_clean_name:
+                            # 匹配依赖二元键均非空
+                            stats["skipped"] += 1
+                            with _lock:
+                                pbar.update(1)
+                            continue
+                        if (clean_name, institution_clean_name) not in pair_index:
+                            # 未命中标准研究者键则跳过
+                            stats["skipped"] += 1
+                            with _lock:
+                                pbar.update(1)
+                            continue
+
+                        # 命中标准键则标记 is_manual=1
+                        if repo.update_is_manual_by_id(row_id=row_id, is_manual=1):
+                            stats["inserted"] += 1
+                        else:
+                            stats["skipped"] += 1
+                    except (TypeError, ValueError):
+                        stats["error"] += 1
+                    except Exception as exc:
+                        stats["error"] += 1
+                        logger.error(
+                            "  中文匹配处理失败 id=%s: %s",
+                            row.get("id"),
+                            exc,
+                            exc_info=True,
                         )
-                    except Exception as e:  # noqa: BLE001
-                        error += 1
-                        logger.error("  切片[%d-%d] 执行失败: %s", start, end, e, exc_info=True)
+                    with _lock:
+                        pbar.update(1)
+        except Exception as exc:
+            logger.error(
+                "  中文匹配子线程处理失败: start=%d end=%d, error=%s",
+                start_idx,
+                end_idx,
+                exc,
+                exc_info=True,
+            )
+            stats["error"] += 1
         finally:
-            for pbar in pbar_list:
+            with _lock:
                 pbar.close()
-            log_config.clear_all = False
-            restore_handlers_from_config(logger, log_config)
-    logger.info("-" * 60)
+        # endregion
 
-    # endregion
-
-    # region 步骤6: 汇总结果
-
-    logger.info("步骤6: 汇总结果")
-    logger.info("  总处理条数: %d", processed)
-    logger.info("  插入条数: %d", inserted)
-    logger.info("  更新条数: %d", updated)
-    logger.info("  跳过条数: %d", skipped)
-    logger.info("  错误条数: %d", error)
-
-    # endregion
-
-    return {
-        "ok": error == 0,
-        "total": processed,
-        "inserted": inserted,
-        "updated": updated,
-        "skipped": skipped,
-        "error": error,
-    }
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, int | bool]:
-    """中文研究者名称匹配 run 入口。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+        return stats

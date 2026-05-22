@@ -1,5 +1,5 @@
-"""ChiCTR 详情页解析 worker 包. 提供 run 供 main 调用; 单独运行请执行 workers.parser.main."""
+"""ChiCTR 详情页解析 worker 包."""
 
-from .run import run
+from .run import ParserConfig, ParserWorker
 
-__all__ = ["run"]
+__all__ = ["ParserWorker", "ParserConfig"]

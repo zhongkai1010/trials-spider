@@ -1,233 +1,177 @@
-"""NMPA 共性问题公示 run 模块。
+"""共性问题公示 run 模块。
 
 步骤1: 加载配置和初始化
-步骤2: 打开链接，读取 ul.layui-tab-title 标签内容
-步骤3: 点击「受理共性问题」，点击前监听 getCommonQuestionList，分页写入 cde_problem
-步骤4: 点击「常见一般性技术问题」，监听接口，分页写入 cde_problem
-步骤5: 点击「化学仿制药共性问题」，监听接口，分页写入 cde_problem
+步骤2: 打开浏览器并读取 layui-tab-title 标签
+步骤3: 处理「受理共性问题」tab
+步骤4: 处理「常见一般性技术问题」tab
+步骤5: 处理「化学仿制药共性问题」tab
 步骤6: 汇总结果
-
-数据库由 main 中 run_with_database 初始化。
 """
 
 import logging
-from contextlib import closing
-from configparser import ConfigParser
-from typing import Any, Dict, Optional
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.database import SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.tqdm import create_tqdm
-from common.worker import worker_run
 from playwright.sync_api import sync_playwright
-from utils.browser import close_browser, restart_browser
-from utils.config import load_problem_config
-from utils.page_accept import content_id_from_url
-from utils.page_problem import (
+
+from apps.cde.utils.browser import close_browser, restart_browser
+from apps.cde.utils.page_accept import content_id_from_url
+from apps.cde.utils.page_problem import (
     cap_problem_pages,
+    click_problem_laypage_confirm,
     click_problem_tab_listen,
+    fill_problem_page_input,
     pages_from_common_question_response,
     read_layui_tab_title_labels,
+    records_from_common_question_response,
 )
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import STEP_ABORT_EXCEPTIONS
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_problem import CDEProblemRepository
 
-from .task import (
-    PROBLEM_TAB_ACCEPTANCE,
-    PROBLEM_TAB_CHEMICAL,
-    PROBLEM_TAB_GENERAL,
-    PROBLEM_TYPE_ACCEPTANCE,
-    PROBLEM_TYPE_CHEMICAL,
-    PROBLEM_TYPE_GENERAL,
-    task_process_tab_after_click,
-)
+PROBLEM_TAB_ACCEPTANCE = "受理共性问题"
+PROBLEM_TAB_GENERAL = "常见一般性技术问题"
+PROBLEM_TAB_CHEMICAL = "化学仿制药共性问题"
 
+PROBLEM_TYPE_ACCEPTANCE = PROBLEM_TAB_ACCEPTANCE
+PROBLEM_TYPE_GENERAL = PROBLEM_TAB_GENERAL
+PROBLEM_TYPE_CHEMICAL = PROBLEM_TAB_CHEMICAL
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """共性问题抓取主流程。"""
+_TAB_STEPS = [
+    ("受理共性问题", PROBLEM_TYPE_ACCEPTANCE, PROBLEM_TAB_ACCEPTANCE),
+    ("常见一般性技术问题", PROBLEM_TYPE_GENERAL, PROBLEM_TAB_GENERAL),
+    ("化学仿制药共性问题", PROBLEM_TYPE_CHEMICAL, PROBLEM_TAB_CHEMICAL),
+]
 
-    # region 步骤1: 加载配置和初始化
+@dataclass
+class ProblemConfig(BrowserConfig, DatabaseConfig):
+    """[problem] 共性问题公示配置，含浏览器与数据库字段。"""
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        worker_config = load_problem_config(config, logger)
-    except Exception as exc:
-        logger.error("  加载配置失败: %s", exc)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 1}
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    target_url: str = ""
+    thread_count: int = 5
+    max_browser_restarts: int = 5
+    max_pages: int = -1
 
-    target_url = (worker_config.target_url or "").strip()
-    if not target_url:
-        logger.warning("  target_url 未配置，跳过抓取")
-        return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+class ProblemWorker(BaseWorker):
+    """共性问题公示 Worker：单浏览器依次切换 tab、逐页抓取并写入 cde_problem 表。"""
 
-    content_id = content_id_from_url(target_url)
-    if not content_id:
-        logger.warning("  无法解析 content_id")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 1}
+    SECTION: ClassVar[str] = "problem"
 
-    timeout_ms = int(getattr(worker_config, "page_timeout", 600000) or 600000)
-    max_pages = int(getattr(worker_config, "max_pages", -1) or -1)
-    max_attempts = max(1, int(getattr(worker_config, "max_browser_restarts", 5) or 5))
+    def load_config(self) -> Any:
+        """加载 problem 节点配置。
 
-    log_config = load_log_config(config, section)
-    logger.info("-" * 60)
+        Returns:
+            ``ProblemConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "problem"
+        name = self.config.get(sec, "name", fallback="采集共性问题公示")
+        log_filename = self.config.get(sec, "log_filename", fallback="cde_problem.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=5)
+        target_url = self.config.get(sec, "target_url", fallback="")
+        max_browser_restarts = self.config.getint(sec, "max_browser_restarts", fallback=5)
+        max_pages = self.config.getint(sec, "max_pages", fallback=-1)
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  目标网址: %s", target_url or "(未配置)")
+        return ProblemConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+            target_url=target_url,
+            max_browser_restarts=max(1, max_browser_restarts),
+            max_pages=max_pages,
+        )
 
-    # endregion
+    def execute(self) -> Dict[str, Any]:
+        """执行共性问题公示采集全流程。
 
-    inserted, skipped, err = 0, 0, 0
+        Returns:
+            标准结果 dict。
+        """
+        try:
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
-    remove_console_handlers(logger)
-    try:
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行：加载配置 → 读取标签 → 处理各 tab → 汇总。"""
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            target_url = self.require_str(cfg.target_url, "target_url")
+            content_id = content_id_from_url(target_url)
+            if not content_id:
+                self.logger.warning("  无法解析 content_id")
+                return self.empty_result(error=1)
+            timeout_ms = int(getattr(cfg, "page_timeout", 600000) or 600000)
+            max_pages = cfg.max_pages
+            max_attempts = max(1, cfg.max_browser_restarts)
+
+        inserted, skipped, err = 0, 0, 0
+
         for attempt in range(1, max_attempts + 1):
             browser, context, page = None, None, None
             run_inserted, run_skipped = 0, 0
             try:
                 with sync_playwright() as playwright:
-                    with closing(SQLiteClient(worker_config.database_path, worker_config)) as db:
-                        browser, context, page = restart_browser(
-                            playwright,
-                            worker_config,
-                            target_url,
-                            timeout_ms=timeout_ms,
-                        )
-                        assert page is not None
-                        page_for_tabs = page
-                        content = page_for_tabs.locator(f"#{content_id}")
-                        content.wait_for(state="attached", timeout=10000)
+                    browser, context, page = restart_browser(
+                        playwright,
+                        cfg,
+                        target_url,
+                        timeout_ms=timeout_ms,
+                    )
+                    assert page is not None
+                    content = page.locator(f"#{content_id}")
+                    content.wait_for(state="attached", timeout=10000)
 
-                        def run_tab_step(
-                            step_label: str,
-                            tab_title: str,
-                            problem_type: str,
-                            tab_json: Dict[str, Any],
-                        ) -> tuple[int, int]:
-                            """根据首次监听 JSON 的分页总数创建进度条，再分页写库。"""
-                            raw_pages = pages_from_common_question_response(tab_json)
-                            pages = cap_problem_pages(raw_pages, max_pages)
-                            logger.info(
-                                "  接口总页数 pages=%d，本次处理 %d 页（max_pages=%d）",
-                                raw_pages,
-                                pages,
-                                max_pages,
-                            )
-                            pbar = None
-                            if pages > 0:
-                                pbar = create_tqdm(
-                                    total=pages,
-                                    desc=f"{step_label}「{tab_title}」",
-                                    unit="页",
-                                    position=0,
-                                    leave=True,
-                                )
-                            try:
-                                return task_process_tab_after_click(
-                                    content,
-                                    page_for_tabs,
-                                    db,
-                                    tab_click_json=tab_json,
-                                    problem_type=problem_type,
-                                    max_pages=max_pages,
-                                    timeout_ms=timeout_ms,
-                                    logger=logger,
-                                    step_name=step_label,
-                                    tab_title=tab_title,
-                                    pbar=pbar,
-                                )
-                            finally:
-                                if pbar is not None:
-                                    pbar.close()
-
-                        # region 步骤2: 读取 layui-tab-title
-
-                        logger.info("步骤2: 打开链接，获取 ul.layui-tab-title 标签内容")
+                    with self.step(2, "读取 layui-tab-title 标签"):
                         tab_labels = read_layui_tab_title_labels(content)
-                        logger.info(
+                        self.logger.info(
                             "  layui-tab-title 共 %d 项: %s",
                             len(tab_labels),
                             " | ".join(tab_labels),
                         )
-                        logger.info("-" * 60)
 
-                        # endregion
-
-                        # region 步骤3: 受理共性问题
-
-                        logger.info(
-                            "步骤3: 点击「%s」，点击前监听 getCommonQuestionList，分页写入 cde_problem",
-                            PROBLEM_TAB_ACCEPTANCE,
-                        )
-                        tab_json = click_problem_tab_listen(
-                            content,
-                            page_for_tabs,
-                            PROBLEM_TAB_ACCEPTANCE,
-                            timeout_ms=timeout_ms,
-                            logger=logger,
-                        )
-                        inc, skp = run_tab_step(
-                            "步骤3",
-                            PROBLEM_TAB_ACCEPTANCE,
-                            PROBLEM_TYPE_ACCEPTANCE,
-                            tab_json,
-                        )
-                        run_inserted += inc
-                        run_skipped += skp
-                        logger.info("-" * 60)
-
-                        # endregion
-
-                        # region 步骤4: 常见一般性技术问题
-
-                        logger.info(
-                            "步骤4: 点击「%s」，点击前监听 getCommonQuestionList，分页写入 cde_problem",
-                            PROBLEM_TAB_GENERAL,
-                        )
-                        tab_json = click_problem_tab_listen(
-                            content,
-                            page_for_tabs,
-                            PROBLEM_TAB_GENERAL,
-                            timeout_ms=timeout_ms,
-                            logger=logger,
-                        )
-                        inc, skp = run_tab_step(
-                            "步骤4",
-                            PROBLEM_TAB_GENERAL,
-                            PROBLEM_TYPE_GENERAL,
-                            tab_json,
-                        )
-                        run_inserted += inc
-                        run_skipped += skp
-                        logger.info("-" * 60)
-
-                        # endregion
-
-                        # region 步骤5: 化学仿制药共性问题
-
-                        logger.info(
-                            "步骤5: 点击「%s」，点击前监听 getCommonQuestionList，分页写入 cde_problem",
-                            PROBLEM_TAB_CHEMICAL,
-                        )
-                        tab_json = click_problem_tab_listen(
-                            content,
-                            page_for_tabs,
-                            PROBLEM_TAB_CHEMICAL,
-                            timeout_ms=timeout_ms,
-                            logger=logger,
-                        )
-                        inc, skp = run_tab_step(
-                            "步骤5",
-                            PROBLEM_TAB_CHEMICAL,
-                            PROBLEM_TYPE_CHEMICAL,
-                            tab_json,
-                        )
-                        run_inserted += inc
-                        run_skipped += skp
-                        logger.info("-" * 60)
-
-                        # endregion
+                    step_num = 3
+                    for tab_title, problem_type, expected_label in _TAB_STEPS:
+                        with self.step(step_num, f"处理「{tab_title}」tab"):
+                            tab_json = click_problem_tab_listen(
+                                content,
+                                page,
+                                expected_label,
+                                timeout_ms=timeout_ms,
+                                logger=self.logger,
+                            )
+                            inc, skp = self._process_tab_pages(
+                                cfg,
+                                content,
+                                page,
+                                tab_json=tab_json,
+                                problem_type=problem_type,
+                                max_pages=max_pages,
+                                timeout_ms=timeout_ms,
+                                tab_title=tab_title,
+                            )
+                            run_inserted += inc
+                            run_skipped += skp
+                        step_num += 1
 
                 inserted, skipped = run_inserted, run_skipped
                 err = 0
                 break
             except Exception as exc:
-                logger.error(
+                self.logger.error(
                     "  共性问题流程异常 (第 %d/%d 次): %s",
                     attempt,
                     max_attempts,
@@ -237,40 +181,122 @@ def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str
                 if attempt >= max_attempts:
                     err = 1
                 else:
-                    logger.warning("  将重试整段浏览器流程")
+                    self.logger.warning("  将重试整段浏览器流程")
             finally:
                 close_browser(browser, context)
-    finally:
-        restore_handlers_from_config(logger, log_config)
 
-    # region 步骤6: 汇总结果
+        with self.step(6, "汇总结果", end_division=False):
+            total = inserted + skipped + err
+            self.logger.info(
+                "  总处理数: %d, 新增: %d, 跳过: %d, 失败标记: %d",
+                total,
+                inserted,
+                skipped,
+                err,
+            )
 
-    logger.info("步骤6: 汇总结果")
-    total = inserted + skipped + err
-    logger.info(
-        "  总处理数: %d, 新增: %d, 跳过: %d, 失败标记: %d",
-        total,
-        inserted,
-        skipped,
-        err,
-    )
-    logger.info("-" * 60)
+        return self.make_result(total, inserted, skipped, err)
 
-    # endregion
+    def _process_tab_pages(
+        self,
+        cfg: ProblemConfig,
+        content: Any,
+        page: Any,
+        *,
+        tab_json: Dict[str, Any],
+        problem_type: str,
+        max_pages: int,
+        timeout_ms: int,
+        tab_title: str,
+    ) -> Tuple[int, int]:
+        """对单个 tab 的首个 JSON 响应按页补拉并写入 cde_problem。
 
-    return {
-        "ok": err == 0,
-        "total": total,
-        "inserted": inserted,
-        "skipped": skipped,
-        "error": err,
-    }
+        Args:
+            cfg: worker 配置。
+            content: 列表页 content 根定位器。
+            page: Playwright 页面对象。
+            tab_json: click_tab_listen 返回的 JSON（含第 1 页数据）。
+            problem_type: 写入 cde_problem.problem_type 的固定值。
+            max_pages: 配置上限；小于 0 时不截断。
+            timeout_ms: 等待接口超时（毫秒）。
+            tab_title: tab 标题，用于日志。
 
+        Returns:
+            ``(inserted, skipped)``。
+        """
+        raw_pages = pages_from_common_question_response(tab_json)
+        pages = cap_problem_pages(raw_pages, max_pages)
+        self.logger.info(
+            "  接口总页数 pages=%d，本次处理 %d 页（max_pages=%d）",
+            raw_pages,
+            pages,
+            max_pages,
+        )
 
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """共性问题 run 入口，供 worker_main_run / worker_main 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+        if pages <= 0:
+            self.logger.info("  本 tab 无分页数据，跳过写库")
+            return 0, 0
+
+        inserted, skipped = 0, 0
+        for page_no in range(1, pages + 1):
+            if page_no > 1:
+                fill_problem_page_input(content, page_no, logger=self.logger)
+                page_json = click_problem_laypage_confirm(
+                    content,
+                    page,
+                    timeout_ms=timeout_ms,
+                    logger=self.logger,
+                )
+            else:
+                page_json = tab_json
+
+            records = records_from_common_question_response(page_json)
+            inc, skp = ProblemWorker._upsert_batch(
+                cfg,
+                records,
+                problem_type=problem_type,
+                logger=self.logger,
+            )
+            inserted += inc
+            skipped += skp
+            self.logger.debug(
+                "  「%s」第 %d/%d 页: 新增 %d, 跳过 %d",
+                tab_title,
+                page_no,
+                pages,
+                inc,
+                skp,
+            )
+
+        return inserted, skipped
+
+    @staticmethod
+    def _upsert_batch(
+        cfg: ProblemConfig,
+        records: List[Dict[str, Any]],
+        *,
+        problem_type: str,
+        logger: logging.Logger,
+        is_sync: int = 0,
+    ) -> Tuple[int, int]:
+        """将 API records 批量写入 cde_problem 表。
+
+        Args:
+            cfg: worker 配置（含 ``database_path``）。
+            records: API 返回的 record 列表。
+            problem_type: 当前 tab 固定类型。
+            logger: 日志器。
+            is_sync: 同步标记，默认 0。
+
+        Returns:
+            ``(inserted, skipped)``。
+        """
+        if not records:
+            return 0, 0
+        try:
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                repo = CDEProblemRepository(session)
+                return repo.upsert_batch(records, problem_type=problem_type, is_sync=is_sync)
+        except Exception:
+            raise

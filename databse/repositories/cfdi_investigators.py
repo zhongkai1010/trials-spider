@@ -6,9 +6,9 @@
 
 """
 
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
-from databse.models import CFDIInvestigator
+from databse.models import CFDIInstitution, CFDIInvestigator
 from databse.repositories.base import BaseRepository
 
 
@@ -65,6 +65,26 @@ class CFDIInvestigatorsRepository(BaseRepository[CFDIInvestigator]):
 
         return count
 
+    def list_institutions_with_investigators(self) -> List[Tuple[str, str, str]]:
+        """查询含研究者 JSON 且已解析的机构记录."""
+        rows = (
+            self.session.query(CFDIInstitution)
+            .filter(
+                CFDIInstitution.registered_specialty_and_principal_investigator.isnot(None),
+                CFDIInstitution.registered_specialty_and_principal_investigator != "",
+                CFDIInstitution.is_parsed == 1,
+            )
+            .all()
+        )
+        return [
+            (
+                str(r.registration_number or ""),
+                str(r.institution_name or ""),
+                str(r.registered_specialty_and_principal_investigator or ""),
+            )
+            for r in rows
+        ]
+
     def sync_from_json(
         self,
         registration_number: str,
@@ -87,3 +107,75 @@ class CFDIInvestigatorsRepository(BaseRepository[CFDIInvestigator]):
 
         except (json.JSONDecodeError, ValueError) as e:
             raise ValueError(f"解析研究者 JSON 数据失败: {e}") from e
+
+    def fetch_group_sample(self, *, limit: int = 5) -> List[Dict[str, str]]:
+        """读取分组样例（按机构+主要研究者分组）."""
+        from sqlalchemy import func
+
+        rows = (
+            self.session.query(
+                self.model.institution_name,
+                self.model.principal_investigator,
+                func.count().label("total"),
+            )
+            .filter(
+                func.trim(func.coalesce(self.model.institution_name, "")) != "",
+                func.trim(func.coalesce(self.model.principal_investigator, "")) != "",
+            )
+            .group_by(self.model.institution_name, self.model.principal_investigator)
+            .order_by(func.count().desc())
+            .limit(max(1, int(limit)))
+            .all()
+        )
+        return [
+            {
+                "institution_name": str(r[0] or ""),
+                "principal_investigator": str(r[1] or ""),
+                "total": int(r[2] or 0),
+            }
+            for r in rows
+        ]
+
+    def count_groups(self) -> int:
+        """统计有效分组数量."""
+        from sqlalchemy import func
+
+        subq = (
+            self.session.query(self.model.institution_name, self.model.principal_investigator)
+            .filter(
+                func.trim(func.coalesce(self.model.institution_name, "")) != "",
+                func.trim(func.coalesce(self.model.principal_investigator, "")) != "",
+            )
+            .group_by(self.model.institution_name, self.model.principal_investigator)
+            .subquery()
+        )
+        return self.session.query(func.count()).select_from(subq).scalar() or 0
+
+    def fetch_groups_range(self, offset: int, limit: int) -> List[Dict[str, Any]]:
+        """分页读取分组数据."""
+        from sqlalchemy import func
+
+        rows = (
+            self.session.query(
+                self.model.institution_name,
+                self.model.principal_investigator,
+                func.group_concat(func.distinct(self.model.specialty_name)).label("specialty_names"),
+            )
+            .filter(
+                func.trim(func.coalesce(self.model.institution_name, "")) != "",
+                func.trim(func.coalesce(self.model.principal_investigator, "")) != "",
+            )
+            .group_by(self.model.institution_name, self.model.principal_investigator)
+            .order_by(func.count().desc())
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "institution_name": str(r[0] or ""),
+                "principal_investigator": str(r[1] or ""),
+                "specialty_names": str(r[2] or ""),
+            }
+            for r in rows
+        ]

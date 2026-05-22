@@ -1,381 +1,562 @@
-"""百度百科机构名称解析 run 模块。
+"""百度百科机构名称解析 run 模块."""
 
-职责：
-1. 加载配置和初始化
-2. 读取忽略文件（ignore_file），构建需忽略的组名集合
-3. 获取未匹配名称的分组数据（trials_institution_names: category=cn_pure，按 clean_name 分组，并根据忽略集合过滤）
-4. 根据分组列表和线程数划分任务范围
-5. 开启多线程池按任务范围执行任务（仅采集与匹配，不写库）
-6. 单线程批量写入数据库
-7. 追加忽略文件（将本次通过浏览器检索过的组名写入 ignore_file）
-8. 汇总结果
-"""
+from __future__ import annotations
 
 import json
 import logging
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from configparser import ConfigParser
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, ClassVar, Dict, List, Optional, Sequence, Tuple
+from urllib.parse import quote
 
-from common.database import SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
-from common.worker import worker_run
-from database.trials_institution_names import bulk_update_by_clean_name, fetch_grouped_clean_names
-from database.trials_standard_institutions import (
-    fetch_all_standard_for_cn_match,
-    get_standard_aliases_by_id,
-    update_standard_aliases,
-)
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.tqdm import create_tqdm
+from databse.base import get_session_local, init_db, session_scope
+from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
+from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
 from utils.aliases import parse_aliases_json
-from utils.config import load_cn_baidu_baike_config
-
-from .task import task
+from utils.page_baidu_baike import get_matched_name_from_page
 
 
-def _run(
-    section: str,
-    config: ConfigParser,
-    logger: logging.Logger,
-) -> Dict[str, int | bool]:
-    """百度百科机构名称解析主流程。"""
+@dataclass
+class CNBaiduBaikeConfig(DatabaseConfig, BrowserConfig):
+    """[cn_baidu_baike] 百度百科机构名称解析配置。"""
 
-    # region 步骤1: 加载配置和初始化
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 20
+    web_url: str = ""
+    ignore_file: str = ""
+    cde_db_path: str = ""
+    cfdi_db_path: str = ""
+    ctr_db_path: str = ""
+    standard_file: str = ""
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        cn_baidu_baike_config = load_cn_baidu_baike_config(config, logger)
-    except Exception as e:
-        logger.error("  加载配置失败: %s", e)
-        return {"ok": False, "total": 0, "processed": 0, "opened": 0, "error": 0}
 
-    if not cn_baidu_baike_config.enabled:
-        logger.info("  当前任务未启用(enabled=False)，直接返回")
-        return {"ok": True, "total": 0, "processed": 0, "opened": 0, "error": 0}
+class CnBaiduBaikeWorker(BaseWorker):
+    """百度百科机构名称解析 Worker。"""
 
-    log_config = load_log_config(config, section)
-    logger.info("  数据库路径: %s", cn_baidu_baike_config.database_path)
-    logger.info("  百度百科基础链接: %s", cn_baidu_baike_config.web_url)
-    logger.info("-" * 60)
+    SECTION: ClassVar[str] = "cn_baidu_baike"
+    _APP_ROOT = Path(__file__).resolve().parent.parent.parent
 
-    # endregion
+    def load_config(self) -> Any:
+        """加载 cn_baidu_baike 节点配置。
 
-    # region 步骤2: 读取忽略文件并构建忽略集合
-
-    ignore_set: set[str] = set()
-    ignore_path: Optional[Path] = None
-    ignore_file = (cn_baidu_baike_config.ignore_file or "").strip()
-    if ignore_file:
-        try:
-            p = Path(ignore_file)
-            if not p.is_absolute():
-                # 相对路径相对于 apps/institution 目录
-                p = Path(__file__).resolve().parent.parent / p
-            ignore_path = p
-            lines: List[str] = []
-            if ignore_path.exists():
-                with ignore_path.open("r", encoding="utf-8") as f:
-                    lines = [line.strip() for line in f.readlines()]
-                ignore_set = {line for line in lines if line}
-                logger.info("步骤2: 读取忽略文件，路径=%s，忽略组名数量=%d", ignore_path, len(ignore_set))
-            else:
-                logger.info("步骤2: 忽略文件不存在，路径=%s，跳过忽略逻辑", ignore_path)
-        except Exception as e:  # noqa: BLE001
-            logger.warning("步骤2: 读取忽略文件异常，将跳过忽略逻辑: %s", e)
-    else:
-        logger.info("步骤2: 未配置忽略文件(ignore_file 为空)，跳过忽略逻辑")
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 获取未匹配名称的分组数据
-
-    logger.info("步骤3: 获取未匹配名称的分组数据（category=cn_pure）")
-    db = SQLiteClient(cn_baidu_baike_config.database_path, cn_baidu_baike_config)
-    try:
-        grouped_rows = fetch_grouped_clean_names(db, category="cn_pure", is_manual=0)
-    except Exception as e:
-        logger.error("  查询分组数据失败: %s", e)
-        try:
-            db.close()
-        except Exception:
-            pass
-        return {"ok": False, "total": 0, "processed": 0, "opened": 0, "error": 0}
-    finally:
-        try:
-            db.close()
-        except Exception:
-            pass
-
-    if ignore_set:
-        original_count = len(grouped_rows)
-        grouped_rows = [row for row in grouped_rows if str(row.get("clean_name") or "").strip() not in ignore_set]
-        logger.info(
-            "  根据忽略文件过滤分组: 原始=%d, 过滤后=%d",
-            original_count,
-            len(grouped_rows),
+        Returns:
+            解析后的 ``CNBaiduBaikeConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "cn_baidu_baike"
+        name = self.config.get(sec, "name", fallback="百度百科机构名称解析")
+        log_filename = self.config.get(sec, "log_filename", fallback="cn_baidu_baike.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        web_url = self.config.get(sec, "web_url", fallback="")
+        ignore_file = self.config.get(sec, "ignore_file", fallback="")
+        cde_db_path = self.config.get("institution", "cde_db_path", fallback="")
+        cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
+        ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
+        standard_file = self.config.get("institution", "standard_file", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  百度百科基础链接: %s", web_url)
+            self.logger.info("  忽略文件路径: %s", ignore_file)
+        return CNBaiduBaikeConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+            web_url=web_url,
+            ignore_file=ignore_file,
+            cde_db_path=cde_db_path,
+            cfdi_db_path=cfdi_db_path,
+            ctr_db_path=ctr_db_path,
+            standard_file=standard_file,
         )
-    total_groups = len(grouped_rows)
-    logger.info("  clean_name 分组总数(过滤后): %d", total_groups)
-    logger.info("-" * 60)
 
-    if total_groups <= 0:
-        return {"ok": True, "total": 0, "processed": 0, "opened": 0, "error": 0}
+    def execute(self) -> Dict[str, Any]:
+        """执行百度百科机构名称解析全流程。
 
-    # endregion
-
-    # region 步骤4: 根据列表数据和线程数划分任务范围
-
-    logger.info("步骤4: 根据分组列表和线程数划分任务范围")
-    thread_count = max(1, cn_baidu_baike_config.thread_count)
-    logger.info("  线程数: %d", thread_count)
-
-    task_ranges = split_tasks(total_groups, thread_count)
-    logger.info("  任务数: %d", len(task_ranges))
-    logger.info("  任务范围明细（分组索引闭区间 [start, end]）:")
-    for i, (start_idx, end_idx) in enumerate(task_ranges, 1):
-        logger.info("    任务 %d: [%d, %d] (分组数: %d)", i, start_idx, end_idx, end_idx - start_idx + 1)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤5: 开启多线程池按任务范围执行任务
-
-    logger.info("步骤5: 开启多线程池按任务范围执行任务")
-    worker_name = getattr(cn_baidu_baike_config, "name", "") or "百度百科机构名称解析"
-    remove_console_handlers(logger)
-
-    processed = 0
-    opened = 0
-    error = 0
-    updates: List[Dict[str, Any]] = []
-    visited_names: set[str] = set()
-    pbar_lock = threading.Lock()
-
-    try:
-        with ThreadPoolExecutor(max_workers=thread_count) as executor:
-            future_map = {
-                executor.submit(
-                    task,
-                    start_idx,
-                    end_idx,
-                    i,
-                    cn_baidu_baike_config,
-                    logger,
-                    groups=grouped_rows,
-                    position=i - 1,
-                    worker_name=worker_name,
-                    pbar_lock=pbar_lock,
-                ): (start_idx, end_idx)
-                for i, (start_idx, end_idx) in enumerate(task_ranges, 1)
-            }
-            for future in as_completed(future_map):
-                stats: Dict[str, Any] = future.result()
-                processed += int(stats.get("processed", 0) or 0)
-                opened += int(stats.get("opened", 0) or 0)
-                error += int(stats.get("error", 0) or 0)
-                updates_list = stats.get("updates", [])
-                if isinstance(updates_list, list):
-                    updates.extend(updates_list)
-                visited_list = stats.get("visited", [])
-                if isinstance(visited_list, list):
-                    for name in visited_list:
-                        if isinstance(name, str):
-                            n = name.strip()
-                            if n:
-                                visited_names.add(n)
-    finally:
-        restore_handlers_from_config(logger, log_config)
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤6: 单线程更新标准机构 aliases
-
-    if updates:
-        logger.info("步骤6: 单线程更新标准机构 aliases")
-        logger.info("  待处理更新项数量: %d", len(updates))
-        db_write = SQLiteClient(cn_baidu_baike_config.database_path, cn_baidu_baike_config)
-        updated_alias_count = 0
+        Returns:
+            含 ok、total、inserted、skipped、error 等字段的结果字典；
+            步骤被中止时返回 ``empty_result()``。
+        """
         try:
-            for item in updates:
-                standard_id_raw = item.get("standard_id")
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤采集百度百科匹配结果并回写标准机构与名称表。
+
+        Returns:
+            汇总后的任务结果字典。
+        """
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            if not cfg.enabled:
+                self.logger.info("  当前任务未启用(enabled=False)，直接返回")
+                return self.empty_result(ok=True)
+            self.require_str(cfg.database_path, "database_path")
+
+        with self.step(2, "读取忽略文件并构建忽略集合"):
+            ignore_set: set[str] = set()
+            ignore_path: Path | None = None
+            ignore_file = (cfg.ignore_file or "").strip()
+            if ignore_file:
                 try:
-                    standard_id = int(standard_id_raw) if standard_id_raw is not None else 0
-                except Exception:
-                    standard_id = 0
-                if standard_id <= 0:
-                    continue
-
-                old_clean_name = str(item.get("old_clean_name") or "").strip()
-                if not old_clean_name:
-                    continue
-
-                aliases_raw = get_standard_aliases_by_id(db_write, standard_id=standard_id)
-                if aliases_raw is None:
-                    continue
-
-                aliases = parse_aliases_json(aliases_raw)
-                alias_set = set(aliases)
-                if old_clean_name in alias_set:
-                    continue
-                aliases.append(old_clean_name)
-                alias_set.add(old_clean_name)
-
-                update_standard_aliases(
-                    db_write,
-                    standard_id=standard_id,
-                    aliases_json=json.dumps(aliases, ensure_ascii=False),
-                )
-                updated_alias_count += 1
-        finally:
-            try:
-                db_write.close()
-            except Exception:
-                pass
-        logger.info("  单线程 aliases 更新完成，更新条数: %d", updated_alias_count)
-    else:
-        logger.info("步骤6: 无待处理更新项，跳过单线程 aliases 更新")
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤7: 追加忽略文件
-
-    if ignore_file and visited_names:
-        try:
-            if ignore_path is None:
-                p = Path(ignore_file)
-                if not p.is_absolute():
-                    p = Path(__file__).resolve().parent.parent / p
-                ignore_path = p
-            ignore_path.parent.mkdir(parents=True, exist_ok=True)
-            new_names = sorted({n for n in visited_names if n not in ignore_set})
-            if new_names:
-                with ignore_path.open("a", encoding="utf-8") as f:
-                    for n in new_names:
-                        f.write(n + "\n")
-                logger.info("步骤7: 追加忽略文件成功，路径=%s，本次追加组名数量=%d", ignore_path, len(new_names))
+                    p = Path(ignore_file)
+                    if not p.is_absolute():
+                        p = self._APP_ROOT / p
+                    ignore_path = p
+                    if ignore_path.exists():
+                        with ignore_path.open("r", encoding="utf-8") as f:
+                            lines = [line.strip() for line in f.readlines()]
+                        ignore_set = {line for line in lines if line}
+                        self.logger.info(
+                            "  忽略文件路径=%s，忽略组名数量=%d",
+                            ignore_path,
+                            len(ignore_set),
+                        )
+                    else:
+                        self.logger.info("  忽略文件不存在，路径=%s，跳过忽略逻辑", ignore_path)
+                except Exception as exc:
+                    self.logger.warning("  读取忽略文件异常，将跳过忽略逻辑: %s", exc)
             else:
-                logger.info("步骤7: 无新的组名需要追加到忽略文件")
-        except Exception as e:  # noqa: BLE001
-            logger.warning("步骤7: 追加忽略文件失败: %s", e)
-    else:
-        logger.info("步骤7: 无需追加忽略文件（ignore_file 未配置或本次无浏览器检索组名）")
+                self.logger.info("  未配置忽略文件(ignore_file 为空)，跳过忽略逻辑")
 
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤8: 获取最新标准机构列表
-
-    logger.info("步骤8: 获取最新标准机构列表（含 aliases 展开）")
-    latest_standard_list: List[Dict[str, object]] = []
-    db_standard = SQLiteClient(cn_baidu_baike_config.database_path, cn_baidu_baike_config)
-    try:
-        latest_standard_list = fetch_all_standard_for_cn_match(db_standard)
-        logger.info("  最新标准可匹配名称数: %d", len(latest_standard_list))
-    except Exception as e:
-        logger.error("  获取最新标准机构列表失败: %s", e, exc_info=True)
-    finally:
-        try:
-            db_standard.close()
-        except Exception:
-            pass
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤9: 更新标准机构名称
-
-    logger.info("步骤9: 更新标准机构名称（按最新 aliases 匹配）")
-    updated_groups = 0
-    affected_rows_total = 0
-    if latest_standard_list:
-        standard_index: Dict[str, Dict[str, object]] = {}
-        for item in latest_standard_list:
-            raw_clean_name = str(item.get("raw_clean_name") or "").strip()
-            if not raw_clean_name or raw_clean_name in standard_index:
-                continue
-            standard_index[raw_clean_name] = item
-
-        db_update = SQLiteClient(cn_baidu_baike_config.database_path, cn_baidu_baike_config)
-        try:
-            for row in grouped_rows:
-                old_clean_name = str(row.get("clean_name") or "").strip()
-                if not old_clean_name:
-                    continue
-
-                standard_row = standard_index.get(old_clean_name)
-                if not standard_row:
-                    continue
-
-                new_clean_name = str(standard_row.get("clean_name") or "").strip()
-                if not new_clean_name:
-                    continue
-
-                country = str(standard_row.get("country") or "").strip() or None
-                province = str(standard_row.get("province") or "").strip() or None
-                city = str(standard_row.get("city") or "").strip() or None
-                district = str(standard_row.get("district") or "").strip() or None
-                address = str(standard_row.get("address") or "").strip() or None
-
-                affected = bulk_update_by_clean_name(
-                    db_update,
-                    old_clean_name=old_clean_name,
-                    new_clean_name=new_clean_name,
-                    country=country,
-                    province=province,
-                    city=city,
-                    district=district,
-                    address=address,
-                    is_manual=1,
-                )
-                if affected > 0:
-                    updated_groups += 1
-                    affected_rows_total += affected
-        finally:
+        with self.step(3, "获取未匹配名称的分组数据（category=cn_pure）"):
             try:
-                db_update.close()
-            except Exception:
-                pass
-    logger.info("  更新分组数: %d", updated_groups)
-    logger.info("  更新行数: %d", affected_rows_total)
-    logger.info("-" * 60)
+                init_db(db_path=cfg.database_path)
+                with get_session_local()() as session:
+                    grouped_rows = TrialsInstitutionNamesRepository(session).fetch_grouped_clean_names(
+                        category="cn_pure", is_manual=0
+                    )
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询分组数据失败",
+                    context={"database_path": cfg.database_path},
+                    cause=exc,
+                ) from exc
 
-    # endregion
+            if ignore_set:
+                original_count = len(grouped_rows)
+                grouped_rows = [
+                    row
+                    for row in grouped_rows
+                    if str(row.get("clean_name") or "").strip() not in ignore_set
+                ]
+                self.logger.info(
+                    "  根据忽略文件过滤分组: 原始=%d, 过滤后=%d",
+                    original_count,
+                    len(grouped_rows),
+                )
+            total_groups = len(grouped_rows)
+            self.logger.info("  clean_name 分组总数(过滤后): %d", total_groups)
+            if total_groups <= 0:
+                return self.empty_result(ok=True)
 
-    # region 步骤10: 汇总结果
+        with self.step(4, "根据分组列表和线程数划分任务范围"):
+            task_ranges = self.split_task_ranges(total_groups, cfg.thread_count)
+            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
 
-    logger.info("步骤10: 汇总结果")
-    logger.info("  分组总数: %d", total_groups)
-    logger.info("  已处理分组数: %d", processed)
-    logger.info("  打开成功数量: %d", opened)
-    logger.info("  错误数: %d", error)
-    if total_groups > 0:
-        logger.info("  成功率: %.2f%%", ((processed - error) / total_groups * 100))
-    logger.info("-" * 60)
+        with self.step(5, "多线程按任务范围执行任务（采集与匹配，不写库）"):
+            fetch_stats = self._run_thread_fetch(cfg, task_ranges, grouped_rows)
+            processed = fetch_stats["processed"]
+            opened = fetch_stats["opened"]
+            error = fetch_stats["error"]
+            updates = fetch_stats["updates"]
+            visited_names = fetch_stats["visited"]
 
-    # endregion
+        with self.step(6, "单线程更新标准机构 aliases"):
+            updated_alias_count = 0
+            if updates:
+                self.logger.info("  待处理更新项数量: %d", len(updates))
+                init_db(db_path=cfg.database_path)
+                with get_session_local()() as session:
+                    standard_repo = TrialsStandardInstitutionsRepository(session)
+                    # region 逐条合并 old_clean_name 到标准机构 aliases
+                    for item in updates:
+                        standard_id_raw = item.get("standard_id")
+                        try:
+                            standard_id = int(standard_id_raw) if standard_id_raw is not None else 0
+                        except Exception:
+                            standard_id = 0
+                        if standard_id <= 0:
+                            continue
 
-    return {
-        "ok": error == 0,
-        "total": total_groups,
-        "processed": processed,
-        "opened": opened,
-        "error": error,
-    }
+                        old_clean_name = str(item.get("old_clean_name") or "").strip()
+                        if not old_clean_name:
+                            continue
 
+                        aliases_raw = standard_repo.get_aliases_by_id(standard_id=standard_id)
+                        if aliases_raw is None:
+                            continue
 
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, int | bool]:
-    """百度百科机构名称解析 run 入口，供 worker_main 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+                        aliases = parse_aliases_json(aliases_raw)
+                        if old_clean_name in set(aliases):
+                            continue
+                        aliases.append(old_clean_name)
+                        standard_repo.update_aliases(
+                            standard_id=standard_id,
+                            aliases_json=json.dumps(aliases, ensure_ascii=False),
+                        )
+                        updated_alias_count += 1
+                    # endregion
+                self.logger.info("  单线程 aliases 更新完成，更新条数: %d", updated_alias_count)
+            else:
+                self.logger.info("  无待处理更新项，跳过单线程 aliases 更新")
+
+        with self.step(7, "追加忽略文件"):
+            if ignore_file and visited_names:
+                try:
+                    if ignore_path is None:
+                        p = Path(ignore_file)
+                        if not p.is_absolute():
+                            p = self._APP_ROOT / p
+                        ignore_path = p
+                    ignore_path.parent.mkdir(parents=True, exist_ok=True)
+                    new_names = sorted({n for n in visited_names if n not in ignore_set})
+                    if new_names:
+                        with ignore_path.open("a", encoding="utf-8") as f:
+                            for n in new_names:
+                                f.write(n + "\n")
+                        self.logger.info(
+                            "  追加忽略文件成功，路径=%s，本次追加组名数量=%d",
+                            ignore_path,
+                            len(new_names),
+                        )
+                    else:
+                        self.logger.info("  无新的组名需要追加到忽略文件")
+                except Exception as exc:
+                    self.logger.warning("  追加忽略文件失败: %s", exc)
+            else:
+                self.logger.info("  无需追加忽略文件（ignore_file 未配置或本次无浏览器检索组名）")
+
+        with self.step(8, "获取最新标准机构列表（含 aliases 展开）"):
+            latest_standard_list: List[Dict[str, object]] = []
+            try:
+                init_db(db_path=cfg.database_path)
+                with get_session_local()() as session:
+                    latest_standard_list = TrialsStandardInstitutionsRepository(
+                        session
+                    ).fetch_all_for_cn_match()
+                self.logger.info("  最新标准可匹配名称数: %d", len(latest_standard_list))
+            except Exception as exc:
+                self.logger.error("  获取最新标准机构列表失败: %s", exc, exc_info=True)
+
+        with self.step(9, "更新标准机构名称（按最新 aliases 匹配）"):
+            updated_groups = 0
+            affected_rows_total = 0
+            if latest_standard_list:
+                standard_index: Dict[str, Dict[str, object]] = {}
+                for item in latest_standard_list:
+                    raw_clean_name = str(item.get("raw_clean_name") or "").strip()
+                    if not raw_clean_name or raw_clean_name in standard_index:
+                        continue
+                    standard_index[raw_clean_name] = item
+
+                init_db(db_path=cfg.database_path)
+                with get_session_local()() as session:
+                    names_repo = TrialsInstitutionNamesRepository(session)
+                    # region 按分组 bulk_update 机构名称与地区字段
+                    for row in grouped_rows:
+                        old_clean_name = str(row.get("clean_name") or "").strip()
+                        if not old_clean_name:
+                            continue
+
+                        standard_row = standard_index.get(old_clean_name)
+                        if not standard_row:
+                            continue
+
+                        new_clean_name = str(standard_row.get("clean_name") or "").strip()
+                        if not new_clean_name:
+                            continue
+
+                        affected = names_repo.bulk_update_by_clean_name(
+                            old_clean_name=old_clean_name,
+                            new_clean_name=new_clean_name,
+                            country=str(standard_row.get("country") or "").strip() or None,
+                            province=str(standard_row.get("province") or "").strip() or None,
+                            city=str(standard_row.get("city") or "").strip() or None,
+                            district=str(standard_row.get("district") or "").strip() or None,
+                            address=str(standard_row.get("address") or "").strip() or None,
+                            is_manual=1,
+                        )
+                        if affected > 0:
+                            updated_groups += 1
+                            affected_rows_total += affected
+                    # endregion
+            self.logger.info("  更新分组数: %d", updated_groups)
+            self.logger.info("  更新行数: %d", affected_rows_total)
+
+        with self.step(10, "汇总结果", end_division=False):
+            skipped = max(0, processed - opened - error)
+
+        return self.make_result(total_groups, opened, skipped, error)
+
+    def _run_thread_fetch(
+        self,
+        cfg: CNBaiduBaikeConfig,
+        task_ranges: List[Tuple[int, int]],
+        grouped_rows: List[Dict[str, object]],
+    ) -> Dict[str, Any]:
+        """在线程池中并发采集百度百科匹配结果并汇总。
+
+        Args:
+            cfg: worker 配置。
+            task_ranges: 各线程负责的分组索引闭区间列表。
+            grouped_rows: 待处理的 ``clean_name`` 分组行列表。
+
+        Returns:
+            含 processed、opened、error、updates、visited 的汇总字典。
+        """
+        pbar_lock = threading.Lock()
+        processed = 0
+        opened = 0
+        error = 0
+        updates: List[Dict[str, Any]] = []
+        visited: set[str] = set()
+
+        def _submit(executor, idx, rng):
+            """向线程池提交单个区间的采集任务。
+
+            Args:
+                executor: ``ThreadPoolExecutor`` 实例。
+                idx: 任务序号（从 1 开始）。
+                rng: ``(start_idx, end_idx)`` 闭区间。
+
+            Returns:
+                ``executor.submit`` 返回的 Future。
+            """
+            start, end = rng
+            return executor.submit(
+                CnBaiduBaikeWorker._process_range,
+                start,
+                end,
+                idx,
+                cfg,
+                self.logger,
+                grouped_rows,
+                idx - 1,
+                self.worker_name,
+                pbar_lock,
+            )
+
+        results = self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+
+        # region 合并各线程统计与 updates、visited
+        for stats in results:
+            processed += int(stats.get("processed", 0) or 0)
+            opened += int(stats.get("opened", 0) or 0)
+            error += int(stats.get("error", 0) or 0)
+            updates_list = stats.get("updates", [])
+            if isinstance(updates_list, list):
+                updates.extend(updates_list)
+            visited_list = stats.get("visited", [])
+            if isinstance(visited_list, list):
+                for name in visited_list:
+                    if isinstance(name, str):
+                        n = name.strip()
+                        if n:
+                            visited.add(n)
+        # endregion
+
+        return {
+            "processed": processed,
+            "opened": opened,
+            "error": error,
+            "updates": updates,
+            "visited": visited,
+        }
+
+    @staticmethod
+    def _process_range(
+        start_idx: int,
+        end_idx: int,
+        thread_id: int,
+        cfg: CNBaiduBaikeConfig,
+        logger: logging.Logger,
+        groups: Sequence[Dict[str, object]],
+        position: int = 0,
+        worker_name: str = "百度百科机构名称解析",
+        pbar_lock: Optional[threading.Lock] = None,
+    ) -> Dict[str, object]:
+        """处理指定分组区间的百度百科解析（仅采集，不写库）。
+
+        Args:
+            start_idx: 区间起始分组索引（含）。
+            end_idx: 区间结束分组索引（含）。
+            thread_id: 线程编号（用于日志与进度条描述）。
+            cfg: worker 配置。
+            logger: 子线程日志记录器。
+            groups: 全量 ``clean_name`` 分组行列表。
+            position: tqdm 纵向位置；默认 0。
+            worker_name: 进度条前缀名称。
+            pbar_lock: 多线程共享的 tqdm 锁；为 None 时新建锁。
+
+        Returns:
+            含 processed、opened、error、updates、visited 的统计字典。
+        """
+        # region 1. 前置校验与早返回
+        _lock = pbar_lock if pbar_lock is not None else threading.Lock()
+        processed = 0
+        opened = 0
+        error = 0
+        updates: List[Dict[str, object]] = []
+        visited: List[str] = []
+
+        if not groups:
+            logger.warning("  线程%d: 分组列表为空，直接返回", thread_id)
+            return {
+                "processed": processed,
+                "opened": opened,
+                "error": error,
+                "updates": updates,
+                "visited": visited,
+            }
+
+        total = end_idx - start_idx + 1
+        total = max(0, min(total, len(groups) - start_idx))
+        if total <= 0:
+            logger.warning("  线程%d: 任务范围为空或越界，start=%d end=%d", thread_id, start_idx, end_idx)
+            return {
+                "processed": processed,
+                "opened": opened,
+                "error": error,
+                "updates": updates,
+                "visited": visited,
+            }
+
+        url_prefix = (cfg.web_url or "").strip()
+        if not url_prefix:
+            logger.warning("  线程%d: web_url 为空，无法拼接百度百科链接，跳过本任务区间", thread_id)
+            return {
+                "processed": processed,
+                "opened": opened,
+                "error": error,
+                "updates": updates,
+                "visited": visited,
+            }
+        # endregion
+
+        # region 2. 启动浏览器并逐组访问百度百科
+        pbar = create_tqdm(
+            total=total,
+            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            unit="组",
+            position=position,
+            leave=True,
+        )
+        page_timeout = getattr(cfg, "page_timeout", 60000) or 60000
+
+        try:
+            with sync_playwright() as playwright:
+                browser = create_browser(playwright, cfg)
+                try:
+                    context = create_browser_context(browser, cfg)
+                    with session_scope(cfg.database_path) as session:
+                        standard_repo = TrialsStandardInstitutionsRepository(session)
+                        slice_groups = list(groups[start_idx : end_idx + 1])
+                        for row in slice_groups:
+                            clean_name = str(row.get("clean_name") or "").strip()
+                            if not clean_name:
+                                processed += 1
+                                with _lock:
+                                    pbar.update(1)
+                                continue
+
+                            encoded_name = quote(clean_name, safe="")
+                            url = f"{url_prefix}{encoded_name}"
+                            page = None
+                            try:
+                                page = create_browser_page(context)
+                                page.goto(url, wait_until="domcontentloaded", timeout=page_timeout)
+                                visited.append(clean_name)
+
+                                matched_name = get_matched_name_from_page(page, logger)
+                                # 页面未解析出匹配名则跳过
+                                if not matched_name:
+                                    processed += 1
+                                    with _lock:
+                                        pbar.update(1)
+                                    continue
+
+                                standard_row = standard_repo.get_by_alias(alias=matched_name)
+                                if not standard_row:
+                                    processed += 1
+                                    with _lock:
+                                        pbar.update(1)
+                                    continue
+
+                                updates.append(
+                                    {
+                                        "standard_id": standard_row.get("id"),
+                                        "old_clean_name": clean_name,
+                                    }
+                                )
+                                opened += 1
+                            except PlaywrightTimeoutError as exc:
+                                error += 1
+                                logger.warning(
+                                    "  线程%d: 打开百度百科链接超时: name=%s, url=%s, error=%s",
+                                    thread_id,
+                                    clean_name,
+                                    url,
+                                    exc,
+                                )
+                            except Exception as exc:
+                                error += 1
+                                logger.error(
+                                    "  线程%d: 打开或处理百度百科链接异常: name=%s, url=%s, error=%s",
+                                    thread_id,
+                                    clean_name,
+                                    url,
+                                    exc,
+                                    exc_info=True,
+                                )
+                            finally:
+                                if page is not None:
+                                    try:
+                                        page.close()
+                                    except Exception:
+                                        pass
+
+                            processed += 1
+                            with _lock:
+                                pbar.update(1)
+                finally:
+                    browser.close()
+        except Exception as exc:
+            error += 1
+            logger.error(
+                "  线程%d: 启动或使用浏览器时发生异常: start=%d end=%d, error=%s",
+                thread_id,
+                start_idx,
+                end_idx,
+                exc,
+                exc_info=True,
+            )
+        finally:
+            with _lock:
+                pbar.close()
+        # endregion
+
+        return {
+            "processed": processed,
+            "opened": opened,
+            "error": error,
+            "updates": updates,
+            "visited": visited,
+        }

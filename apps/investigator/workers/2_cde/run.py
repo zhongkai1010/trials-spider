@@ -1,162 +1,252 @@
-"""CDE 研究者信息清理与映射 run 模块。"""
+"""CDE 研究者信息清理与映射 run 模块."""
 
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from configparser import ConfigParser
-from typing import Dict, Optional
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.database import DatabaseConfig, SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
-from common.worker import worker_run
-from database.trials_investigator_names import count_cde_trials_investigators
-from utils.config import load_cde_config
+from databse.base import session_scope
+from databse.repositories.cde_trials_investigators import CDETrialsInvestigatorsRepository
+from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from utils.name import classify_name
 
-from .task import task
+
+@dataclass
+class CdeConfig(DatabaseConfig):
+    """[cde] CDE 研究者信息清理配置."""
+
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 20
+    cde_db_path: str = ""
 
 
-def _run(
-    section: str,
-    config: ConfigParser,
-    logger: logging.Logger,
-) -> Dict[str, int | bool]:
-    """CDE 研究者信息清理与映射主流程。"""
+class CdeWorker(BaseWorker):
+    """CDE 数据研究者信息清理与映射 Worker。"""
 
-    # region 步骤1: 加载配置和初始化
+    SECTION: ClassVar[str] = "cde"
 
-    logger.info("步骤1: 加载配置和初始化")
-    cde_config = load_cde_config(config, logger)
-    logger.info("  任务名称: %s", cde_config.name)
-    logger.info("  并发线程数: %d", cde_config.thread_count)
-    logger.info("-" * 60)
+    def load_config(self) -> Any:
+        """加载 cde 节点配置。
 
-    # endregion
+        Returns:
+            解析后的 CdeConfig 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "cde"
+        name = self.config.get(sec, "name", fallback="CDE数据研究者信息清理与映射")
+        log_filename = self.config.get(sec, "log_filename", fallback="investigator.cde.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        cde_db_path = self.config.get("investigator", "cde_db_path", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  CDE数据库路径: %s", cde_db_path)
+        return CdeConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+            cde_db_path=cde_db_path,
+        )
 
-    # region 步骤2: 查询 cde_trials_investigators 总数
+    def execute(self) -> Dict[str, Any]:
+        """执行 CDE 研究者信息清理全流程。
 
-    logger.info("步骤2: 查询 cde_trials_investigators 总数与 cde_db_path")
-    logger.info("  cde_db_path: %s", cde_config.cde_db_path)
-    read_cfg = DatabaseConfig(
-        database_path=cde_config.cde_db_path,
-        create_if_not_exists=False,
-        use_wal_mode=cde_config.use_wal_mode,
-        busy_timeout_ms=cde_config.busy_timeout_ms,
-        db_max_retries=cde_config.db_max_retries,
-        db_retry_delay=cde_config.db_retry_delay,
-    )
-    read_db = SQLiteClient(cde_config.cde_db_path, read_cfg)
-    try:
-        total = count_cde_trials_investigators(read_db)
-    finally:
-        read_db.close()
-    logger.info("  需处理记录数: %d", total)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 划分任务范围
-
-    logger.info("步骤3: 根据线程数和处理条数划分任务范围")
-    ranges = split_tasks(total, cde_config.thread_count, start_index=0)
-    logger.info("  切片数量: %d", len(ranges))
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 多线程处理
-
-    logger.info("步骤4: 开启多线程池按任务范围处理")
-    processed = 0
-    inserted = 0
-    updated = 0
-    skipped = 0
-    error = 0
-    if ranges:
-        log_config = load_log_config(config, section)
-        remove_console_handlers(logger)
-        pbar_list = []
-        for idx, (start, end) in enumerate(ranges):
-            pbar_list.append(
-                create_tqdm(
-                    total=(end - start + 1),
-                    desc=f"[{config.get(section, 'name')}] 线程{idx + 1}({start}-{end})",
-                    unit="条",
-                    ncols=120,
-                    leave=True,
-                    position=idx,
-                )
-            )
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
+        """
         try:
-            with ThreadPoolExecutor(max_workers=cde_config.thread_count) as executor:
-                futures = {
-                    executor.submit(
-                        task,
-                        cde_config=cde_config,
-                        start=start,
-                        end=end,
-                        logger=logger,
-                        pbar=pbar_list[idx],
-                    ): (start, end)
-                    for idx, (start, end) in enumerate(ranges)
-                }
-                for future in as_completed(futures):
-                    start, end = futures[future]
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤统计、分片并多线程写入研究者名称表。
+
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典。
+        """
+        # region 步骤1: 加载配置并校验 CDE 库路径
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            cde_db_path = self.require_str(cfg.cde_db_path, "cde_db_path")
+        # endregion
+
+        # region 步骤2: 统计待处理记录总数
+        with self.step(2, "查询 cde_trials_investigators 可处理记录总数"):
+            try:
+                with session_scope(cde_db_path) as session:
+                    total_rows = CDETrialsInvestigatorsRepository(session).count_processable()
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询 CDE 研究者记录总数失败",
+                    context={"cde_db_path": cde_db_path},
+                    cause=exc,
+                ) from exc
+            self.logger.info("  需要处理的记录总数: %d", total_rows)
+            if total_rows <= 0:
+                # 无待处理记录则提前返回
+                return self.empty_result(ok=True)
+        # endregion
+
+        # region 步骤3: 按线程数划分索引区间
+        with self.step(3, "划分任务范围"):
+            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
+            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+        # endregion
+
+        # region 步骤4: 多线程按区间处理并 upsert
+        with self.step(4, "多线程按任务范围处理"):
+            results = self._run_thread_fetch(cfg, task_ranges)
+        # endregion
+
+        # region 步骤5: 汇总各线程统计
+        with self.step(5, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["skipped"] + agg["error"]
+        # endregion
+
+        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
+
+    def _run_thread_fetch(
+        self,
+        cfg: CdeConfig,
+        task_ranges: List[Tuple[int, int]],
+    ) -> List[Dict[str, int]]:
+        """在线程池中提交各索引区间的处理任务。
+
+        Args:
+            cfg: 含 cde_db_path、thread_count 等的配置。
+            task_ranges: 各线程负责的 (start_idx, end_idx) 闭区间列表。
+
+        Returns:
+            各线程返回的 inserted/skipped/error 统计字典列表。
+        """
+
+        def _submit(executor, idx, rng):
+            """向线程池提交单个索引区间的处理任务。"""
+            start, end = rng
+            return executor.submit(
+                CdeWorker._process_range,
+                start,
+                end,
+                idx,
+                cfg,
+                self.logger,
+                idx - 1,
+                self.worker_name,
+            )
+
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+
+    @staticmethod
+    def _process_range(
+        start_idx: int,
+        end_idx: int,
+        thread_id: int,
+        cfg: CdeConfig,
+        logger: logging.Logger,
+        position: int = 0,
+        worker_name: str = "CDE研究者清理",
+    ) -> Dict[str, int]:
+        """处理指定行索引闭区间 ``[start_idx, end_idx]`` 的 CDE 研究者记录。
+
+        Args:
+            start_idx: 区间起始行索引（含）。
+            end_idx: 区间结束行索引（含）。
+            thread_id: 线程编号，用于进度条描述。
+            cfg: 含 cde_db_path、database_path 的配置。
+            logger: 用于记录单条写入失败的日志器。
+            position: tqdm 纵向位置偏移。
+            worker_name: 进度条前缀显示名。
+
+        Returns:
+            本区间 inserted、skipped、error 计数。
+        """
+        stats = {"inserted": 0, "skipped": 0, "error": 0}
+        total = end_idx - start_idx + 1
+        # region 1. 初始化进度条
+        pbar = create_tqdm(
+            total=total,
+            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            unit="条",
+            position=position,
+        )
+        # endregion
+        try:
+            # region 2. 从 CDE 库按区间拉取可处理记录
+            with session_scope(cfg.cde_db_path) as read_session:
+                rows = CDETrialsInvestigatorsRepository(read_session).fetch_processable_range(
+                    start_idx, total
+                )
+            # endregion
+
+            # region 3. 清洗字段并 upsert 到研究者名称表
+            with session_scope(cfg.database_path) as write_session:
+                names_repo = TrialsInvestigatorNamesRepository(write_session)
+                for row in rows:
+                    registration_number = str(row.get("registration_number") or "").strip()
+                    institution_name = str(row.get("institution_name") or "").strip()
+                    investigator_name = str(row.get("name") or "").strip()
+                    if not registration_number or not institution_name or not investigator_name:
+                        # 空关键字段跳过
+                        stats["skipped"] += 1
+                        pbar.update(1)
+                        continue
                     try:
-                        result = future.result()
-                        processed += int(result.get("total", 0))
-                        inserted += int(result.get("inserted", 0))
-                        updated += int(result.get("updated", 0))
-                        skipped += int(result.get("skipped", 0))
-                        error += int(result.get("error", 0))
-                        logger.info(
-                            "  切片[%d-%d] 完成: total=%d, inserted=%d, updated=%d, skipped=%d, error=%d",
-                            start,
-                            end,
-                            int(result.get("total", 0)),
-                            int(result.get("inserted", 0)),
-                            int(result.get("updated", 0)),
-                            int(result.get("skipped", 0)),
-                            int(result.get("error", 0)),
+                        # upsert 研究者名称映射
+                        result = names_repo.upsert(
+                            name=investigator_name,
+                            clean_name=investigator_name,
+                            institution_name=institution_name,
+                            institution_clean_name=institution_name,
+                            degree=str(row.get("degree") or "").strip() or None,
+                            title=str(row.get("professional_title") or "").strip() or None,
+                            phone=str(row.get("phone") or "").strip() or None,
+                            email=str(row.get("email") or "").strip() or None,
+                            category=classify_name(investigator_name),
+                            source="cde_trials",
+                            third_party_id=registration_number,
+                            country=str(row.get("country_or_region") or "").strip() or None,
+                            province=str(row.get("province") or "").strip() or None,
+                            city=str(row.get("city") or "").strip() or None,
+                            address=str(row.get("postal_address") or "").strip() or None,
                         )
-                    except Exception as e:  # noqa: BLE001
-                        error += 1
-                        logger.error("  切片[%d-%d] 执行失败: %s", start, end, e, exc_info=True)
+                        if result in ("inserted", "updated"):
+                            stats["inserted"] += 1
+                        else:
+                            stats["skipped"] += 1
+                    except Exception as exc:
+                        stats["error"] += 1
+                        logger.error(
+                            "CDE 写入失败: registration_number=%s, name=%s, error=%s",
+                            registration_number,
+                            investigator_name,
+                            exc,
+                            exc_info=True,
+                        )
+                    pbar.update(1)
+            # endregion
+        except Exception as exc:
+            logger.error(
+                "CDE 子线程处理失败: start=%d end=%d, error=%s",
+                start_idx,
+                end_idx,
+                exc,
+                exc_info=True,
+            )
+            stats["error"] += 1
         finally:
-            for pbar in pbar_list:
-                pbar.close()
-            log_config.clear_all = False
-            restore_handlers_from_config(logger, log_config)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤5: 汇总结果
-
-    logger.info("步骤5: 汇总结果")
-    logger.info("  总处理条数: %d", processed)
-    logger.info("  插入条数: %d", inserted)
-    logger.info("  更新条数: %d", updated)
-    logger.info("  跳过条数: %d", skipped)
-    logger.info("  错误条数: %d", error)
-
-    # endregion
-    return {
-        "ok": error == 0,
-        "total": processed,
-        "inserted": inserted,
-        "updated": updated,
-        "skipped": skipped,
-        "error": error,
-    }
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, int | bool]:
-    """CDE 研究者信息清理与映射 run 入口。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+            # region 4. 关闭进度条
+            pbar.refresh()
+            pbar.close()
+            # endregion
+        return stats

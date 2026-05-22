@@ -1,8 +1,5 @@
-"""CFDI 勘误 worker 包
+"""CFDI 勘误 worker 包."""
 
-提供 run 供 main.py 调用；单独运行请执行 workers.erratum.main。
-"""
+from .run import ErratumConfig, ErratumWorker
 
-from .run import run
-
-__all__ = ["run"]
+__all__ = ["ErratumWorker", "ErratumConfig"]

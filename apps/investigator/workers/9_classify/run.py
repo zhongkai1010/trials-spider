@@ -1,152 +1,245 @@
-"""研究者名称分类 run 模块。"""
+"""研究者名称分类 run 模块."""
 
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from configparser import ConfigParser
-from typing import Dict, Optional
+import threading
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.database import SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
-from common.worker import worker_run
-from database.trials_investigator_names import count_trials_investigator_names
-from utils.config import load_classify_config
-
-from .task import task
+from databse.base import session_scope
+from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from utils.name import classify_name
 
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, int | bool]:
-    """研究者名称分类主流程。"""
+@dataclass
+class ClassifyConfig(DatabaseConfig):
+    """[classify] 研究者名称分类配置."""
 
-    # region 步骤1: 加载配置和初始化
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 20
 
-    logger.info("步骤1: 加载配置和初始化")
-    worker_config = load_classify_config(config, logger)
-    thread_count = max(1, config.getint(section, "thread_count", fallback=20))
-    logger.info("  任务名称: %s", worker_config.name)
-    logger.info("  并发线程数: %d", thread_count)
-    logger.info("  主库路径: %s", worker_config.database_path)
-    logger.info("-" * 60)
 
-    # endregion
+class ClassifyWorker(BaseWorker):
+    """研究者名称分类 Worker。"""
 
-    # region 步骤2: 查询 trials_investigator_names 总数
+    SECTION: ClassVar[str] = "classify"
 
-    logger.info("步骤2: 查询 trials_investigator_names 总数")
-    read_db = SQLiteClient(worker_config.database_path, worker_config)
-    try:
-        total = count_trials_investigator_names(read_db)
-    finally:
-        read_db.close()
-    logger.info("  需处理记录数: %d", total)
-    logger.info("-" * 60)
+    def load_config(self) -> Any:
+        """加载 classify 节点配置。
 
-    # endregion
+        Returns:
+            解析后的 ClassifyConfig 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "classify"
+        name = self.config.get(sec, "name", fallback="研究者名称分类")
+        log_filename = self.config.get(sec, "log_filename", fallback="investigator.classify.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+        return ClassifyConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+        )
 
-    # region 步骤3: 划分任务范围
+    def execute(self) -> Dict[str, Any]:
+        """执行研究者名称分类全流程。
 
-    logger.info("步骤3: 根据线程数和处理条数划分任务范围")
-    ranges = split_tasks(total, thread_count, start_index=0)
-    logger.info("  切片数量: %d", len(ranges))
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 多线程处理
-
-    logger.info("步骤4: 开启多线程池按任务范围处理")
-    processed = 0
-    inserted = 0
-    updated = 0
-    skipped = 0
-    error = 0
-    if ranges:
-        log_config = load_log_config(config, section)
-        remove_console_handlers(logger)
-        pbar_list = []
-        for idx, (start, end) in enumerate(ranges):
-            pbar_list.append(
-                create_tqdm(
-                    total=(end - start + 1),
-                    desc=f"[{config.get(section, 'name')}] 线程{idx + 1}({start}-{end})",
-                    unit="条",
-                    ncols=120,
-                    leave=True,
-                    position=idx,
-                )
-            )
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
+        """
         try:
-            with ThreadPoolExecutor(max_workers=thread_count) as executor:
-                futures = {
-                    executor.submit(
-                        task,
-                        worker_config=worker_config,
-                        start=start,
-                        end=end,
-                        logger=logger,
-                        pbar=pbar_list[idx],
-                    ): (start, end)
-                    for idx, (start, end) in enumerate(ranges)
-                }
-                for future in as_completed(futures):
-                    start, end = futures[future]
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤统计、分片并多线程重算研究者名称 category。
+
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典。
+        """
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            database_path = self.require_str(cfg.database_path, "database_path")
+
+        with self.step(2, "查询 trials_investigator_names 总数"):
+            try:
+                with session_scope(database_path) as session:
+                    total_rows = TrialsInvestigatorNamesRepository(session).count_all_names()
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询研究者名称记录总数失败",
+                    context={"database_path": database_path},
+                    cause=exc,
+                ) from exc
+            self.logger.info("  需处理记录数: %d", total_rows)
+            if total_rows <= 0:
+                # 无待处理记录则提前返回
+                return self.empty_result(ok=True)
+
+        with self.step(3, "划分任务范围"):
+            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
+            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+
+        with self.step(4, "多线程按任务范围处理"):
+            results = self._run_thread_fetch(cfg, task_ranges)
+
+        with self.step(5, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["skipped"] + agg["error"]
+
+        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
+
+    def _run_thread_fetch(
+        self,
+        cfg: ClassifyConfig,
+        task_ranges: List[Tuple[int, int]],
+    ) -> List[Dict[str, int]]:
+        """在线程池中按任务范围并发执行名称分类。
+
+        Args:
+            cfg: worker 配置。
+            task_ranges: 各线程负责的 ``(start_idx, end_idx)`` 闭区间列表。
+
+        Returns:
+            各线程 ``_process_range`` 返回的统计字典列表。
+        """
+        pbar_lock = threading.Lock()
+
+        def _submit(executor, idx, rng):
+            """向线程池提交单个区间的处理任务。
+
+            Args:
+                executor: ``ThreadPoolExecutor`` 实例。
+                idx: 任务序号（从 1 开始）。
+                rng: ``(start_idx, end_idx)`` 闭区间。
+
+            Returns:
+                ``executor.submit`` 返回的 Future。
+            """
+            start, end = rng
+            return executor.submit(
+                ClassifyWorker._process_range,
+                start,
+                end,
+                idx,
+                cfg,
+                self.logger,
+                idx - 1,
+                self.worker_name,
+                pbar_lock,
+            )
+
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+
+    @staticmethod
+    def _process_range(
+        start_idx: int,
+        end_idx: int,
+        thread_id: int,
+        cfg: ClassifyConfig,
+        logger: logging.Logger,
+        position: int = 0,
+        worker_name: str = "研究者分类",
+        pbar_lock: threading.Lock | None = None,
+    ) -> Dict[str, int]:
+        """处理指定行索引闭区间 ``[start_idx, end_idx]`` 的记录并重新分类。
+
+        Args:
+            start_idx: 区间起始行索引（含）。
+            end_idx: 区间结束行索引（含）。
+            thread_id: 线程编号（用于日志与进度条描述）。
+            cfg: worker 配置。
+            logger: 子线程日志记录器。
+            position: tqdm 纵向位置；默认 0。
+            worker_name: 进度条前缀名称。
+            pbar_lock: 多线程共享的 tqdm 锁；为 None 时新建锁。
+
+        Returns:
+            含 inserted、skipped、error 计数的统计字典。
+        """
+        # region 1. 初始化进度条与统计
+        _lock = pbar_lock if pbar_lock is not None else threading.Lock()
+        stats = {"inserted": 0, "skipped": 0, "error": 0}
+        limit = end_idx - start_idx + 1
+        pbar = create_tqdm(
+            total=limit,
+            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            unit="条",
+            position=position,
+            leave=True,
+        )
+        # endregion
+
+        # region 2. 拉取记录并逐条分类写库
+        try:
+            with session_scope(cfg.database_path) as session:
+                repo = TrialsInvestigatorNamesRepository(session)
+                rows = repo.fetch_for_classify_range(offset=start_idx, limit=limit)
+                for row in rows or []:
                     try:
-                        result = future.result()
-                        processed += int(result.get("total", 0))
-                        inserted += int(result.get("inserted", 0))
-                        updated += int(result.get("updated", 0))
-                        skipped += int(result.get("skipped", 0))
-                        error += int(result.get("error", 0))
-                        logger.info(
-                            "  切片[%d-%d] 完成: total=%d, inserted=%d, updated=%d, skipped=%d, error=%d",
-                            start,
-                            end,
-                            int(result.get("total", 0)),
-                            int(result.get("inserted", 0)),
-                            int(result.get("updated", 0)),
-                            int(result.get("skipped", 0)),
-                            int(result.get("error", 0)),
+                        raw_id = row.get("id")
+                        if raw_id is None:
+                            # 缺少 id 则跳过
+                            stats["skipped"] += 1
+                            with _lock:
+                                pbar.update(1)
+                            continue
+                        row_id = int(raw_id)
+
+                        if int(row.get("is_manual") or 0) == 1:
+                            # 人工标记记录不参与自动分类
+                            stats["skipped"] += 1
+                            with _lock:
+                                pbar.update(1)
+                            continue
+
+                        clean_name = str(row.get("clean_name") or "").strip()
+                        new_category = classify_name(clean_name)
+                        old_category = str(row.get("category") or "").strip()
+                        # 分类无变化则跳过，有变化则更新
+                        if new_category == old_category:
+                            stats["skipped"] += 1
+                        elif repo.update_category_by_id(row_id=row_id, category=new_category):
+                            stats["inserted"] += 1
+                        else:
+                            stats["skipped"] += 1
+                    except (TypeError, ValueError):
+                        stats["error"] += 1
+                    except Exception as exc:
+                        stats["error"] += 1
+                        logger.error(
+                            "  分类处理失败 id=%s: %s",
+                            row.get("id"),
+                            exc,
+                            exc_info=True,
                         )
-                    except Exception as e:  # noqa: BLE001
-                        error += 1
-                        logger.error("  切片[%d-%d] 执行失败: %s", start, end, e, exc_info=True)
+                    with _lock:
+                        pbar.update(1)
+        except Exception as exc:
+            logger.error(
+                "  分类子线程处理失败: start=%d end=%d, error=%s",
+                start_idx,
+                end_idx,
+                exc,
+                exc_info=True,
+            )
+            stats["error"] += 1
         finally:
-            for pbar in pbar_list:
+            with _lock:
                 pbar.close()
-            log_config.clear_all = False
-            restore_handlers_from_config(logger, log_config)
-    logger.info("-" * 60)
+        # endregion
 
-    # endregion
-
-    # region 步骤5: 汇总结果
-
-    logger.info("步骤5: 汇总结果")
-    logger.info("  总处理条数: %d", processed)
-    logger.info("  插入条数: %d", inserted)
-    logger.info("  更新条数: %d", updated)
-    logger.info("  跳过条数: %d", skipped)
-    logger.info("  错误条数: %d", error)
-
-    # endregion
-
-    return {
-        "ok": error == 0,
-        "total": processed,
-        "inserted": inserted,
-        "updated": updated,
-        "skipped": skipped,
-        "error": error,
-    }
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, int | bool]:
-    """研究者名称分类 run 入口。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+        return stats

@@ -1,161 +1,319 @@
 ---
 name: trials-spider-sqlite
-description: 统一 trials-spider 的 SQLite 使用方式、表结构设计、审计字段规范与 MCP SQLite 工具用法。适用于设计表、编写 SQL 或访问仓库内 SQLite 数据库时。
+description: trials-spider 数据库操作规范。涵盖 MCP SQLite 调试、ORM Model、Repository、Session 管理、Worker 中通过 databse 包访问数据库。设计表、编写数据库相关代码或查询 SQLite 时应先参考此技能。
 ---
 
-# trials-spider SQLite 使用与建表规范 Skill
+# trials-spider 数据库操作规范
 
-本 Skill 用于指导在 trials-spider 仓库中使用 SQLite（包括建表、字段设计、读写方式）以及在 Cursor 中通过 MCP 工具访问数据库时的统一规范。
+本项目使用 **SQLAlchemy ORM + Repository 模式**，所有业务代码通过 **`databse/`** 包操作数据库（注意目录名为 `databse`，非 `database`）。
+
+开发调试时优先使用 **MCP SQLite** 工具；正式业务逻辑一律走 **Model + Repository**，禁止在 Worker 中写裸 SQL 或维护 `apps/*/database/` 模块。
+
+---
 
 ## Quick start
 
-- **访问方式优先级**：
-  - 在 Cursor/Agent 对话中做一次性查询或建表 → 优先使用 MCP SQLite 工具。
-  - 在正式业务代码中 → 使用 `common.sqlite.SQLiteClient` 和 `DatabaseConfig`。
-- **表设计统一规则**：
-  - 每个业务表独立一个 Python 文件，命名与表名对应。
-  - 新建表必须包含 `id`（如无业务主键）和审计字段 `created_at`、`updated_at`，并放在字段列表末尾。
-  - 字段顺序要按语义成组，避免简单“往后追加”导致混乱。
-- **写操作规则**：
-  - 插入不必显式写 `created_at`、`updated_at`，交给默认值。
-  - 更新时必须设置 `updated_at = CURRENT_TIMESTAMP`。
-- **旧接口禁用**：
-  - 不再使用 `create_database_connection`、`table_exists`、`initialize_table` 等向后兼容函数，统一用 `SQLiteClient` 实例方法。
+| 场景 | 做法 |
+|------|------|
+| 临时查表、改字段、验证 SQL | MCP：`list_tables` / `describe_table` / `read_query` / `write_query` |
+| 应用主库读写 | `init_db` + `get_session_local()()` 或 `session_scope` + `XxxRepository` |
+| 新建表 | `databse/models/` 建 Model → `databse/repositories/` 建 Repository → `main.py` 中 `create_tables()` |
+| 已废弃 | `apps/*/database/`、`common.sqlite.SQLiteClient`、`create_database_connection` 等旧接口 |
 
-## 在 Cursor 中通过 MCP 访问 SQLite
+---
 
-在 Cursor/Agent 会话内需要执行 SQL 查询或建表时：
+## 一、MCP SQLite 工具（调试优先）
 
-- **优先使用项目已配置的 MCP SQLite 服务**：
-  - 如：`mcp-sqlite-spider-cde`、`mcp-sqlite-spider-ctr`、`mcp-sqlite-spider-cfdi`、`mcp-sqlite-trials-spider`。
-  - 使用对应工具：
-    - `list_tables`：查看当前库的所有表。
-    - `describe_table`：查看指定表结构。
-    - `read_query`：执行 `SELECT ...` 查询。
-    - `write_query`：执行 `INSERT/UPDATE/DELETE`。
-    - `create_table`：执行建表语句。
-- 只有当：
-  - MCP 未配置目标库，或
-  - 必须与业务流程同进程（如在 `run.py` 中正式逻辑内）
-  - 才在 Python 代码中使用 `SQLiteClient`。
+需要**实时查看/修改库表、临时查询**时，优先 MCP，不要写一次性脚本。
 
-## Python 代码中的 SQLite 使用模式
+### 可用的 MCP 服务（按数据源）
 
-在 trials-spider 的业务代码中，与 SQLite 交互遵循以下统一模式：
+| MCP 服务 | 用途 |
+|----------|------|
+| `mcp-sqlite-spider-cde` | CDE 药品审评库 |
+| `mcp-sqlite-spider-cde-trial` | CDE 临床试验详情库 |
+| `mcp-sqlite-spider-cfdi` | CFDI 库 |
+| `mcp-sqlite-spider-ctr` | ChiCTR 库 |
+| `mcp-sqlite-spider-trials` | 综合 trials 库 |
 
-1. **统一配置对象**
-   - 使用 `common.sqlite.DatabaseConfig` 描述数据库配置（路径、WAL、busy_timeout 等）。
-   - 从配置文件中加载时，走各应用下的配置加载工具，例如：
-     - `database_config_from_config(config)`（具体函数名视各应用实现而定）。
-   - 不在业务代码中直接使用 `config.get("database", ...)` 随意读取。
+（以项目 `.cursor/mcp.json` 实际配置为准；调用前阅读对应 MCP 工具的 schema。）
 
-2. **统一客户端**
-   - 使用 `common.sqlite.SQLiteClient` 进行数据库操作。
-   - 通过其实例方法实现：
-     - `table_exists`
-     - `initialize_table`
-     - 以及各自应用 database 模块中的 CRUD 封装。
+### 常用方法
 
-3. **database 目录组织**
-   - 每个应用下的 `database/` 结构：
-     - `db.py`：负责数据库初始化、建表语句等。
-     - 其他文件（如 `institution.py`、`trials.py`）：分别对应单个数据表，封装 CRUD 操作。
-   - 业务代码调用时，只通过这些模块提供的函数，不跨应用引用。
+| 方法 | 说明 |
+|------|------|
+| `list_tables` | 列出所有表 |
+| `describe_table(table_name)` | 查看表结构 |
+| `read_query(query)` | 执行 `SELECT` |
+| `write_query(query)` | 执行 `INSERT` / `UPDATE` / `DELETE` |
+| `create_table(query)` | 执行 `CREATE TABLE` |
 
-## 建表与字段设计规范
+### 示例
 
-新建或修改 SQLite 表时，遵循以下字段顺序与设计规则：
-
-1. **字段顺序原则（按“用途分组 + 重要度”）**
-   - 总体排序思路：
-     1. **主键 / 业务主键**：`id`、`uid` 等主键字段放在最前。
-     2. **核心业务字段**：能唯一或强区分记录的字段，例如：
-        - 名称及其清洗版本：`name`、`clean_name`；
-        - 归属或关联信息：如机构相关字段 `institution_name`、`institution_clean_name`；
-        - 分类 / 类型 / 来源等：如 `category`、`source`、`third_party_id` 等。
-     3. **附带信息字段**：提供额外描述信息、但不直接决定业务主键的字段，例如：
-        - 地理层级：`country`、`province`、`city`、`district`；
-        - 地址等：`address`；
-        - 其他补充信息：如 `aliases` 等。
-     4. **状态类字段**：表示当前记录状态或标志位，例如：
-        - `is_manual`、`is_deleted`、`status` 等。
-     5. **审计字段**（始终放在最后）：
-        - `created_at DATETIME DEFAULT CURRENT_TIMESTAMP`
-        - `updated_at DATETIME DEFAULT CURRENT_TIMESTAMP`
-
-2. **审计字段要求**
-   - 所有新建表必须有：
-     - `created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP`
-     - `updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP`
-   - 在 UPDATE 语句中，必须显式设置：
-     - `updated_at = CURRENT_TIMESTAMP`
-
-3. **调整已有表结构时**
-   - 如需调整字段顺序，应采用：
-     - 新建临时表 → 拷贝数据 → 删除旧表 → 重命名新表 的方式。
-   - 同步更新：
-     - 各应用 `database/db.py` 中的建表语句。
-     - 以及可能存在的 `utils/database.py` 中表结构定义，确保与实际数据库结构一致。
-
-## 赋值操作与异常处理规范
-
-在涉及“写入、保存、更新”等副作用的 SQLite 操作时：
-
-- **函数设计原则**：
-  - 不返回表示成功/失败的 `bool` 或 `(bool, message)`。
-  - 出错时直接抛出异常（如 `ValueError`、`OSError`、`sqlite3.Error` 等）。
-
-- **调用方职责**：
-  - 在 `task` 或 `run` 的上层逻辑中使用 `try...except` 包裹数据库写操作。
-  - 在 `except` 中：
-    - 打印清晰的中文日志。
-    - 做成功/失败计数统计。
-
-示例结构（伪代码，仅表达模式）：
-
-```python
-try:
-    upsert_xxx(db, item)
-    total_success += 1
-except (ValueError, OSError) as e:
-    logger.warning(" 某某写入失败: %s", e)
-    total_error += 1
-except Exception as e:
-    logger.warning(" 某某写入异常: %s", e, exc_info=True)
-    total_error += 1
-total_processed += 1
+```
+describe_table("ctr_trials")
+read_query("SELECT registration_number, is_download FROM ctr_trials LIMIT 10")
+write_query("UPDATE ctr_trials SET is_download = 1 WHERE id = 1")
 ```
 
-## 在代码中新增数据库表时的步骤建议
+**规则**：
 
-当需要在 trials-spider 中新增一张业务表时，推荐流程：
+- 临时查询/改数 → MCP
+- 业务流程内持久化 → Repository
+- MCP 上的 DDL/DML 是临时的；表结构最终须同步到 `databse/models/`
 
-1. **设计表结构**
-   - 明确主键与业务主键。
-   - 按“主键 → 业务维度 → 数值/编码 → 文本 → 审计字段”顺序排列字段。
+---
 
-2. **更新数据库模块**
-   - 在目标应用的 `database/` 目录中新建对应文件（如 `institution.py`）。
-   - 在 `db.py` 中增加相应建表语句，包含审计字段。
+## 二、目录结构（`databse/`）
 
-3. **更新初始化逻辑**
-   - 确保应用的 `run_with_database` 或等价逻辑会调用新的建表函数。
+```
+databse/
+├── base.py              # init_db、get_session_local、session_scope、create_tables、Base
+├── model_registry.py    # 库文件 basename → models 子模块；create_tables 仅建对应表
+├── models/              # ORM Model，按数据源分文件（region.py、cde.py、chictr.py …）
+│   └── __init__.py      # 统一导出 Model（业务 import 用）
+└── repositories/        # 一表一文件，封装查询与写入
+    ├── base.py          # BaseRepository 泛型基类
+    └── __init__.py      # 导出各 Repository
+```
 
-4. **在业务层使用**
-   - 统一通过数据库模块中的 CRUD 函数操作表。
-   - 不在业务代码中散布裸 SQL 字符串。
+**禁止**在 `apps/<app>/database/` 新增或恢复 CRUD；已迁移的应用只保留 `databse` 层。
 
-## 适用范围与触发条件
+---
 
-当在 trials-spider 仓库中执行以下任务时，应参考本 Skill：
+## 三、ORM Model（`databse/models/`）
 
-- 设计或修改 SQLite 表结构。
-- 编写与 SQLite 交互的 Python 代码（包括 CRUD 和初始化）。
-- 在 Cursor/Agent 会话中通过 MCP 工具查询或修改 SQLite 数据。
+### 模板
 
-目标是：
+```python
+"""trials-spider model file"""
 
-- 保证所有表都有统一的审计字段与字段顺序。
-- 避免使用过时的数据库工具函数。
-- 在开发与调试时充分利用 MCP，减少一次性脚本的编写。
+from __future__ import annotations
 
+from sqlalchemy import Column, DateTime, Integer, String, func
+
+from databse.base import Base
+
+
+class RegionCountryCode(Base):
+    """国家/地区代码表"""
+
+    __tablename__ = "region_country_code"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name_zh = Column(String, comment="中文简称")
+    name_en = Column(String, comment="英文名称")
+    iso2 = Column(String, comment="ISO 3166-1 alpha-2")
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+```
+
+### 必须遵守
+
+1. 继承 `databse.base.Base`，设置 `__tablename__`
+2. **每个 `Column` 必须有 `comment`**（中文说明）
+3. **字段顺序**：主键 → 核心业务字段 → 状态/标志位 → 审计字段
+4. **审计字段**（放在表末尾，新建表标配）：
+   - `id`（自增主键）
+   - `is_sync`（如业务需要同步标记）
+   - `created_at`、`updated_at`（`server_default=func.current_timestamp()`）
+5. 类文档字符串说明表的业务含义
+
+### 注册 Model
+
+新建 Model 后，在 `databse/models/__init__.py` 中**导入并加入 `__all__`**，并在 `databse/model_registry.py` 的 `DB_BASENAME_TO_MODULES` 中登记库文件映射。  
+`init_db(db_path=...)` + `create_tables()` 只会创建**当前库**对应 models 文件中的表，不会在 `spider-ctr.db` 里误建 CDE/region 表。
+
+| 库文件 | models 模块 |
+|--------|-------------|
+| `spider-region.db` | `region` |
+| `spider-ctr.db` | `chictr` |
+| `spider-cfdi.db` | `cfdi` |
+| `spider-cde.db` | `cde` |
+| `spider-cde-trial.db` | `cde_trial` |
+| `trials-spider.db` | `institution`, `investigator` |
+
+---
+
+## 四、Repository（`databse/repositories/`）
+
+**一个表对应一个文件**，类名 = Model 名 + `Repository` 后缀，文件名 = 表名（蛇形）。
+
+| 表名 | Model | Repository |
+|------|-------|------------|
+| `region_country_code` | `RegionCountryCode` | `RegionCountryCodeRepository` |
+| `ctr_trials` | `CTRTrial` | `CTRTrialsRepository` |
+
+### 模板
+
+```python
+"""ctr_trials — Repository"""
+
+from typing import Any, Dict, List, Optional, Tuple
+
+from databse.models import CTRTrial
+from databse.repositories.base import BaseRepository
+
+
+class CTRTrialsRepository(BaseRepository[CTRTrial]):
+    model = CTRTrial
+
+    def get_by_registration_number(self, reg_no: str) -> Optional[CTRTrial]:
+        return self.get_or_none(registration_number=reg_no)
+
+    def upsert_many(self, rows: List[Dict[str, Any]]) -> Tuple[int, int]:
+        """按业务唯一键批量 upsert。
+
+        Args:
+            rows: 字典列表。
+
+        Returns:
+            (新增条数, 更新条数)
+        """
+        # 实现业务 upsert；需要时 session.commit()
+        ...
+```
+
+### 基类常用方法（`BaseRepository`）
+
+| 方法 | 说明 |
+|------|------|
+| `get_by_id` / `get_or_none` / `exists` | 单条查询 |
+| `count` / `count_all` | 统计 |
+| `list_all` / `list_by` | 分页列表 |
+| `create` / `create_batch` | 新增 |
+| `update` / `delete` / `delete_by_id` | 更新与删除 |
+| `upsert` / `batch_upsert` | 按主键或业务唯一键 upsert |
+
+基类不够用再新增具名方法（`get_xxx`、`list_xxx`、`count_xxx`），方法名应表达查询意图。
+
+新增 Repository 后，在 `databse/repositories/__init__.py` 中导入并导出。
+
+---
+
+## 五、Session 管理（`databse/base.py`）
+
+### 应用主库（单库、Worker 主流程）
+
+```python
+from databse.base import init_db, get_session_local, create_tables
+
+# main.py
+init_db(db_path=db_cfg.database_path)
+create_tables()
+
+# Worker / 线程任务内
+init_db(db_path=cfg.database_path)
+with get_session_local()() as session:
+    repo = CTRTrialsRepository(session)
+    inserted, updated = repo.upsert_many(rows)
+    session.commit()  # 若 Repository 内未 commit
+```
+
+**不要**在模块顶层 `from databse.base import SessionLocal` 后直接使用——须用 **`get_session_local()()`** 在运行时获取（避免未 `init_db` 时为 `None`）。
+
+### 多库 / 外部库路径（CDE、CTR 等）
+
+使用 **`session_scope(db_path)`**：为指定路径创建独立引擎与会话，不污染全局 `init_db` 状态，适合 investigator 等跨库读写。
+
+```python
+from databse.base import session_scope
+
+with session_scope(cfg.ctr_db_path) as session:
+    repo = CTRTrialsInvestigatorsRepository(session)
+    rows = repo.list_unprocessed(...)
+```
+
+`session_scope` 退出时自动 `commit`；异常时 `rollback`。
+
+### 测试
+
+```python
+init_db(db_path=":memory:")
+import databse.models  # noqa: F401
+from databse.base import create_tables
+
+create_tables()
+with get_session_local()() as session:
+    repo = RegionCountryCodeRepository(session)
+    ...
+```
+
+---
+
+## 六、Worker 中的标准用法
+
+```python
+from common.exceptions import DatabaseError
+from databse.base import init_db, get_session_local
+from databse.repositories.ctr_trials import CTRTrialsRepository
+
+
+def _upsert_rows(self, cfg, rows: list) -> tuple[int, int, int]:
+    try:
+        init_db(db_path=cfg.database_path)
+        with get_session_local()() as session:
+            repo = CTRTrialsRepository(session)
+            inserted, updated = repo.upsert_many(rows)
+            return inserted, updated, 0
+    except DatabaseError:
+        raise
+    except Exception as exc:
+        raise DatabaseError(
+            "写入数据库失败",
+            context={"section": self.SECTION},
+            cause=exc,
+        ) from exc
+```
+
+**规则**：
+
+- 数据库操作抽到 `_upsert_rows`、`_load_pending` 等私有方法
+- `_execute_steps` 里用 `try/except DatabaseError` + `self.on_step_error(exc)` 或步骤内处理
+- **禁止**在 Worker 中写 `SELECT`/`INSERT` 字符串；**禁止**引用 `apps/*/database/*`
+- 写操作失败抛异常，由上层记 `error` 计数，不要用 `(bool, msg)` 表示成败
+
+---
+
+## 七、建表与字段设计
+
+1. **字段分组顺序**：主键 → 业务主键/名称 → 分类与关联 → 补充信息 → 状态标志 → `created_at` / `updated_at`
+2. **UPDATE** 时 Repository 内应更新 `updated_at`（或依赖 ORM/onupdate 策略，与现有表保持一致）
+3. **改已有表结构**：MCP 验证 → 改 Model → 改 Repository → 必要时数据迁移（`ALTER` 或建新表拷贝）
+4. 已有历史表字段顺序不必强行重排；**新建表**按上述顺序设计
+
+---
+
+## 八、修改表结构检查清单
+
+1. MCP：`describe_table` / `read_query` 验证
+2. `databse/models/<source>.py` 更新 `Column`
+3. `databse/repositories/<table>.py` 补充查询/写入方法
+4. `databse/models/__init__.py`、`repositories/__init__.py` 注册导出
+5. 相关应用 `main.py` 确认 `import databse.models` + `create_tables()`
+
+---
+
+## 九、关键禁止项
+
+| 禁止 | 应使用 |
+|------|--------|
+| `apps/*/database/db.py` 及表级 CRUD 模块 | `databse/repositories/*` |
+| `common.sqlite.SQLiteClient`（新业务） | `init_db` + Repository |
+| Worker 内裸 SQL | Repository 方法 |
+| 模块级绑定 `SessionLocal` | `get_session_local()()` 或 `session_scope` |
+| 返回 `bool` 表示写入成败 | 抛异常，上层 `try/except` 统计 |
+
+---
+
+## 适用范围
+
+在 trials-spider 中涉及以下任务时启用本 Skill：
+
+- 设计或修改 SQLite 表结构
+- 新增/修改 `databse/models`、`databse/repositories`
+- Worker、`tests/` 中的数据库读写
+- Cursor 会话内通过 MCP 查询或临时改库
+
+目标：全仓库统一走 **`databse` ORM + Repository**，MCP 仅用于调试与验证，避免回退到已删除的 `apps/*/database` 与旧 SQLite 客户端。

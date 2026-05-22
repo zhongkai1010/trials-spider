@@ -1,5 +1,5 @@
-"""标准研究者信息基础数据 worker 包。"""
+"""标准研究者信息基础数据 worker 包."""
 
-from .run import run
+from .run import StandardConfig, StandardWorker
 
-__all__ = ["run"]
+__all__ = ["StandardWorker", "StandardConfig"]

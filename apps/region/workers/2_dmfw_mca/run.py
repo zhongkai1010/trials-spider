@@ -1,218 +1,240 @@
-"""采集区划信息 run 模块.
+"""采集区划信息 run 模块."""
 
-职责:
-1. 加载配置和初始化（检查/创建当日下载目录）
-2. 获取一级数据: 请求 getList?maxLevel=1, 交 task 写入，并在 task 中落盘 0_全国_空_空.json
-3. 按 level=1 交 task 批量异步请求二级并写入，请求级 JSON 在 task 中按约定命名落盘
-4. 按 level=2 交 task 批量异步请求三级并写入，请求级 JSON 在 task 中按约定命名落盘
-5. 按 level=3 交 task 批量异步请求四级并写入
-6. 汇总结果
-"""
+from __future__ import annotations
 
-import logging
-from configparser import ConfigParser
+from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, ClassVar, Dict
 
-from common.database import SQLiteClient
+from databse.base import get_session_local, init_db
+from databse.repositories.region_dmfw_mca import RegionDmfwMcaRepository
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
 from common.http import get_request
-from common.log import remove_console_handlers, restore_handlers_form_section
-from common.worker import worker_run
-from utils.config import load_dmfw_mca_config
 
 from .task import ROOT_PATH, save_root_response, task
 
 
-def _run(
-    section: str,
-    config: ConfigParser,
-    logger: logging.Logger,
-) -> Dict[str, Any]:
-    """采集区划信息主流程."""
-    # region 步骤1: 加载配置和初始化
+@dataclass
+class DmfwMcaConfig(DatabaseConfig):
+    """[dmfw_mca] 采集国家地理信息数据库配置。"""
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        dmfw_mca_config = load_dmfw_mca_config(config, logger)
-        get_list_url = (dmfw_mca_config.get_list_url or "").strip()
-        if not get_list_url:
-            logger.error("  get_list_url 未配置")
-            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    name: str = ""
+    enabled: bool = True
+    log_filename: str = ""
+    get_list_url: str = ""
+    batch_count: int = 10
+    download_dir: str = ""
 
-        download_root_str = (dmfw_mca_config.download_dir or "").strip()
-        if not download_root_str:
-            logger.error("  download_dir 未配置")
-            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-        download_root = Path(download_root_str).resolve()
 
-        today_str = date.today().strftime("%Y%m%d")
-        download_dir = download_root / today_str
+class DmfwMcaWorker(BaseWorker):
+    """采集区划信息 Worker：分级请求 dmfw API 并写入 region_dmfw_mca 表。"""
 
-        # 如果当天目录已存在, 认为已经跑过本任务, 直接跳过
-        if download_dir.exists() and download_dir.is_dir():
-            logger.info("  当日目录已存在: %s", download_dir)
-            logger.info("  跳过本次采集任务")
-            return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    SECTION: ClassVar[str] = "dmfw_mca"
 
-        # 不存在则创建当日目录, 后续步骤使用
-        download_dir.mkdir(parents=True, exist_ok=True)
-    except Exception as e:
-        logger.error("  加载配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("-" * 60)
+    def load_config(self) -> Any:
+        """加载 dmfw_mca 节点配置。
 
-    # endregion
-
-    # region 步骤2: 获取一级数据
-
-    logger.info("步骤2: 获取一级数据, 请求 getList?maxLevel=1, 交 task 写入")
-    inserted_total = 0
-    error = 0
-    try:
-        body = get_request(
-            get_list_url,
-            logger,
-            params={"maxLevel": 1},
-            timeout=30.0,
-            retry_count=3,
-            request_delay=1.0,
+        Returns:
+            解析后的 DmfwMcaConfig 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "dmfw_mca"
+        name = self.config.get(sec, "name", fallback="采集国家地理信息数据库")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        log_filename = self.config.get(sec, "log_filename", fallback="region_dmfw_mca.log")
+        get_list_url = self.config.get(sec, "get_list_url", fallback="https://dmfw.mca.gov.cn/9095/xzqh/getList")
+        batch_count = self.config.getint(sec, "batch_count", fallback=10)
+        download_dir = self.config.get(sec, "download_dir", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  日志文件名: %s", log_filename)
+            self.logger.info("  getList 请求地址: %s", get_list_url)
+            self.logger.info("  批量请求数量: %d", batch_count)
+            self.logger.info("  下载文件路径: %s", download_dir)
+        return DmfwMcaConfig(
+            **asdict(db_cfg),
+            name=name,
+            enabled=enabled,
+            log_filename=log_filename,
+            get_list_url=get_list_url,
+            batch_count=batch_count,
+            download_dir=download_dir,
         )
-    except Exception as e:
-        logger.error("  一级请求失败: %s", e, exc_info=True)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 1}
-    data = body.get("data") if isinstance(body, dict) else None
-    if not data:
-        logger.warning("  响应无 data, 跳过")
-        return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    # 保存一级全国数据到 0_0_全国_空_空_空.json
-    save_root_response(download_dir=download_dir, data=data, logger=logger)
-    children = data.get("children") or []
-    logger.info("  data.children 数量: %d", len(children))
-    try:
-        db = SQLiteClient(dmfw_mca_config.database_path, dmfw_mca_config)
+
+    def execute(self) -> Dict[str, Any]:
+        """执行 dmfw 区划分级采集全流程。
+
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
+        """
         try:
-            n = task(children=children, parent_path=ROOT_PATH, db=db)
-            inserted_total += n
-            if n:
-                logger.info("  一级批量写入 %d 条", n)
-        finally:
-            db.close()
-    except Exception as e:
-        logger.error("  写入失败: %s", e, exc_info=True)
-        error = 1
-    logger.info("-" * 60)
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
-    # endregion
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行：配置校验 → 一级数据 → 二/三/四级分级采集 → 汇总。
 
-    # region 步骤3: 获取二级数据
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典。
+        """
+        # region 步骤1: 加载配置并检查当日下载目录
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            get_list_url = self.require_str(cfg.get_list_url, "get_list_url")
+            download_root = Path(self.require_str(cfg.download_dir, "download_dir")).resolve()
+            download_dir = download_root / f"{date.today():%Y%m%d}"
 
-    logger.info("步骤3: level=1 父级, task 批量异步请求二级并写入")
-    try:
-        db = SQLiteClient(dmfw_mca_config.database_path, dmfw_mca_config)
-        try:
-            remove_console_handlers(logger)
+            if download_dir.exists() and download_dir.is_dir():
+                # 当日目录已存在，跳过本次采集
+                self.logger.info("  当日目录已存在: %s", download_dir)
+                self.logger.info("  跳过本次采集任务")
+                return self.empty_result(ok=True)
+
+            download_dir.mkdir(parents=True, exist_ok=True)
+            init_db(db_path=cfg.database_path)
+        # endregion
+
+        inserted_total = 0
+
+        # region 步骤2: 请求并写入一级数据
+        with self.step(2, "获取一级数据"):
             try:
-                n = task(
-                    level=1,
-                    get_list_url=get_list_url,
-                    db=db,
-                    logger=logger,
-                    progress_desc="level=1 children",
-                    batch_count=dmfw_mca_config.batch_count,
-                    download_dir=download_dir,
+                body = get_request(
+                    get_list_url,
+                    self.logger,
+                    params={"maxLevel": 1},
+                    timeout=30.0,
+                    retry_count=3,
+                    request_delay=1.0,
                 )
-                inserted_total += n
-            finally:
-                restore_handlers_form_section(logger, config, section)
-        finally:
-            db.close()
-    except Exception as e:
-        logger.error("  步骤3 失败: %s", e, exc_info=True)
-        error = 1
-    logger.info("-" * 60)
+            except ScrapeError as exc:
+                return self.on_step_error(exc)
+            except Exception as exc:
+                return self.on_step_error(
+                    ScrapeError(
+                        "一级请求失败",
+                        context={"url": get_list_url, "section": self.section},
+                        cause=exc,
+                    )
+                )
 
-    # endregion
+            data = body.get("data") if isinstance(body, dict) else None
+            if not data:
+                # 响应无 data
+                self.logger.warning("  响应无 data, 跳过")
+                return self.empty_result(ok=True)
 
-    # region 步骤4: 获取三级数据
-
-    logger.info("步骤4: level=2 父级, task 批量异步请求三级并写入")
-    try:
-        db = SQLiteClient(dmfw_mca_config.database_path, dmfw_mca_config)
-        try:
-            remove_console_handlers(logger)
+            save_root_response(download_dir=download_dir, data=data, logger=self.logger)
+            children = data.get("children") or []
+            self.logger.info("  data.children 数量: %d", len(children))
             try:
-                n = task(
-                    level=2,
-                    get_list_url=get_list_url,
-                    db=db,
-                    logger=logger,
-                    progress_desc="level=2 children",
-                    batch_count=dmfw_mca_config.batch_count,
-                    download_dir=download_dir,
+                with get_session_local()() as session:
+                    repo = RegionDmfwMcaRepository(session)
+                    n = task(children=children, parent_path=ROOT_PATH, repo=repo)
+                    inserted_total += n
+                    if n:
+                        self.logger.info("  一级批量写入 %d 条", n)
+            except DatabaseError as exc:
+                return self.on_step_error(exc)
+            except Exception as exc:
+                return self.on_step_error(
+                    DatabaseError(
+                        "一级数据写入失败",
+                        context={"section": self.section},
+                        cause=exc,
+                    )
                 )
-                inserted_total += n
-            finally:
-                restore_handlers_form_section(logger, config, section)
-        finally:
-            db.close()
-    except Exception as e:
-        logger.error("  步骤4 失败: %s", e, exc_info=True)
-        error = 1
-    logger.info("-" * 60)
+        # endregion
 
-    # endregion
-
-    # region 步骤5: 获取四级数据
-
-    logger.info("步骤5: level=3 父级, task 批量异步请求四级并写入")
-    try:
-        db = SQLiteClient(dmfw_mca_config.database_path, dmfw_mca_config)
-        try:
-            remove_console_handlers(logger)
+        # region 步骤3: 获取并写入二级数据
+        with self.step(3, "获取二级数据"):
             try:
-                n = task(
-                    level=3,
-                    get_list_url=get_list_url,
-                    db=db,
-                    logger=logger,
-                    progress_desc="level=3 children",
-                    batch_count=dmfw_mca_config.batch_count,
-                    download_dir=download_dir,  # 新增：让四级请求也按一次请求一个文件落盘
+                inserted_total += self._run_level_task(
+                    cfg, get_list_url, download_dir, level=1, progress_desc="level=1 children"
                 )
-                inserted_total += n
-            finally:
-                restore_handlers_form_section(logger, config, section)
-        finally:
-            db.close()
-    except Exception as e:
-        logger.error("  步骤5 失败: %s", e, exc_info=True)
-        error = 1
-    logger.info("-" * 60)
+            except DatabaseError as exc:
+                return self.on_step_error(exc)
+        # endregion
 
-    # endregion
+        # region 步骤4: 获取并写入三级数据
+        with self.step(4, "获取三级数据"):
+            try:
+                inserted_total += self._run_level_task(
+                    cfg, get_list_url, download_dir, level=2, progress_desc="level=2 children"
+                )
+            except DatabaseError as exc:
+                return self.on_step_error(exc)
+        # endregion
 
-    # region 步骤6: 汇总结果
+        # region 步骤5: 获取并写入四级数据
+        with self.step(5, "获取四级数据"):
+            try:
+                inserted_total += self._run_level_task(
+                    cfg, get_list_url, download_dir, level=3, progress_desc="level=3 children"
+                )
+            except DatabaseError as exc:
+                return self.on_step_error(exc)
+        # endregion
 
-    logger.info("步骤6: 汇总结果")
-    logger.info("  总写入条数: %d", inserted_total)
-    logger.info("  成功: %d, 错误: %d", inserted_total, error)
+        # region 步骤6: 汇总统计
+        with self.step(6, "汇总结果", end_division=False):
+            self.logger.info("  总写入条数: %d", inserted_total)
+            self.logger.info("  成功: %d", inserted_total)
+        # endregion
 
-    # endregion
+        return self.make_result(inserted_total, inserted_total, 0, 0)
 
-    return {
-        "ok": error == 0,
-        "total": inserted_total,
-        "inserted": inserted_total,
-        "skipped": 0,
-        "error": error,
-    }
+    def _run_level_task(
+        self,
+        cfg,
+        get_list_url: str,
+        download_dir: Path,
+        *,
+        level: int,
+        progress_desc: str,
+    ) -> int:
+        """按指定层级批量请求 getList 并写入 region_dmfw_mca 表。
 
+        Args:
+            cfg: 含 batch_count、database_path 等的配置。
+            get_list_url: getList API 地址。
+            download_dir: 当日响应 JSON 保存目录。
+            level: 待采集的父级层级（1/2/3 对应二/三/四级子节点）。
+            progress_desc: tqdm 进度条描述前缀。
 
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """run 入口, 供 worker_mian_run / worker_main 调用."""
-    return worker_run(section, config, run_func=_run, logger=logger)
+        Returns:
+            本层级新写入条数。
+
+        Raises:
+            DatabaseError: 分级采集或写入失败。
+        """
+        try:
+            # region 1. 打开会话并执行分级 task
+            with get_session_local()() as session:
+                repo = RegionDmfwMcaRepository(session)
+                with self.tqdm_console_guard():
+                    n = task(
+                        level=level,
+                        get_list_url=get_list_url,
+                        repo=repo,
+                        logger=self.logger,
+                        progress_desc=progress_desc,
+                        batch_count=cfg.batch_count,
+                        download_dir=download_dir,
+                    )
+                    if n:
+                        self.logger.info("  批量写入 %d 条", n)
+                    return n
+            # endregion
+        except DatabaseError:
+            raise
+        except Exception as exc:
+            raise DatabaseError(
+                "分级采集失败",
+                context={"level": level, "section": self.section},
+                cause=exc,
+            ) from exc

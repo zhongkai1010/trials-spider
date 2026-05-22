@@ -1,5 +1,5 @@
-"""行政区域数据归类 worker 包. 提供 run 供 main.py 调用."""
+"""行政区域数据归类 worker 包."""
 
-from .run import run
+from .run import ClassificationWorker, ClassificationConfig
 
-__all__ = ["run"]
+__all__ = ["ClassificationWorker", "ClassificationConfig"]

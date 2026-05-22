@@ -19,12 +19,7 @@ from apps.region.utils.search_keywords import (
     build_prefecture_keywords,
     build_province_keywords,
 )
-from common.database import SQLiteClient
-from database.region_xzqh_mca import (
-    get_distinct_counties_by_province_prefecture,
-    get_distinct_prefectures_by_province,
-    get_distinct_provinces,
-)
+from databse.repositories.region_xzqh_mca import RegionXzqhMcaRepository
 
 
 def _filter_keywords_by_target_name(target_name: str, keywords: List[str]) -> List[str]:
@@ -47,7 +42,7 @@ def _filter_keywords_by_target_name(target_name: str, keywords: List[str]) -> Li
 
 
 def build_xzqh_province_city_rows(
-    db: SQLiteClient,
+    session,
     logger: logging.Logger,
 ) -> List[Dict[str, Any]]:
     """从 region_xzqh_mca 构建省/市/区县层级的统一表行.
@@ -62,8 +57,10 @@ def build_xzqh_province_city_rows(
     """
     rows: List[Dict[str, Any]] = []
 
+    repo = RegionXzqhMcaRepository(session)
+
     # 省级
-    province_records = get_distinct_provinces(db)
+    province_records = repo.get_distinct_provinces()
     logger.info("  region_xzqh_mca 省级数量: %d", len(province_records))
 
     for prov_row in province_records:
@@ -98,7 +95,7 @@ def build_xzqh_province_city_rows(
         )
 
         # 地市级（prefecture）
-        city_records = get_distinct_prefectures_by_province(db, province_raw)
+        city_records = repo.get_distinct_prefectures_by_province(province_raw)
         for city_row in city_records:
             prefecture_raw = (city_row.get("prefecture") or "").strip()
             if not prefecture_raw:
@@ -137,7 +134,9 @@ def build_xzqh_province_city_rows(
             )
 
             # 区/县级（county）
-            county_records = get_distinct_counties_by_province_prefecture(db, province_raw, prefecture_raw)
+            county_records = repo.get_distinct_counties_by_province_prefecture(
+                province_raw, prefecture_raw
+            )
             for county_row in county_records:
                 district_raw = (county_row.get("county") or "").strip()
                 if not district_raw:

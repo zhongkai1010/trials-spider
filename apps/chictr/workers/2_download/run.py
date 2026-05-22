@@ -1,167 +1,323 @@
-"""ChiCTR 详情页下载 run 模块。
+"""ChiCTR 详情页下载 run 模块."""
 
-职责：
-1. 加载配置和初始化
-2. 获取 ctr_trials 表 is_download=0 的数据总数
-3. 根据线程数和总数进行任务范围分配
-4. 多线程执行下载任务（具体逻辑在 task.py 中实现）
-5. 汇总结果
-"""
-
-import contextlib
+from __future__ import annotations
 import logging
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from configparser import ConfigParser
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from apps.chictr.utils.config import load_download_config
-from common.database import SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
-from common.worker import worker_run
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.tqdm import create_tqdm
+from databse.base import get_session_local, init_db
+from databse.repositories.ctr_trials import CTRTrialsRepository
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+from utils.browser import build_proj_url, save_page_and_mark
 
-from .task import task
+@dataclass
+class DownloadConfig(BrowserConfig, DatabaseConfig):
+    """[download] 详情页下载配置。"""
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    download_dir: str = ""
+    archive_dir: str = ""
+    history_download_dir: str = ""
+    thread_count: int = 5
 
+class DownloadWorker(BaseWorker):
+    """ChiCTR 详情页下载 Worker：多线程下载 HTML 并标记 is_download。"""
 
-def _get_undownloaded_count(db: SQLiteClient) -> int:
-    """获取 ctr_trials 表中 is_download=0 的记录数量。"""
-    row = db.execute(
-        "SELECT COUNT(*) FROM ctr_trials WHERE is_download = 0",
-    ).fetchone() or [0]
-    return int(row[0])
+    SECTION: ClassVar[str] = "download"
 
+    def load_config(self) -> Any:
+        """加载 download 与 chictr 节点配置。
+        Returns:
+            解析后的 DownloadConfig 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "download"
+        name = self.config.get(sec, "name", fallback="详情页下载")
+        log_filename = self.config.get(sec, "log_filename", fallback="chictr_download.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=5)
+        download_dir = self.config.get("chictr", "download_dir", fallback="")
+        archive_dir = self.config.get("chictr", "archive_dir", fallback="")
+        history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  线程数: %d", max(1, thread_count))
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, bool | int]:
-    """ChiCTR 详情页下载主流程。"""
+        return DownloadConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            download_dir=download_dir,
+            archive_dir=archive_dir,
+            history_download_dir=history_download_dir,
+            thread_count=max(1, thread_count),
+        )
 
-    # region 步骤1: 加载配置和初始化
+    def execute(self) -> Dict[str, Any]:
+        """执行详情页下载全流程。
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
+        """
+        try:
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        download_config = load_download_config(config, logger)
-    except Exception as e:
-        logger.error("  加载配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行：加载配置 → 统计 → 分片 → 多线程下载 → 汇总。
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典。
+        """
+        # region 步骤1: 加载配置和初始化
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            download_dir = Path(cfg.download_dir or "").resolve()
+            if not download_dir.as_posix().strip():
+                raise DatabaseError("下载目录未配置或为空")
 
-    download_dir = Path(download_config.download_dir or "").resolve()
-    if not download_dir.as_posix().strip():
-        logger.error("  下载目录未配置或为空")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+            try:
+                download_dir.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                raise DatabaseError("创建下载目录失败", cause=exc) from exc
 
-    try:
-        download_dir.mkdir(parents=True, exist_ok=True)
-        logger.info("  下载目录: %s", download_dir)
-    except OSError as e:
-        logger.error("  创建下载目录失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+            self.logger.info("  下载目录: %s", download_dir)
 
-    log_config = load_log_config(config, section)
-    logger.info("-" * 60)
+        # endregion
 
-    # endregion
+        # region 步骤2: 获取未下载数据总数
+        with self.step(2, "获取未下载数据总数"):
+            try:
+                init_db(db_path=cfg.database_path)
+                with get_session_local()() as session:
+                    total_count = CTRTrialsRepository(session).count_undownloaded()
+            except Exception as exc:
+                raise DatabaseError("查询未下载记录数失败", cause=exc) from exc
 
-    # region 步骤2: 获取未下载数据总数
+            self.logger.info("  未下载试验总数: %d", total_count)
+            if total_count <= 0:
+                # 无待下载记录则提前返回
+                return self.empty_result(ok=True)
 
-    logger.info("步骤2: 获取 ctr_trials 表中 is_download=0 的数据总数")
-    with contextlib.closing(SQLiteClient(download_config.database_path, download_config)) as db:
-        total_count = _get_undownloaded_count(db)
+        # endregion
 
-    logger.info("  未下载试验总数: %d", total_count)
-    if total_count <= 0:
-        logger.info("  没有需要下载的试验记录，本 worker 跳过")
-        logger.info("-" * 60)
-        return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+        # region 步骤3: 划分任务范围
+        with self.step(3, "划分任务范围"):
+            task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
+            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
 
-    logger.info("-" * 60)
+        # endregion
 
-    # endregion
+        # region 步骤4: 多线程下载详情页
+        with self.step(4, "多线程下载详情页"):
+            results = self._run_thread_fetch(cfg, download_dir, task_ranges)
 
-    # region 步骤3: 根据线程数和总数进行任务范围分配
+        # endregion
 
-    logger.info("步骤3: 根据线程数和总数进行任务范围分配")
-    thread_count = max(1, int(getattr(download_config, "thread_count", 5) or 5))
-    task_ranges: List[Tuple[int, int]] = split_tasks(total_count, thread_count, start_index=0)
-    logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
-    logger.info("  任务范围分配如下 (索引为 [start, end]，闭区间):")
-    for i, (start_idx, end_idx) in enumerate(task_ranges, 1):
-        logger.info("    任务 %d: [%d, %d] (条数: %d)", i, start_idx, end_idx, end_idx - start_idx + 1)
+        # region 步骤5: 汇总结果
+        with self.step(5, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["skipped"] + agg["error"]
 
-    logger.info("-" * 60)
+        # endregion
+        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
-    # endregion
+    def _run_thread_fetch(
+        self,
+        cfg: DownloadConfig,
+        download_dir: Path,
+        task_ranges: List[Tuple[int, int]],
+    ) -> List[Dict[str, int]]:
+        """在线程池中提交各索引区间的下载任务。
+        Args:
+            cfg: 含 thread_count、database_path 等的配置。
+            download_dir: 详情 HTML 保存目录。
+            task_ranges: 各线程负责的 (start, end) 闭区间列表。
+        Returns:
+            各线程返回的 inserted/skipped/error 统计字典列表。
+        """
+        def _submit(executor, idx, rng):
+            """向线程池提交单个索引区间的下载任务。"""
+            start, end = rng
+            return executor.submit(
+                DownloadWorker._process_range,
+                start,
+                end + 1,
+                idx,
+                cfg,
+                download_dir,
+                self.logger,
+            )
 
-    # region 步骤4: 多线程执行下载任务
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
-    logger.info("步骤4: 根据任务分配开启多线程执行下载任务")
-    remove_console_handlers(logger)
+    @staticmethod
+    def _process_range(
+        start_index: int,
+        end_index: int,
+        thread_id: int,
+        cfg: DownloadConfig,
+        download_dir: Path,
+        logger: logging.Logger,
+    ) -> Dict[str, int]:
+        """处理未下载列表区间 ``[start_index, end_index)``。
+        Args:
+            start_index: 起始偏移（含）。
+            end_index: 结束偏移（不含）。
+            thread_id: 线程编号。
+            cfg: worker 配置。
+            download_dir: 详情 HTML 保存目录。
+            logger: 日志器。
+        Returns:
+            本区间 inserted、skipped、error 计数。
+        """
+        limit = end_index - start_index
+        if limit <= 0:
+            return {"inserted": 0, "skipped": 0, "error": 0}
 
-    results: List[Dict[str, int]] = []
-    futures: List[Future[Dict[str, int]]] = []
+        inserted = 0
+        error = 0
+        success_trial_ids: List[str] = []
+        page_timeout_ms = getattr(cfg, "page_timeout", 60000) or 60000
 
-    try:
-        with ThreadPoolExecutor(max_workers=thread_count) as executor:
-            for i, (start_idx, end_idx) in enumerate(task_ranges, 1):
-                # task 内部使用 [start_index, end_index) 半开区间，线程内部使用单独的进度条
-                futures.append(
-                    executor.submit(
-                        task,
-                        start_idx,
-                        end_idx + 1,
-                        i,
-                        download_config,
-                        logger,
-                    )
-                )
+        # region 1. 拉取本区间未下载记录
+        try:
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                rows = CTRTrialsRepository(session).get_undownloaded_dicts(limit=limit, offset=start_index)
+        except Exception as exc:
+            logger.error("  线程 %d 查询未下载记录失败: %s", thread_id, exc, exc_info=True)
+            return {"inserted": 0, "skipped": 0, "error": 1}
 
-            pending = set(futures)
-            while pending:
-                done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
-                for f in done:
+        if not rows:
+            # 无数据则提前返回
+            return {"inserted": 0, "skipped": 0, "error": 0}
+
+        # endregion
+
+        # region 2. 初始化进度条
+        pbar = create_tqdm(
+            total=len(rows),
+            desc=f"{cfg.name}[{start_index}-{end_index})",
+            unit="条",
+            position=thread_id - 1,
+        )
+
+        # endregion
+        try:
+            # region 3. 浏览器逐条下载并保存 HTML
+            with sync_playwright() as playwright:
+                browser = create_browser(playwright, cfg)
+                try:
+                    context = create_browser_context(browser, cfg)
                     try:
-                        res = f.result()
-                        if isinstance(res, dict):
-                            results.append(res)
-                    except Exception as e:  # noqa: BLE001
-                        logger.error("  线程执行异常: %s", e, exc_info=True)
-    finally:
-        restore_handlers_from_config(logger, log_config)
+                        for row in rows:
+                            reg_num = (str(row.get("registration_number") or "")).strip()
+                            trial_id = (str(row.get("trial_id") or "")).strip()
+                            if not trial_id:
+                                # 空 trial_id 记为错误
+                                error += 1
+                                pbar.update(1)
+                                pbar.set_postfix(异常="无trial_id")
+                                continue
 
-    logger.info("-" * 60)
+                            url = build_proj_url(trial_id)
+                            page = create_browser_page(context)
+                            last_error = ""
+                            try:
+                                page.goto(
+                                    url,
+                                    wait_until="domcontentloaded",
+                                    timeout=page_timeout_ms,
+                                )
+                                page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
+                                try:
+                                    save_page_and_mark(page, row, download_dir, logger)
+                                    inserted += 1
+                                    success_trial_ids.append(trial_id)
+                                except (ValueError, OSError) as exc:
+                                    logger.warning("  登记号=%s 保存失败: %s", reg_num, exc)
+                                    error += 1
+                                    last_error = (str(exc))[:50]
+                                except Exception as exc:
+                                    logger.warning(
+                                        "  登记号=%s 保存异常: %s",
+                                        reg_num,
+                                        exc,
+                                        exc_info=True,
+                                    )
+                                    error += 1
+                                    last_error = (str(exc))[:50]
+                            except PlaywrightTimeoutError as exc:
+                                logger.warning("  trial_id=%s 加载超时: %s", trial_id, exc)
+                                error += 1
+                                last_error = "加载超时"
+                            except Exception as exc:
+                                logger.warning(
+                                    "  trial_id=%s 异常: %s",
+                                    trial_id,
+                                    exc,
+                                    exc_info=True,
+                                )
+                                error += 1
+                                last_error = (str(exc))[:50]
+                            finally:
+                                if last_error:
+                                    pbar.set_postfix(异常=last_error)
+                                else:
+                                    pbar.set_postfix(登记号=reg_num or trial_id)
 
-    # endregion
+                                pbar.update(1)
+                                try:
+                                    page.close()
+                                except Exception:
+                                    pass
 
-    # region 步骤5: 汇总结果
+                        if success_trial_ids:
+                            # 批量标记 is_download
+                            try:
+                                init_db(db_path=cfg.database_path)
+                                with get_session_local()() as session:
+                                    CTRTrialsRepository(session).batch_update_is_download_by_trial_id(
+                                        success_trial_ids,
+                                        1,
+                                    )
+                            except Exception as exc:
+                                logger.warning(
+                                    "  线程 %d 批量更新 is_download 失败: %s",
+                                    thread_id,
+                                    exc,
+                                )
+                    finally:
+                        try:
+                            context.close()
+                        except Exception:
+                            pass
+                finally:
+                    try:
+                        browser.close()
+                    except Exception:
+                        pass
 
-    logger.info("步骤5: 结果汇总和统计")
-    total_processed = sum(int(r.get("total_processed", 0)) for r in results)
-    total_success = sum(int(r.get("success", 0)) for r in results)
-    total_error = sum(int(r.get("error", 0)) for r in results)
+            # endregion
+        except Exception as exc:
+            logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
+            error += 1
+        finally:
+            # region 4. 关闭进度条
+            pbar.close()
 
-    logger.info("  总处理数: %d", total_processed)
-    logger.info("  成功数: %d", total_success)
-    logger.info("  错误数: %d", total_error)
-    if total_processed > 0:
-        success_rate = (total_success / total_processed) * 100
-        logger.info("  成功率: %.2f%%", success_rate)
+            # endregion
 
-    logger.info("-" * 60)
-
-    # endregion
-
-    return {
-        "ok": total_error == 0,
-        "total": total_processed,
-        "inserted": total_success,
-        "skipped": 0,
-        "error": total_error,
-    }
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, bool | int]:
-    """ChiCTR 详情页下载 run 入口，供 worker_main_run 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+        return {"inserted": inserted, "skipped": 0, "error": error}

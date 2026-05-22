@@ -19,7 +19,7 @@ from playwright.sync_api import (
 
 from apps.chictr.constants import PARAM_PROJ, PROJ_BASE_URL, SCRIPT_TAG_PATTERN
 from apps.chictr.utils.file import save_trial_detail_html
-from apps.chictr.utils.types import ScraperConfig
+from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 
 # ChiCTR 列表页基础 URL (页码参数: ?page=1, ?page=2, ...)
@@ -33,12 +33,13 @@ RE_TOTAL_PAGES = re.compile(r"共\s*(\d+)\s*页")
 
 
 def fetch_chictr_total_pages(
-    scraper_config: ScraperConfig,
+    scraper_config: BrowserConfig,
     config: ConfigParser,
     logger: logging.Logger,
 ) -> int:
     """使用单独 sync_playwright 打开 ChiCTR 列表首页并解析总页数."""
     page_timeout = getattr(scraper_config, "page_timeout", 30000) or 30000
+    total_pages = 1
 
     with sync_playwright() as playwright:
         browser = create_browser(playwright, scraper_config)

@@ -1,250 +1,257 @@
-"""CDE 12_compare run 模块
-
-从 [cde] save_dir 读取 status.json 中已记录的日期对，再扫描 save_dir 下按 YYYYMMDD 命名的 zip，
-按日期降序生成相邻「新 vs 旧」对并过滤已记录项；逐对解压 zip、建立索引后调用 task 做多线程比对与写库；
-每对 task 成功后将 compare 写入 status.json；最后输出结果统计。
-"""
+from __future__ import annotations
 
 import logging
 import shutil
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
-from common.worker import worker_run
-from utils.compare import (
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from common.file import append_status_pair_to_list_key, read_status_pairs
+from common.tqdm import create_tqdm
+from apps.cde_trial.utils.compare import (
     adjacent_date_pairs_newer_first,
-    append_compare_pair_to_cde_status,
+    compare_one_registration_pair,
     extract_zip_archive_to_dir,
     format_compare_zip_pair_label,
     list_compare_main_html_files,
     list_date_zip_stems_descending,
-    load_done_compare_pairs_from_status,
+    match_main_paths_batch,
+    remove_compare_extract_directories,
 )
-from utils.config import load_compare_config
-from utils.file import build_reg_no_html_path_index
+from apps.cde_trial.utils.file import build_reg_no_html_path_index
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_trials_change_logs import CDETrialsChangeLogsRepository
 
-from .task import task
+
+@dataclass
+class CompareConfig(BrowserConfig, DatabaseConfig):
+    """[compare] 配置。"""
+
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    target_url: str = ""
+    thread_count: int = 5
+    batch_size: int = 50
+    save_dir: str = ""
+    status_file: str = ""
 
 
-def _run(section: str, config, logger: logging.Logger) -> Dict[str, Any]:
-    # region 步骤1: 加载配置
+class CompareWorker(BaseWorker):
+    """compare Worker。"""
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        compare_config = load_compare_config(config, logger)
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "written": 0, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("-" * 60)
+    SECTION: ClassVar[str] = "compare"
 
-    # endregion
+    def load_config(self) -> Any:
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "compare"
+        name = self.config.get(sec, "name", fallback="数据对比")
+        log_filename = self.config.get(sec, "log_filename", fallback="cde_compare.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        target_url = self.config.get(sec, "target_url", fallback="")
+        thread_count = self.config.getint(sec, "thread_count", fallback=1)
+        batch_size = self.config.getint(sec, "batch_size", fallback=50)
+        save_dir = self.config.get("cde", "save_dir", fallback="")
+        status_file = self.config.get("cde", "status_file", fallback="status.json")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  并发线程数: %d", thread_count)
+            self.logger.info("  每批主文件数: %d", batch_size)
+        return CompareConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            target_url=target_url,
+            thread_count=max(1, thread_count),
+            batch_size=max(1, batch_size),
+            save_dir=save_dir,
+            status_file=status_file,
+        )
 
-    # region 步骤2: 读取 save_dir 下 status_file，获取已比对记录
+    def execute(self) -> Dict[str, Any]:
+        return self._execute_steps()
 
-    logger.info("步骤2: 读取 save_dir 下状态文件中的已比对日期对")
-    save_raw = (compare_config.save_dir or "").strip()
-    if not save_raw:
-        logger.error("  [cde] save_dir 未配置或为空")
-        logger.info("-" * 60)
-        return {"ok": False, "total": 0, "written": 0, "inserted": 0, "skipped": 0, "error": 1}
+    def _execute_steps(self) -> Dict[str, Any]:
+        with self.step(1, "加载配置和初始化"):
+            cfg: CompareConfig = self.load_config_safe()
+            save_dir = Path(cfg.save_dir) if cfg.save_dir else None
+            if save_dir is None or not str(save_dir).strip():
+                self.logger.error("  [cde] save_dir 未配置或为空")
+                return self.make_result(0, 0, 0, 1)
+            status_path = save_dir / cfg.status_file
 
-    save_dir = Path(save_raw)
-    status_name = (compare_config.status_file or "status.json").strip() or "status.json"
-    status_path = save_dir / status_name
+        with self.step(2, "读取 save_dir 下状态文件中的已比对日期对"):
+            ok_status, done_pairs = read_status_pairs(status_path, "compare", self.logger)
+            if not ok_status:
+                self.logger.warning("  读取状态文件失败")
+                done_pairs = set()
+            self.logger.info("  状态文件路径: %s", status_path)
+            self.logger.info("  已比对日期对数: %d", len(done_pairs) if done_pairs else 0)
 
-    ok_status, done_pairs = load_done_compare_pairs_from_status(status_path, logger)
-    if not ok_status:
-        logger.info("-" * 60)
-        return {"ok": False, "total": 0, "written": 0, "inserted": 0, "skipped": 0, "error": 1}
+        with self.step(3, "扫描 save_dir 下按日期命名的 zip，生成待比对日期对"):
+            if not save_dir.is_dir():
+                self.logger.error("  save_dir 目录不存在: %s", save_dir)
+                return self.make_result(0, 0, 0, 1)
+            zip_dates = list_date_zip_stems_descending(save_dir, self.logger)
+            self.logger.info("  有效日期 zip 数量: %d", len(zip_dates))
+            if len(zip_dates) < 2:
+                self.logger.info("  日期 zip 不足 2 个，无法形成相邻比对对")
+                return self.make_result(0, 0, 0, 0)
+            all_pairs = adjacent_date_pairs_newer_first(zip_dates)
+            done_set = done_pairs or set()
+            pending: List[Tuple[str, str]] = [(n, o) for n, o in all_pairs if (n, o) not in done_set]
+            skipped = len(all_pairs) - len(pending)
+            self.logger.info("  相邻日期对总数: %d（已过滤已记录 %d 对，待处理 %d 对）", len(all_pairs), skipped, len(pending))
 
-    logger.info("  状态文件路径: %s", status_path)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 扫描 zip 日期、生成相邻对并过滤已比对
-
-    logger.info("步骤3: 扫描 save_dir 下按日期命名的 zip，生成待比对日期对")
-    if not save_dir.is_dir():
-        logger.error("  save_dir 目录不存在: %s", save_dir)
-        logger.info("-" * 60)
-        return {"ok": False, "total": 0, "written": 0, "inserted": 0, "skipped": 0, "error": 1}
-
-    zip_dates = list_date_zip_stems_descending(save_dir, logger)
-    logger.info("  有效日期 zip 数量: %d", len(zip_dates))
-    if len(zip_dates) < 2:
-        logger.info("  日期 zip 不足 2 个，无法形成相邻比对对")
-        logger.info("-" * 60)
-        logger.info("步骤6: 结果统计")
-        logger.info("  本批无相邻日期对可处理（zip 不足 2 个）")
-        logger.info("-" * 60)
-        return {
-            "ok": True,
-            "total": 0,
-            "written": 0,
-            "inserted": 0,
-            "skipped": 0,
-            "error": 0,
-            "pending_pair_labels": [],
-            "done_pair_count": len(done_pairs),
-            "zip_date_count": len(zip_dates),
-            "pair_failures": 0,
-            "main_html_files_total": 0,
-            "pairs_status_written": 0,
-        }
-
-    all_pairs = adjacent_date_pairs_newer_first(zip_dates)
-    pending: List[Tuple[str, str]] = []
-    for newer, older in all_pairs:
-        if (newer, older) in done_pairs:
-            continue
-        pending.append((newer, older))
-
-    skipped = len(all_pairs) - len(pending)
-    logger.info("  相邻日期对总数: %d（已过滤已记录 %d 对，待处理 %d 对）", len(all_pairs), skipped, len(pending))
-
-    pending_labels = [format_compare_zip_pair_label(a, b) for a, b in pending]
-    show_n = min(50, len(pending_labels))
-    for i in range(show_n):
-        logger.info("  待比对: %s", pending_labels[i])
-    if len(pending_labels) > show_n:
-        logger.info("  … 另有 %d 对未逐条打印", len(pending_labels) - show_n)
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 循环处理待比对日期对（解压 zip 与索引后调用 task，成功则更新 status.json）
-
-    logger.info("步骤4: 循环处理待比对日期对（共 %d 对）", len(pending))
-    pair_failures = 0
-    task_failures = 0
-    status_write_failures = 0
-    main_html_files_total = 0
-    pairs_status_written = 0
-    change_logs_written = 0
-    compare_file_errors = 0
-    for idx, (newer, older) in enumerate(pending):
-        label = format_compare_zip_pair_label(newer, older)
-        logger.info("  日期对 %d/%d: %s", idx + 1, len(pending), label)
-
-        zip_main = save_dir / f"{newer}.zip"
-        zip_compare = save_dir / f"{older}.zip"
-        main_dir = save_dir / newer
-        compare_dir = save_dir / older
-
-        if main_dir.exists():
-            shutil.rmtree(main_dir, ignore_errors=True)
-        if compare_dir.exists():
-            shutil.rmtree(compare_dir, ignore_errors=True)
-
-        logger.info("  步骤1: 解压主目录 %s -> %s", zip_main.name, main_dir)
-        if not extract_zip_archive_to_dir(zip_main, main_dir, logger):
-            res: Dict[str, Any] = {
-                "ok": False,
-                "pair_label": label,
-                "main_file_count": 0,
-                "written": 0,
-                "errors": 0,
-            }
-        else:
-            logger.info("  步骤2: 解压对比目录 %s -> %s", zip_compare.name, compare_dir)
-            if not extract_zip_archive_to_dir(zip_compare, compare_dir, logger):
-                shutil.rmtree(main_dir, ignore_errors=True)
-                shutil.rmtree(compare_dir, ignore_errors=True)
-                res = {
-                    "ok": False,
-                    "pair_label": label,
-                    "main_file_count": 0,
-                    "written": 0,
-                    "errors": 0,
-                }
-            else:
-                logger.info("  步骤3: 统计主目录 HTML 文件数量")
+        with self.step(4, "循环处理待比对日期对（共 %d 对）" % len(pending)):
+            pair_failures = 0
+            change_logs_written = 0
+            compare_file_errors = 0
+            pairs_status_written = 0
+            for idx, (newer, older) in enumerate(pending):
+                label = format_compare_zip_pair_label(newer, older)
+                self.logger.info("  日期对 %d/%d: %s", idx + 1, len(pending), label)
+                zip_main = save_dir / f"{newer}.zip"
+                zip_compare = save_dir / f"{older}.zip"
+                main_dir = save_dir / newer
+                compare_dir = save_dir / older
+                if main_dir.exists():
+                    shutil.rmtree(main_dir, ignore_errors=True)
+                if compare_dir.exists():
+                    shutil.rmtree(compare_dir, ignore_errors=True)
+                self.logger.info("  解压主目录 %s -> %s", zip_main.name, main_dir)
+                ok = extract_zip_archive_to_dir(zip_main, main_dir, self.logger)
+                if not ok:
+                    pair_failures += 1
+                    self.logger.info("-" * 60)
+                    continue
+                self.logger.info("  解压对比目录 %s -> %s", zip_compare.name, compare_dir)
+                ok = extract_zip_archive_to_dir(zip_compare, compare_dir, self.logger)
+                if not ok:
+                    shutil.rmtree(main_dir, ignore_errors=True)
+                    pair_failures += 1
+                    self.logger.info("-" * 60)
+                    continue
+                self.logger.info("  统计主目录 HTML 文件数量")
                 main_html_files = list_compare_main_html_files(main_dir)
                 main_file_count = len(main_html_files)
-                logger.info("  主目录 HTML 数量: %d", main_file_count)
-
+                self.logger.info("  主目录 HTML 数量: %d", main_file_count)
                 compare_by_reg = build_reg_no_html_path_index(compare_dir)
-                logger.info("  对比目录已索引注册号 %d 个", len(compare_by_reg))
-                batch_size = max(1, int(getattr(compare_config, "batch_size", 1000) or 1000))
-                thread_count = max(1, int(getattr(compare_config, "thread_count", 1) or 1))
-                logger.info(
-                    "  步骤4: 按注册号对齐并解析比对（每批主文件数: %d，线程数: %d；有差异时主线程逐条写入变更日志）",
-                    batch_size,
-                    thread_count,
+                self.logger.info("  对比目录已索引注册号 %d 个", len(compare_by_reg))
+                self.logger.info("  按注册号对齐并解析比对（每批主文件数: %d，线程数: %d）", cfg.batch_size, cfg.thread_count)
+                res = CompareWorker._process_pair(
+                    cfg, main_dir, compare_dir, main_html_files, compare_by_reg,
+                    newer, older, self.logger, idx,
                 )
+                change_logs_written += int(res.get("written", 0) or 0)
+                compare_file_errors += int(res.get("errors", 0) or 0)
+                if res.get("ok", False):
+                    append_status_pair_to_list_key(status_path, "compare", newer, older, self.logger)
+                    pairs_status_written += 1
+                else:
+                    pair_failures += 1
+                remove_compare_extract_directories(main_dir, compare_dir, self.logger)
+                self.logger.info("-" * 60)
 
-                res = task(
-                    compare_config,
-                    main_dir=main_dir,
-                    compare_dir=compare_dir,
-                    main_html_files=main_html_files,
-                    compare_by_reg=compare_by_reg,
-                    newer=newer,
-                    older=older,
-                    logger=logger,
-                    config=config,
-                    section=section,
-                    pair_index=idx,
-                )
+        with self.step(5, "结果统计", end_division=False):
+            self.logger.info("  本批待处理对数: %d", len(pending))
+            self.logger.info("  相邻对总数（含已记录）: %d，其中已跳过已记录: %d", len(all_pairs), skipped)
+            self.logger.info("  task 失败对数: %d", pair_failures)
+            self.logger.info("  已成功同步 status 的 compare 条数: %d", pairs_status_written)
+            self.logger.info("  写入变更日志表条数: %d", change_logs_written)
+            self.logger.info("  单文件对齐/解析失败累计次数: %d", compare_file_errors)
 
-        change_logs_written += int(res.get("written", 0) or 0)
-        compare_file_errors += int(res.get("errors", 0) or 0)
-        if res.get("ok", False):
-            main_html_files_total += int(res.get("main_file_count", 0) or 0)
-            if append_compare_pair_to_cde_status(status_path, newer, older, logger):
-                pairs_status_written += 1
-            else:
-                logger.error("  本对 task 已完成但写入 status.json 失败，请检查权限与磁盘")
-                status_write_failures += 1
-                pair_failures += 1
-        else:
-            task_failures += 1
-            pair_failures += 1
-        logger.info("-" * 60)
+        return self.make_result(len(pending), change_logs_written, skipped, pair_failures)
 
-    # endregion
-
-    # region 步骤6: 结果统计
-
-    logger.info("步骤6: 结果统计")
-    logger.info("  本批待处理对数: %d", len(pending))
-    logger.info("  相邻对总数（含已记录）: %d，其中已跳过已记录: %d", len(all_pairs), skipped)
-    logger.info("  task 失败对数: %d", task_failures)
-    logger.info("  task 成功但 status 写入失败对数: %d", status_write_failures)
-    logger.info("  已成功同步 status 的 compare 条数: %d", pairs_status_written)
-    logger.info("  主目录 HTML 累计文件数（各对之和）: %d", main_html_files_total)
-    logger.info("  写入变更日志表条数（各对之和）: %d", change_logs_written)
-    logger.info("  单文件对齐/解析失败累计次数: %d", compare_file_errors)
-    logger.info("-" * 60)
-
-    # endregion
-
-    return {
-        "ok": pair_failures == 0,
-        "total": len(pending),
-        "written": change_logs_written,
-        "inserted": change_logs_written,
-        "skipped": skipped,
-        "error": pair_failures,
-        "pending_pair_labels": pending_labels,
-        "pending_pairs": [[a, b] for a, b in pending],
-        "done_pair_count": len(done_pairs),
-        "zip_date_count": len(zip_dates),
-        "pair_failures": pair_failures,
-        "task_failures": task_failures,
-        "status_write_failures": status_write_failures,
-        "main_html_files_total": main_html_files_total,
-        "pairs_status_written": pairs_status_written,
-        "change_logs_written": change_logs_written,
-        "compare_file_errors": compare_file_errors,
-    }
-
-
-def run(
-    section: str,
-    config,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    return worker_run(section, config, run_func=_run, logger=logger)
+    @staticmethod
+    def _process_pair(
+        cfg: CompareConfig,
+        main_dir: Path,
+        compare_dir: Path,
+        main_html_files: List[Path],
+        compare_by_reg: Dict[str, Path],
+        newer: str,
+        older: str,
+        logger: logging.Logger,
+        pair_index: int,
+    ) -> Dict[str, Any]:
+        pair_label = format_compare_zip_pair_label(newer, older)
+        main_file_count = len(main_html_files)
+        written_total = 0
+        errors = 0
+        batch_size = cfg.batch_size
+        thread_count = cfg.thread_count
+        pbar = create_tqdm(
+            total=max(0, main_file_count),
+            desc=f"{cfg.name}-{pair_label}",
+            unit="个",
+            position=min(pair_index, 7),
+            leave=True,
+        )
+        init_db(db_path=cfg.database_path)
+        try:
+            with get_session_local()() as session:
+                repo = CDETrialsChangeLogsRepository(session)
+                with ThreadPoolExecutor(max_workers=thread_count) as executor:
+                    for batch_lo in range(0, len(main_html_files), batch_size):
+                        batch_hi = min(batch_lo + batch_size, len(main_html_files))
+                        batch_paths = main_html_files[batch_lo:batch_hi]
+                        matched, unmatched = match_main_paths_batch(batch_paths, compare_by_reg, logger)
+                        errors += unmatched
+                        pbar.update(unmatched)
+                        futures = [
+                            executor.submit(
+                                compare_one_registration_pair,
+                                reg_no, older_stem, main_stem,
+                                compare_dir=compare_dir, main_dir=main_dir,
+                                older=older, newer=newer, logger=logger,
+                            )
+                            for reg_no, older_stem, main_stem in matched
+                        ]
+                        for fut in as_completed(futures):
+                            res = fut.result()
+                            ok = bool(res.get("ok"))
+                            row = res.get("row")
+                            reg_no = str(res.get("reg_no", ""))
+                            msg = str(res.get("msg", ""))
+                            if not ok:
+                                logger.warning("  比对失败: %s, %s", reg_no, msg)
+                                errors += 1
+                                pbar.update(1)
+                                continue
+                            if row is None:
+                                pbar.update(1)
+                                continue
+                            logger.info("  有差异，写入变更日志: %s", reg_no)
+                            repo.upsert_by_row(row)
+                            written_total += 1
+                            pbar.update(1)
+            return {
+                "ok": True,
+                "pair_label": pair_label,
+                "main_file_count": main_file_count,
+                "written": written_total,
+                "errors": errors,
+            }
+        except Exception as e:
+            logger.error("  写库过程异常: %s", e, exc_info=True)
+            return {
+                "ok": False,
+                "pair_label": pair_label,
+                "main_file_count": main_file_count,
+                "written": written_total,
+                "errors": errors,
+            }
+        finally:
+            try:
+                pbar.close()
+            except Exception:
+                pass

@@ -1,20 +1,10 @@
-"""生成 address.json worker 单独运行入口。"""
+"""生成 address.json worker 单独运行入口."""
 
-from pathlib import Path
-
-from common.worker import worker_main
-
-from .run import run
+from .run import GenerateWorker
 
 
 def main() -> None:
-    """主函数：执行生成 address.json 任务的入口点。"""
-    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    worker_main(
-        section="generate",
-        config_path=config_path,
-        run_func=run,
-    )
+    GenerateWorker.main()
 
 
 if __name__ == "__main__":

@@ -1,18 +1,10 @@
-"""NMPA 药包材登记 worker 单独运行入口。
+"""药包材登记 worker 单独运行入口。"""
 
-配置节 ``[material_package]``，物理目录 ``14_material_package``。
-"""
-
-from pathlib import Path
-
-from common.worker import worker_main
-
-from .run import run
+from .run import MaterialPackageWorker
 
 
 def main() -> None:
-    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    worker_main(section="material_package", config_path=config_path, run_func=run)
+    MaterialPackageWorker.main()
 
 
 if __name__ == "__main__":

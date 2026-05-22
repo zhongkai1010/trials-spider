@@ -1,15 +1,10 @@
-"""NMPA 新报品种公示 worker 单独运行入口。"""
+"""新报品种公示 worker 单独运行入口."""
 
-from pathlib import Path
-
-from common.worker import worker_main
-
-from .run import run
+from .run import ReviewNewWorker
 
 
 def main() -> None:
-    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    worker_main(section="review_new", config_path=config_path, run_func=run)
+    ReviewNewWorker.main()
 
 
 if __name__ == "__main__":

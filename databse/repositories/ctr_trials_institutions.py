@@ -6,7 +6,7 @@ ChiCTR 参与机构表插入按 (registration_number, institution_name) 唯一
 
 """
 
-from typing import List
+from typing import Any, Dict, List
 
 from databse.models import CTRTrialInstitution
 from databse.repositories.base import BaseRepository
@@ -63,3 +63,30 @@ class CTRTrialsInstitutionsRepository(BaseRepository[CTRTrialInstitution]):
         self.session.commit()
 
         return True
+
+    def count_all(self) -> int:
+        """统计 ctr_trials_institutions 总记录数."""
+        return super().count_all()
+
+    def fetch_range(self, offset: int, limit: int) -> List[Dict[str, Any]]:
+        """分页查询参与机构记录."""
+        rows = (
+            self.session.query(self.model).order_by(self.model.id).offset(offset).limit(limit).all()
+        )
+        return [
+            {
+                "id": r.id,
+                "registration_number": r.registration_number,
+                "institution_name": r.institution_name,
+                "organization_level": r.organization_level,
+                "country": r.country,
+                "province": r.province,
+                "city": r.city,
+                "district": r.district,
+                "address": r.address,
+                "is_lead_unit": r.is_lead_unit,
+                "created_at": r.created_at,
+                "updated_at": r.updated_at,
+            }
+            for r in rows
+        ]

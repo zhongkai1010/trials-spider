@@ -1,5 +1,5 @@
-"""中英混合名称清洗 worker 包. 提供 run 供 main 调用; 单独运行请执行 workers.4_cn_eng_mixed_cleansing.main."""
+"""中英混合名称清洗 worker 包."""
 
-from .run import run
+from .run import CleansingConfig, CnEngMixedCleansingWorker
 
-__all__ = ["run"]
+__all__ = ["CnEngMixedCleansingWorker", "CleansingConfig"]

@@ -1,8 +1,5 @@
-"""CFDI 数据归档 worker 包
+"""CFDI 数据归档 worker 包."""
 
-提供 run 供 main.py 调用；单独运行请执行 workers.archive.main。
-"""
+from .run import ArchiveConfig, ArchiveWorker
 
-from .run import run
-
-__all__ = ["run"]
+__all__ = ["ArchiveWorker", "ArchiveConfig"]

@@ -1,8 +1,5 @@
-"""CDE 数据解析 worker 包
+"""parser worker package."""
 
-提供 run 供 main.py 调用；单独运行请执行 workers.parser.main。
-"""
+from .run import ParserWorker, ParserConfig
 
-from .run import run
-
-__all__ = ["run"]
+__all__ = ["ParserWorker", "ParserConfig"]

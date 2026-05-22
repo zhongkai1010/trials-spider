@@ -28,6 +28,14 @@ class TrialsInstitutionNamesRepository(BaseRepository[TrialInstitutionName]):
         """统计记录总数."""
         return self.count_all()
 
+    def count_candidates(self, *, category: str, is_manual: int = 0) -> int:
+        """按 category 与 is_manual 统计候选记录数."""
+        return (
+            self.session.query(self.model)
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .count()
+        )
+
     def fetch_all_names_range(self, offset: int, limit: int) -> List[Dict[str, Any]]:
 
         rows = (

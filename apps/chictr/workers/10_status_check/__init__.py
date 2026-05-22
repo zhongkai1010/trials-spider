@@ -1,5 +1,5 @@
-"""ChiCTR 试验状态检查 worker 包. 提供 run 供 main 调用; 单独运行请执行 workers.status_check.main."""
+"""ChiCTR 试验状态检查 worker 包."""
 
-from .run import run
+from .run import StatusCheckConfig, StatusCheckWorker
 
-__all__ = ["run"]
+__all__ = ["StatusCheckWorker", "StatusCheckConfig"]

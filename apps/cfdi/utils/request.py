@@ -7,7 +7,6 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from common.database import SQLiteClient
 from common.file import (
     sanitize_filename,
     validate_filename,
@@ -22,7 +21,6 @@ def download_and_save_page(
     company_id: str,
     base_url: str,
     download_path: Path,
-    thread_db: SQLiteClient,
     thread_id: int,
     logger: logging.Logger,
     timeout: float = 30.0,
@@ -36,7 +34,6 @@ def download_and_save_page(
         company_id: 公司ID
         base_url: 基础URL（不包含 method 和 compId 参数）
         download_path: 下载保存路径
-        thread_db: 数据库连接
         thread_id: 线程ID
         logger: 日志对象
         timeout: 请求超时时间（秒）

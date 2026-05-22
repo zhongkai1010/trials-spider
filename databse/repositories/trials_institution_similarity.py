@@ -4,7 +4,7 @@
 
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List, Sequence
 
 from sqlalchemy import select, text
 
@@ -59,8 +59,52 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
         return [{"id": r[0], "source_name": r[1], "target_id": r[2], "similarity": r[3]} for r in rows]
 
     def clear(self) -> int:
-        """TBD."""
+        """清空表并返回删除前的记录数."""
         count = self.count_all()
         self.session.query(self.model).delete()
         self.session.commit()
         return count
+
+    def insert_similarity_rows(
+        self,
+        rows: Iterable[Sequence[object]],
+        *,
+        is_sync: int = 0,
+    ) -> int:
+        """批量插入相似度结果.
+
+        每项为:
+        (source_name, source_name_len, source_province, source_city, source_district,
+         target_name, target_name_len, target_province, target_city, target_district,
+         similarity, source, third_party_id, target_id)
+        """
+        is_sync_value = 1 if int(is_sync) == 1 else 0
+        objs: list[TrialInstitutionSimilarity] = []
+        for row in rows:
+            t = tuple(row)
+            if len(t) < 14:
+                continue
+            objs.append(
+                self.model(
+                    source_name=str(t[0] or ""),
+                    source_name_len=t[1],
+                    source_province=t[2],
+                    source_city=t[3],
+                    source_district=t[4],
+                    target_name=str(t[5] or ""),
+                    target_name_len=t[6],
+                    target_province=t[7],
+                    target_city=t[8],
+                    target_district=t[9],
+                    similarity=t[10],
+                    source=t[11],
+                    third_party_id=t[12],
+                    target_id=t[13],
+                    is_sync=is_sync_value,
+                )
+            )
+        if not objs:
+            return 0
+        self.session.add_all(objs)
+        self.session.commit()
+        return len(objs)

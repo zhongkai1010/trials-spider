@@ -1,93 +1,100 @@
-"""
-CFDI 临床试验机构备案数据采集
+"""CFDI 临床试验机构备案数据采集入口.
 
-执行流程：参考 apps/cde/main.py，依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一执行）。
-1. scraper - 数据抓取
-2. unregister - 注销记录检测
-3. download - 数据下载
-4. update - 数据更新
-5. erratum - 勘误
-6. change - 机构变更比较
-7. parser - 数据解析
-8. address - 地址解析
-9. province - 省份补全
-10. geocoder - 地理编码
-11. investigator - 研究者数据同步
-12. inspection - 监督检查数据同步
-13. archive - 数据归档
+依次执行 13 个 Worker, 每个 Worker 继承 BaseWorker 并实现 execute().
 """
 
 import os
 import sys
 from pathlib import Path
 
+import databse.models  # noqa: F401 — 注册 ORM 表元数据
+
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
+from common.database import load_database_config
 from common.log import load_log_config, setup_logger_from_config
-from common.worker import run_with_database, worker_mian_run
-from database.db import table_creators
-from workers.address import run as run_address  # type: ignore
-from workers.archive import run as run_archive  # type: ignore
-from workers.change import run as run_change  # type: ignore
-from workers.download import run as run_download  # type: ignore
-from workers.erratum import run as run_erratum  # type: ignore
-from workers.geocoder import run as run_geocoder  # type: ignore
-from workers.inspection import run as run_inspection  # type: ignore
-from workers.investigator import run as run_investigator  # type: ignore
-from workers.parser import run as run_parser  # type: ignore
-from workers.province import run as run_province  # type: ignore
-from workers.scraper import run as run_scraper  # type: ignore
-from workers.unregister import run as run_unregister  # type: ignore
-from workers.update import run as run_update  # type: ignore
+from databse.base import create_tables, init_db
+from workers import (
+    AddressWorker,
+    ArchiveWorker,
+    ChangeWorker,
+    DownloadWorker,
+    ErratumWorker,
+    GeocoderWorker,
+    InspectionWorker,
+    InvestigatorWorker,
+    ParserWorker,
+    ProvinceWorker,
+    ScraperWorker,
+    UnregisterWorker,
+    UpdateWorker,
+)
+
+_WORKER_CLASSES = [
+    ScraperWorker,
+    UnregisterWorker,
+    DownloadWorker,
+    UpdateWorker,
+    ErratumWorker,
+    ChangeWorker,
+    ParserWorker,
+    AddressWorker,
+    ProvinceWorker,
+    GeocoderWorker,
+    InvestigatorWorker,
+    InspectionWorker,
+    ArchiveWorker,
+]
 
 
-def main():
-    """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
-    # 加载配置文件
+def main() -> None:
+    """主函数: 加载配置、初始化数据库并依次执行各 Worker."""
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
-    APP_NAME = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="")
 
-    # 获取日志配置并初始化
+    app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="CFDI")
     log_config = load_log_config(config)
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)
-    logger.info(f"{APP_NAME} 任务开始执行")
+    logger.info("%s 任务开始执行", app_name)
     logger.info("=" * 60)
 
-    # 初始化数据库表结构
+    db_cfg = load_database_config(config, logger)
     logger.info("  初始化数据库表结构")
-    run_with_database(config, table_creators, logger)
-    logger.info(" ")
+    init_db(db_path=db_cfg.database_path)
+    create_tables()
+    logger.info("  数据库表结构初始化完成")
 
-    workers = [
-        ("scraper", run_scraper, True),
-        ("unregister", run_unregister, True),
-        ("download", run_download, True),
-        ("update", run_update, True),
-        ("erratum", run_erratum, True),
-        ("change", run_change, True),
-        ("parser", run_parser, True),
-        ("address", run_address, True),
-        ("province", run_province, True),
-        ("geocoder", run_geocoder, True),
-        ("investigator", run_investigator, True),
-        ("inspection", run_inspection, True),
-        ("archive", run_archive, False),
-    ]
-
-    for section, run_func, add_blank_lines in workers:
-        worker_mian_run(
-            section=section,
-            run_func=run_func,
-            logger=logger,
-            config=config,
-            add_blank_lines=add_blank_lines,
+    for worker_cls in _WORKER_CLASSES:
+        section = worker_cls.SECTION
+        name = config.get(section, "name", fallback=section)
+        enabled = config.getboolean(section, "enabled", fallback=True)
+        if not enabled:
+            logger.info("  [%s] 已禁用，跳过", section)
+            continue
+        logger.info("  开始执行: %s", name)
+        worker = worker_cls(config, logger)
+        result = worker.execute()
+        ok = result.get("ok", False)
+        inserted = result.get("inserted", 0)
+        skipped = result.get("skipped", 0)
+        total = result.get("total", 0)
+        error = result.get("error", 0)
+        logger.info(
+            "  %s: %s — 新增 %d, 跳过 %d, 失败 %d",
+            name,
+            "成功" if ok else "部分失败",
+            inserted,
+            skipped,
+            error,
         )
+        if total > 0 and total != inserted + skipped + error:
+            logger.info("    明细: 总 %d, 新增 %d, 跳过 %d, 错误 %d", total, inserted, skipped, error)
+        logger.info("")
 
     logger.info("=" * 60)
-    logger.info(f"{APP_NAME} 任务结束执行")
+    logger.info("%s 任务结束执行", app_name)
     logger.info("=" * 60)
 
 

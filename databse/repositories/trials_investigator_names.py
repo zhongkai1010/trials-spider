@@ -23,6 +23,37 @@ class TrialsInvestigatorNamesRepository(BaseRepository[TrialInvestigatorName]):
         """统计记录总数."""
         return self.count_all()
 
+    def count_by_category(self, *, category: str) -> int:
+        """按 category 统计记录数（不区分 is_manual）。"""
+        return self.session.query(self.model).filter(self.model.category == category).count()
+
+    def count_candidates(self, *, category: str, is_manual: int = 0) -> int:
+        """按 category 与 is_manual 统计候选记录数."""
+        return (
+            self.session.query(self.model)
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .count()
+        )
+
+    def fetch_candidates_range(
+        self,
+        offset: int,
+        limit: int,
+        *,
+        category: str,
+        is_manual: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """按条件分页查询候选记录."""
+        rows = (
+            self.session.query(self.model)
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .order_by(self.model.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [{c.key: getattr(r, c.key) for c in self.model.__table__.columns} for r in rows]
+
     def upsert(
         self,
         *,

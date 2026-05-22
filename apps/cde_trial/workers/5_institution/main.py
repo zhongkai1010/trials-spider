@@ -1,23 +1,10 @@
-"""CDE 机构提取 worker 单独运行入口
+"""institution standalone entry."""
 
-单独运行方式：在 apps/cde 目录下执行 python -m workers.institution 或 python -m workers.institution.main
-"""
-
-from pathlib import Path
-
-from common.worker import worker_main
-
-from .run import run
+from .run import InstitutionWorker
 
 
 def main() -> None:
-    """主函数：执行机构提取任务的入口点。"""
-    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    worker_main(
-        section="institution",
-        config_path=config_path,
-        run_func=run,
-    )
+    InstitutionWorker.main()
 
 
 if __name__ == "__main__":

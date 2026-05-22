@@ -1,163 +1,286 @@
-"""NMPA 受理品种目录抓取 run 模块。
+"""受理品种目录抓取 run 模块。
 
 步骤1: 加载配置和初始化
 步骤2: 获取总页数
-步骤3: 计算每个任务的处理范围
-步骤4: 根据任务范围处理任务（多线程，调用 task.py）
+步骤3: 划分任务范围
+步骤4: 多线程分页抓取
 步骤5: 汇总结果
-
-数据库由 main 中 run_with_database 初始化。
 """
 
 import logging
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from configparser import ConfigParser
-from typing import Any, Dict, List, Optional, Tuple
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
-from common.worker import worker_run
-from utils.config import load_accept_config
-from utils.page_accept import get_accepted_total_count
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_accept import CDEAcceptRepository
+from apps.cde.utils.browser import close_browser, restart_browser
+from apps.cde.utils.page_accept import (
+    click_laypage_confirm,
+    content_id_from_url,
+    ensure_year_dropdown_option,
+    fill_page_input,
+    get_accepted_total_count,
+    set_laypage_limits_per_page,
+    set_year_dropdown,
+)
+from playwright.sync_api import sync_playwright
 
-from .task import task
+@dataclass
+class AcceptConfig(BrowserConfig, DatabaseConfig):
+    """[accept] 受理品种目录配置，含浏览器与数据库字段。"""
 
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    target_url: str = ""
+    thread_count: int = 5
+    year_range: str = ""
+    max_browser_restarts: int = 5
+    max_pages: int = -1
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """受理品种目录抓取主流程。"""
+class AcceptWorker(BaseWorker):
+    """受理品种目录 Worker：多线程逐页抓取品种数据并写入 cde_accept 表。"""
 
-    # region 步骤1: 加载配置和初始化
+    SECTION: ClassVar[str] = "accept"
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        accept_config = load_accept_config(config, logger)
-    except Exception as e:
-        logger.error("  加载配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    def load_config(self) -> Any:
+        """加载 accept 节点配置。
 
-    target_url = (accept_config.target_url or "").strip()
-    if not target_url:
-        logger.warning("  target_url 未配置，跳过抓取")
-        return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+        Returns:
+            ``AcceptConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "accept"
+        name = self.config.get(sec, "name", fallback="采集受理品种目录")
+        log_filename = self.config.get(sec, "log_filename", fallback="cde_accept.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=5)
+        target_url = self.config.get(sec, "target_url", fallback="")
+        year_range = self.config.get(sec, "year_range", fallback="")
+        max_browser_restarts = self.config.getint(sec, "max_browser_restarts", fallback=5)
+        max_pages = self.config.getint(sec, "max_pages", fallback=-1)
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  目标网址: %s", target_url or "(未配置)")
+            self.logger.info("  年份范围: %s", year_range or "全部")
+        return AcceptConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+            target_url=target_url,
+            year_range=year_range,
+            max_browser_restarts=max(1, max_browser_restarts),
+            max_pages=max_pages,
+        )
 
-    log_config = load_log_config(config, section)
-    logger.info("-" * 60)
+    def execute(self) -> Dict[str, Any]:
+        """执行受理品种目录采集全流程。
 
-    # endregion
+        Returns:
+            标准结果 dict。
+        """
+        try:
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
-    # region 步骤2: 获取总页数
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行：加载配置 → 获取总页数 → 划分任务 → 多线程抓取 → 汇总。"""
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            target_url = self.require_str(cfg.target_url, "target_url")
 
-    logger.info("步骤2: 获取总页数")
-    total_pages = get_accepted_total_count(
-        browser_config=accept_config,
-        target_url=target_url,
-        year_range=accept_config.year_range or "",
-        logger=logger,
-    )
-    max_pages = getattr(accept_config, "max_pages", -1)
-    pages_to_process = total_pages if max_pages == -1 else min(max_pages, total_pages)
-    logger.info("  总页数: %d, 实际处理页数: %d", total_pages, pages_to_process)
-    if pages_to_process <= 0:
-        logger.info("  没有需要处理的记录，本 worker 跳过")
-        logger.info("-" * 60)
-        return {"ok": True, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("-" * 60)
+        with self.step(2, "获取总页数"):
+            total_pages = get_accepted_total_count(
+                browser_config=cfg,
+                target_url=target_url,
+                year_range=cfg.year_range or "",
+                logger=self.logger,
+            )
+            max_pages = cfg.max_pages
+            pages_to_process = total_pages if max_pages == -1 else min(max_pages, total_pages)
+            self.logger.info("  总页数: %d, 实际处理页数: %d", total_pages, pages_to_process)
+            if pages_to_process <= 0:
+                self.logger.info("  没有需要处理的记录")
+                return self.empty_result(ok=True)
 
-    # endregion
+        with self.step(3, "划分任务范围"):
+            task_ranges = self.split_task_ranges(pages_to_process, cfg.thread_count, start_index=1)
+            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            for i, (s, e) in enumerate(task_ranges, 1):
+                self.logger.info("    任务 %d: 页码 [%d, %d]", i, s, e)
 
-    # region 步骤3: 计算每个任务的处理范围（按页划分）
+        with self.step(4, "多线程分页抓取"):
+            results = self._run_thread_fetch(cfg, target_url, task_ranges)
 
-    logger.info("步骤3: 计算每个任务的处理范围（按页划分）")
-    # 原逻辑（按总页数自动分片）已注释，改为按图片进度写死的未完成范围
-    thread_count = max(1, int(getattr(accept_config, "thread_count", 5) or 5))
-    task_ranges: List[Tuple[int, int]] = split_tasks(pages_to_process, thread_count, start_index=1)
-    # 未完成范围规则：新起始 = 原起始 + 已完成数，结束值不变（与图片中 [页Start-End) 对应）
-    # task_ranges: List[Tuple[int, int]] = [
-    #     (1309, 1579),  # 线程1: [1-1579) 已完成 1199
-    #     (2819, 3157),  # 线程2: [1579-3157) 已完成 1140
-    #     (4335, 4735),  # 线程3: [3157-4735) 已完成 1082
-    #     (5863, 6313),  # 线程4: [4735-6313) 已完成 1034
-    #     (7383, 7891),  # 线程5: [6313-7891) 已完成 980
-    #     (8924, 9469),  # 线程6: [7891-9469) 已完成 945
-    #     (10460, 11047),  # 线程7: [9469-11047) 已完成 907
-    #     (12014, 12624),  # 线程8: [11047-12624) 已完成 885
-    #     (13501, 14201),  # 线程9: [12624-14201) 已完成 853
-    #     (15104, 15778),  # 线程10: [14201-15778) 已完成 825
-    # ]
-    thread_count = len(task_ranges)
-    logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
-    for i, (start_page, end_page) in enumerate(task_ranges, 1):
-        logger.info("    任务 %d: 页码 [%d, %d] (页数: %d)", i, start_page, end_page, end_page - start_page + 1)
-    logger.info("-" * 60)
+        with self.step(5, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["skipped"] + agg["error"]
+            self.logger.info(
+                "  总处理数: %d, 新增: %d, 跳过: %d, 失败: %d",
+                total,
+                agg["inserted"],
+                agg["skipped"],
+                agg["error"],
+            )
 
-    # endregion
+        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
-    # region 步骤4: 根据任务范围处理任务（多线程）
+    def _run_thread_fetch(
+        self,
+        cfg: AcceptConfig,
+        target_url: str,
+        task_ranges: List[Tuple[int, int]],
+    ) -> List[Dict[str, int]]:
+        """在线程池中提交并收集各线程的分页抓取结果。"""
+        def _submit(executor, idx, rng):
+            start, end = rng
+            return executor.submit(
+                AcceptWorker._process_page_range,
+                start,
+                end + 1,
+                idx,
+                cfg,
+                target_url,
+                self.logger,
+            )
 
-    logger.info("步骤4: 根据任务范围处理任务（多线程）")
-    remove_console_handlers(logger)
-    results: List[Dict[str, int]] = []
-    try:
-        with ThreadPoolExecutor(max_workers=thread_count) as executor:
-            futures: List[Future[Dict[str, int]]] = []
-            for i, (start_page, end_page) in enumerate(task_ranges, 1):
-                futures.append(
-                    executor.submit(
-                        task,
-                        start_page,
-                        end_page + 1,
-                        i,
-                        accept_config,
-                        logger,
-                    )
-                )
-            pending = set(futures)
-            while pending:
-                done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
-                for f in done:
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+
+    @staticmethod
+    def _process_page_range(
+        start_page: int,
+        end_page: int,
+        thread_id: int,
+        cfg: AcceptConfig,
+        target_url: str,
+        logger: logging.Logger,
+    ) -> Dict[str, int]:
+        """处理指定页码范围 ``[start_page, end_page)`` 的受理品种数据。
+
+        Args:
+            start_page: 起始页码（含）。
+            end_page: 结束页码（不含）。
+            thread_id: 线程编号。
+            cfg: worker 配置。
+            target_url: 列表页 URL。
+            logger: 日志器。
+
+        Returns:
+            ``{"inserted": n, "skipped": n, "error": n}``。
+        """
+        timeout_ms = getattr(cfg, "page_timeout", 600000)
+        year_val = str(cfg.year_range or "").strip() or "全部"
+        max_restarts = max(1, cfg.max_browser_restarts)
+        content_id = content_id_from_url(target_url)
+        if not content_id:
+            logger.warning("  线程 %d: 无法解析 content_id", thread_id)
+            return {"inserted": 0, "skipped": 0, "error": 1}
+
+        page_count = end_page - start_page
+        if page_count <= 0:
+            return {"inserted": 0, "skipped": 0, "error": 0}
+
+        inserted, skipped, err = 0, 0, 0
+        current_page = start_page
+        restart_count = 0
+        browser, context, page = None, None, None
+
+        try:
+            with sync_playwright() as playwright:
+                while current_page < end_page:
+                    this_page = current_page
                     try:
-                        res = f.result()
-                        if isinstance(res, dict):
-                            results.append(res)
-                    except Exception as e:  # noqa: BLE001
-                        logger.error("  线程执行异常: %s", e, exc_info=True)
-    finally:
-        restore_handlers_from_config(logger, log_config)
-    logger.info("-" * 60)
+                        if browser is None:
+                            browser, context, page = restart_browser(
+                                playwright,
+                                cfg,
+                                target_url,
+                                timeout_ms=timeout_ms,
+                            )
+                            content = page.locator(f"#{content_id}")
+                            content.wait_for(state="attached", timeout=10000)
+                            ensure_year_dropdown_option(content, year_val, logger)
+                            set_year_dropdown(content, year_val, logger)
+                            set_laypage_limits_per_page(content, page, "50", timeout_ms=timeout_ms, logger=logger)
+                            logger.info(
+                                "  浏览器已重启, 下一循环将拉取第 %d 页",
+                                this_page,
+                            )
 
-    # endregion
+                        assert page is not None
+                        content = page.locator(f"#{content_id}")
+                        fill_page_input(content, str(this_page), logger=logger)
+                        data = click_laypage_confirm(content, page, logger=logger, timeout_ms=timeout_ms)
+                        records = (data.get("data") or {}).get("records") or []
 
-    # region 步骤5: 汇总结果
+                        inc, skp = AcceptWorker._upsert_batch(cfg, records, logger)
+                        inserted += inc
+                        skipped += skp
+                        current_page = this_page + 1
 
-    logger.info("步骤5: 汇总结果")
-    total_inserted = sum(int(r.get("inserted", 0)) for r in results)
-    total_skipped = sum(int(r.get("skipped", 0)) for r in results)
-    total_error = sum(int(r.get("error", 0)) for r in results)
-    total_processed = total_inserted + total_skipped + total_error
-    logger.info(
-        "  总处理数: %d, 新增: %d, 跳过: %d, 失败: %d",
-        total_processed,
-        total_inserted,
-        total_skipped,
-        total_error,
-    )
-    logger.info("-" * 60)
+                    except Exception as exc:
+                        current_page = this_page
+                        logger.error(
+                            "  线程 %d 第 %d 页异常: %s (重启 %d/%d)",
+                            thread_id,
+                            this_page,
+                            exc,
+                            restart_count + 1,
+                            max_restarts,
+                            exc_info=True,
+                        )
+                        close_browser(browser, context)
+                        browser, context, page = None, None, None
+                        restart_count += 1
+                        if restart_count > max_restarts:
+                            logger.error("  线程 %d 重启次数已达上限 %d，放弃", thread_id, max_restarts)
+                            err = 1
+                            break
+                else:
+                    close_browser(browser, context)
+        except Exception as exc:
+            logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
+            err = 1
+            close_browser(browser, context)
 
-    # endregion
+        return {"inserted": inserted, "skipped": skipped, "error": err}
 
-    return {
-        "ok": total_error == 0,
-        "total": total_processed,
-        "inserted": total_inserted,
-        "skipped": total_skipped,
-        "error": total_error,
-    }
+    @staticmethod
+    def _upsert_batch(
+        cfg: AcceptConfig,
+        records: List[Dict[str, Any]],
+        logger: logging.Logger,
+        is_sync: int = 0,
+    ) -> Tuple[int, int]:
+        """将 API records 批量写入 cde_accept 表。
+
+        Args:
+            cfg: worker 配置（含 ``database_path``）。
+            records: API 返回的 record 列表。
+            logger: 日志器。
+            is_sync: 同步标记，默认 0。
+
+        Returns:
+            ``(inserted, skipped)``。
+        """
+        if not records:
+            return 0, 0
+        try:
+            init_db(db_path=cfg.database_path)
+            with get_session_local()() as session:
+                repo = CDEAcceptRepository(session)
+                return repo.upsert_batch(records, is_sync=is_sync)
+        except Exception:
+            raise
 
 
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """受理品种目录抓取 run 入口，供 worker_mian_run 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+

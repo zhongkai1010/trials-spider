@@ -1,5 +1,5 @@
-"""中文相似度匹配 worker 包. 提供 run 供 main 调用; 单独运行请执行 workers.11_cn_similarity.main."""
+"""中文相似度匹配 worker 包."""
 
-from .run import run
+from .run import CNSimilarityConfig, CnSimilarityWorker
 
-__all__ = ["run"]
+__all__ = ["CnSimilarityWorker", "CNSimilarityConfig"]

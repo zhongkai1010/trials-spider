@@ -1,8 +1,5 @@
-"""中文机构 API worker 包.
+"""中文机构 API worker 包."""
 
-提供 run 供 main 调用; 单独运行请执行 workers.12_cn_api.main。
-"""
+from .run import CNApiConfig, CnApiWorker
 
-from .run import run
-
-__all__ = ["run"]
+__all__ = ["CnApiWorker", "CNApiConfig"]

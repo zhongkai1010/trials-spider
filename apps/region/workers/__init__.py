@@ -8,13 +8,14 @@
 3. xzqh_mca - 采集全国行政区划信息
 4. classification - 行政区域数据归类
 5. generate - 生成 address.json
+
+每个 worker 导出其 Worker 与 Config 类（通过 importlib 加载，避免数字目录名导致的语法问题）。
 """
 
 import sys
 from importlib import import_module
-from pathlib import Path
 
-_WORKER_MAP = {
+_WORKER_DIRS = {
     "country_code": "1_country_code",
     "dmfw_mca": "2_dmfw_mca",
     "xzqh_mca": "3_xzqh_mca",
@@ -22,46 +23,60 @@ _WORKER_MAP = {
     "generate": "5_generate",
 }
 
+_WORKER_CLASSES = {
+    "country_code": "CountryCodeWorker",
+    "dmfw_mca": "DmfwMcaWorker",
+    "xzqh_mca": "XzqhMcaWorker",
+    "classification": "ClassificationWorker",
+    "generate": "GenerateWorker",
+}
 
-def _import_worker(old_name: str, new_dir: str):
-    """导入 worker 模块，支持目录名映射，并注册到 sys.modules."""
-    workers_dir = Path(__file__).parent
-    new_dir_path = workers_dir / new_dir
-    old_dir_path = workers_dir / old_name
-
-    if new_dir_path.exists():
-        try:
-            new_module = import_module(f".{new_dir}", package="workers")
-            sys.modules[f"workers.{old_name}"] = new_module
-            sys.modules[f"workers.{new_dir}"] = new_module
-            return new_module, new_module.run
-        except ImportError as e:
-            raise ImportError(f"无法从新目录导入 worker: {old_name} ({new_dir}) - {e}") from e
-    elif old_dir_path.exists():
-        try:
-            old_module = import_module(f".{old_name}", package="workers")
-            return old_module, old_module.run
-        except ImportError as e:
-            raise ImportError(f"无法从旧目录导入 worker: {old_name} - {e}") from e
-    else:
-        raise ImportError(f"Worker 目录不存在: {old_name} 或 {new_dir}")
+_CONFIG_CLASSES = {
+    "country_code": "CountryCodeConfig",
+    "dmfw_mca": "DmfwMcaConfig",
+    "xzqh_mca": "XzqhMcaConfig",
+    "classification": "ClassificationConfig",
+    "generate": "GenerateConfig",
+}
 
 
-country_code, country_code_run = _import_worker("country_code", "1_country_code")
-dmfw_mca, dmfw_mca_run = _import_worker("dmfw_mca", "2_dmfw_mca")
-xzqh_mca, xzqh_mca_run = _import_worker("xzqh_mca", "3_xzqh_mca")
-classification, classification_run = _import_worker("classification", "4_classification")
-generate, generate_run = _import_worker("generate", "5_generate")
+def _get_worker(name: str):
+    new_dir = _WORKER_DIRS[name]
+    class_name = _WORKER_CLASSES[name]
+    module = import_module(f".{new_dir}", package="apps.region.workers")
+    sys.modules[f"apps.region.workers.{name}"] = module
+    sys.modules[f"apps.region.workers.{new_dir}"] = module
+    return getattr(module, class_name)
+
+
+def _get_config(name: str):
+    new_dir = _WORKER_DIRS[name]
+    class_name = _CONFIG_CLASSES[name]
+    module = import_module(f".{new_dir}", package="apps.region.workers")
+    return getattr(module, class_name)
+
+
+CountryCodeWorker = _get_worker("country_code")
+DmfwMcaWorker = _get_worker("dmfw_mca")
+XzqhMcaWorker = _get_worker("xzqh_mca")
+ClassificationWorker = _get_worker("classification")
+GenerateWorker = _get_worker("generate")
+
+CountryCodeConfig = _get_config("country_code")
+DmfwMcaConfig = _get_config("dmfw_mca")
+XzqhMcaConfig = _get_config("xzqh_mca")
+ClassificationConfig = _get_config("classification")
+GenerateConfig = _get_config("generate")
 
 __all__ = [
-    "country_code",
-    "dmfw_mca",
-    "xzqh_mca",
-    "classification",
-    "generate",
-    "country_code_run",
-    "dmfw_mca_run",
-    "xzqh_mca_run",
-    "classification_run",
-    "generate_run",
+    "CountryCodeWorker",
+    "DmfwMcaWorker",
+    "XzqhMcaWorker",
+    "ClassificationWorker",
+    "GenerateWorker",
+    "CountryCodeConfig",
+    "DmfwMcaConfig",
+    "XzqhMcaConfig",
+    "ClassificationConfig",
+    "GenerateConfig",
 ]

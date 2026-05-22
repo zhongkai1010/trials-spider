@@ -1,85 +1,105 @@
-"""ChiCTR 临床试验数据采集主入口.
+"""ChiCTR 临床试验数据采集入口。
 
-执行流程: 依次调用各 worker 的 run (由 common.worker.worker_mian_run 统一加载配置, 创建 logger, 执行任务).
-1. scraper - 列表抓取, 写入 ctr_trials
-2. download - 详情页下载
-3. parser - 详情页解析, 写入 ctr_trials_details
-4. institution - 机构信息提取
-5. investigator - 研究者信息提取
-6. archive - 文件归档
-7. change_scraper - 历史版本列表解析, 写入 ctr_trials_changes
-8. change_download - 历史版本详情下载
-9. change_parser - 历史版本详情解析, 更新 ctr_trials_changes
-10. status_check - 试验状态检查
+依次执行 10 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
+
+步骤1: 加载配置与日志
+步骤2: 初始化数据库表结构
+步骤3: 按配置依次执行各 Worker 并汇总统计
 """
 
 import os
 import sys
 from pathlib import Path
 
+import databse.models  # noqa: F401 — 注册 ORM 表元数据
+
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
+from common.database import load_database_config
 from common.log import load_log_config, setup_logger_from_config
-from common.worker import run_with_database, worker_mian_run
-from database.db import (
-    table_creators,
+from databse.base import create_tables, init_db
+from workers import (
+    ArchiveWorker,
+    ChangeDownloadWorker,
+    ChangeParserWorker,
+    ChangeScraperWorker,
+    DownloadWorker,
+    InstitutionWorker,
+    InvestigatorWorker,
+    ParserWorker,
+    ScraperWorker,
+    StatusCheckWorker,
 )
-from workers.archive import run as run_archive  # type: ignore
-from workers.change_download import run as run_change_download  # type: ignore
-from workers.change_parser import run as run_change_parser  # type: ignore
-from workers.change_scraper import run as run_change_scraper  # type: ignore
-from workers.download import run as run_download  # type: ignore
-from workers.institution import run as run_institution  # type: ignore
-from workers.investigator import run as run_investigator  # type: ignore
-from workers.parser import run as run_parser  # type: ignore
-from workers.scraper import run as run_scraper  # type: ignore
-from workers.status_check import run as run_status_check  # type: ignore
+
+_WORKER_CLASSES = [
+    ScraperWorker,
+    DownloadWorker,
+    ParserWorker,
+    InstitutionWorker,
+    InvestigatorWorker,
+    ArchiveWorker,
+    ChangeScraperWorker,
+    ChangeDownloadWorker,
+    ChangeParserWorker,
+    StatusCheckWorker,
+]
 
 
 def main() -> None:
-    """主函数: 程序入口, 依次调用 worker_mian_run 执行各 worker."""
+    """主函数：加载配置、初始化数据库并依次执行各 Worker。
 
-    # 加载配置文件
+    Returns:
+        None；异常时由 ``__main__`` 块处理键盘中断。
+    """
+    # region 步骤1: 加载配置与日志
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
-    # 获取日志配置
-    log_config = load_log_config(config)
     app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
+    log_config = load_log_config(config)
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)
     logger.info("%s 任务开始执行", app_name)
     logger.info("=" * 60)
+    # endregion
 
-    # 获取数据库配置
-
-    # 初始化数据库表结构
+    # region 步骤2: 初始化数据库表结构
+    db_cfg = load_database_config(config, logger)
     logger.info("  初始化数据库表结构")
-    run_with_database(config, table_creators, logger)
+    init_db(db_path=db_cfg.database_path)
+    create_tables()
     logger.info("  数据库表结构初始化完成")
+    # endregion
 
-    workers = [
-        ("scraper", run_scraper, True),
-        ("download", run_download, True),
-        ("parser", run_parser, True),
-        ("institution", run_institution, True),
-        ("investigator", run_investigator, True),
-        ("archive", run_archive, True),
-        ("change_scraper", run_change_scraper, True),
-        ("change_download", run_change_download, True),
-        ("change_parser", run_change_parser, True),
-        ("status_check", run_status_check, False),
-    ]
-
-    for section, run_func, add_blank_lines in workers:
-        worker_mian_run(
-            section=section,
-            run_func=run_func,
-            logger=logger,
-            config=config,
-            add_blank_lines=add_blank_lines,
+    # region 步骤3: 按配置依次执行各 Worker
+    for worker_cls in _WORKER_CLASSES:
+        section = worker_cls.SECTION
+        name = config.get(section, "name", fallback=section)
+        enabled = config.getboolean(section, "enabled", fallback=True)
+        if not enabled:
+            logger.info("  [%s] 已禁用，跳过", section)
+            continue
+        logger.info("  开始执行: %s", name)
+        worker = worker_cls(config, logger)
+        result = worker.execute()
+        ok = result.get("ok", False)
+        inserted = result.get("inserted", 0)
+        skipped = result.get("skipped", 0)
+        total = result.get("total", 0)
+        error = result.get("error", 0)
+        logger.info(
+            "  %s: %s — 新增 %d, 跳过 %d, 失败 %d",
+            name,
+            "成功" if ok else "部分失败",
+            inserted,
+            skipped,
+            error,
         )
+        if total > 0 and total != inserted + skipped + error:
+            logger.info("    明细: 总 %d, 新增 %d, 跳过 %d, 错误 %d", total, inserted, skipped, error)
+        logger.info("")
+    # endregion
 
     logger.info("=" * 60)
     logger.info("%s 任务结束执行", app_name)

@@ -1,5 +1,5 @@
-"""NMPA 突破性治疗 worker 包。"""
+"""突破性治疗 worker 包。"""
 
-from .run import run
+from .run import BreakthroughWorker, BreakthroughConfig
 
-__all__ = ["run"]
+__all__ = ["BreakthroughWorker", "BreakthroughConfig"]

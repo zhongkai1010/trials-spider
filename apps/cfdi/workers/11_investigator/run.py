@@ -1,152 +1,189 @@
-"""CFDI 研究者数据同步 run 模块
+"""CFDI 研究者数据同步 run 模块.
 
-提供 run 入口及执行逻辑（由 common.worker.worker_run 统一调度）：
-1. 加载配置和初始化
-2. 读取待解析记录
-3. 分解任务
-4. 并发执行同步任务
-5. 结果汇总和统计
+步骤1: 加载配置和初始化
+步骤2: 读取待解析记录
+步骤3: 划分任务范围
+步骤4: 多线程同步研究者数据
+步骤5: 汇总结果
 """
 
+from __future__ import annotations
+
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from configparser import ConfigParser
-from contextlib import closing
-from typing import Any, Dict, Optional
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.database import SQLiteClient
-from common.log import remove_console_handlers, restore_handlers_form_section
-from common.thread import split_tasks
-from common.worker import worker_run
-from database.cfdi_investigators import get_all_institutions_with_investigators
-from utils.config import load_investigator_config
-
-from .task import task
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
+from common.tqdm import create_tqdm
+from databse.base import session_scope
+from databse.repositories.cfdi_investigators import CFDIInvestigatorsRepository
 
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """CFDI 研究者数据同步主流程。数据库可由 main 中 run_with_database 预先初始化。"""
+@dataclass
+class InvestigatorConfig(DatabaseConfig):
+    """[investigator] 研究者数据同步配置."""
 
-    # region 步骤1: 加载配置和初始化
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 3
 
-    logger.info("步骤1: 加载配置和初始化")
-    try:
-        investigator_config = load_investigator_config(config, logger)
-        thread_count = investigator_config.thread_count
-        logger.info("-" * 60)
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
 
-    # endregion
+class InvestigatorWorker(BaseWorker):
+    """研究者数据同步 Worker：从机构 JSON 同步到 cfdi_investigators。"""
 
-    # region 步骤2: 读取待解析记录
+    SECTION: ClassVar[str] = "investigator"
 
-    logger.info("步骤2: 读取待解析记录")
+    def load_config(self) -> Any:
+        """加载 investigator 节点配置。
 
-    investigator_success = 0
-    investigator_error = 0
+        Returns:
+            解析后的 ``InvestigatorConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "investigator"
+        name = self.config.get(sec, "name", fallback="研究者数据同步")
+        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_investigator.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = max(1, self.config.getint(sec, "thread_count", fallback=3))
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  线程数: %d", thread_count)
+        return InvestigatorConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=thread_count,
+        )
 
-    with closing(SQLiteClient(investigator_config.database_path, investigator_config)) as db:
-        rows = get_all_institutions_with_investigators(db)
-    total_count = len(rows)
+    def execute(self) -> Dict[str, Any]:
+        """执行研究者数据同步全流程。
 
-    if total_count == 0:
-        logger.info("  没有需要处理的研究者数据")
-    else:
-        logger.info("  研究者数据记录读取完成，总数 = %d", total_count)
-    logger.info("-" * 60)
+        Returns:
+            标准结果 dict；步骤中止时返回空结果。
+        """
+        try:
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
-    # endregion
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行研究者数据同步。"""
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
 
-    # region 步骤3: 分解任务
+        with self.step(2, "读取待解析记录"):
+            rows = self._load_pending_rows(cfg)
+            total_count = len(rows)
+            if total_count == 0:
+                self.logger.info("  没有需要处理的研究者数据")
+            else:
+                self.logger.info("  研究者数据记录读取完成，总数 = %d", total_count)
 
-    logger.info("步骤3: 分解任务")
-
-    if total_count > 0:
-        task_ranges = split_tasks(total_count, thread_count, start_index=0)
-        logger.info("  线程数: %d", thread_count)
-        logger.info("  任务数: %d", len(task_ranges))
-        logger.info("  任务分配:")
-        for i, (s, e) in enumerate(task_ranges, 1):
-            logger.info("    任务 %d: start_index=%d, end_index=%d", i, s, e)
-    else:
-        logger.info("  待处理数=0，跳过分解")
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 并发执行同步任务
-
-    logger.info("步骤4: 并发执行同步任务")
-
-    try:
         if total_count == 0:
-            logger.info("  跳过并发执行")
-        else:
-            remove_console_handlers(logger)
-            executor = ThreadPoolExecutor(max_workers=thread_count)
-            try:
-                futures = {
-                    executor.submit(
-                        task,
-                        rows[s : e + 1],
-                        investigator_config,
-                        logger,
-                        i,
-                    ): (s, e)
-                    for i, (s, e) in enumerate(task_ranges, 1)
-                }
-                for future in as_completed(futures):
-                    su, err = future.result()
-                    investigator_success += su
-                    investigator_error += err
-                logger.info("  研究者数据同步任务完成，成功=%d，失败=%d", investigator_success, investigator_error)
-            except KeyboardInterrupt:
-                logger.warning("\n" + "-" * 60)
-                logger.warning("  收到中断信号（Ctrl+C）")
-                logger.warning("-" * 60)
-                executor.shutdown(wait=False)
-                raise
-            finally:
-                executor.shutdown(wait=True)
-    except Exception as e:
-        logger.error("  研究者数据同步任务失败: %s", e, exc_info=True)
+            return self.empty_result(ok=True)
 
-    finally:
-        restore_handlers_form_section(logger, config, section)
-    logger.info("-" * 60)
+        with self.step(3, "划分任务范围"):
+            task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
+            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
 
-    # endregion
+        with self.step(4, "多线程同步研究者数据"):
+            results = self._run_thread_fetch(cfg, task_ranges, rows)
 
-    # region 步骤5: 结果汇总和统计
+        with self.step(5, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["error"]
+            self.logger.info("  同步成功: %d", agg["inserted"])
+            self.logger.info("  同步失败: %d", agg["error"])
 
-    logger.info("步骤5: 结果汇总和统计")
+        return self.make_result(total, agg["inserted"], 0, agg["error"])
 
-    total_processed = investigator_success + investigator_error
+    def _load_pending_rows(self, cfg: InvestigatorConfig) -> List[Tuple[str, str, str]]:
+        """读取含研究者 JSON 的机构记录。
 
-    logger.info("  研究者数据同步任务: 成功=%d，失败=%d", investigator_success, investigator_error)
-    logger.info("  总处理数: %d", total_processed)
-    logger.info(
-        "  总成功率: %.2f%%",
-        (investigator_success / total_processed * 100) if total_processed > 0 else 0,
-    )
+        Args:
+            cfg: 含 database_path 的配置。
 
-    return {
-        "ok": True,
-        "total": total_processed,
-        "inserted": investigator_success,
-        "skipped": 0,
-        "error": investigator_error,
-    }
+        Returns:
+            (registration_number, institution_name, json_data) 元组列表。
+        """
+        try:
+            with session_scope(cfg.database_path) as session:
+                return CFDIInvestigatorsRepository(session).list_institutions_with_investigators()
+        except Exception as exc:
+            raise DatabaseError(
+                "读取研究者数据失败",
+                context={"database_path": cfg.database_path},
+                cause=exc,
+            ) from exc
 
-    # endregion
+    def _run_thread_fetch(
+        self,
+        cfg: InvestigatorConfig,
+        task_ranges: List[Tuple[int, int]],
+        rows: List[Tuple[str, str, str]],
+    ) -> List[Dict[str, int]]:
+        """在线程池中提交各索引区间的同步任务。"""
 
+        def _submit(executor, idx, rng):
+            start, end = rng
+            return executor.submit(
+                InvestigatorWorker._process_range,
+                start,
+                end,
+                idx,
+                cfg,
+                rows,
+                self.logger,
+            )
 
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """CFDI 研究者数据同步 run 入口，供 worker_mian_run / worker_main 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+
+    @staticmethod
+    def _process_range(
+        start_index: int,
+        end_index: int,
+        thread_id: int,
+        cfg: InvestigatorConfig,
+        rows: List[Tuple[str, str, str]],
+        logger: logging.Logger,
+    ) -> Dict[str, int]:
+        """处理指定索引闭区间内的研究者同步记录。"""
+        success_count = 0
+        error_count = 0
+        slice_rows = rows[start_index : end_index + 1]
+        pbar = create_tqdm(
+            total=len(slice_rows),
+            desc=f"线程{thread_id}",
+            unit="条",
+            ncols=120,
+            position=thread_id - 1,
+            leave=True,
+        )
+        try:
+            with session_scope(cfg.database_path) as session:
+                repo = CFDIInvestigatorsRepository(session)
+                for registration_number, institution_name, json_data in slice_rows:
+                    institution_name = (institution_name or "").strip()
+                    try:
+                        repo.sync_from_json(registration_number, institution_name, json_data)
+                        logger.debug(
+                            "  研究者数据同步成功: registration_number=%s",
+                            registration_number,
+                        )
+                        success_count += 1
+                    except Exception as exc:
+                        error_count += 1
+                        logger.error(
+                            "  研究者数据同步失败: registration_number=%s, error=%s",
+                            registration_number,
+                            exc,
+                            exc_info=True,
+                        )
+                    pbar.update(1)
+        finally:
+            pbar.close()
+        return {"inserted": success_count, "skipped": 0, "error": error_count}

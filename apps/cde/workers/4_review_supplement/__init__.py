@@ -1,5 +1,5 @@
-"""NMPA 补充申请公示 worker 包。"""
+"""补充申请公示 worker 包。"""
 
-from .run import run
+from .run import ReviewSupplementWorker, ReviewSupplementConfig
 
-__all__ = ["run"]
+__all__ = ["ReviewSupplementWorker", "ReviewSupplementConfig"]

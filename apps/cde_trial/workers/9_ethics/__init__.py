@@ -1,8 +1,5 @@
-"""CDE 伦理委员会信息提取（ethics）worker 包
+"""ethics worker package."""
 
-提供 run 供 main 或上层调用；单独运行请执行 workers.9_ethics.main。
-"""
+from .run import EthicsWorker, EthicsConfig
 
-from .run import run
-
-__all__ = ["run"]
+__all__ = ["EthicsWorker", "EthicsConfig"]

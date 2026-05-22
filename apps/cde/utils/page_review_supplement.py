@@ -9,8 +9,8 @@ from typing import Any
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from playwright.sync_api import Locator, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
-from utils.page_accept import content_id_from_url
-from utils.page_review_new import open_url_and_wait_new_task_list
+from apps.cde.utils.page_accept import content_id_from_url
+from apps.cde.utils.page_review_new import open_url_and_wait_new_task_list
 
 NEW_TASK_LIST_API = "https://www.cde.org.cn/main/xxgk/getNewTaskList*"
 ADD_INFO_FORM_SELECTOR = "[lay-filter='addInfoForm']"

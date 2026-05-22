@@ -6,8 +6,12 @@ ChiCTR 临床试验主表 CRUD,状态管理,下载/更新/删除状态控制.
 
 """
 
-from typing import List, Optional
+from datetime import date
+from typing import Any, Dict, List, Optional, Union
 
+from sqlalchemy import func, select
+
+from databse.date_utils import parse_sqlite_date
 from databse.models import CTRTrial
 from databse.repositories.base import BaseRepository
 
@@ -16,8 +20,16 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
     model = CTRTrial
 
     def exists_by_registration_number(self, reg: str) -> bool:
-
-        return self.exists(registration_number=(reg or "").strip())
+        """仅判断是否存在，避免加载含异常日期文本的整行。"""
+        rn = (reg or "").strip()
+        if not rn:
+            return False
+        stmt = (
+            select(func.count())
+            .select_from(self.model)
+            .where(self.model.registration_number == rn)
+        )
+        return (self.session.execute(stmt).scalar() or 0) > 0
 
     def get_by_registration_number(self, reg: str) -> Optional[CTRTrial]:
 
@@ -36,6 +48,18 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
     def count_is_update_one_and_delete_status_not_two(self) -> int:
         return self.session.query(self.model).filter(self.model.is_update == 1, self.model.delete_status != 2).count()
 
+    def count_undownloaded(self) -> int:
+        """统计 is_download=0 且 trial_id 非空的记录数."""
+        return (
+            self.session.query(self.model)
+            .filter(
+                self.model.is_download == 0,
+                self.model.trial_id.isnot(None),
+                self.model.trial_id != "",
+            )
+            .count()
+        )
+
     def get_undownloaded(self, limit: int = 100, offset: int = 0) -> List[CTRTrial]:
         return (
             self.session.query(self.model)
@@ -50,8 +74,19 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
             .all()
         )
 
-    def get_unupdated(self, limit: int = 100, offset: int = 0) -> List[CTRTrial]:
+    def get_undownloaded_dicts(self, limit: int, offset: int = 0) -> List[Dict[str, Any]]:
+        """分页获取待下载试验（dict 行，供 download worker 使用）."""
+        return [
+            {
+                "id": r.id,
+                "registration_number": r.registration_number,
+                "trial_id": r.trial_id,
+                "registration_time": r.registration_time,
+            }
+            for r in self.get_undownloaded(limit=limit, offset=offset)
+        ]
 
+    def get_unupdated(self, limit: int = 100, offset: int = 0) -> List[CTRTrial]:
         return (
             self.session.query(self.model)
             .filter(
@@ -64,6 +99,17 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
             .limit(limit)
             .all()
         )
+
+    def get_unupdated_dicts(self, limit: int, offset: int = 0) -> List[Dict[str, Any]]:
+        """分页获取待解析历史版本的试验（dict 行）."""
+        return [
+            {
+                "id": r.id,
+                "registration_number": r.registration_number,
+                "history_url": r.history_url,
+            }
+            for r in self.get_unupdated(limit=limit, offset=offset)
+        ]
 
     def get_unchecked_delete_status(self, limit: int = 100, offset: int = 0) -> List[CTRTrial]:
 
@@ -88,7 +134,7 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
         institution: Optional[str] = None,
         trial_id: Optional[str] = None,
         research_type: Optional[str] = None,
-        registration_time: Optional[str] = None,
+        registration_time: Union[str, date, None] = None,
         history_url: Optional[str] = None,
     ) -> None:
         """插入一条记录."""
@@ -99,7 +145,7 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
                 institution=institution or None,
                 trial_id=trial_id or None,
                 research_type=research_type or None,
-                registration_time=registration_time or None,
+                registration_time=parse_sqlite_date(registration_time),
                 history_url=history_url or None,
             )
         )
@@ -112,28 +158,33 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
         institution: Optional[str] = None,
         trial_id: Optional[str] = None,
         research_type: Optional[str] = None,
-        registration_time: Optional[str] = None,
+        registration_time: Union[str, date, None] = None,
         history_url: Optional[str] = None,
     ) -> None:
         """按登记号更新可更新字段.None 表示不更新该字段."""
         rn = (registration_number or "").strip()
         if not rn:
             return
-        existing = self.get_or_none(registration_number=rn)
-        if not existing:
-            return
+        values: Dict[str, Any] = {}
         if research_title is not None:
-            setattr(existing, "research_title", research_title)
+            values["research_title"] = research_title
         if institution is not None:
-            setattr(existing, "institution", institution)
+            values["institution"] = institution
         if trial_id is not None:
-            setattr(existing, "trial_id", trial_id)
+            values["trial_id"] = trial_id
         if research_type is not None:
-            setattr(existing, "research_type", research_type)
+            values["research_type"] = research_type
         if registration_time is not None:
-            setattr(existing, "registration_time", registration_time)
+            values["registration_time"] = parse_sqlite_date(registration_time)
         if history_url is not None:
-            setattr(existing, "history_url", history_url)
+            values["history_url"] = history_url
+        if not values:
+            return
+        (
+            self.session.query(self.model)
+            .filter(self.model.registration_number == rn)
+            .update(values, synchronize_session=False)
+        )
         self.session.commit()
 
     def set_is_update(self, row_id: int, is_update: int = 1) -> int:

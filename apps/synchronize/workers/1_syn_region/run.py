@@ -10,7 +10,7 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
-from common.log import LogConfig, load_log_config, remove_console_handlers, restore_handlers_from_config
+from common.log import LogConfig, load_log_config, tqdm_console_guard
 from common.worker import worker_run
 from utils.config import load_syn_region_worker_config
 from utils.sqlite import open_sqlite
@@ -57,11 +57,8 @@ def _run_step(
     logger.info("  同步模式: 单线程（整批调用 task）")
 
     pbar_desc = f"步骤{step_no} {table_name}"
-    remove_console_handlers(logger)
-    try:
+    with tqdm_console_guard(logger, log_config=log_config):
         stats = task_func(total, cfg, logger, pbar_desc)
-    finally:
-        restore_handlers_from_config(logger, log_config)
 
     inserted = int(stats.get("inserted", 0))
     skipped = int(stats.get("skipped", 0))

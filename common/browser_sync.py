@@ -14,7 +14,7 @@
 """
 
 # region 导入与依赖
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from common.browser import (
     CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT,
@@ -32,6 +32,44 @@ from common.browser import (
     wire_chromium_page_dedicated_worker_fingerprint_sync,
 )
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright
+
+
+def close_browser(
+    browser: Optional[Browser] = None,
+    context: Optional[BrowserContext] = None,
+) -> None:
+    """安全关闭 context 和 browser，忽略异常。"""
+    try:
+        if context:
+            context.close()
+    except Exception:
+        pass
+    try:
+        if browser:
+            browser.close()
+    except Exception:
+        pass
+
+
+def restart_browser(
+    playwright: Playwright,
+    browser_config: BrowserConfig,
+    target_url: str,
+    timeout_ms: int = 60000,
+) -> Tuple[Browser, BrowserContext, Page]:
+    """创建新浏览器并打开 target_url，等待加载完成。
+
+    Returns:
+        (browser, context, page) 三元组
+    """
+    browser = create_browser(playwright, browser_config)
+    context = create_browser_context(browser, browser_config)
+    page = create_browser_page(context)
+    page.set_default_timeout(timeout_ms)
+    page.goto(target_url, timeout=timeout_ms)
+    page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
+    page.wait_for_load_state("networkidle", timeout=timeout_ms)
+    return browser, context, page
 
 # endregion
 
@@ -167,6 +205,18 @@ def create_browser_page(context: BrowserContext) -> Page:
 
 # region 模块导出（单核主键）
 # __all__ 须为元组字面量且勿再经其它名间接赋值，basedpyright 才能解析导出名
-__all__ = ("create_browser", "create_browser_context", "create_browser_page")
-__PRIMARY_API__: Tuple[str, ...] = ("create_browser", "create_browser_context", "create_browser_page")
+__all__ = (
+    "create_browser",
+    "create_browser_context",
+    "create_browser_page",
+    "close_browser",
+    "restart_browser",
+)
+__PRIMARY_API__: Tuple[str, ...] = (
+    "create_browser",
+    "create_browser_context",
+    "create_browser_page",
+    "close_browser",
+    "restart_browser",
+)
 # endregion

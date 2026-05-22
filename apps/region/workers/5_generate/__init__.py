@@ -1,5 +1,5 @@
-"""生成 address.json worker 包. 提供 run 供 main.py 调用。"""
+"""生成 address.json worker 包。"""
 
-from .run import run
+from .run import GenerateWorker, GenerateConfig
 
-__all__ = ["run"]
+__all__ = ["GenerateWorker", "GenerateConfig"]

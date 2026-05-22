@@ -12,10 +12,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from apps.institution.database.trials_standard_institutions import (
-    fetch_all_standard_institutions,
-)
-from common.database import SQLiteClient
+from databse.base import session_scope
+from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
 
 
 def _normalize_sheet_title(raw_title: str, used_titles: set[str]) -> str:
@@ -125,16 +123,18 @@ def _apply_sheet_styles(ws: Any, header_count: int, data_row_count: int) -> None
 
 
 def export_standard_institutions_by_province_xlsx(
-    db: SQLiteClient,
     *,
+    database_path: str,
     output_path: Path,
 ) -> None:
     """将 `trials_standard_institutions` 导出为“按 province 分 Sheet”的 xlsx。
 
     Args:
-        db: SQLiteClient（已连接到对应数据库）。
+        database_path: SQLite 数据库路径。
         output_path: 输出 xlsx 文件路径。
     """
+    with session_scope(database_path) as session:
+        rows = TrialsStandardInstitutionsRepository(session).fetch_all()
     export_headers = [
         "编号",
         "机构名称",
@@ -148,7 +148,7 @@ def export_standard_institutions_by_province_xlsx(
     ]
 
     # region 1: 读取与分组
-    standards = fetch_all_standard_institutions(db) or []
+    standards = rows or []
     grouped_rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in standards:
         province = str(r.get("province") or "").strip()

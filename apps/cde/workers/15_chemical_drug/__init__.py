@@ -1,5 +1,5 @@
-"""NMPA 药品目录 worker 包。"""
+"""化学药品目录 worker 包。"""
 
-from .run import run
+from .run import ChemicalDrugWorker, ChemicalDrugConfig
 
-__all__ = ["run"]
+__all__ = ["ChemicalDrugWorker", "ChemicalDrugConfig"]

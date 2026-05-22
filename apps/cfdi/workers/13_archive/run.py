@@ -1,200 +1,232 @@
-"""CFDI 数据归档 run 模块
+"""CFDI 数据归档 run 模块.
 
-提供 run 入口及执行逻辑（由 common.worker.worker_run 统一调度）：
-1. 加载配置和初始化
-2. 仅当 cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 0 时执行，否则跳过
-3. 将下载目录复制到 save_dir/all
-4. 将下载目录所有文件压缩为 save_dir/YYYYMMDD.zip
-5. 重置所有记录的 is_update=0 和 is_parsed=0
-6. 结果汇总和统计
+步骤1: 加载配置和初始化
+步骤2: 检查是否可执行
+步骤3: 复制下载目录到 save_dir/all
+步骤4: 压缩下载目录为 save_dir/YYYYMMDD.zip
+步骤5: 重置 is_update 与 is_parsed
+步骤6: 汇总结果
 """
+
+from __future__ import annotations
 
 import logging
 import shutil
 import zipfile
-from configparser import ConfigParser
-from contextlib import closing
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, ClassVar, Dict
 
-from common.database import SQLiteClient
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS, ValidationError
 from common.tqdm import create_tqdm
-from common.worker import worker_run
-from database.cfdi_institutions import (
-    get_cfdi_institutions_not_updated_not_deleted_count,
-    reset_all_institutions_is_update,
-)
-from utils.config import load_archive_config
+from databse.base import session_scope
+from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
 
 
-def _run(section: str, config: ConfigParser, logger: logging.Logger) -> Dict[str, Any]:
-    """CFDI 数据归档主流程。仅当 is_update=1 且 is_deleted=0 的数量为 0 时执行。"""
+@dataclass
+class ArchiveConfig(DatabaseConfig):
+    """[archive] 数据归档配置."""
 
-    # region 步骤1: 加载配置和初始化
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    download_dir: str = ""
+    save_dir: str = ""
 
-    logger.info("步骤1: 加载配置和初始化")
 
-    try:
-        archive_config = load_archive_config(config, logger)
-        download_dir = Path(archive_config.download_dir)
-        save_dir = Path(archive_config.save_dir)
+class ArchiveWorker(BaseWorker):
+    """数据归档 Worker：复制/压缩下载文件并重置机构状态。"""
 
-        if not archive_config.download_dir or not str(archive_config.download_dir).strip():
-            logger.error("  [cfdi] 下载目录 download_dir 未配置")
-            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    SECTION: ClassVar[str] = "archive"
 
-        if not archive_config.save_dir or not str(archive_config.save_dir).strip():
-            logger.error("  [cfdi] 保存目录 save_dir 未配置")
-            return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
+    def load_config(self) -> Any:
+        """加载 archive 与 [cfdi] 节点配置。
 
-        logger.info("-" * 60)
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    # endregion
-
-    # region 步骤2: 检查 is_update=1 且 is_deleted=0 的数量，不为 0 则跳过
-
-    logger.info("步骤2: 检查是否可执行（is_update=0 且 is_deleted=0 的数量须为 0）")
-
-    try:
-        with closing(SQLiteClient(archive_config.database_path, archive_config)) as db:
-            updated_count = get_cfdi_institutions_not_updated_not_deleted_count(db)
-        if updated_count != 0:
-            logger.info(
-                "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，不为 0，跳过本 worker",
-                updated_count,
-            )
-            return {"ok": True, "total": 0, "inserted": 0, "skipped": 1, "error": 0}
-    except Exception as e:
-        logger.error("  查询数据库失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-    logger.info("  条件满足，继续执行")
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 将下载目录复制到 save_dir/all
-
-    logger.info("步骤3: 将下载目录复制到 save_dir/all")
-
-    all_dir = save_dir / "all"
-    files_copied = 0
-
-    if download_dir.exists() and download_dir.is_dir():
-        file_list = [f for f in download_dir.iterdir() if f.is_file()]
-        all_dir.mkdir(parents=True, exist_ok=True)
-        pbar = create_tqdm(
-            total=len(file_list),
-            desc="  复制到 save_dir/all",
-            unit="个",
-            ncols=120,
-            leave=True,
-            position=0,
+        Returns:
+            解析后的 ``ArchiveConfig`` 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "archive"
+        name = self.config.get(sec, "name", fallback="数据归档")
+        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_archive.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        download_dir = self.config.get("cfdi", "download_dir", fallback="")
+        save_dir = self.config.get("cfdi", "save_dir", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  保存目录: %s", save_dir)
+        return ArchiveConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            download_dir=download_dir,
+            save_dir=save_dir,
         )
+
+    def execute(self) -> Dict[str, Any]:
+        """执行数据归档全流程。
+
+        Returns:
+            标准结果 dict；步骤中止时返回空结果。
+        """
         try:
-            for f in file_list:
-                try:
-                    dest = all_dir / f.name
-                    shutil.copy2(str(f), str(dest))
-                    files_copied += 1
-                except Exception as e:
-                    logger.error("  复制文件失败: %s, error=%s", f.name, e)
-                pbar.update(1)
-        finally:
-            pbar.close()
-        logger.info("  复制文件数: %d -> %s", files_copied, all_dir)
-    else:
-        logger.warning("  下载目录不存在或不是目录: %s", download_dir)
-    logger.info("-" * 60)
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
 
-    # endregion
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤执行数据归档。"""
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            download_dir = Path(self.require_str(cfg.download_dir, "download_dir"))
+            save_dir = Path(self.require_str(cfg.save_dir, "save_dir"))
 
-    # region 步骤4: 将下载目录所有文件压缩为 save_dir/YYYYMMDD.zip，完成后清空下载目录
+        with self.step(2, "检查是否可执行（is_update=0 且 is_deleted=0 的数量须为 0）"):
+            unupdated_count = self._count_unupdated_not_deleted(cfg)
+            if unupdated_count != 0:
+                self.logger.info(
+                    "  cfdi_institutions 中 is_update=0 且 is_deleted=0 的数量为 %d，不为 0，跳过本 worker",
+                    unupdated_count,
+                )
+                return self.make_result(0, 0, 1, 0)
+            self.logger.info("  条件满足，继续执行")
 
-    logger.info("步骤4: 将下载目录所有文件压缩为 save_dir/YYYYMMDD.zip")
+        with self.step(3, "将下载目录复制到 save_dir/all"):
+            files_copied = self._copy_to_all(download_dir, save_dir)
 
-    date_str = datetime.now().strftime("%Y%m%d")
-    zip_path = save_dir / f"{date_str}.zip"
-    files_zipped = 0
+        with self.step(4, "将下载目录所有文件压缩为 save_dir/YYYYMMDD.zip"):
+            files_zipped = self._zip_download_dir(download_dir, save_dir)
 
-    if download_dir.exists() and download_dir.is_dir():
+        with self.step(5, "重置所有记录的 is_update=0 和 is_parsed=0"):
+            reset_count = self._reset_institution_flags(cfg)
+            self.logger.info("  重置记录数: %d", reset_count)
+
+        with self.step(6, "汇总结果", end_division=False):
+            self.logger.info("  复制文件数: %d", files_copied)
+            self.logger.info("  压缩文件数: %d", files_zipped)
+            self.logger.info("  重置记录数: %d", reset_count)
+
+        total = files_copied + files_zipped
+        return self.make_result(total, files_copied, 0, 0)
+
+    def _count_unupdated_not_deleted(self, cfg: ArchiveConfig) -> int:
+        """统计未更新且未删除的机构数量。"""
+        try:
+            with session_scope(cfg.database_path) as session:
+                return CFDIInstitutionsRepository(session).count_unupdated_not_deleted()
+        except Exception as exc:
+            raise DatabaseError(
+                "查询机构更新状态失败",
+                context={"database_path": cfg.database_path},
+                cause=exc,
+            ) from exc
+
+    def _reset_institution_flags(self, cfg: ArchiveConfig) -> int:
+        """重置全部未删除机构的 is_update 与 is_parsed。"""
+        try:
+            with session_scope(cfg.database_path) as session:
+                return CFDIInstitutionsRepository(session).reset_all_institutions_is_update()
+        except Exception as exc:
+            raise DatabaseError(
+                "重置机构状态失败",
+                context={"database_path": cfg.database_path},
+                cause=exc,
+            ) from exc
+
+    def _copy_to_all(self, download_dir: Path, save_dir: Path) -> int:
+        """复制下载目录文件到 save_dir/all。
+
+        Args:
+            download_dir: 下载目录。
+            save_dir: 保存根目录。
+
+        Returns:
+            成功复制的文件数。
+        """
+        files_copied = 0
+        if not download_dir.is_dir():
+            self.logger.warning("  下载目录不存在或不是目录: %s", download_dir)
+            return 0
+
+        file_list = [f for f in download_dir.iterdir() if f.is_file()]
+        all_dir = save_dir / "all"
+        all_dir.mkdir(parents=True, exist_ok=True)
+        with self.tqdm_console_guard():
+            pbar = create_tqdm(
+                total=len(file_list),
+                desc="  复制到 save_dir/all",
+                unit="个",
+                ncols=120,
+                leave=True,
+                position=0,
+            )
+            try:
+                for file_path in file_list:
+                    try:
+                        shutil.copy2(str(file_path), str(all_dir / file_path.name))
+                        files_copied += 1
+                    except OSError as exc:
+                        self.logger.error("  复制文件失败: %s, error=%s", file_path.name, exc)
+                    pbar.update(1)
+            finally:
+                pbar.close()
+        self.logger.info("  复制文件数: %d -> %s", files_copied, all_dir)
+        return files_copied
+
+    def _zip_download_dir(self, download_dir: Path, save_dir: Path) -> int:
+        """压缩下载目录并清空原目录。
+
+        Args:
+            download_dir: 下载目录。
+            save_dir: 保存根目录。
+
+        Returns:
+            写入 zip 的文件数。
+        """
+        files_zipped = 0
+        if not download_dir.is_dir():
+            self.logger.warning("  下载目录不存在或不是目录: %s", download_dir)
+            return 0
+
+        zip_path = save_dir / f"{datetime.now().strftime('%Y%m%d')}.zip"
         zip_file_list = [f for f in download_dir.iterdir() if f.is_file()]
         try:
             with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                pbar = create_tqdm(
-                    total=len(zip_file_list),
-                    desc="  打包 zip",
-                    unit="个",
-                    ncols=120,
-                    leave=True,
-                    position=0,
-                )
-                try:
-                    for f in zip_file_list:
-                        zf.write(f, f.name)
-                        files_zipped += 1
-                        pbar.update(1)
-                finally:
-                    pbar.close()
-            logger.info("  压缩文件数: %d -> %s", files_zipped, zip_path)
-
-            for f in download_dir.iterdir():
-                if f.is_file():
+                with self.tqdm_console_guard():
+                    pbar = create_tqdm(
+                        total=len(zip_file_list),
+                        desc="  打包 zip",
+                        unit="个",
+                        ncols=120,
+                        leave=True,
+                        position=0,
+                    )
                     try:
-                        f.unlink()
-                    except Exception as e:
-                        logger.error("  清空下载目录时删除失败: %s, error=%s", f.name, e)
-            logger.info("  已清空下载目录: %s", download_dir)
-        except Exception as e:
-            logger.error("  压缩失败: %s", e)
-    else:
-        logger.warning("  下载目录不存在或不是目录: %s", download_dir)
-    logger.info("-" * 60)
+                        for file_path in zip_file_list:
+                            zf.write(file_path, file_path.name)
+                            files_zipped += 1
+                            pbar.update(1)
+                    finally:
+                        pbar.close()
+            self.logger.info("  压缩文件数: %d -> %s", files_zipped, zip_path)
 
-    # endregion
-
-    # region 步骤5: 重置所有记录的 is_update=0 和 is_parsed=0
-
-    logger.info("步骤5: 重置所有记录的 is_update=0 和 is_parsed=0")
-
-    try:
-        with closing(SQLiteClient(archive_config.database_path, archive_config)) as db:
-            updated_count = reset_all_institutions_is_update(db)
-        logger.info("  重置记录数: %d", updated_count)
-    except Exception as e:
-        logger.error("  重置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤6: 结果汇总和统计
-
-    logger.info("步骤6: 结果汇总和统计")
-
-    logger.info("  复制文件数: %d", files_copied)
-    logger.info("  压缩文件数: %d", files_zipped)
-    logger.info("  重置记录数: %d", updated_count)
-
-    return {
-        "ok": True,
-        "total": files_copied + files_zipped,
-        "inserted": files_copied,
-        "skipped": 0,
-        "error": 0,
-    }
-
-    # endregion
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    """CFDI 数据归档 run 入口，供 worker_mian_run / worker_main 调用。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+            for file_path in download_dir.iterdir():
+                if not file_path.is_file():
+                    continue
+                try:
+                    file_path.unlink()
+                except OSError as exc:
+                    self.logger.error("  清空下载目录时删除失败: %s, error=%s", file_path.name, exc)
+            self.logger.info("  已清空下载目录: %s", download_dir)
+        except OSError as exc:
+            raise ValidationError(
+                "压缩下载目录失败",
+                context={"zip_path": str(zip_path)},
+                cause=exc,
+            ) from exc
+        return files_zipped

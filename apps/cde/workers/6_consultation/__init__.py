@@ -1,5 +1,5 @@
-"""NMPA 沟通交流 worker 包。"""
+"""沟通交流 worker 包。"""
 
-from .run import run
+from .run import ConsultationWorker, ConsultationConfig
 
-__all__ = ["run"]
+__all__ = ["ConsultationWorker", "ConsultationConfig"]

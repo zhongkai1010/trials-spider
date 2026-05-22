@@ -1,8 +1,5 @@
-"""CFDI 注销记录检测 worker 包
+"""CFDI 注销记录检测 worker 包。"""
 
-提供 run 供 main.py 调用；单独运行请执行 workers.unregister.main。
-"""
+from .run import UnregisterConfig, UnregisterWorker
 
-from .run import run
-
-__all__ = ["run"]
+__all__ = ["UnregisterWorker", "UnregisterConfig"]

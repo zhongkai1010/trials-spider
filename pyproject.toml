@@ -30,7 +30,7 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["common*", "apps*", "playwright*"]
+include = ["common*", "apps*", "databse*", "playwright*"]
 exclude = ["tests*", "docs*", "scripts*"]
 
 [tool.black]

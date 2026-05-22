@@ -1,34 +1,18 @@
-"""中文匹配（cn_match）业务辅助：标准机构行写回与行政区划回退解析。
-
-供 `workers/9_cn_match/task` 等调用；不包含线程/进度条逻辑。
-"""
+"""中文匹配（cn_match）业务辅助：标准机构行写回与行政区划回退解析。"""
 
 from typing import Dict, Literal, Mapping, Tuple
 
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
-from common.database import SQLiteClient
-from database.trials_institution_names import (
-    update_location_fields,
-    update_name_location_and_manual,
-)
+from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
 
 
 def apply_standard_match(
-    db_client: SQLiteClient,
+    repo: TrialsInstitutionNamesRepository,
     record_id: int,
     standard_row: Dict[str, object] | None,
 ) -> bool:
-    """若标准行存在且至少有一个可写回字段，则更新库并返回 True。
-
-    Args:
-        db_client: 数据库客户端。
-        record_id: trials_institution_names 主键。
-        standard_row: 预加载索引中的标准行；为 None 时不更新。
-
-    Returns:
-        是否已执行更新。
-    """
+    """若标准行存在且至少有一个可写回字段，则更新库并返回 True。"""
     if standard_row is None:
         return False
     standard_clean_name = str(standard_row.get("clean_name") or "").strip() or None
@@ -39,8 +23,7 @@ def apply_standard_match(
     address = str(standard_row.get("address") or "").strip() or None
     if not (standard_clean_name or country or province or city or district or address):
         return False
-    update_name_location_and_manual(
-        db_client,
+    repo.update_name_location_and_manual(
         record_id,
         clean_name=standard_clean_name,
         country=country,
@@ -54,22 +37,12 @@ def apply_standard_match(
 
 
 def _try_hierarchy_region(
-    db_client: SQLiteClient,
+    repo: TrialsInstitutionNamesRepository,
     record_id: int,
     row: Mapping[str, object],
     standard_region_json: RegionJson,
 ) -> bool:
-    """在 address 为空时将 province/city/district/clean_name 拼接后整体解析并写回.
-
-    Args:
-        db_client: 数据库客户端.
-        record_id: 记录主键.
-        row: 当前候选行(含 province/city/district/clean_name 原始字段).
-        standard_region_json: 行政区划 JSON.
-
-    Returns:
-        只要至少一个字段(省/市/区)解析成功并写回, 则返回 True.
-    """
+    """在 address 为空时将 province/city/district/clean_name 拼接后整体解析并写回。"""
     province_raw = str(row.get("province") or "").strip()
     city_raw = str(row.get("city") or "").strip()
     district_raw = str(row.get("district") or "").strip()
@@ -83,8 +56,7 @@ def _try_hierarchy_region(
     )
     if not (parsed_province or parsed_city or parsed_district):
         return False
-    update_location_fields(
-        db_client,
+    repo.update_location_fields(
         record_id=record_id,
         province=parsed_province,
         city=parsed_city,
@@ -95,46 +67,30 @@ def _try_hierarchy_region(
 
 
 def region_fallback_stats(
-    db_client: SQLiteClient,
+    repo: TrialsInstitutionNamesRepository,
     record_id: int,
     row: Mapping[str, object],
     standard_region_json: RegionJson,
 ) -> Tuple[bool, Literal["updated", "skipped"]]:
-    """未命中标准机构时，用 region JSON 从 address 或省市区字段解析并回写。
-
-    Args:
-        db_client: 数据库客户端。
-        record_id: 记录主键。
-        row: 当前候选行。
-        standard_region_json: 行政区划 JSON。
-
-    Returns:
-        (是否计入 processed, 本分支结果 updated 或 skipped)。
-        address 为空且走层级解析时，与历史逻辑一致不计入 processed。
-    """
+    """未命中标准机构时，用 region JSON 从 address 或省市区字段解析并回写。"""
     record_address = str(row.get("address") or "").strip()
-    # ── 第1步：address 为空时将省/市/区/clean_name 拼接后 parse_address 写回 ──
     if not record_address:
-        # 1.1) 拼接字段后整体解析
-        ok = _try_hierarchy_region(db_client, record_id, row, standard_region_json)
+        ok = _try_hierarchy_region(repo, record_id, row, standard_region_json)
         if ok:
-            # 1.2) 写回：写回国家、省市区信息
-            update_location_fields(
-                db_client,
+            repo.update_location_fields(
                 record_id=record_id,
                 country="中国",
                 only_when_not_manual=True,
             )
         return (False, "updated" if ok else "skipped")
-    # ── 第2步：address 不为空时按 address 解析并写回 ──
+
     parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
         record_address,
         standard_region_json,
     )
     if not (parsed_province or parsed_city or parsed_district):
         return (True, "skipped")
-    update_location_fields(
-        db_client,
+    repo.update_location_fields(
         record_id=record_id,
         country="中国",
         province=parsed_province,

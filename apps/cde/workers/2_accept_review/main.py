@@ -1,15 +1,10 @@
-"""NMPA 审评进度 worker 单独运行入口。"""
+"""审评进度 worker 单独运行入口."""
 
-from pathlib import Path
-
-from common.worker import worker_main
-
-from .run import run
+from .run import AcceptReviewWorker
 
 
 def main() -> None:
-    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    worker_main(section="accept_review", config_path=config_path, run_func=run)
+    AcceptReviewWorker.main()
 
 
 if __name__ == "__main__":

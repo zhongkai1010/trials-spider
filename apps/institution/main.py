@@ -1,100 +1,98 @@
-"""
-机构名称清理与映射
+"""机构名称清理与映射。
 
-执行流程：依次调用各 worker 的 run（由 common.worker.worker_mian_run 统一加载配置、创建 logger、执行任务）。
-1. 1_standard - 标准机构名称基础数据
-2. 2_cde - CDE数据机构名称清理与映射
-3. 3_ctr - CTR数据机构名称清理与映射
-4. 4_cn_eng_mixed_cleansing - 中英混合名称清洗
-5. 5_cn_pure_cleansing - 纯中文名称清洗
-6. 6_eng_pure_cleansing - 纯英文名称清洗
-7. 7_none_lang_cleansing - 无语言名称清洗
-8. 8_classify - 数据分类（按 category 分发到拆分表）
-9. 9_cn_match - 中文匹配
-10. 10_cn_address - 中文地址解析
-11. 11_cn_similarity - 中文相似度匹配
-12. 12_cn_api - 中文机构 API
+依次执行 12 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
 """
 
 import os
 import sys
 from pathlib import Path
 
-from apps.institution.database.db import (
-    create_trials_institution_names_table,
-    create_trials_institution_similarity_table,
-    create_trials_standard_institutions_table,
-)
+import databse.models  # noqa: F401 — 注册 ORM 表元数据
+
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
+from common.database import load_database_config
 from common.log import load_log_config, setup_logger_from_config
-from common.worker import run_with_database, worker_mian_run
-from workers.cde import run as run_cde  # type: ignore
-from workers.classify import run as run_classify  # type: ignore
-from workers.cn_api import run as run_cn_api  # type: ignore
-from workers.cn_baidu_baike import run as run_cn_baidu_baike  # type: ignore
-from workers.cn_eng_mixed_cleansing import run as run_cn_eng_mixed_cleansing  # type: ignore
-from workers.cn_match import run as run_cn_match  # type: ignore
-from workers.cn_pure_cleansing import run as run_cn_pure_cleansing  # type: ignore
-from workers.cn_similarity import run as run_cn_similarity  # type: ignore
-from workers.ctr import run as run_ctr  # type: ignore
-from workers.eng_pure_cleansing import run as run_eng_pure_cleansing  # type: ignore
-from workers.none_lang_cleansing import run as run_none_lang_cleansing  # type: ignore
-from workers.standard import run as run_standard  # type: ignore
+from databse.base import create_tables, init_db
+from workers import (
+    CdeWorker,
+    ClassifyWorker,
+    CnApiWorker,
+    CnBaiduBaikeWorker,
+    CnEngMixedCleansingWorker,
+    CnMatchWorker,
+    CnPureCleansingWorker,
+    CnSimilarityWorker,
+    CtrWorker,
+    EngPureCleansingWorker,
+    NoneLangCleansingWorker,
+    StandardWorker,
+)
+
+_WORKER_CLASSES = [
+    StandardWorker,
+    CdeWorker,
+    CtrWorker,
+    CnEngMixedCleansingWorker,
+    CnPureCleansingWorker,
+    EngPureCleansingWorker,
+    NoneLangCleansingWorker,
+    ClassifyWorker,
+    CnMatchWorker,
+    CnBaiduBaikeWorker,
+    CnSimilarityWorker,
+    CnApiWorker,
+]
 
 
-def main():
-    """主函数：程序入口，依次调用 worker_mian_run 执行各 worker。"""
-
-    # 加载配置文件
+def main() -> None:
+    """主函数：依次执行各 Worker。"""
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
-    # 获取日志配置
-    log_config = load_log_config(config)
     app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
+    log_config = load_log_config(config)
     logger = setup_logger_from_config(log_config)
 
     logger.info("=" * 60)
-    logger.info(f"{app_name} 任务开始执行")
+    logger.info("%s 任务开始执行", app_name)
     logger.info("=" * 60)
 
-    # 获取数据库配置
-    table_creators = [
-        create_trials_institution_names_table,
-        create_trials_standard_institutions_table,
-        create_trials_institution_similarity_table,
-    ]
+    db_cfg = load_database_config(config, logger)
     logger.info("  初始化数据库表结构")
-    run_with_database(config, table_creators, logger)
+    init_db(db_path=db_cfg.database_path)
+    create_tables()
     logger.info("  数据库表结构初始化完成")
 
-    workers = [
-        ("standard", run_standard, True),
-        ("cde", run_cde, True),
-        ("ctr", run_ctr, True),
-        ("cn_eng_mixed_cleansing", run_cn_eng_mixed_cleansing, True),
-        ("cn_pure_cleansing", run_cn_pure_cleansing, True),
-        ("eng_pure_cleansing", run_eng_pure_cleansing, True),
-        ("none_lang_cleansing", run_none_lang_cleansing, True),
-        ("classify", run_classify, True),
-        ("cn_match", run_cn_match, True),
-        ("cn_baidu_baike", run_cn_baidu_baike, True),
-        ("cn_similarity", run_cn_similarity, True),
-        ("cn_api", run_cn_api, True),
-    ]
-
-    for section, run_func, add_blank_lines in workers:
-        worker_mian_run(
-            section=section,
-            run_func=run_func,
-            logger=logger,
-            config=config,
-            add_blank_lines=add_blank_lines,
+    for worker_cls in _WORKER_CLASSES:
+        section = worker_cls.SECTION
+        name = config.get(section, "name", fallback=section)
+        enabled = config.getboolean(section, "enabled", fallback=True)
+        if not enabled:
+            logger.info("  [%s] 已禁用，跳过", section)
+            continue
+        logger.info("  开始执行: %s", name)
+        worker = worker_cls(config, logger)
+        result = worker.execute()
+        ok = result.get("ok", False)
+        inserted = result.get("inserted", 0)
+        skipped = result.get("skipped", 0)
+        total = result.get("total", 0)
+        error = result.get("error", 0)
+        logger.info(
+            "  %s: %s — 新增 %d, 跳过 %d, 失败 %d",
+            name,
+            "成功" if ok else "部分失败",
+            inserted,
+            skipped,
+            error,
         )
+        if total > 0 and total != inserted + skipped + error:
+            logger.info("    明细: 总 %d, 新增 %d, 跳过 %d, 错误 %d", total, inserted, skipped, error)
+        logger.info("")
 
     logger.info("=" * 60)
-    logger.info(f"{app_name} 任务结束执行")
+    logger.info("%s 任务结束执行", app_name)
     logger.info("=" * 60)
 
 

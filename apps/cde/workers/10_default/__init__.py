@@ -1,5 +1,5 @@
-"""NMPA 临床试验默示许可 worker 包（配置节 ``[default]``）。"""
+"""临床试验默示许可 worker 包。"""
 
-from .run import run
+from .run import DefaultWorker, DefaultConfig
 
-__all__ = ["run"]
+__all__ = ["DefaultWorker", "DefaultConfig"]

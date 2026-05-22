@@ -1,8 +1,5 @@
-"""CFDI 数据抓取 worker 包
+"""CFDI 数据抓取 worker 包。"""
 
-提供 run 供 main.py 调用；单独运行请执行 workers.scraper.main。
-"""
+from .run import ScraperConfig, ScraperWorker
 
-from .run import run
-
-__all__ = ["run"]
+__all__ = ["ScraperWorker", "ScraperConfig"]

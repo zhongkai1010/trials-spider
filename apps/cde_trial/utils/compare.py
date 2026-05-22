@@ -7,15 +7,14 @@ import json
 import logging
 import re
 import shutil
-import sqlite3
 import zipfile
-from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from common.database import DatabaseConfig, SQLiteClient
+from common.database import DatabaseConfig
 from common.file import append_status_pair_to_list_key, read_status_pairs
-from database.cde_trials_change_logs import upsert_cde_trials_change_log
+from databse.base import get_session_local, init_db
+from databse.repositories.cde_trials_change_logs import CDETrialsChangeLogsRepository
 from utils.file import list_html_paths_recursive_sorted, parse_dir_html, stem_to_reg_no
 
 # 按日期命名的 zip 文件名 stem（YYYYMMDD）
@@ -621,10 +620,11 @@ def compare_single_file(
         return True, False, ""
 
     try:
-        with closing(SQLiteClient(database_config.database_path, database_config)) as db:
-            upsert_cde_trials_change_log(db, row)
+        init_db(db_path=database_config.database_path)
+        with get_session_local()() as session:
+            CDETrialsChangeLogsRepository(session).upsert_by_row(row)
         logger.info("    已写入变更日志: %s", reg_no)
         return True, True, ""
-    except sqlite3.Error as e:
+    except Exception as e:
         logger.error("    写入变更日志异常: %s, 错误: %s", reg_no, str(e))
         return False, False, str(e)

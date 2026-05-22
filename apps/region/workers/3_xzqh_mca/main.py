@@ -1,20 +1,10 @@
 """采集全国行政区划信息 worker 单独运行入口."""
 
-from pathlib import Path
-
-from common.worker import worker_main
-
-from .run import run
+from .run import XzqhMcaWorker
 
 
 def main() -> None:
-    """主函数：执行采集全国行政区划信息任务的入口点."""
-    config_path = Path(__file__).resolve().parent.parent.parent / "config.ini"
-    worker_main(
-        section="xzqh_mca",
-        config_path=config_path,
-        run_func=run,
-    )
+    XzqhMcaWorker.main()
 
 
 if __name__ == "__main__":

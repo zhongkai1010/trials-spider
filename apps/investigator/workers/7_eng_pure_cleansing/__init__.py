@@ -1,5 +1,5 @@
-"""纯英文研究者名称清洗 worker 包。"""
+"""纯英文研究者名称清洗 worker 包."""
 
-from .run import run
+from .run import EngPureCleansingConfig, EngPureCleansingWorker
 
-__all__ = ["run"]
+__all__ = ["EngPureCleansingWorker", "EngPureCleansingConfig"]

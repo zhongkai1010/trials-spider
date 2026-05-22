@@ -1,15 +1,15 @@
 """trials-spider ORM 模型包
 
-所有 model 均继承 ``databse.base.Base``，通过 ``Base.metadata.create_all(bind=engine)``
-统一建表。
+所有 model 均继承 ``databse.base.Base``。``create_tables()`` 会按数据库文件名
+仅创建对应 ``databse/models/<模块>.py`` 中的表（见 ``databse/model_registry.py``）。
 
 使用方式：
 
-    from databse import init_db, create_tables
-    from databse.models import *  # noqa: F401, F403
+    import databse.models  # noqa: F401 — 注册 ORM 元数据（可选，create_tables 会按需加载）
+    from databse.base import init_db, create_tables
 
     init_db(db_path="path/to/spider-cde-trial.db")
-    create_tables()
+    create_tables()  # 仅创建 cde_trial 模块中的表
 
     from databse.base import SessionLocal
     with SessionLocal() as session:

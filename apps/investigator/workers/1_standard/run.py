@@ -1,183 +1,292 @@
-"""标准研究者信息基础数据 run 模块。"""
+"""标准研究者信息基础数据 run 模块."""
 
 from __future__ import annotations
 
+import json
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from configparser import ConfigParser
-from typing import Dict, Optional
+from dataclasses import asdict, dataclass
+from typing import Any, ClassVar, Dict, List, Tuple
 
-from common.database import DatabaseConfig, SQLiteClient
-from common.log import load_log_config, remove_console_handlers, restore_handlers_from_config
-from common.thread import split_tasks
+from common.base_worker import BaseWorker
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
-from common.worker import worker_run
-from database.trials_standard_institutions import fetch_all_trials_standard_institutions
-from database.trials_standard_investigators import count_cfdi_groups, fetch_cfdi_group_sample
-from utils.config import load_standard_config
+from databse.base import session_scope
+from databse.repositories.cfdi_investigators import CFDIInvestigatorsRepository
+from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
+from databse.repositories.trials_standard_investigators import TrialsStandardInvestigatorsRepository
+from utils.standard_institutions import find_sync_payload_for_institution_name
 
-from .task import task
+
+@dataclass
+class StandardConfig(DatabaseConfig):
+    """[standard] 标准研究者信息基础数据配置."""
+
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 10
+    cfdi_db_path: str = ""
 
 
-def _run(
-    section: str,
-    config: ConfigParser,
-    logger: logging.Logger,
-) -> Dict[str, int | bool]:
-    """标准研究者信息基础数据主流程。"""
+class StandardWorker(BaseWorker):
+    """标准研究者信息基础数据 Worker。"""
 
-    # region 步骤1: 加载配置和初始化
+    SECTION: ClassVar[str] = "standard"
 
-    logger.info("步骤1: 加载配置和初始化")
-    standard_config = load_standard_config(config, logger)
-    thread_count = max(1, config.getint(section, "thread_count", fallback=10))
-    logger.info("  并发线程数: %d", thread_count)
-    logger.info("-" * 60)
+    def load_config(self) -> Any:
+        """加载 standard 节点配置。
 
-    # endregion
+        Returns:
+            解析后的 StandardConfig 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "standard"
+        name = self.config.get(sec, "name", fallback="标准研究者信息基础数据")
+        log_filename = self.config.get(sec, "log_filename", fallback="investigator.standard.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=10)
+        cfdi_db_path = self.config.get("investigator", "cfdi_db_path", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  CFDI数据库路径: %s", cfdi_db_path)
+        return StandardConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+            cfdi_db_path=cfdi_db_path,
+        )
 
-    # region 步骤2: 查询 trials_standard_institutions 基础数据
+    def execute(self) -> Dict[str, Any]:
+        """执行标准研究者基础数据全流程。
 
-    logger.info("步骤2: 查询 trials_standard_institutions 基础数据")
-    base_rows = []
-    db_step2 = SQLiteClient(standard_config.database_path, standard_config)
-    try:
-        base_rows = fetch_all_trials_standard_institutions(db_step2)
-        logger.info("  基础数据行数: %d", len(base_rows))
-    finally:
-        db_step2.close()
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 查询待处理总数
-
-    logger.info("步骤3: 从配置获取 cfdi_db_path 并查询待处理总数")
-    logger.info("  cfdi_db_path: %s", standard_config.cfdi_db_path)
-    read_cfg = DatabaseConfig(
-        database_path=standard_config.cfdi_db_path,
-        create_if_not_exists=False,
-        use_wal_mode=standard_config.use_wal_mode,
-        busy_timeout_ms=standard_config.busy_timeout_ms,
-        db_max_retries=standard_config.db_max_retries,
-        db_retry_delay=standard_config.db_retry_delay,
-    )
-    read_db = SQLiteClient(standard_config.cfdi_db_path, read_cfg)
-    try:
-        sample_rows = fetch_cfdi_group_sample(read_db, limit=5)
-        total = count_cfdi_groups(read_db)
-    finally:
-        read_db.close()
-
-    logger.info("  需处理分组数: %d", total)
-    logger.info("  查询样例条数: %d", len(sample_rows or []))
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤4: 根据线程数划分任务范围
-
-    logger.info("步骤4: 根据线程数和处理条数划分任务范围")
-    ranges = split_tasks(total, thread_count, start_index=0)
-    logger.info("  切片数量: %d", len(ranges))
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤5: 多线程处理
-
-    logger.info("步骤5: 开启多线程池按任务范围处理")
-    inserted = 0
-    updated = 0
-    skipped = 0
-    error = 0
-    processed = 0
-
-    if ranges:
-        log_config = load_log_config(config, section)
-        remove_console_handlers(logger)
-        pbar_list = []
-        for idx, (start, end) in enumerate(ranges):
-            pbar_list.append(
-                create_tqdm(
-                    total=(end - start + 1),
-                    desc=f"[{config.get(section, 'name')}] 线程{idx + 1}({start}-{end})",
-                    unit="条",
-                    ncols=120,
-                    leave=True,
-                    position=idx,
-                )
-            )
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
+        """
         try:
-            with ThreadPoolExecutor(max_workers=thread_count) as executor:
-                futures = {
-                    executor.submit(
-                        task,
-                        standard_config=standard_config,
-                        standard_institution_rows=base_rows,
-                        start=start,
-                        end=end,
-                        logger=logger,
-                        pbar=pbar_list[idx],
-                    ): (start, end)
-                    for idx, (start, end) in enumerate(ranges)
-                }
-                for future in as_completed(futures):
-                    start, end = futures[future]
+            return self._execute_steps()
+        except STEP_ABORT_EXCEPTIONS:
+            return self.empty_result()
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        """按步骤加载机构基准、分片并多线程写入标准研究者表。
+
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典。
+        """
+        # region 步骤1: 加载配置并校验数据库路径
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            self.require_str(cfg.database_path, "database_path")
+            cfdi_db_path = self.require_str(cfg.cfdi_db_path, "cfdi_db_path")
+        # endregion
+
+        # region 步骤2: 查询标准机构基础数据
+        with self.step(2, "查询 trials_standard_institutions 基础数据"):
+            try:
+                with session_scope(cfg.database_path) as session:
+                    base_rows = TrialsStandardInstitutionsRepository(session).fetch_all()
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询标准机构基础数据失败",
+                    context={"database_path": cfg.database_path},
+                    cause=exc,
+                ) from exc
+            self.logger.info("  基础数据行数: %d", len(base_rows))
+        # endregion
+
+        # region 步骤3: 统计 CFDI 研究者分组总数
+        with self.step(3, "从配置获取 cfdi_db_path 并查询待处理总数"):
+            try:
+                with session_scope(cfdi_db_path) as session:
+                    cfdi_repo = CFDIInvestigatorsRepository(session)
+                    sample_rows = cfdi_repo.fetch_group_sample(limit=5)
+                    total_groups = cfdi_repo.count_groups()
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询 CFDI 研究者分组总数失败",
+                    context={"cfdi_db_path": cfdi_db_path},
+                    cause=exc,
+                ) from exc
+            self.logger.info("  需处理分组数: %d", total_groups)
+            self.logger.info("  查询样例条数: %d", len(sample_rows or []))
+            if total_groups <= 0:
+                # 无待处理记录则提前返回
+                return self.empty_result(ok=True)
+        # endregion
+
+        # region 步骤4: 按线程数划分索引区间
+        with self.step(4, "根据线程数划分任务范围"):
+            task_ranges = self.split_task_ranges(total_groups, cfg.thread_count)
+            self.logger.info("  切片数量: %d", len(task_ranges))
+        # endregion
+
+        # region 步骤5: 多线程按区间处理并 upsert
+        with self.step(5, "多线程按任务范围处理"):
+            results = self._run_thread_fetch(cfg, base_rows, task_ranges)
+        # endregion
+
+        # region 步骤6: 汇总各线程统计
+        with self.step(6, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["skipped"] + agg["error"]
+        # endregion
+
+        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
+
+    def _run_thread_fetch(
+        self,
+        cfg: StandardConfig,
+        standard_institution_rows: List[Dict[str, Any]],
+        task_ranges: List[Tuple[int, int]],
+    ) -> List[Dict[str, int]]:
+        """在线程池中提交各 CFDI 分组区间的处理任务。
+
+        Args:
+            cfg: 含 cfdi_db_path、database_path 等的配置。
+            standard_institution_rows: 标准机构全表数据。
+            task_ranges: 各线程负责的 (start_idx, end_idx) 闭区间列表。
+
+        Returns:
+            各线程返回的 inserted/skipped/error 统计字典列表。
+        """
+
+        def _submit(executor, idx, rng):
+            """向线程池提交单个 CFDI 分组区间的处理任务。"""
+            start, end = rng
+            return executor.submit(
+                StandardWorker._process_range,
+                start,
+                end,
+                idx,
+                cfg,
+                standard_institution_rows,
+                self.logger,
+                idx - 1,
+                self.worker_name,
+            )
+
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+
+    @staticmethod
+    def _process_range(
+        start_idx: int,
+        end_idx: int,
+        thread_id: int,
+        cfg: StandardConfig,
+        standard_institution_rows: List[Dict[str, Any]],
+        logger: logging.Logger,
+        position: int = 0,
+        worker_name: str = "标准研究者",
+    ) -> Dict[str, int]:
+        """处理指定偏移闭区间 [start_idx, end_idx] 的 CFDI 研究者分组。
+
+        Args:
+            start_idx: 区间起始下标（含）。
+            end_idx: 区间结束下标（含）。
+            thread_id: 线程编号，用于进度条描述。
+            cfg: 含 cfdi_db_path、database_path 的配置。
+            standard_institution_rows: 标准机构全表数据。
+            logger: 用于记录单条写入失败的日志器。
+            position: tqdm 纵向位置偏移。
+            worker_name: 进度条前缀显示名。
+
+        Returns:
+            本区间 inserted、skipped、error 计数。
+        """
+        stats = {"inserted": 0, "skipped": 0, "error": 0}
+        limit = end_idx - start_idx + 1
+        # region 1. 初始化进度条
+        pbar = create_tqdm(
+            total=limit,
+            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            unit="条",
+            position=position,
+        )
+        # endregion
+        try:
+            # region 2. 从 CFDI 库按区间拉取分组记录
+            with session_scope(cfg.cfdi_db_path) as read_session:
+                rows = CFDIInvestigatorsRepository(read_session).fetch_groups_range(
+                    start_idx, limit
+                )
+            # endregion
+
+            # region 3. 匹配标准机构并 upsert 标准研究者表
+            with session_scope(cfg.database_path) as write_session:
+                investigators_repo = TrialsStandardInvestigatorsRepository(write_session)
+                for row in rows or []:
+                    institution_name = str(row.get("institution_name") or "").strip()
+                    principal_investigator = str(row.get("principal_investigator") or "").strip()
+                    if not institution_name or not principal_investigator:
+                        # 空机构名或研究者名跳过
+                        stats["skipped"] += 1
+                        pbar.update(1)
+                        continue
+
+                    raw_specialty = str(row.get("specialty_names") or "").strip()
+                    specialty_values = [s.strip() for s in raw_specialty.split(",") if s and s.strip()]
+                    specialty_json = json.dumps(sorted(set(specialty_values)), ensure_ascii=False)
+                    specialty_name = specialty_json if specialty_values else None
+                    sync_payload = find_sync_payload_for_institution_name(
+                        standard_institution_rows,
+                        institution_name,
+                    )
+                    canonical_institution_name = (
+                        str(sync_payload.get("institution_clean_name") or "").strip()
+                        if sync_payload
+                        else institution_name
+                    )
+                    country = sync_payload.get("country") if sync_payload else None
+                    province = sync_payload.get("province") if sync_payload else None
+                    city = sync_payload.get("city") if sync_payload else None
+                    district = sync_payload.get("district") if sync_payload else None
+                    address = sync_payload.get("address") if sync_payload else None
+
                     try:
-                        result = future.result()
-                        processed += int(result.get("total", 0))
-                        inserted += int(result.get("inserted", 0))
-                        updated += int(result.get("updated", 0))
-                        skipped += int(result.get("skipped", 0))
-                        error += int(result.get("error", 0))
-                        logger.info(
-                            "  切片[%d-%d] 完成: total=%d, inserted=%d, updated=%d, skipped=%d, error=%d",
-                            start,
-                            end,
-                            int(result.get("total", 0)),
-                            int(result.get("inserted", 0)),
-                            int(result.get("updated", 0)),
-                            int(result.get("skipped", 0)),
-                            int(result.get("error", 0)),
+                        # upsert 标准研究者记录
+                        result = investigators_repo.upsert(
+                            name=principal_investigator,
+                            clean_name=principal_investigator,
+                            institution_name=canonical_institution_name,
+                            institution_clean_name=canonical_institution_name,
+                            specialty_name=specialty_name,
+                            country=country,
+                            province=province,
+                            city=city,
+                            district=district,
+                            address=address,
+                            is_manual=0,
                         )
-                    except Exception as e:  # noqa: BLE001
-                        error += 1
-                        logger.error("  切片[%d-%d] 执行失败: %s", start, end, e, exc_info=True)
+                        if result in ("inserted", "updated"):
+                            stats["inserted"] += 1
+                        else:
+                            stats["skipped"] += 1
+                    except Exception as exc:
+                        stats["error"] += 1
+                        logger.error(
+                            "  写入失败: principal_investigator=%r, institution_name=%r, err=%s",
+                            principal_investigator,
+                            institution_name,
+                            exc,
+                            exc_info=True,
+                        )
+                    pbar.update(1)
+            # endregion
+        except Exception as exc:
+            logger.error(
+                "标准研究者子线程处理失败: start=%d end=%d, error=%s",
+                start_idx,
+                end_idx,
+                exc,
+                exc_info=True,
+            )
+            stats["error"] += 1
         finally:
-            for pbar in pbar_list:
-                pbar.close()
-            log_config.clear_all = False
-            restore_handlers_from_config(logger, log_config)
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤6: 汇总结果
-
-    logger.info("步骤6: 汇总结果")
-    logger.info("  总处理条数: %d", processed)
-    logger.info("  插入条数: %d", inserted)
-    logger.info("  更新条数: %d", updated)
-    logger.info("  跳过条数: %d", skipped)
-    logger.info("  错误条数: %d", error)
-
-    # endregion
-
-    return {
-        "ok": error == 0,
-        "total": processed,
-        "inserted": inserted,
-        "updated": updated,
-        "skipped": skipped,
-        "error": error,
-    }
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, int | bool]:
-    """标准研究者信息基础数据 run 入口。"""
-    return worker_run(section, config, run_func=_run, logger=logger)
+            # region 4. 关闭进度条
+            pbar.refresh()
+            pbar.close()
+            # endregion
+        return stats

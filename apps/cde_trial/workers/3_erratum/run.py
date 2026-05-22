@@ -1,204 +1,197 @@
-"""CDE 勘误 / 错误处理 run 模块
+from __future__ import annotations
 
-提供 run 入口及主流程逻辑：
-1. 加载配置和初始化
-2. 获取总记录数
-3. 获取下载目录状态文件
-4. 解析 download_dir、计算缺失页码并打印
-5. 并发执行任务，按缺失页码下载到 download_dir
-6. 结果汇总和统计
-"""
-
+import asyncio
 import logging
-from configparser import ConfigParser
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, ClassVar, Dict, List
+
+import aiofiles
 
 from playwright.async_api import async_playwright
 
-from apps.cde_trial.constants import LAST_UPDATED_COUNT_KEY, TOTAL_ITEMS_KEY
-from apps.cde_trial.utils.browser import get_trial_total_items
+from common.base_worker import BaseWorker
+from common.browser import BrowserConfig, load_browser_config
+from common.browser_asyn import create_browser, create_context_and_goto
+from common.database import DatabaseConfig, load_database_config
+from common.exceptions import DatabaseError, ScrapeError, STEP_ABORT_EXCEPTIONS
 from common.file import read_status_value
-from common.log import (
-    remove_console_handlers,
-    restore_handlers_form_section,
-)
-from common.worker import worker_run_async
-from utils.config import load_erratum_config
-from utils.file import parse_download_dir_files
-
-from .task import task
+from common.tqdm import create_tqdm
+from apps.cde_trial.constants import TOTAL_ITEMS_KEY
+from apps.cde_trial.utils.browser import fetch_single_page_content
 
 
-async def _run_async(
-    section: str,
-    config: ConfigParser,
-    logger: logging.Logger,
-) -> Dict[str, Any]:
-    """CDE 勘误异步主流程。"""
+@dataclass
+class ErratumConfig(BrowserConfig, DatabaseConfig):
+    """[erratum] 配置。"""
 
-    # region 步骤1: 加载配置和初始化
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    target_url: str = ""
+    thread_count: int = 5
+    max_refresh_retries: int = 5
+    download_dir: str = ""
+    status_file: str = ""
 
-    logger.info("步骤1: 初始化配置")
 
-    try:
-        erratum_config = load_erratum_config(config, logger)
-    except Exception as e:
-        logger.error("  初始化配置失败: %s", e)
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("-" * 60)
+class ErratumWorker(BaseWorker):
+    """erratum Worker。"""
 
-    # endregion
+    SECTION: ClassVar[str] = "erratum"
 
-    # region 步骤2: 获取总记录数
-
-    logger.info("步骤2: 获取总记录数")
-
-    total_items = await get_trial_total_items(erratum_config.target_url, erratum_config, logger)
-    if total_items <= 0:
-        logger.error("  获取当前总记录数失败,任务终止")
-        return {"ok": False, "total": 0, "inserted": 0, "skipped": 0, "error": 0}
-    logger.info("  当前总记录数获取成功: %d", total_items)
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤3: 获取下载目录状态文件
-
-    logger.info("步骤3: 获取下载目录状态文件")
-
-    status_file_path = Path(erratum_config.download_dir) / erratum_config.status_file
-
-    last_updated_count = read_status_value(
-        status_file_path,
-        LAST_UPDATED_COUNT_KEY,
-        logger,
-        "最后更新的记录个数",
-    )
-
-    if last_updated_count is None or last_updated_count != 0:
-        logger.info(
-            "  last_updated_count = %s（仅当 = 0 时执行勘误），跳过本 worker",
-            last_updated_count if last_updated_count is not None else "缺失",
+    def load_config(self) -> Any:
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "erratum"
+        name = self.config.get(sec, "name", fallback="勘误处理")
+        log_filename = self.config.get(sec, "log_filename", fallback="cde_erratum.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=False)
+        target_url = self.config.get(sec, "target_url", fallback="")
+        max_refresh_retries = self.config.getint(sec, "max_refresh_retries", fallback=2)
+        download_dir = self.config.get("cde", "download_dir", fallback="")
+        status_file = self.config.get("cde", "status_file", fallback="status.json")
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  是否启用: %s", enabled)
+        return ErratumConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            target_url=target_url,
+            max_refresh_retries=max_refresh_retries,
+            download_dir=download_dir,
+            status_file=status_file,
         )
-        logger.info("-" * 60)
-        return {
-            "ok": True,
-            "total": 0,
-            "inserted": 0,
-            "skipped": 0,
-            "error": 0,
-        }
-    else:
-        logger.info("  最后更新记录个数: %d", last_updated_count)
 
-    last_total_items = read_status_value(
-        status_file_path,
-        TOTAL_ITEMS_KEY,
-        logger,
-        "历史总记录数",
-    )
-    if last_total_items is None:
-        logger.info("  历史总记录数: 无")
-        return {
-            "ok": True,
-            "total": 0,
-            "inserted": 0,
-            "skipped": 0,
-            "error": 0,
-        }
-    logger.info("  历史总记录数: %d", last_total_items)
+    def execute(self) -> Dict[str, Any]:
+        return asyncio.run(self._execute_async())
 
-    diff_items = total_items - last_total_items
-    if diff_items > 0:
-        logger.info("  总记录数增加了 %d 条", diff_items)
-    else:
-        logger.info("  总记录数减少了 %d 条", diff_items)
+    async def _execute_async(self) -> Dict[str, Any]:
+        with self.step(1, "加载配置和初始化"):
+            cfg: ErratumConfig = self.load_config_safe()
+            if not cfg.enabled:
+                self.logger.info("  未启用，跳过")
+                return self.make_result(0, 0, 0, 0)
 
-    logger.info("-" * 60)
+        with self.step(2, "获取总记录数"):
+            status_file_path = Path(cfg.download_dir) / cfg.status_file
+            total_items = read_status_value(status_file_path, TOTAL_ITEMS_KEY, self.logger, "总记录数")
+            if total_items is None or total_items <= 0:
+                self.logger.info("  总记录数为空，跳过")
+                return self.make_result(0, 0, 0, 0)
+            self.logger.info("  总记录数: %d", total_items)
 
-    # endregion
+        with self.step(3, "获取下载目录状态文件，计算缺失页码"):
+            download_dir = Path(cfg.download_dir)
+            if not download_dir.is_dir():
+                self.logger.info("  下载目录不存在: %s，跳过", download_dir)
+                return self.make_result(0, 0, 0, 0)
+            html_files = list(download_dir.glob("*.html"))
+            self.logger.info("  已有 HTML 文件数: %d", len(html_files))
+            existing_pages: set = set()
+            for f in html_files:
+                parts = f.stem.split("-")
+                try:
+                    existing_pages.add(int(parts[1]))
+                except (ValueError, IndexError):
+                    pass
+            all_pages = set(range(1, total_items + 1))
+            missing_pages = sorted(all_pages - existing_pages)
+            self.logger.info("  缺失页码数: %d", len(missing_pages))
+            if not missing_pages:
+                self.logger.info("  无缺失页码，跳过")
+                return self.make_result(0, 0, 0, 0)
 
-    # region 步骤4: 解析 download_dir、计算缺失页码并下载
+        with self.step(4, "并发执行任务，按缺失页码下载到 download_dir"):
+            total_processed = 0
+            total_success = 0
+            total_error = 0
+            with self.tqdm_console_guard():
+                async with async_playwright() as playwright:
+                    result = await ErratumWorker._task(missing_pages, total_items, cfg, self.logger, playwright)
+                    total_processed = result.get("processed", 0)
+                    total_success = result.get("success", 0)
+                    total_error = result.get("error", 0)
 
-    logger.info("步骤4: 按总记录数计算缺失页码")
+        with self.step(5, "结果汇总和统计", end_division=False):
+            self.logger.info("  勘误: 成功=%d，失败=%d", total_success, total_error)
 
-    download_dir = Path(erratum_config.download_dir)
-    by_total = parse_download_dir_files(download_dir)
-    existing_pages = by_total.get(last_total_items, set())
-    to_download = sorted(set(range(1, last_total_items + 1)) - existing_pages)
+        return self.make_result(total_processed, total_success, 0, total_error)
 
-    logger.info("  缺失页数: %d", len(to_download))
-    if to_download:
-        logger.info("  缺失页码: %s", to_download)
-
-    missing_pages = []
-    for page_num in to_download:
-        if page_num + diff_items > 0:
-            missing_pages.append(page_num + diff_items)
-    logger.info("  需要下载的页码: %s", missing_pages)
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤5: 并发执行任务，按缺失页码下载到 download_dir
-
-    logger.info("步骤5: 并发执行任务，按缺失页码下载到 download_dir")
-
-    remove_console_handlers(logger)
-    total_processed = 0
-    total_success = 0
-    total_error = 0
-
-    if not to_download:
-        logger.info("-" * 60)
-    else:
+    @staticmethod
+    async def _task(
+        missing_pages: List[int],
+        total_items: int,
+        config: ErratumConfig,
+        logger: logging.Logger,
+        playwright: Any,
+    ) -> Dict[str, int]:
+        result: Dict[str, int] = {"processed": 0, "success": 0, "error": 0}
+        if not missing_pages:
+            return result
+        download_dir = Path(config.download_dir)
+        total_count = len(missing_pages)
+        download_dir.mkdir(parents=True, exist_ok=True)
+        page_timeout = config.page_timeout
+        max_refresh_retries = config.max_refresh_retries
+        pbar = create_tqdm(total=total_count, desc=config.name or "勘误", unit="页")
+        browser = None
+        context = None
         try:
-            async with async_playwright() as playwright:
-                res = await task(
-                    missing_pages,
-                    last_total_items,
-                    erratum_config,
-                    logger,
-                    playwright,
-                )
-                total_processed = res.get("processed", 0)
-                total_success = res.get("success", 0)
-                total_error = res.get("error", 0)
-            pass
+            browser = await create_browser(playwright, config)
+            try:
+                context, page, _ = await create_context_and_goto(browser, config, config.target_url)
+            except Exception as e:
+                logger.error("  创建上下文并打开页面失败: %s", e, exc_info=True)
+                if browser:
+                    await browser.close()
+                result["error"] = total_count
+                pbar.update(total_count)
+                return result
+            for page_num in missing_pages:
+                try:
+                    (
+                        registration_number,
+                        new_total_items,
+                        new_number_items,
+                        html_content,
+                    ) = await fetch_single_page_content(
+                        page, page_num=page_num, logger=logger,
+                        page_timeout=page_timeout, max_retries=max_refresh_retries,
+                    )
+                    diff_total_items = new_total_items - total_items
+                    old_number_items = new_number_items - diff_total_items
+                    filename = f"{total_items}-{old_number_items}-{registration_number}.html"
+                    result["processed"] += 1
+                    result["success"] += 1
+                    out_path = download_dir / filename
+                    try:
+                        async with aiofiles.open(out_path, "w", encoding="utf-8") as f:
+                            await f.write(html_content)
+                        logger.info("  第 %d 页下载成功: %s", page_num, filename)
+                    except Exception as e:
+                        logger.error("  写入文件失败: %s，错误: %s", out_path, e)
+                        result["error"] += 1
+                    pbar.set_postfix(页=page_num, 文件=filename)
+                except RuntimeError as e:
+                    result["processed"] += 1
+                    result["error"] += 1
+                    logger.error("  第 %d 页下载失败: %s", page_num, str(e))
+                    pbar.set_postfix(页=page_num, 文件="失败")
+                pbar.update(1)
         finally:
-            restore_handlers_form_section(logger, config, section)
-
-    logger.info("-" * 60)
-
-    # endregion
-
-    # region 步骤6: 结果汇总和统计
-
-    logger.info("步骤6: 结果汇总和统计")
-
-    logger.info("  处理总数: %d", total_processed)
-    logger.info("  成功数: %d", total_success)
-    logger.info("  失败数: %d", total_error)
-    if total_processed > 0:
-        logger.info("  成功率: %.2f%%", (total_success / total_processed) * 100)
-
-    # endregion
-
-    return {
-        "ok": total_error == 0,
-        "total": total_processed,
-        "inserted": total_success,
-        "skipped": 0,
-        "error": total_error,
-    }
-
-
-def run(
-    section: str,
-    config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
-) -> Dict[str, Any]:
-    return worker_run_async(section, config, run_func=_run_async, logger=logger)
+            try:
+                if context is not None:
+                    await context.close()
+            except Exception:
+                pass
+            try:
+                if browser is not None:
+                    await browser.close()
+            except Exception:
+                pass
+            pbar.close()
+        return result

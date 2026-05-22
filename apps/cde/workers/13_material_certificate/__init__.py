@@ -1,5 +1,5 @@
-"""NMPA 药用辅料登记 worker 包。"""
+"""药用辅料登记 worker 包。"""
 
-from .run import run
+from .run import MaterialCertificateWorker, MaterialCertificateConfig
 
-__all__ = ["run"]
+__all__ = ["MaterialCertificateWorker", "MaterialCertificateConfig"]

@@ -21,11 +21,11 @@ from apps.region.utils.search_keywords import (
     build_province_keywords,
     build_street_keywords,
 )
-from common.database import SQLiteClient
+from databse.repositories.region_dmfw_mca import RegionDmfwMcaRepository
 
 
 def build_dmfw_flat_rows(
-    db: SQLiteClient,
+    session,
     logger: logging.Logger,
 ) -> List[Dict[str, Any]]:
     """从 region_dmfw_mca 构建 province/city/district/street 等层级的统一表行.
@@ -41,11 +41,8 @@ def build_dmfw_flat_rows(
     - 如果某条记录缺少对应层级名称（如 level=3 但 district 为空），则跳过该条。
     - search_keywords 仅保留本级 target_name 相关关键词，不写入上级行政区名称。
     """
-    sql = """
-    SELECT code, level, type, province, city, district, street
-    FROM region_dmfw_mca
-    """
-    records = db.query(sql)
+    repo = RegionDmfwMcaRepository(session)
+    records = repo.get_all_rows()
     logger.info("  region_dmfw_mca 总记录数: %d", len(records))
 
     rows: List[Dict[str, Any]] = []
@@ -69,7 +66,7 @@ def build_dmfw_flat_rows(
         district = (r.get("district") or "").strip()
         street = (r.get("street") or "").strip()
 
-        # “市辖区”场景：源数据常出现 city 为空，此时回填为 province，避免城市层级缺失
+        # "市辖区"场景：源数据常出现 city 为空，此时回填为 province，避免城市层级缺失
         if admin_type == "市辖区" and province and not city:
             city = province
 
