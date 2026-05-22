@@ -76,7 +76,21 @@ def main():
             continue
         worker = worker_cls(config, logger)
         result = worker.execute()
-        logger.info("  [%s] 结果: %s", section, result)
+        ok = result.get("ok", False)
+        inserted = result.get("inserted", 0)
+        skipped = result.get("skipped", 0)
+        total = result.get("total", 0)
+        error = result.get("error", 0)
+        logger.info(
+            "  %s: %s — 新增 %d, 跳过 %d, 失败 %d",
+            name,
+            "成功" if ok else "部分失败",
+            inserted,
+            skipped,
+            error,
+        )
+        if total > 0 and total != inserted + skipped + error:
+            logger.info("    明细: 总 %d, 新增 %d, 跳过 %d, 错误 %d", total, inserted, skipped, error)
 
     logger.info("=" * 60)
     logger.info(f"{app_name} 任务结束执行")
