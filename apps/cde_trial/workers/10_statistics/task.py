@@ -179,16 +179,24 @@ def _compute_statistics(row: dict, db: SQLiteClient, statistics_config: Statisti
     # ----- 机构统计 -----
     try:
         db.execute(
-            "SELECT COUNT(*) AS n FROM cde_trials_institutions WHERE registration_number = ?",
+            "SELECT "
+            "  COUNT(*) AS total_centers, "
+            "  SUM(CASE WHEN country_or_region = '中国' THEN 1 ELSE 0 END) AS domestic_centers, "
+            "  SUM(CASE WHEN country_or_region != '中国' THEN 1 ELSE 0 END) AS foreign_centers "
+            "FROM cde_trials_institutions WHERE registration_number = ?",
             (reg,),
         )
         inst_row = db.fetchone()
-        total_centers = int(inst_row["n"]) if inst_row else 0
+        total_centers = int(inst_row["total_centers"]) if inst_row else 0
+        domestic_centers = int(inst_row["domestic_centers"]) if inst_row else 0
+        foreign_centers = int(inst_row["foreign_centers"]) if inst_row else 0
     except Exception:
         total_centers = 0
+        domestic_centers = 0
+        foreign_centers = 0
     result["participating_center_count"] = total_centers
-    result["domestic_center_count"] = total_centers
-    result["foreign_center_count"] = 0
+    result["domestic_center_count"] = domestic_centers
+    result["foreign_center_count"] = foreign_centers
 
     result["avg_enrollment_per_center_domestic"] = (
         round(actual_dom / total_centers, 2) if actual_dom and total_centers else None
@@ -231,9 +239,10 @@ def _compute_statistics(row: dict, db: SQLiteClient, statistics_config: Statisti
         earliest_approval = None
     result["startup_time_days"] = _days_between(earliest_approval, consent_dom)
 
-    # 招募期：首例入组 -> 完成日期
+    # 招募期：首例入组 -> 完成日期（近似，因源表无末例入组日期）
     result["recruitment_period_days"] = _days_between(enrollment_dom, completion_dom)
-    result["followup_period_days"] = _days_between(enrollment_dom, completion_dom)
+    # 随访期：需末例入组日期方可计算（完成日期 - 末例入组），源表无此字段，置空
+    result["followup_period_days"] = None
 
     # ----- 入组速度 -----
     if actual_dom and result["recruitment_period_days"] and result["recruitment_period_days"] > 0:

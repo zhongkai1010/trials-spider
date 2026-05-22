@@ -1,2 +1,0 @@
-def mina ():
-    print("mina")
