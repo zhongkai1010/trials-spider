@@ -9,6 +9,8 @@
 步骤7: 结果汇总和统计
 """
 
+from __future__ import annotations
+
 import shutil
 import zipfile
 from dataclasses import asdict, dataclass
@@ -20,7 +22,7 @@ from apps.cde_trial.constants import LAST_UPDATED_COUNT_KEY
 from apps.cde_trial.utils.file import stem_to_reg_no
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
@@ -98,7 +100,7 @@ class ArchiveWorker(BaseWorker):
                     self.logger.info("  更新状态文件不存在或为空，跳过归档")
                 else:
                     self.logger.info("  最后更新的个数 = %d（不等于 0），跳过归档", last_updated_count)
-                return self.make_result(0, 0, 1, 0)
+                return self.make_result(0, 0, 1, 0)  # 仅当所有文件已处理后才能归档
             self.logger.info("  最后更新的个数 = 0，所有文件已处理，开始执行归档")
 
         with self.step(4, "将下载目录下所有 HTML 复制到 save_dir/all"):
@@ -191,7 +193,7 @@ class ArchiveWorker(BaseWorker):
                     self.logger.info("  打包完成: %s，成功=%d，失败=%d", zip_path, archived_count, error_count)
                     for file_path in success_paths:
                         try:
-                            file_path.unlink()
+                            file_path.unlink()  # 打包成功后删除源文件
                         except OSError as e:
                             self.logger.warning("  删除已打包文件失败: %s, %s", file_path.name, e)
                     if success_paths:

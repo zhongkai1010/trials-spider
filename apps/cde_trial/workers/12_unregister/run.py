@@ -12,7 +12,7 @@ from apps.cde_trial.constants import get_target_url
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_browser_context
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_trials import CDETrialsRepository
@@ -219,6 +219,23 @@ class UnregisterWorker(BaseWorker):
         target_url: str,
         db_write_lock: asyncio.Lock,
     ) -> int:
+        """在区间内逐条打开详情页判断 delete_status 并更新数据库。
+
+        Args:
+            start: 起始索引（含）。
+            end: 结束索引（含）。
+            reg_numbers: 全量登记号列表（线程按区间切片）。
+            unregister_config: worker 配置。
+            logger: 日志器。
+            playwright: Playwright 实例。
+            position: tqdm 进度条位置。
+            worker_name: 任务名称。
+            target_url: 详情页基础 URL。
+            db_write_lock: 写库互斥锁。
+
+        Returns:
+            成功更新 delete_status 的条数。
+        """
         updated_count = 0
         slice_reg = reg_numbers[start : end + 1]
         if not slice_reg:

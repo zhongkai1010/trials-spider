@@ -18,7 +18,7 @@ from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
 from apps.chictr.utils.file import extract_registration_number
 from common.base_worker import BaseWorker
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationError
 from common.file import get_html_files
 from common.tqdm import create_tqdm

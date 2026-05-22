@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.file import get_html_files
 from common.tqdm import create_tqdm

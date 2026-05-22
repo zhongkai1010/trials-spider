@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List
 
 from common.base_worker import BaseWorker
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from databse.base import get_session_local, init_db
 from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository

@@ -22,7 +22,7 @@ from apps.cde_trial.utils.compare import (
 from apps.cde_trial.utils.file import build_reg_no_html_path_index
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.file import append_status_pair_to_list_key
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db

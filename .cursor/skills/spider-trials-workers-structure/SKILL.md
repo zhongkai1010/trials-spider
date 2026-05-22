@@ -169,7 +169,7 @@ from dataclasses import asdict, dataclass
 from typing import ClassVar
 
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 
 
 @dataclass

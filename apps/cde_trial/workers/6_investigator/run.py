@@ -17,7 +17,7 @@ from apps.cde_trial.constants import APP_NAME
 from apps.cde_trial.utils.extract import extract_investigators
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.str_utils import val
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
@@ -91,6 +91,16 @@ class InvestigatorWorker(BaseWorker):
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
     def _run_thread_fetch(self, cfg: InvestigatorConfig, task_ranges: List[Tuple[int, int]]) -> List[Dict[str, int]]:
+        """在线程池中提交并收集各线程的提取结果。
+
+        Args:
+            cfg: worker 配置。
+            task_ranges: ``[(start, end), ...]`` 每个任务范围（闭区间）。
+
+        Returns:
+            各线程返回的 ``{"inserted":n, "skipped":n, "error":n}`` 列表。
+        """
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(

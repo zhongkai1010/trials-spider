@@ -6,12 +6,12 @@
 """
 
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar, Dict, Tuple
 
 from apps.cde.utils.page_review_direct import scrape_review_direct_list_batches
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, ScrapeError
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_review_direct import CDEReviewDirectRepository
@@ -92,7 +92,7 @@ class ReviewDirectWorker(BaseWorker):
         self,
         cfg: ReviewDirectConfig,
         target_url: str,
-    ) -> tuple[int, int, int]:
+    ) -> Tuple[int, int, int]:
         """遍历 scrape_review_direct_list_batches 批次，每批写入数据库。
 
         Args:
@@ -113,7 +113,7 @@ class ReviewDirectWorker(BaseWorker):
                 logger=self.logger,
             ):
                 if not records:
-                    continue
+                    continue  # 该批次无数据，跳过写库
                 ins, skp = self._upsert_batch(
                     cfg,
                     records,
@@ -132,7 +132,7 @@ class ReviewDirectWorker(BaseWorker):
     @staticmethod
     def _upsert_batch(
         cfg: ReviewDirectConfig,
-        records: list,
+        records: List[Dict[str, Any]],
         *,
         publicity_type: str,
         is_sync: int = 0,

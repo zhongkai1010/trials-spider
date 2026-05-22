@@ -23,7 +23,7 @@ from apps.region.workers import (
     XzqhMcaWorker,
 )
 from common.base_worker import BaseWorker
-from common.config import load_config
+from common.config import load_config, load_database_config
 from common.constants import (
     CONFIG_MAIN_NAME,
     CONFIG_MAIN_SECTION,
@@ -34,7 +34,6 @@ from common.constants import (
     RESULT_TOTAL,
     WORKER_ENABLED,
 )
-from common.database import load_database_config
 from common.log import load_log_config, setup_logger_from_config
 from databse.base import create_tables, init_db
 

@@ -9,7 +9,7 @@ from apps.region.utils.country_code import build_country_unified_rows
 from apps.region.utils.dmfw_mca import build_dmfw_flat_rows
 from apps.region.utils.xzqh_mca import build_xzqh_province_city_rows
 from common.base_worker import BaseWorker
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db

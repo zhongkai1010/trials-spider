@@ -6,9 +6,8 @@
 import sys
 from pathlib import Path
 
-from common.config import load_config
+from common.config import load_config, load_database_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
-from common.database import load_database_config
 from common.log import get_logger_from_config, load_log_config
 from databse.base import create_tables, init_db
 from workers import (

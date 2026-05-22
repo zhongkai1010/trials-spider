@@ -14,7 +14,7 @@ from apps.cde_trial.utils.browser import fetch_single_page_content
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
 
@@ -97,7 +97,7 @@ class ErratumWorker(BaseWorker):
                 except (ValueError, IndexError):
                     pass
             all_pages = set(range(1, total_items + 1))
-            missing_pages = sorted(all_pages - existing_pages)
+            missing_pages = sorted(all_pages - existing_pages)  # 差集得到缺失页码，升序排列
             self.logger.info("  缺失页码数: %d", len(missing_pages))
             if not missing_pages:
                 self.logger.info("  无缺失页码，跳过")
@@ -127,6 +127,18 @@ class ErratumWorker(BaseWorker):
         logger: logging.Logger,
         playwright: Any,
     ) -> Dict[str, int]:
+        """按缺失页码列表重新下载 HTML 文件。
+
+        Args:
+            missing_pages: 缺失的页码列表。
+            total_items: 静态总记录数，用于生成文件名前缀。
+            config: worker 配置。
+            logger: 日志器。
+            playwright: Playwright 实例。
+
+        Returns:
+            ``{"processed": n, "success": n, "error": n}``。
+        """
         result: Dict[str, int] = {"processed": 0, "success": 0, "error": 0}
         if not missing_pages:
             return result

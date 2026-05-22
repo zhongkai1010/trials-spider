@@ -27,7 +27,7 @@ from apps.cde.utils.page_problem import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_problem import CDEProblemRepository
@@ -122,7 +122,7 @@ class ProblemWorker(BaseWorker):
 
         inserted, skipped, err = 0, 0, 0
 
-        for attempt in range(1, max_attempts + 1):
+        for attempt in range(1, max_attempts + 1):  # 浏览器整段重试循环
             browser, context, page = None, None, None
             run_inserted, run_skipped = 0, 0
             try:
@@ -171,7 +171,7 @@ class ProblemWorker(BaseWorker):
 
                 inserted, skipped = run_inserted, run_skipped
                 err = 0
-                break
+                break  # 完整成功，退出重试循环
             except Exception as exc:
                 self.logger.error(
                     "  共性问题流程异常 (第 %d/%d 次): %s",
@@ -250,7 +250,7 @@ class ProblemWorker(BaseWorker):
                     logger=self.logger,
                 )
             else:
-                page_json = tab_json
+                page_json = tab_json  # 第 1 页复用 tab 点击时返回的 JSON
 
             records = records_from_common_question_response(page_json)
             inc, skp = ProblemWorker._upsert_batch(

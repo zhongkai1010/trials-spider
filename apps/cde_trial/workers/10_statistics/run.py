@@ -20,10 +20,10 @@ from typing import Any, ClassVar, Dict, List, Optional, Tuple
 from apps.cde_trial.constants import APP_NAME
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config, retry_on_database_lock
+from common.config import DatabaseConfig, load_database_config
 from common.str_utils import val
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse.base import get_session_local, init_db, retry_on_database_lock
 from databse.repositories.cde_trials import CDETrialsRepository
 from databse.repositories.cde_trials_drug import CDETrialsDrugRepository
 from databse.repositories.cde_trials_ethics import CDETrialsEthicsRepository
@@ -32,7 +32,7 @@ from databse.repositories.cde_trials_investigators import CDETrialsInvestigators
 from databse.repositories.cde_trials_statistics import CDETrialsStatisticsRepository
 
 # 多线程写入 cde_trials_statistics 时串行化 commit，避免 SQLite database is locked
-_STATISTICS_DB_WRITE_LOCK = threading.Lock()
+_STATISTICS_DB_WRITE_LOCK = threading.Lock()  # 多线程写 cde_trials_statistics 串行化 commit
 
 
 @dataclass
@@ -107,6 +107,16 @@ class StatisticsWorker(BaseWorker):
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
     def _run_thread_fetch(self, cfg: StatisticsConfig, task_ranges: List[Tuple[int, int]]) -> List[Dict[str, int]]:
+        """在线程池中提交并收集各线程的计算结果。
+
+        Args:
+            cfg: worker 配置。
+            task_ranges: ``[(start, end), ...]`` 每个任务范围（闭区间）。
+
+        Returns:
+            各线程返回的 ``{"inserted":n, "skipped":n, "error":n}`` 列表。
+        """
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(

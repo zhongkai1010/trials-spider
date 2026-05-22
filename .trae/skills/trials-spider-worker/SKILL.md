@@ -202,7 +202,7 @@ class AcceptWorker(BaseWorker):
 
 ```python
 from common.browser import BrowserConfig
-from common.database import DatabaseConfig
+from common.config import DatabaseConfig
 
 @dataclass
 class CountryCodeConfig(BrowserConfig, DatabaseConfig):
@@ -222,7 +222,7 @@ class CountryCodeConfig(BrowserConfig, DatabaseConfig):
 
 ```python
 from common.browser import BrowserConfig
-from common.database import DatabaseConfig
+from common.config import DatabaseConfig
 
 # 无 thread_count 的 worker
 @dataclass

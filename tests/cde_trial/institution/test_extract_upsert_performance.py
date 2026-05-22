@@ -6,9 +6,11 @@ CDE 机构提取：extract_institutions + upsert_cde_trials_institution 执行�
         upsert_cde_trials_institution(db, **inst)
 """
 
+import sqlite3
 import sys
 import time
 from pathlib import Path
+from typing import Optional, Union
 
 import orjson
 
@@ -19,7 +21,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(CDE_ROOT))
 
 # 以下 import 依赖 sys.path 注入 apps/cde，故置于 path 设置之后
-from common.database import DatabaseConfig, SQLiteClient  # noqa: E402
+from common.config import DatabaseConfig  # noqa: E402
 from database.cde_trials_institutions import upsert_cde_trials_institution  # noqa: E402  # type: ignore
 from utils.extract import extract_institutions  # noqa: E402  # type: ignore
 
@@ -39,6 +41,24 @@ CREATE TABLE IF NOT EXISTS cde_trials_institutions (
     UNIQUE(registration_number, institution_name)
 )
 """
+
+
+class _MemSqliteDb:
+    """内存 SQLite 连接（替代已移除的 SQLiteClient，仅供本性能测试）。"""
+
+    def __init__(self, busy_timeout_ms: int = 5000) -> None:
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.row_factory = sqlite3.Row
+        self.cursor = self.conn.cursor()
+        self.cursor.execute(f"PRAGMA busy_timeout = {busy_timeout_ms}")
+
+    def execute(self, sql: str, params: Optional[Union[list, tuple, dict]] = None) -> sqlite3.Cursor:
+        if params is None:
+            return self.cursor.execute(sql)
+        return self.cursor.execute(sql, params)
+
+    def commit(self) -> None:
+        self.conn.commit()
 
 
 def _make_row(registration_number: str, num_principal: int = 1, num_participating: int = 2) -> dict:
@@ -66,7 +86,7 @@ def _make_row(registration_number: str, num_principal: int = 1, num_participatin
     }
 
 
-def _run_extract_upsert_loop(db: SQLiteClient, r: dict) -> int:
+def _run_extract_upsert_loop(db: _MemSqliteDb, r: dict) -> int:
     """执行一次 extract + 多次 upsert，返回写入的机构条数。"""
     n = 0
     for inst in extract_institutions(r):
@@ -78,7 +98,7 @@ def _run_extract_upsert_loop(db: SQLiteClient, r: dict) -> int:
 def test_extract_upsert_single_row_timing():
     """单条 cde_trials 的 extract_institutions + upsert 循环，多次执行统计耗时。"""
     config = DatabaseConfig(use_wal_mode=True, create_if_not_exists=True, busy_timeout_ms=5000)
-    db = SQLiteClient(":memory:", config)
+    db = _MemSqliteDb(busy_timeout_ms=config.busy_timeout_ms)
     db.execute(CREATE_TABLE_SQL)
     db.commit()
 
@@ -114,7 +134,7 @@ def test_extract_upsert_single_row_timing():
 def test_extract_upsert_multi_row_timing():
     """多条不同 cde_trials 的 extract + upsert，模拟小批次任务的总耗时。"""
     config = DatabaseConfig(use_wal_mode=True, create_if_not_exists=True, busy_timeout_ms=5000)
-    db = SQLiteClient(":memory:", config)
+    db = _MemSqliteDb(busy_timeout_ms=config.busy_timeout_ms)
     db.execute(CREATE_TABLE_SQL)
     db.commit()
 

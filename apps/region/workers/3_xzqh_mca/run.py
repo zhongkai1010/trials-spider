@@ -11,7 +11,7 @@ from apps.region.utils.parser_xzqh import parse_html_to_list
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_manager import BrowserManager
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, BrowserError, DatabaseError, ScrapeError
 from databse.base import get_session_local, init_db
 from databse.repositories.region_xzqh_mca import RegionXzqhMcaRepository

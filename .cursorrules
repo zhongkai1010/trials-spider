@@ -106,7 +106,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict, List
 
 from common.base_worker import BaseWorker
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from databse.base import get_session_local, init_db
 from databse.repositories.ctr_trials import CTRTrialsRepository
 ```
@@ -152,7 +152,7 @@ import databse.models  # noqa: F401
 
 from databse.base import create_tables, init_db
 from common.config import load_config
-from common.database import load_database_config
+from common.config import load_database_config
 from workers import ParserWorker, ScraperWorker, ...
 
 _WORKER_CLASSES = [ScraperWorker, ParserWorker, ...]
@@ -194,7 +194,7 @@ def main() -> None:
 
 ### 7.7 公共能力归属
 - 日志：`common.log`；步骤分隔：`BaseWorker.step` / `log_division`。
-- 数据库配置：`common.database.load_database_config`；引擎与表：`databse.base`。
+- 数据库配置：`common.config.load_database_config`；引擎与表：`databse.base`。
 - 浏览器：`common.browser`、`common.browser_sync` / `common.browser_manager`。
 - 工具选用顺序：`common.*` → 本应用 `utils/` → 当前文件内小函数。
 

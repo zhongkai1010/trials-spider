@@ -25,7 +25,7 @@ from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
@@ -166,7 +166,7 @@ class ScraperWorker(BaseWorker):
             total_processed = 0
             total_success = 0
             total_error = 0
-            db_write_lock = asyncio.Lock()
+            db_write_lock = asyncio.Lock()  # 多协程共享 SQLite 写锁，避免 database is locked
             with self.tqdm_console_guard():
                 async with async_playwright() as playwright:
                     coros = [

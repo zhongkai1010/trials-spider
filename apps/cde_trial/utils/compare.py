@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from common.database import DatabaseConfig
+from common.config import DatabaseConfig
 from common.file import append_status_pair_to_list_key, read_status_pairs
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_trials_change_logs import CDETrialsChangeLogsRepository

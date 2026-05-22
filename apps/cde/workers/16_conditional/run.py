@@ -23,7 +23,7 @@ from apps.cde.utils.page_conditional import (
 from apps.cde.utils.page_consultation import communication_list_records
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_consultation import CDEConsultationRepository
@@ -137,7 +137,16 @@ class ConditionalWorker(BaseWorker):
         target_url: str,
         task_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
-        """在线程池中提交并收集各线程的分页抓取结果。"""
+        """在线程池中提交并收集各线程的分页抓取结果。
+
+        Args:
+            cfg: worker 配置。
+            target_url: 列表页 URL。
+            task_ranges: ``[(start, end), ...]`` 每个任务页码范围（闭区间）。
+
+        Returns:
+            各线程返回的 ``{"inserted":n, "skipped":n, "error":n}`` 列表。
+        """
 
         def _submit(executor, idx, rng):
             start, end = rng
@@ -275,7 +284,7 @@ class ConditionalWorker(BaseWorker):
                         current_page = this_page + 1
 
                     except Exception as exc:
-                        current_page = this_page
+                        current_page = this_page  # 保留页码，重启后重试当前页
                         logger.error(
                             "  线程 %d 第 %d 页异常: %s (重启 %d/%d)，保留页码待重试",
                             thread_id,
@@ -304,7 +313,7 @@ class ConditionalWorker(BaseWorker):
     @staticmethod
     def _upsert_batch(
         cfg: ConditionalConfig,
-        records: list,
+        records: List[Dict[str, Any]],
         logger: logging.Logger,
         is_sync: int = 0,
     ) -> Tuple[int, int]:

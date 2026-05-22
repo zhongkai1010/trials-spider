@@ -24,7 +24,7 @@ from apps.cde.utils.page_consultation import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
@@ -138,7 +138,16 @@ class ConsultationWorker(BaseWorker):
         target_url: str,
         task_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
-        """在线程池中提交并收集各线程的分页抓取结果。"""
+        """在线程池中提交并收集各线程的分页抓取结果。
+
+        Args:
+            cfg: worker 配置。
+            target_url: 列表页 URL。
+            task_ranges: ``[(start, end), ...]`` 每个任务页码范围（闭区间）。
+
+        Returns:
+            各线程返回的 ``{"inserted":n, "skipped":n, "error":n}`` 列表。
+        """
 
         def _submit(executor, idx, rng):
             start, end = rng

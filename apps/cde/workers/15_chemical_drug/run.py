@@ -30,7 +30,7 @@ from apps.cde.utils.page_chemical_drug import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_chemical_drug import CDEChemicalDrugRepository
@@ -371,6 +371,7 @@ class ChemicalDrugWorker(BaseWorker):
                         current_page -= 1
 
                     except Exception as exc:
+                        # 单页处理异常：记录日志，关闭浏览器，递增重启计数器
                         logger.error(
                             "  线程 %d 列表第 %d 页异常: %s (重启 %d/%d)",
                             thread_id,
@@ -383,22 +384,26 @@ class ChemicalDrugWorker(BaseWorker):
                         close_browser(browser, context)
                         browser, context, page = None, None, None
                         restart_count += 1
+                        # 超过最大重启次数则终止本线程
                         if restart_count > max_restarts:
                             logger.error("  线程 %d 重启次数已达上限，放弃", thread_id)
                             err = 1
                             break
         except Exception as exc:
+            # 线程级外层异常（如 playwright 启动失败等），标记为失败
             logger.error("  线程 %d 列表任务异常: %s", thread_id, exc, exc_info=True)
             err = 1
         finally:
+            # 确保浏览器实例被关闭，释放资源
             close_browser(browser, context)
 
+        # 返回本线程处理区间的累计统计
         return {"inserted": inserted, "skipped": skipped, "error": err}
 
     @staticmethod
     def _upsert_list_batch(
         cfg: ChemicalDrugConfig,
-        records: list,
+        records: List[Dict[str, Any]],
         logger: logging.Logger,
     ) -> Tuple[int, int]:
         """将列表 API records 批量写入 cde_chemical_drug。
@@ -479,7 +484,9 @@ class ChemicalDrugWorker(BaseWorker):
         try:
             with sync_playwright() as playwright:
                 while batch_start < len(id_codes):
-                    chunk = id_codes[batch_start : batch_start + DETAIL_PAGE_BATCH_SIZE]
+                    chunk = id_codes[
+                        batch_start : batch_start + DETAIL_PAGE_BATCH_SIZE
+                    ]  # 每批最多 DETAIL_PAGE_BATCH_SIZE 条
                     try:
                         if browser is None:
                             browser, context, reuse_list_page = restart_browser(

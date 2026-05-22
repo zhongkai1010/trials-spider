@@ -6,12 +6,12 @@
 """
 
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar, Dict, List, Tuple
 
 from apps.cde.utils.page_review_supplement import scrape_review_supplement_list_batches
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, ScrapeError
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_review_supplement import CDEReviewSupplementRepository
@@ -92,7 +92,7 @@ class ReviewSupplementWorker(BaseWorker):
         self,
         cfg: ReviewSupplementConfig,
         target_url: str,
-    ) -> tuple[int, int, int]:
+    ) -> Tuple[int, int, int]:
         """遍历 scrape_review_supplement_list_batches 批次，每批写入数据库。
 
         Args:
@@ -116,7 +116,7 @@ class ReviewSupplementWorker(BaseWorker):
             ):
                 query_count += 1
                 if not records:
-                    continue
+                    continue  # 该批次无数据，跳过写库
                 nonempty_write_count += 1
                 ins, skp = self._upsert_batch(
                     cfg,
@@ -144,7 +144,7 @@ class ReviewSupplementWorker(BaseWorker):
     @staticmethod
     def _upsert_batch(
         cfg: ReviewSupplementConfig,
-        records: list,
+        records: List[Dict[str, Any]],
         *,
         publicity_type: str,
         review_department: str,

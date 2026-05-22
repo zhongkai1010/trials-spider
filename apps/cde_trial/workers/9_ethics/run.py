@@ -16,7 +16,7 @@ from typing import Any, ClassVar, Dict, List, Optional, Tuple
 from apps.cde_trial.constants import APP_NAME
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.json_utils import loads_json_array_dict_items
 from common.str_utils import val
 from common.tqdm import create_tqdm
@@ -91,6 +91,16 @@ class EthicsWorker(BaseWorker):
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
     def _run_thread_fetch(self, cfg: EthicsConfig, task_ranges: List[Tuple[int, int]]) -> List[Dict[str, int]]:
+        """在线程池中提交并收集各线程的提取结果。
+
+        Args:
+            cfg: worker 配置。
+            task_ranges: ``[(start, end), ...]`` 每个任务范围（闭区间）。
+
+        Returns:
+            各线程返回的 ``{"inserted":n, "skipped":n, "error":n}`` 列表。
+        """
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(

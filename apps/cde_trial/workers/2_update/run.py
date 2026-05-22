@@ -13,7 +13,7 @@ from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_to
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.exceptions import ScrapeError
 from common.file import flush_file_buffer, read_status_value, write_status_value
 from common.tqdm import create_tqdm
@@ -251,6 +251,20 @@ class UpdateWorker(BaseWorker):
         position: int,
         total_items: int,
     ) -> Dict[str, int]:
+        """异步下载单页区间 HTML 并保存文件。
+
+        Args:
+            start_page: 起始页码（含）。
+            end_page: 结束页码（含）。
+            config: worker 配置。
+            logger: 日志器。
+            playwright: Playwright 实例。
+            position: tqdm 进度条位置。
+            total_items: 静态总记录数，用于生成文件名前缀。
+
+        Returns:
+            ``{"processed": n, "success": n, "error": n}``。
+        """
         result: Dict[str, int] = {"processed": 0, "success": 0, "error": 0}
         range_id = f"{start_page}-{end_page}"
         total_pages = end_page - start_page + 1

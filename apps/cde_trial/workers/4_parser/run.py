@@ -19,7 +19,7 @@ from apps.cde_trial.constants import APP_NAME, FILE_ENCODING, LAST_UPDATED_COUNT
 from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.database import DatabaseConfig, load_database_config
+from common.config import DatabaseConfig, load_database_config
 from common.file import get_html_files, read_files_batch_async, read_status_value
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
@@ -91,6 +91,7 @@ class ParserWorker(BaseWorker):
             if last_updated_count is None:
                 self.logger.info("  last_updated_count 缺失，跳过本 worker")
                 return self.make_result(0, 0, 0, 0)
+            # 关键判断：仅当 last_updated_count == 0 时才执行解析
             if last_updated_count != 0:
                 self.logger.info("  last_updated_count = %s（仅当 = 0 时执行解析），跳过本 worker", last_updated_count)
                 return self.make_result(0, 0, 0, 0)
@@ -123,6 +124,17 @@ class ParserWorker(BaseWorker):
     def _run_thread_parse(
         self, cfg: ParserConfig, file_list_str: List[str], task_ranges: List[Tuple[int, int]]
     ) -> List[Dict[str, int]]:
+        """在线程池中提交并收集各线程的 HTML 解析结果。
+
+        Args:
+            cfg: worker 配置。
+            file_list_str: HTML 文件路径列表。
+            task_ranges: ``[(start, end), ...]`` 每个任务范围（闭区间）。
+
+        Returns:
+            各线程返回的 ``{"inserted":n, "skipped":n, "error":n}`` 列表。
+        """
+
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -204,7 +216,7 @@ class ParserWorker(BaseWorker):
                             pbar.update(1)
                     current = file_batch_end + 1
                 if batch_buffer:
-                    repo.upsert_batch(batch_buffer)
+                    repo.upsert_batch(batch_buffer)  # 提交剩余缓冲区数据
         finally:
             pbar.close()
         return {"inserted": success_count, "skipped": 0, "error": error_count}

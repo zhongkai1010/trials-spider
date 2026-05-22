@@ -4,17 +4,10 @@ import os
 import sys
 from configparser import ConfigParser
 from pathlib import Path
-from typing import Any, Callable, Coroutine, Dict, Iterable, Optional
+from typing import Any, Callable, Coroutine, Dict, Optional
 
 from common.config import get_config_worker_name, load_config
 from common.constants import (
-    DATABASE_BUSY_TIMEOUT_MS,
-    DATABASE_CREATE_IF_NOT_EXISTS,
-    DATABASE_DB_MAX_RETRIES,
-    DATABASE_DB_RETRY_DELAY,
-    DATABASE_PATH,
-    DATABASE_SECTION,
-    DATABASE_USE_WAL_MODE,
     RESULT_ERROR,
     RESULT_INSERTED,
     RESULT_OK,
@@ -23,7 +16,6 @@ from common.constants import (
     WORKER_ENABLED,
     WORKER_NAME,
 )
-from common.database import DatabaseConfig, TableCreator, initialize_database_and_table
 from common.log import get_logger_from_config
 
 
@@ -297,30 +289,3 @@ def worker_run(
         logger.info("-" * 60)
 
     return result
-
-
-def run_with_database(
-    config: ConfigParser,
-    table_creators: Iterable[TableCreator],
-    logger: logging.Logger,
-) -> None:
-    database_config = DatabaseConfig(
-        database_path=config.get(DATABASE_SECTION, DATABASE_PATH, fallback=""),
-        create_if_not_exists=config.getboolean(DATABASE_SECTION, DATABASE_CREATE_IF_NOT_EXISTS, fallback=True),
-        use_wal_mode=config.getboolean(DATABASE_SECTION, DATABASE_USE_WAL_MODE, fallback=True),
-        busy_timeout_ms=config.getint(DATABASE_SECTION, DATABASE_BUSY_TIMEOUT_MS, fallback=30000),
-        db_max_retries=config.getint(DATABASE_SECTION, DATABASE_DB_MAX_RETRIES, fallback=5),
-        db_retry_delay=config.getfloat(DATABASE_SECTION, DATABASE_DB_RETRY_DELAY, fallback=0.3),
-    )
-
-    logger.info("  数据库路径: %s", database_config.database_path)
-    logger.info("  数据库创建: %s", database_config.create_if_not_exists)
-    logger.info("  数据库WAL模式: %s", database_config.use_wal_mode)
-    logger.info("  数据库锁定等待超时: %s", database_config.busy_timeout_ms)
-    logger.info("  数据库锁定等待重试次数: %s", database_config.db_max_retries)
-    logger.info("  数据库锁定等待重试间隔: %s", database_config.db_retry_delay)
-
-    try:
-        initialize_database_and_table(database_config, table_creators, logger)
-    except Exception as e:
-        raise Exception(f"run_with_database: 数据库初始化失败: {e}") from e
