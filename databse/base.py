@@ -82,9 +82,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Generator, Optional, Sequence
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.exc import OperationalError as SAOperationalError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 logger = logging.getLogger(__name__)
@@ -109,9 +109,9 @@ _ECHO_SQL: bool = os.getenv("SQLALCHEMY_ECHO", "0").lower() in ("1", "true", "ye
 
 # ---------------------------------------------------------------------------
 
-engine = None
+engine: Optional[Engine] = None
 
-async_engine = None
+async_engine: Optional[AsyncEngine] = None
 
 SessionLocal: Optional[sessionmaker[Session]] = None
 
@@ -130,7 +130,7 @@ def _apply_sqlite_connection_pragmas(dbapi_conn, _connection_record) -> None:
     cursor.close()
 
 
-def _create_sqlite_engine(sync_url: str, *, echo: bool) -> object:
+def _create_sqlite_engine(sync_url: str, *, echo: bool) -> Engine:
     """创建已绑定 PRAGMA 的同步 SQLite 引擎。"""
     eng = create_engine(sync_url, echo=echo, connect_args={"check_same_thread": False})
     event.listens_for(eng, "connect")(_apply_sqlite_connection_pragmas)

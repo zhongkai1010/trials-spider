@@ -9,7 +9,7 @@ from __future__ import annotations
 import importlib
 import logging
 from pathlib import Path
-from typing import Iterable, List, Optional, Sequence, Tuple, Type
+from typing import Iterable, Optional, Sequence, cast
 
 from sqlalchemy import Table
 from sqlalchemy.orm import DeclarativeBase
@@ -19,7 +19,7 @@ from databse.base import Base
 logger = logging.getLogger(__name__)
 
 # 数据库文件名（basename，小写）-> models 子模块名
-DB_BASENAME_TO_MODULES: dict[str, Tuple[str, ...]] = {
+DB_BASENAME_TO_MODULES: dict[str, tuple[str, ...]] = {
     "spider-region.db": ("region",),
     "spider-ctr.db": ("chictr",),
     "spider-cfdi.db": ("cfdi",),
@@ -28,10 +28,10 @@ DB_BASENAME_TO_MODULES: dict[str, Tuple[str, ...]] = {
     "trials-spider.db": ("institution", "investigator"),
 }
 
-KNOWN_DB_BASENAMES = tuple(DB_BASENAME_TO_MODULES.keys())
+KNOWN_DB_BASENAMES: tuple[str, ...] = tuple[str, ...](DB_BASENAME_TO_MODULES.keys())
 
 
-def resolve_modules_for_db_path(db_path: str) -> Tuple[str, ...]:
+def resolve_modules_for_db_path(db_path: str) -> tuple[str, ...]:
     """根据数据库文件路径解析应建表的 models 子模块名。
 
     Args:
@@ -61,7 +61,7 @@ def resolve_modules_for_db_path(db_path: str) -> Tuple[str, ...]:
     )
 
 
-def _iter_model_classes(module_name: str) -> Iterable[Type[DeclarativeBase]]:
+def _iter_model_classes(module_name: str) -> Iterable[type[DeclarativeBase]]:
     """加载 ``databse.models.<module_name>`` 并枚举其中的 ORM 模型类。"""
     mod = importlib.import_module(f"databse.models.{module_name}")
     for attr_name in dir(mod):
@@ -72,13 +72,13 @@ def _iter_model_classes(module_name: str) -> Iterable[Type[DeclarativeBase]]:
             yield obj
 
 
-def get_tables_for_modules(module_names: Sequence[str]) -> List[Table]:
+def get_tables_for_modules(module_names: Sequence[str]) -> list[Table]:
     """收集若干 models 子模块中所有模型对应的 ``Table`` 对象。"""
-    tables: List[Table] = []
+    tables: list[Table] = []
     seen: set[str] = set()
     for module_name in module_names:
         for model_cls in _iter_model_classes(module_name):
-            table = model_cls.__table__
+            table = cast(Table, model_cls.__table__)
             if table.name in seen:
                 continue
             seen.add(table.name)
@@ -90,7 +90,7 @@ def tables_for_db_path(
     db_path: str,
     *,
     modules: Optional[Sequence[str]] = None,
-) -> List[Table]:
+) -> list[Table]:
     """解析数据库路径并返回应创建的表列表。
 
     Args:
