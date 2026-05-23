@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -27,6 +28,34 @@ def extract_registration_number(filename: str) -> Optional[str]:
     if last.upper().startswith("CHICTR"):
         return last
     return None
+
+
+def extract_history_version_date(filename: str) -> Optional[str]:
+    """从历史版本文件名 ``YYYY_MM_DD_登记号.html`` 提取版本日期。
+
+    Args:
+        filename: 文件名（可含路径）。
+
+    Returns:
+        ``YYYY-MM-DD`` 格式日期；无法解析时返回 ``None``。
+    """
+    if not filename:
+        return None
+    name = Path(filename).name.strip()
+    if name.lower().endswith(".html"):
+        name = name[:-5]
+    parts = name.split("_")
+    if len(parts) < 4:
+        return None
+    y, m, d = parts[0], parts[1], parts[2]
+    if not (len(y) == 4 and y.isdigit() and m.isdigit() and d.isdigit()):
+        return None
+    try:
+        dt = datetime(int(y), int(m), int(d))
+    except ValueError:
+        return None
+    result = dt.strftime("%Y-%m-%d")
+    return result
 
 
 def _format_registration_time_for_filename(

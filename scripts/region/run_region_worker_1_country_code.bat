@@ -3,5 +3,5 @@ setlocal
 cd /d "%~dp0..\.."
 set "PYTHONPATH=%CD%"
 cd "apps\region"
-python -m workers.country_code %*
+python -m workers.1_country_code.main %*
 endlocal

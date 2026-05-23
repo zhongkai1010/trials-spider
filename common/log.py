@@ -7,7 +7,7 @@
 import logging
 from configparser import ConfigParser
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Generator, Optional
 
@@ -159,42 +159,52 @@ def tqdm_console_guard(
     try:
         yield
     finally:
-        if config is not None and section is not None:
-            restore_handlers_form_section(logger, config, section)
-        elif log_config is not None:
-            restore_handlers_from_config(logger, log_config)
+        _restore_console_handler(logger, config=config, section=section, log_config=log_config)
 
 
-def restore_handlers_from_config(
+def _restore_console_handler(
     logger: logging.Logger,
-    config: LogConfig,
+    *,
+    config: Optional[ConfigParser] = None,
+    section: Optional[str] = None,
+    log_config: Optional[LogConfig] = None,
 ) -> None:
+    """仅恢复控制台 handler，不动文件 handler。
+
+    由 ``tqdm_console_guard`` 调用，确保进度条结束后控制台输出恢复，
+    同时保持日志文件不受影响。
     """
-    根据配置文件恢复 logger 的 handler 设置。
-    """
-    if not config.has_section:
+    if log_config is not None:
+        _add_console_handler_from_config(logger, log_config)
         return
 
-    if config.clear_all:
-        for handler in list(logger.handlers):
-            logger.removeHandler(handler)
-    else:
-        for handler in list(logger.handlers):
-            if isinstance(handler, (logging.StreamHandler, logging.FileHandler)):
-                logger.removeHandler(handler)
-
-    restore_config = replace(config, append_mode=True)
-    _add_handlers_from_config(logger, restore_config)
+    if config is not None and section is not None:
+        sec_config = load_log_config(config, section)
+        _add_console_handler_from_config(logger, sec_config)
 
 
-def restore_handlers_form_section(
-    logger: logging.Logger,
-    config: ConfigParser,
-    section: str,
-) -> None:
-    log_config = load_log_config(config, section)
-    log_config.clear_all = False
-    restore_handlers_from_config(logger, log_config)
+def _add_console_handler_from_config(logger: logging.Logger, config: LogConfig) -> None:
+    """仅添加控制台 handler，不影响已有的文件 handler。"""
+    if not config.console:
+        return
+
+    level_map = {
+        "DEBUG": logging.DEBUG,
+        "INFO": logging.INFO,
+        "WARNING": logging.WARNING,
+        "ERROR": logging.ERROR,
+        "CRITICAL": logging.CRITICAL,
+    }
+    level = level_map.get(config.level.upper(), logging.INFO)
+
+    format_str = "%(asctime)s - %(display_name)s - %(levelname)s - %(message)s"
+    date_format = "%Y-%m-%d %H:%M:%S"
+    formatter = logging.Formatter(fmt=format_str, datefmt=date_format)
+
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(level)
+    console_handler.setFormatter(formatter)
+    logger.addHandler(console_handler)
 
 
 def load_log_config(

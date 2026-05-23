@@ -17,7 +17,7 @@ from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
-from apps.chictr.utils.file import extract_registration_number
+from apps.chictr.utils.file import extract_history_version_date, extract_registration_number
 from apps.chictr.utils.parser_history import parse_history_detail_html
 from common.base_worker import BaseWorker
 from common.config import DatabaseConfig, load_database_config
@@ -295,8 +295,14 @@ class ChangeParserWorker(BaseWorker):
                         pbar.update(1)
                         continue
 
-                    data = parse_history_detail_html(content)
-                    if not data or not (data.get("registration_number") or "").strip():
+                    data = parse_history_detail_html(content) or {}
+                    reg_from_file = extract_registration_number(file_path.name)
+                    date_from_file = extract_history_version_date(file_path.name)
+                    if reg_from_file:
+                        data["registration_number"] = reg_from_file
+                    if date_from_file:
+                        data["last_refreshed_date"] = date_from_file
+                    if not (data.get("registration_number") or "").strip():
                         skipped += 1
                         pbar.update(1)
                         continue
@@ -308,6 +314,7 @@ class ChangeParserWorker(BaseWorker):
                             skipped += 1
                         pbar.set_postfix(登记号=(data.get("registration_number") or "")[:16])
                     except Exception as exc:
+                        session.rollback()
                         logger.warning(
                             "  线程 %d 写入失败 %s: %s",
                             thread_id,

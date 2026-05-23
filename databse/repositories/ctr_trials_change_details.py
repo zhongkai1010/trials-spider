@@ -1,12 +1,14 @@
 """ctr_trials_change_details -- Repository
 
-ChiCTR 变更详情表按 (registration_number, last_refreshed_date) 唯一插入
+ChiCTR 变更详情表按 (registration_number, last_refreshed_date) 唯一 upsert
 
 迁移自 ``apps/chictr/database/trials_change_details.py``
 
 """
 
-from typing import List
+from typing import Any, Dict, List
+
+from sqlalchemy.exc import IntegrityError
 
 from databse.models import CTRTrialChangeDetail
 from databse.repositories.base import BaseRepository
@@ -112,6 +114,8 @@ _CTR_TRIALS_CHANGE_DETAILS_FIELDS: List[str] = [
     "safety_committee_en",
 ]
 
+_UNIQUE_KEYS = ["registration_number", "last_refreshed_date"]
+
 
 class CTRTrialsChangeDetailsRepository(BaseRepository[CTRTrialChangeDetail]):
     model = CTRTrialChangeDetail
@@ -124,35 +128,40 @@ class CTRTrialsChangeDetailsRepository(BaseRepository[CTRTrialChangeDetail]):
 
         return self.exists(registration_number=reg)
 
+    @staticmethod
+    def _row_from_data(data: dict) -> Dict[str, Any]:
+        """将解析结果转为可 upsert 的行字典。"""
+        registration_number = (data.get("registration_number") or "").strip()
+        if not registration_number:
+            raise ValueError("registration_number 不能为空")
+
+        kwargs: Dict[str, Any] = {
+            "registration_number": registration_number,
+            "last_refreshed_date": str(data.get("last_refreshed_date") or ""),
+        }
+        for field in _CTR_TRIALS_CHANGE_DETAILS_FIELDS:
+            if field == "last_refreshed_date":
+                continue
+            kwargs[field] = data.get(field, "") or ""
+        return kwargs
+
     def insert_or_replace(self, data: dict) -> bool:
-        """插入一条变更详情记录, (registration_number, last_refreshed_date) 重复则跳过.
+        """插入或更新变更详情。(registration_number, last_refreshed_date) 已存在则更新。
 
         Args:
             data: 包含所有字段的字典
 
         Returns:
-            True=已插入, False=冲突跳过
+            True=新增, False=已存在并已更新
         """
-        registration_number = (data.get("registration_number") or "").strip()
-        if not registration_number:
-            raise ValueError("registration_number 不能为空")
-
-        last_refreshed_date = str(data.get("last_refreshed_date") or "")
+        kwargs = self._row_from_data(data)
         existing = self.get_or_none(
-            registration_number=registration_number,
-            last_refreshed_date=last_refreshed_date,
+            registration_number=kwargs["registration_number"],
+            last_refreshed_date=kwargs["last_refreshed_date"],
         )
-
-        if existing:
-            return False
-
-        kwargs = {"registration_number": registration_number}
-
-        for f in _CTR_TRIALS_CHANGE_DETAILS_FIELDS:
-            kwargs[f] = data.get(f, "") or ""
-
-        self.session.add(self.model(**kwargs))
-
-        self.session.commit()
-
-        return True
+        try:
+            self.batch_upsert([kwargs], unique_keys=_UNIQUE_KEYS)
+        except IntegrityError:
+            self.session.rollback()
+            self.batch_upsert([kwargs], unique_keys=_UNIQUE_KEYS)
+        return existing is None
