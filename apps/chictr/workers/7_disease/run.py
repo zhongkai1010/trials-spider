@@ -84,6 +84,16 @@ class DiseaseWorker(BaseWorker):
         with self.step(5, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["skipped"] + agg["error"]
+            self.logger.info(
+                "  成功=%d，跳过=%d，失败=%d",
+                agg["inserted"],
+                agg["skipped"],
+                agg["error"],
+            )
+            if agg["error"] > 0 and agg["inserted"] == 0:
+                self.logger.warning(
+                    "  全部失败时请查看步骤4中各线程的首条 ERROR（逐条失败默认不再打完整堆栈）"
+                )
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
@@ -127,8 +137,15 @@ class DiseaseWorker(BaseWorker):
             with get_session_local()() as session:
                 rows = CTRTrialsDetailsRepository(session).fetch_parsed_disease_range(limit, offset)
         except Exception as exc:
-            logger.warning("  线程 %d 查询 ctr_trials_details 失败: %s", thread_id, exc)
-            return {"inserted": 0, "skipped": 0, "error": 1}
+            logger.error(
+                "  线程 %d 查询 ctr_trials_details 失败（offset=%d, limit=%d）: %s",
+                thread_id,
+                offset,
+                limit,
+                exc,
+                exc_info=True,
+            )
+            return {"inserted": 0, "skipped": 0, "error": limit}
 
         pbar = create_tqdm(
             total=len(rows),
@@ -137,6 +154,7 @@ class DiseaseWorker(BaseWorker):
             position=thread_id - 1,
         )
 
+        logged_write_error = False
         try:
             with get_session_local()() as write_session:
                 disease_repo = CTRTrialsDiseasesRepository(write_session)
@@ -166,21 +184,43 @@ class DiseaseWorker(BaseWorker):
                             else:
                                 skipped += 1
                     except Exception as exc:
-                        logger.debug(
-                            "  线程 %d registration_number=%s 写入异常: %s",
-                            thread_id,
-                            registration_number,
-                            exc,
-                        )
                         error += 1
+                        if not logged_write_error:
+                            logger.error(
+                                "  线程 %d registration_number=%s 写入异常（同线程后续失败仅计数）: %s",
+                                thread_id,
+                                registration_number,
+                                exc,
+                                exc_info=True,
+                            )
+                            logged_write_error = True
+                        elif error <= 3:
+                            logger.warning(
+                                "  线程 %d registration_number=%s 写入失败: %s",
+                                thread_id,
+                                registration_number,
+                                exc,
+                            )
 
                     pbar.update(1)
                     pbar.set_postfix(regno=registration_number[:20] if registration_number else "")
 
         except Exception as exc:
             logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
-            error += 1
+            if error == 0:
+                error = len(rows)
         finally:
             pbar.close()
+
+        if error > 0 or inserted > 0 or skipped > 0:
+            logger.info(
+                "  线程 %d 范围 [%d-%d] 完成: 成功=%d 跳过=%d 失败=%d",
+                thread_id,
+                start_index,
+                end_index,
+                inserted,
+                skipped,
+                error,
+            )
 
         return {"inserted": inserted, "skipped": skipped, "error": error}

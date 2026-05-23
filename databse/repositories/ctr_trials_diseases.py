@@ -29,6 +29,9 @@ class CTRTrialsDiseasesRepository(BaseRepository[CTRTrialDisease]):
             "target_disease_en": target_disease_en or "",
             "target_disease_code": target_disease_code or "",
             "target_disease_code_en": target_disease_code_en or "",
+            "is_sync": 0,
+            "is_update": 0,
+            "delete_status": 0,
         }
         unique_keys = ["registration_number", "target_disease"]
         w, _ = self.batch_upsert([data], unique_keys=unique_keys)

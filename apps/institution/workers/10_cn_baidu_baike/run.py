@@ -35,7 +35,7 @@ class CNBaiduBaikeConfig(DatabaseConfig, BrowserConfig):
     thread_count: int = 20
     web_url: str = ""
     ignore_file: str = ""
-    cde_db_path: str = ""
+    cde_trial_db_path: str = ""
     cfdi_db_path: str = ""
     ctr_db_path: str = ""
     standard_file: str = ""
@@ -62,7 +62,7 @@ class CnBaiduBaikeWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         web_url = self.config.get(sec, "web_url", fallback="")
         ignore_file = self.config.get(sec, "ignore_file", fallback="")
-        cde_db_path = self.config.get("institution", "cde_db_path", fallback="")
+        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")
         cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
@@ -79,7 +79,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             thread_count=max(1, thread_count),
             web_url=web_url,
             ignore_file=ignore_file,
-            cde_db_path=cde_db_path,
+            cde_trial_db_path=cde_trial_db_path,
             cfdi_db_path=cfdi_db_path,
             ctr_db_path=ctr_db_path,
             standard_file=standard_file,
@@ -441,7 +441,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
             unit="组",
             position=position,
-            leave=True,
+            leave=False,
         )
         page_timeout = getattr(cfg, "page_timeout", 60000) or 60000
 

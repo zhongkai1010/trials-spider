@@ -66,6 +66,8 @@ class CTRTrialDisease(Base):
     target_disease_code = Column(String, comment="目标疾病代码(中文)")
     target_disease_code_en = Column(String, comment="目标疾病代码(英文)")
     is_sync = Column(Integer, nullable=False, default=0)
+    is_update = Column(Integer, nullable=False, default=0, comment="是否已更新")
+    delete_status = Column(Integer, nullable=False, default=0, comment="删除状态")
     created_at = Column(DateTime, server_default=func.current_timestamp())
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 

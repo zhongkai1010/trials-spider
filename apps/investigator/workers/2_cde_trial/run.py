@@ -17,44 +17,44 @@ from utils.name import classify_name
 
 
 @dataclass
-class CdeConfig(DatabaseConfig):
-    """[cde] CDE 研究者信息清理配置."""
+class CdeTrialConfig(DatabaseConfig):
+    """[cde_trial] CDE 研究者信息清理配置."""
 
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
     thread_count: int = 20
-    cde_db_path: str = ""
+    cde_trial_db_path: str = ""
 
 
-class CdeWorker(BaseWorker):
+class CdeTrialWorker(BaseWorker):
     """CDE 数据研究者信息清理与映射 Worker。"""
 
-    SECTION: ClassVar[str] = "cde"
+    SECTION: ClassVar[str] = "cde_trial"
 
     def load_config(self) -> Any:
-        """加载 cde 节点配置。
+        """加载 cde_trial 节点配置。
 
         Returns:
-            解析后的 CdeConfig 实例。
+            解析后的 CdeTrialConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "cde"
+        sec = "cde_trial"
         name = self.config.get(sec, "name", fallback="CDE数据研究者信息清理与映射")
         log_filename = self.config.get(sec, "log_filename", fallback="investigator.cde.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
-        cde_db_path = self.config.get("investigator", "cde_db_path", fallback="")
+        cde_trial_db_path = self.config.get("investigator", "cde_trial_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: %s", name)
-            self.logger.info("  CDE数据库路径: %s", cde_db_path)
-        return CdeConfig(
+            self.logger.info("  CDE数据库路径: %s", cde_trial_db_path)
+        return CdeTrialConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
             thread_count=max(1, thread_count),
-            cde_db_path=cde_db_path,
+            cde_trial_db_path=cde_trial_db_path,
         )
 
     def _execute_steps(self) -> Dict[str, Any]:
@@ -66,18 +66,18 @@ class CdeWorker(BaseWorker):
         # region 步骤1: 加载配置并校验 CDE 库路径
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
-            cde_db_path = self.require_str(cfg.cde_db_path, "cde_db_path")
+            cde_trial_db_path = self.require_str(cfg.cde_trial_db_path, "cde_trial_db_path")
         # endregion
 
         # region 步骤2: 统计待处理记录总数
         with self.step(2, "查询 cde_trials_investigators 可处理记录总数"):
             try:
-                with session_scope(cde_db_path) as session:
+                with session_scope(cde_trial_db_path) as session:
                     total_rows = CDETrialsInvestigatorsRepository(session).count_processable()
             except Exception as exc:
                 raise DatabaseError(
                     "查询 CDE 研究者记录总数失败",
-                    context={"cde_db_path": cde_db_path},
+                    context={"cde_trial_db_path": cde_trial_db_path},
                     cause=exc,
                 ) from exc
             self.logger.info("  需要处理的记录总数: %d", total_rows)
@@ -107,13 +107,13 @@ class CdeWorker(BaseWorker):
 
     def _run_thread_fetch(
         self,
-        cfg: CdeConfig,
+        cfg: CdeTrialConfig,
         task_ranges: List[Tuple[int, int]],
     ) -> List[Dict[str, int]]:
         """在线程池中提交各索引区间的处理任务。
 
         Args:
-            cfg: 含 cde_db_path、thread_count 等的配置。
+            cfg: 含 cde_trial_db_path、thread_count 等的配置。
             task_ranges: 各线程负责的 (start_idx, end_idx) 闭区间列表。
 
         Returns:
@@ -124,7 +124,7 @@ class CdeWorker(BaseWorker):
             """向线程池提交单个索引区间的处理任务。"""
             start, end = rng
             return executor.submit(
-                CdeWorker._process_range,
+                CdeTrialWorker._process_range,
                 start,
                 end,
                 idx,
@@ -141,7 +141,7 @@ class CdeWorker(BaseWorker):
         start_idx: int,
         end_idx: int,
         thread_id: int,
-        cfg: CdeConfig,
+        cfg: CdeTrialConfig,
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "CDE研究者清理",
@@ -152,7 +152,7 @@ class CdeWorker(BaseWorker):
             start_idx: 区间起始行索引（含）。
             end_idx: 区间结束行索引（含）。
             thread_id: 线程编号，用于进度条描述。
-            cfg: 含 cde_db_path、database_path 的配置。
+            cfg: 含 cde_trial_db_path、database_path 的配置。
             logger: 用于记录单条写入失败的日志器。
             position: tqdm 纵向位置偏移。
             worker_name: 进度条前缀显示名。
@@ -172,7 +172,7 @@ class CdeWorker(BaseWorker):
         # endregion
         try:
             # region 2. 从 CDE 库按区间拉取可处理记录
-            with session_scope(cfg.cde_db_path) as read_session:
+            with session_scope(cfg.cde_trial_db_path) as read_session:
                 rows = CDETrialsInvestigatorsRepository(read_session).fetch_processable_range(start_idx, total)
             # endregion
 

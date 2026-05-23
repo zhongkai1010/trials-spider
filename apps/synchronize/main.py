@@ -5,7 +5,7 @@
 1. syn_region - 区域数据
 2. syn_cfdi - CFDI
 3. syn_trials - trials-spider 核心
-4. syn_cde - CDE
+4. syn_cde_trial - CDE Trial
 5. syn_chictr - ChiCTR
 
 使用方式：在 apps/synchronize 目录下执行 python main.py
@@ -24,7 +24,7 @@ from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION  # noqa: E402
 from common.log import load_log_config, setup_logger_from_config  # noqa: E402, I001
 
 from workers import (  # noqa: E402, I001
-    SynCDEWorker,
+    SynCDETrialWorker,
     SynCFDIWorker,
     SynChictrWorker,
     SynRegionWorker,
@@ -49,7 +49,7 @@ def main() -> None:
         (SynRegionWorker, "syn_region"),
         (SynCFDIWorker, "syn_cfdi"),
         (SynTrialsWorker, "syn_trials"),
-        (SynCDEWorker, "syn_cde"),
+        (SynCDETrialWorker, "syn_cde_trial"),
         (SynChictrWorker, "syn_chictr"),
     ]
 

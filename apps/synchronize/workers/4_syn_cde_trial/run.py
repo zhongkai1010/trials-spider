@@ -1,6 +1,6 @@
-"""CDE 数据同步 Worker。
+"""CDE Trial 数据同步 Worker。
 
-从 CDE SQLite 迁移到 Web MySQL，按表扫描 ``is_sync=0`` 并同步。
+从 CDE Trial SQLite 迁移到 Web MySQL，按表扫描 ``is_sync=0`` 并同步。
 """
 
 from __future__ import annotations
@@ -16,16 +16,16 @@ TABLE_NAME = Tuple[str, str, str]
 
 
 @dataclass
-class SynCDEConfig:
-    """[syn_cde] 与 [database] 合并后的配置。"""
+class SynCDETrialConfig:
+    """[syn_cde_trial] 与 [database] 合并后的配置。"""
 
-    section: str = "syn_cde"
+    section: str = "syn_cde_trial"
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
     thread_count: int = 1
 
-    cde_database_path: str = ""
+    cde_trial_database_path: str = ""
 
     web_db_host: str = "127.0.0.1"
     web_db_port: int = 33061
@@ -37,10 +37,10 @@ class SynCDEConfig:
     use_wal_mode: bool = True
 
 
-class SynCDEWorker(BaseWorker):
-    """CDE 数据同步 Worker。"""
+class SynCDETrialWorker(BaseWorker):
+    """CDE Trial 数据同步 Worker。"""
 
-    SECTION: ClassVar[str] = "syn_cde"
+    SECTION: ClassVar[str] = "syn_cde_trial"
 
     _TABLES: ClassVar[List[TABLE_NAME]] = [
         ("步骤2", "cde_trials", "cde_trial"),
@@ -57,12 +57,12 @@ class SynCDEWorker(BaseWorker):
         def _g(key: str, fallback: str = "") -> str:
             return self.config.get(db_sec, key, fallback=fallback).strip()
 
-        name = self.config.get(sec, "name", fallback="同步 CDE 数据").strip() or "同步 CDE 数据"
+        name = self.config.get(sec, "name", fallback="同步 CDE Trial 数据").strip() or "同步 CDE Trial 数据"
         log_filename = self.config.get(sec, "log_filename", fallback="").strip() or ""
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = max(1, self.config.getint(sec, "thread_count", fallback=1))
 
-        cde_database_path = _g("cde_database_path", "")
+        cde_trial_database_path = _g("cde_trial_database_path", "")
 
         web_db_host = _g("web_db_host", "127.0.0.1") or "127.0.0.1"
         web_db_port = self.config.getint(db_sec, "web_db_port", fallback=33061)
@@ -75,16 +75,16 @@ class SynCDEWorker(BaseWorker):
 
         if self.logger:
             self.logger.info("  任务名称: %s", name)
-            self.logger.info("  cde 数据库: %s", cde_database_path)
+            self.logger.info("  cde 数据库: %s", cde_trial_database_path)
             self.logger.info("  同步目标: Web MySQL (%s:%d/%s)", web_db_host, web_db_port, web_db_database)
 
-        return SynCDEConfig(
+        return SynCDETrialConfig(
             section=sec,
             name=name,
             log_filename=log_filename,
             enabled=enabled,
             thread_count=thread_count,
-            cde_database_path=cde_database_path,
+            cde_trial_database_path=cde_trial_database_path,
             web_db_host=web_db_host,
             web_db_port=web_db_port,
             web_db_user=web_db_user,
@@ -94,18 +94,15 @@ class SynCDEWorker(BaseWorker):
             use_wal_mode=use_wal_mode,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        return self._execute_steps()
-
     def _execute_steps(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
-            cfg: SynCDEConfig = self.load_config_safe()
+            cfg: SynCDETrialConfig = self.load_config_safe()
             if not cfg.enabled:
                 self.logger.info("  任务已禁用")
                 return self.make_result(0, 0, 0, 0)
-            source_db = Path(cfg.cde_database_path)
+            source_db = Path(cfg.cde_trial_database_path)
             if not source_db.is_file():
-                self.logger.error("  cde 数据库不存在: %s", source_db)
+                self.logger.error("  cde trial 数据库不存在: %s", source_db)
                 return self.make_result(0, 0, 0, 1)
 
         total_all = 0

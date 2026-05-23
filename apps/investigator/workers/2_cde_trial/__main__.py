@@ -1,4 +1,4 @@
-"""使 `python -m workers.2_cde` 可执行。"""
+"""使 `python -m workers.2_cde_trial` 可执行。"""
 
 from .main import main
 

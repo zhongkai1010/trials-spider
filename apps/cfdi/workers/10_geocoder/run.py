@@ -127,7 +127,7 @@ class GeocoderWorker(BaseWorker):
                 unit="条",
                 ncols=120,
                 position=0,
-                leave=True,
+                leave=False,
             )
             try:
                 with session_scope(cfg.database_path) as session:

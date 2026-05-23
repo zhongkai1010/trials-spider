@@ -4,7 +4,7 @@
 1. syn_region — 区域数据
 2. syn_cfdi — CFDI
 3. syn_trials — trials-spider 核心
-4. syn_cde — CDE
+4. syn_cde_trial — CDE Trial
 5. syn_chictr — ChiCTR
 """
 
@@ -25,13 +25,13 @@ for _p in (_sync_app, _repo_root):
 SynRegionWorker = import_module("workers.1_syn_region.run").SynRegionWorker
 SynCFDIWorker = import_module("workers.2_syn_cfdi.run").SynCFDIWorker
 SynTrialsWorker = import_module("workers.3_syn_trials.run").SynTrialsWorker
-SynCDEWorker = import_module("workers.4_syn_cde.run").SynCDEWorker
+SynCDETrialWorker = import_module("workers.4_syn_cde_trial.run").SynCDETrialWorker
 SynChictrWorker = import_module("workers.5_syn_chictr.run").SynChictrWorker
 
 __all__ = [
     "SynRegionWorker",
     "SynCFDIWorker",
     "SynTrialsWorker",
-    "SynCDEWorker",
+    "SynCDETrialWorker",
     "SynChictrWorker",
 ]

@@ -5,7 +5,7 @@ from importlib import import_module
 
 _WORKER_DIRS = {
     "standard": "1_standard",
-    "cde": "2_cde",
+    "cde_trial": "2_cde_trial",
     "ctr": "3_ctr",
     "institution_name": "4_institution_name",
     "cn_eng_mixed_cleansing": "5_cn_eng_mixed_cleansing",
@@ -18,7 +18,7 @@ _WORKER_DIRS = {
 
 _WORKER_CLASSES = {
     "standard": "StandardWorker",
-    "cde": "CdeWorker",
+    "cde_trial": "CdeTrialWorker",
     "ctr": "CtrWorker",
     "institution_name": "InstitutionNameWorker",
     "cn_eng_mixed_cleansing": "CnEngMixedCleansingWorker",
@@ -41,7 +41,7 @@ def _get_worker(name: str):
 
 
 StandardWorker = _get_worker("standard")
-CdeWorker = _get_worker("cde")
+CdeTrialWorker = _get_worker("cde_trial")
 CtrWorker = _get_worker("ctr")
 InstitutionNameWorker = _get_worker("institution_name")
 CnEngMixedCleansingWorker = _get_worker("cn_eng_mixed_cleansing")
@@ -53,7 +53,7 @@ CnMatchWorker = _get_worker("cn_match")
 
 __all__ = [
     "StandardWorker",
-    "CdeWorker",
+    "CdeTrialWorker",
     "CtrWorker",
     "InstitutionNameWorker",
     "CnEngMixedCleansingWorker",

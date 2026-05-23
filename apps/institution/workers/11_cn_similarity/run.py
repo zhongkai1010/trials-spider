@@ -38,7 +38,7 @@ class CNSimilarityConfig(DatabaseConfig):
     min_similarity_to_insert: float = 0.0
     similarity_use_province_bucket: bool = True
     similarity_fallback_all_when_bucket_empty: bool = True
-    cde_db_path: str = ""
+    cde_trial_db_path: str = ""
     cfdi_db_path: str = ""
     ctr_db_path: str = ""
     standard_file: str = ""
@@ -66,7 +66,7 @@ class CnSimilarityWorker(BaseWorker):
         similarity_fallback_all_when_bucket_empty = self.config.getboolean(
             sec, "similarity_fallback_all_when_bucket_empty", fallback=True
         )
-        cde_db_path = self.config.get("institution", "cde_db_path", fallback="")
+        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")
         cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
@@ -86,7 +86,7 @@ class CnSimilarityWorker(BaseWorker):
             min_similarity_to_insert=min_similarity_to_insert,
             similarity_use_province_bucket=similarity_use_province_bucket,
             similarity_fallback_all_when_bucket_empty=similarity_fallback_all_when_bucket_empty,
-            cde_db_path=cde_db_path,
+            cde_trial_db_path=cde_trial_db_path,
             cfdi_db_path=cfdi_db_path,
             ctr_db_path=ctr_db_path,
             standard_file=standard_file,
@@ -279,7 +279,7 @@ class CnSimilarityWorker(BaseWorker):
             desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
             unit="条",
             position=position,
-            leave=True,
+            leave=False,
         )
         # endregion
 

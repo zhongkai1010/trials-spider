@@ -313,7 +313,7 @@ class CnPureCleansingWorker(BaseWorker):
             desc=f"{worker_name}-{step_label}线程{thread_id}[{safe_start}-{safe_end}]",
             unit="条",
             position=position,
-            leave=True,
+            leave=False,
         )
         # endregion
         try:
@@ -416,7 +416,7 @@ class CnPureCleansingWorker(BaseWorker):
             desc=f"{worker_name}-{step_label}线程{thread_id}[{safe_start}-{safe_end}]",
             unit="条",
             position=position,
-            leave=True,
+            leave=False,
         )
         # endregion
         try:
@@ -526,7 +526,7 @@ class CnPureCleansingWorker(BaseWorker):
             desc=f"{worker_name}-{step_label}线程{thread_id}[{safe_start}-{safe_end}]",
             unit="条",
             position=position,
-            leave=True,
+            leave=False,
         )
         # endregion
         try:

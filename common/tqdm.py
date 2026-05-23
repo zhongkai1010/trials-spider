@@ -28,7 +28,7 @@ def create_tqdm(
     desc: str,
     unit: str,
     ncols: int = 200,
-    leave: bool = True,
+    leave: bool = False,
     position: int = 0,
     **kwargs: Any,
 ) -> tqdm:
@@ -39,7 +39,7 @@ def create_tqdm(
         desc: 进度条左侧描述文字。
         unit: 单位名称（如 "页"、"个"）。
         ncols: 进度条显示宽度（字符数），默认 140。
-        leave: 完成后是否保留进度条，默认 True。
+        leave: 完成后是否保留进度条，默认 False（避免重复行）。
         position: 多进度条时的垂直位置，默认 0。
         **kwargs: 其他传递给 tqdm 的参数（如 miniters、mininterval 等）。
 

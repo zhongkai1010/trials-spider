@@ -111,7 +111,7 @@ class ArchiveWorker(BaseWorker):
                         total=len(html_files),
                         desc="步骤4 复制HTML到all",
                         unit="个",
-                        leave=True,
+                        leave=False,
                         position=0,
                     )
                     try:
@@ -164,7 +164,7 @@ class ArchiveWorker(BaseWorker):
                             total=len(file_list),
                             desc="步骤6 打包zip",
                             unit="个",
-                            leave=True,
+                            leave=False,
                             position=0,
                         )
                         try:

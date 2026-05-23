@@ -212,7 +212,7 @@ class CompareWorker(BaseWorker):
             desc=f"{cfg.name}-{pair_label}",
             unit="个",
             position=min(pair_index, 7),
-            leave=True,
+            leave=False,
         )
         init_db(db_path=cfg.database_path)
         try:

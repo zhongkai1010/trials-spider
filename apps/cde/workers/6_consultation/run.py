@@ -190,7 +190,7 @@ class ConsultationWorker(BaseWorker):
             desc=f"线程{thread_id} [页{start_page}-{end_page})",
             unit="页",
             position=thread_id - 1,
-            leave=True,
+            leave=False,
         )
 
         inserted, skipped, err = 0, 0, 0

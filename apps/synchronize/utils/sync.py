@@ -54,7 +54,7 @@ def sync_one_table(
 
         col_list = ", ".join(common_cols)
         stats = _empty_result()
-        with create_tqdm(total=0, desc=pbar_desc, unit="条", ncols=120, leave=True, position=0) as pbar:
+        with create_tqdm(total=0, desc=pbar_desc, unit="条", ncols=120, leave=False, position=0) as pbar:
             is_first = True
             while True:
                 rows = fetch_pending_rows(src_conn, source_table, col_list, 0, chunk_size)

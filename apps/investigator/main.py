@@ -13,7 +13,7 @@ from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
 from databse.base import create_tables, init_db
 from workers import (
-    CdeWorker,
+    CdeTrialWorker,
     ClassifyWorker,
     CnEngMixedCleansingWorker,
     CnMatchWorker,
@@ -27,7 +27,7 @@ from workers import (
 
 _WORKER_CLASSES = [
     StandardWorker,
-    CdeWorker,
+    CdeTrialWorker,
     CtrWorker,
     InstitutionNameWorker,
     CnEngMixedCleansingWorker,

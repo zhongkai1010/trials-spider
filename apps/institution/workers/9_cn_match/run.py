@@ -29,7 +29,7 @@ class CNMatchConfig(DatabaseConfig):
     enabled: bool = True
     thread_count: int = 20
     standard_address_json_file: str = ""
-    cde_db_path: str = ""
+    cde_trial_db_path: str = ""
     cfdi_db_path: str = ""
     ctr_db_path: str = ""
     standard_file: str = ""
@@ -53,7 +53,7 @@ class CnMatchWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         standard_address_json_file = self.config.get(sec, "standard_address_json_file", fallback="")
-        cde_db_path = self.config.get("institution", "cde_db_path", fallback="")
+        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")
         cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
@@ -70,7 +70,7 @@ class CnMatchWorker(BaseWorker):
             enabled=enabled,
             thread_count=max(1, thread_count),
             standard_address_json_file=standard_address_json_file,
-            cde_db_path=cde_db_path,
+            cde_trial_db_path=cde_trial_db_path,
             cfdi_db_path=cfdi_db_path,
             ctr_db_path=ctr_db_path,
             standard_file=standard_file,
@@ -233,7 +233,7 @@ class CnMatchWorker(BaseWorker):
             desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
             unit="条",
             position=position,
-            leave=True,
+            leave=False,
         )
         # endregion
 

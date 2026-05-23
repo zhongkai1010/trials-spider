@@ -217,7 +217,7 @@ class ProvinceWorker(BaseWorker):
             unit="条",
             ncols=120,
             position=thread_id - 1,
-            leave=True,
+            leave=False,
         )
         try:
             with session_scope(cfg.database_path) as session:

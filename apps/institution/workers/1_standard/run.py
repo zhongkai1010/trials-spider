@@ -29,7 +29,7 @@ class StandardConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    cde_db_path: str = ""
+    cde_trial_db_path: str = ""
     cfdi_db_path: str = ""
     ctr_db_path: str = ""
     standard_file: str = ""
@@ -51,7 +51,7 @@ class StandardWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="标准机构名称基础数据")
         log_filename = self.config.get(sec, "log_filename", fallback="standard.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        cde_db_path = self.config.get("institution", "cde_db_path", fallback="")
+        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")
         cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
@@ -66,7 +66,7 @@ class StandardWorker(BaseWorker):
             name=name,
             log_filename=log_filename,
             enabled=enabled,
-            cde_db_path=cde_db_path,
+            cde_trial_db_path=cde_trial_db_path,
             cfdi_db_path=cfdi_db_path,
             ctr_db_path=ctr_db_path,
             standard_file=standard_file,

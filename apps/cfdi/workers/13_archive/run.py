@@ -150,7 +150,7 @@ class ArchiveWorker(BaseWorker):
                 desc="  复制到 save_dir/all",
                 unit="个",
                 ncols=120,
-                leave=True,
+                leave=False,
                 position=0,
             )
             try:
@@ -191,7 +191,7 @@ class ArchiveWorker(BaseWorker):
                         desc="  打包 zip",
                         unit="个",
                         ncols=120,
-                        leave=True,
+                        leave=False,
                         position=0,
                     )
                     try:

@@ -155,7 +155,7 @@ class ErratumWorker(BaseWorker):
             desc="  处理文件",
             unit="个",
             ncols=120,
-            leave=True,
+            leave=False,
             position=0,
         )
         try:

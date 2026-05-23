@@ -9,7 +9,7 @@ from importlib import import_module
 
 _WORKER_DIRS = {
     "standard": "1_standard",
-    "cde": "2_cde",
+    "cde_trial": "2_cde_trial",
     "ctr": "3_ctr",
     "cn_eng_mixed_cleansing": "4_cn_eng_mixed_cleansing",
     "cn_pure_cleansing": "5_cn_pure_cleansing",
@@ -24,7 +24,7 @@ _WORKER_DIRS = {
 
 _WORKER_CLASSES = {
     "standard": "StandardWorker",
-    "cde": "CdeWorker",
+    "cde_trial": "CdeTrialWorker",
     "ctr": "CtrWorker",
     "cn_eng_mixed_cleansing": "CnEngMixedCleansingWorker",
     "cn_pure_cleansing": "CnPureCleansingWorker",
@@ -49,7 +49,7 @@ def _get_worker(name: str):
 
 
 StandardWorker = _get_worker("standard")
-CdeWorker = _get_worker("cde")
+CdeTrialWorker = _get_worker("cde_trial")
 CtrWorker = _get_worker("ctr")
 CnEngMixedCleansingWorker = _get_worker("cn_eng_mixed_cleansing")
 CnPureCleansingWorker = _get_worker("cn_pure_cleansing")
@@ -63,7 +63,7 @@ CnApiWorker = _get_worker("cn_api")
 
 __all__ = [
     "StandardWorker",
-    "CdeWorker",
+    "CdeTrialWorker",
     "CtrWorker",
     "CnEngMixedCleansingWorker",
     "CnPureCleansingWorker",

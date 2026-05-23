@@ -168,7 +168,7 @@ class ClassifyWorker(BaseWorker):
             desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
             unit="条",
             position=position,
-            leave=True,
+            leave=False,
         )
         # endregion
 

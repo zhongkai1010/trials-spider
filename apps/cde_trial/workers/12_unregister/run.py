@@ -245,7 +245,7 @@ class UnregisterWorker(BaseWorker):
             desc=f"{(worker_name or '').strip() or '注销记录检测'}-线程{position + 1}[{start + 1}-{end + 1}]",
             unit="个",
             position=position,
-            leave=True,
+            leave=False,
         )
         status_label = {1: "存在", 2: "已删除/不存在"}
         browser: Optional[Browser] = None

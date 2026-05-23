@@ -26,7 +26,7 @@ class CNApiConfig(DatabaseConfig):
     enabled: bool = True
     api_key: str = ""
     api_url: str = ""
-    cde_db_path: str = ""
+    cde_trial_db_path: str = ""
     cfdi_db_path: str = ""
     ctr_db_path: str = ""
     standard_file: str = ""
@@ -50,7 +50,7 @@ class CnApiWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         api_key = self.config.get(sec, "api_key", fallback="").strip()
         api_url = self.config.get(sec, "api_url", fallback="").strip()
-        cde_db_path = self.config.get("institution", "cde_db_path", fallback="")
+        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")
         cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
@@ -65,7 +65,7 @@ class CnApiWorker(BaseWorker):
             enabled=enabled,
             api_key=api_key,
             api_url=api_url,
-            cde_db_path=cde_db_path,
+            cde_trial_db_path=cde_trial_db_path,
             cfdi_db_path=cfdi_db_path,
             ctr_db_path=ctr_db_path,
             standard_file=standard_file,
@@ -119,7 +119,7 @@ class CnApiWorker(BaseWorker):
                     desc="中文机构 API-步骤3 调用接口并回写",
                     unit="条",
                     position=0,
-                    leave=True,
+                    leave=False,
                 )
                 try:
                     # region 逐条调用 API 并回写匹配结果
