@@ -15,15 +15,11 @@ import os
 import sys
 from pathlib import Path
 
-import path_setup
+from common.config import load_config
+from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
+from common.log import load_log_config, setup_logger_from_config
 
-path_setup.ensure_project_paths()
-
-from common.config import load_config  # noqa: E402, I001
-from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION  # noqa: E402, I001
-from common.log import load_log_config, setup_logger_from_config  # noqa: E402, I001
-
-from workers import (  # noqa: E402, I001
+from workers import (
     SynCDETrialWorker,
     SynCFDIWorker,
     SynChictrWorker,

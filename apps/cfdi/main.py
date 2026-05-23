@@ -10,7 +10,7 @@ from pathlib import Path
 import databse.models  # noqa: F401 — 注册 ORM 表元数据
 from common.config import load_config, load_database_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
-from common.log import load_log_config, setup_logger_from_config
+from common.log import get_logger_from_config, load_log_config, setup_logger_from_config
 from databse.base import create_tables, init_db
 from workers import (
     AddressWorker,
@@ -72,7 +72,8 @@ def main() -> None:
             logger.info("  [%s] 已禁用，跳过", section)
             continue
         logger.info("  开始执行: %s", name)
-        worker = worker_cls(config, logger)
+        worker_logger = get_logger_from_config(config, section)
+        worker = worker_cls(config, worker_logger)
         result = worker.execute()
         ok = result.get("ok", False)
         inserted = result.get("inserted", 0)
