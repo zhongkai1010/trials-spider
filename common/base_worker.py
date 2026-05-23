@@ -55,25 +55,12 @@ class BaseWorker(ABC):
     SECTION: ClassVar[str] = ""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        """子类仅实现 ``_execute_steps`` 时自动提供 ``execute``，避免遗漏导致无法实例化。"""
         super().__init_subclass__(**kwargs)
         if "_execute_steps" not in cls.__dict__ or "execute" in cls.__dict__:
             return
         abstracts = getattr(cls, "__abstractmethods__", frozenset())
         if "execute" not in abstracts:
             return
-
-        def execute(self: BaseWorker) -> Dict[str, Any]:
-            self.logger.info("=" * 60)
-            try:
-                try:
-                    return self._execute_steps()
-                except STEP_ABORT_EXCEPTIONS:
-                    return self.empty_result()
-            finally:
-                self.logger.info("=" * 60)
-
-        cls.execute = execute  # type: ignore[method-assign]
         cls.__abstractmethods__ = frozenset(abstracts - {"execute"})
 
     def __init__(self, config: ConfigParser, logger: logging.Logger) -> None:
@@ -189,18 +176,18 @@ class BaseWorker(ABC):
         )
 
     def execute(self) -> Dict[str, Any]:
-        """执行业务逻辑，返回标准结果 dict。
-
-        子类可覆写；若仅实现 ``_execute_steps()``，则默认委托给该方法并捕获步骤中止异常。
-        """
-        if "_execute_steps" in self.__class__.__dict__:
+        self.logger.info("=" * 60)
+        try:
             try:
-                return self._execute_steps()
+                if "_execute_steps" in self.__class__.__dict__:
+                    return self._execute_steps()
+                raise NotImplementedError(
+                    f"{self.__class__.__name__} 须实现 execute() 或 _execute_steps()",
+                )
             except STEP_ABORT_EXCEPTIONS:
                 return self.empty_result()
-        raise NotImplementedError(
-            f"{self.__class__.__name__} 须实现 execute() 或 _execute_steps()",
-        )
+        finally:
+            self.logger.info("=" * 60)
 
     @contextmanager
     def step(

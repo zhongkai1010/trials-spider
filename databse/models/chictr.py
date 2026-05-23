@@ -52,7 +52,7 @@ class CTRTrialEthic(Base):
     ethic_committee_contact_email = Column(String, comment="伦理委员会联系邮箱")
     is_sync = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CTRTrialDisease(Base):
@@ -69,7 +69,8 @@ class CTRTrialDisease(Base):
     is_update = Column(Integer, nullable=False, default=0, comment="是否已更新")
     delete_status = Column(Integer, nullable=False, default=0, comment="删除状态")
     created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
+
 
 
 class CTRTrialDetail(Base):
@@ -178,7 +179,7 @@ class CTRTrialDetail(Base):
     is_sync = Column(Integer, nullable=False, default=0)
     is_parsed = Column(Integer, default=0, comment="是否已解析")
     created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CTRTrialInstitution(Base):
