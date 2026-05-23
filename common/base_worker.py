@@ -55,6 +55,14 @@ class BaseWorker(ABC):
     SECTION: ClassVar[str] = ""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
+        """子类继承时自动从 ``__abstractmethods__`` 中移除 ``execute``。
+
+        当子类仅定义 ``_execute_steps`` 而未覆写 ``execute`` 时，
+        告知 ABC 机制不要将 ``execute`` 视为抽象方法，从而允许实例化。
+
+        Args:
+            **kwargs: 透传给 ``super().__init_subclass__`` 的关键字参数。
+        """
         super().__init_subclass__(**kwargs)
         if "_execute_steps" not in cls.__dict__ or "execute" in cls.__dict__:
             return
@@ -64,6 +72,12 @@ class BaseWorker(ABC):
         cls.__abstractmethods__ = frozenset(abstracts - {"execute"})
 
     def __init__(self, config: ConfigParser, logger: logging.Logger) -> None:
+        """初始化 Worker 实例。
+
+        Args:
+            config: 已解析的配置文件对象。
+            logger: 绑定到当前 Worker section 的日志记录器。
+        """
         section = type(self).SECTION
         if not section:
             raise ValueError(f"{type(self).__name__} 未定义 SECTION")
@@ -89,7 +103,14 @@ class BaseWorker(ABC):
         cls,
         config_path: Optional[Path] = None,
     ) -> tuple[ConfigParser, logging.Logger]:
-        """加载配置文件与日志对象（使用子类 ``SECTION``）。"""
+        """加载配置文件与日志对象。
+
+        Args:
+            config_path: 配置文件路径，为 None 时使用 ``default_config_path()``。
+
+        Returns:
+            (config, logger) 二元组。
+        """
         section = cls.SECTION
         if not section:
             raise ValueError(f"{cls.__name__} 未定义 SECTION")
@@ -112,13 +133,31 @@ class BaseWorker(ABC):
 
     @classmethod
     def main(cls: type[T], config_path: Optional[Path] = None) -> None:
-        """Worker 单独运行入口：``load_runtime`` → 构造实例 → ``run``。"""
+        """Worker 单独运行入口：``load_runtime`` 构造配置与日志，创建实例并调用 ``run``。
+
+        Args:
+            config_path: 配置文件路径，为 None 时使用 ``default_config_path()``。
+        """
         path = config_path or cls.default_config_path()
         config, logger = cls.load_runtime(path)
         cls(config, logger).run(path)
 
     def run(self, config_path: Optional[Path] = None) -> Dict[str, Any]:
-        """单独运行入口：输出启动/汇总/结束日志，并执行 ``execute()``。"""
+        """Worker 单独运行入口。
+
+        执行流程：
+        1. 输出启动分割线、worker 名称、配置文件路径
+        2. 调用 ``execute()`` 执行业务逻辑
+        3. 汇总并输出执行统计（总任务数 / 成功 / 跳过 / 失败）
+        4. 异常处理：KeyboardInterrupt / WorkerError / Exception
+        5. 输出结束分割线
+
+        Args:
+            config_path: 配置文件路径，为 None 时使用 ``default_config_path()``。
+
+        Returns:
+            标准结果 dict。
+        """
         path = config_path or self.default_config_path()
         name = self.worker_name
 
@@ -170,12 +209,29 @@ class BaseWorker(ABC):
         """加载 worker 专用配置（子类实现）。"""
 
     def _execute_steps(self) -> Dict[str, Any]:
-        """子类可覆写的步骤方法；由 ``execute()`` / ``__init_subclass__`` 自动调用。"""
+        """步骤化的业务编排入口。
+
+        子类在此方法中使用 ``with self.step(n, desc):`` 编排步骤，
+        基类 ``execute()`` 自动调用此方法并在前后包裹 ``======`` 分隔线。
+
+        Returns:
+            标准结果 dict，包含 ok / total / inserted / skipped / error。
+        """
         raise NotImplementedError(
             f"{self.__class__.__name__} 须实现 execute() 或 _execute_steps()",
         )
 
     def execute(self) -> Dict[str, Any]:
+        """执行 Worker 业务逻辑，前后包裹统一的分隔线。
+
+        当子类覆写了 ``_execute_steps`` 时，自动委托给该方法；
+        否则抛出 NotImplementedError。
+        步骤中止异常（``STEP_ABORT_EXCEPTIONS``）会被静默捕获，
+        返回空结果。
+
+        Returns:
+            标准结果 dict，包含 ok / total / inserted / skipped / error。
+        """
         self.logger.info("=" * 60)
         try:
             try:
@@ -197,9 +253,16 @@ class BaseWorker(ABC):
         *,
         end_division: bool = True,
     ) -> Generator[None, None, None]:
-        """步骤上下文：首步前打分隔线，记录标题，退出时再打分隔线。"""
-        if n == 1:
-            log_division(self.logger)
+        """步骤上下文管理器，自动记录标题与尾部分隔线。
+
+        退出上下文时打印 ``----`` 分隔线（可通过 ``end_division=False`` 禁用）。
+        典型用法：``with self.step(1, "加载配置"):``
+
+        Args:
+            n: 步骤编号。
+            desc: 步骤描述文本。
+            end_division: 退出上下文时是否打印 ``----`` 分隔线，默认 True。
+        """
         self.logger.info("步骤%d: %s", n, desc)
         try:
             yield
@@ -212,16 +275,38 @@ class BaseWorker(ABC):
         log_division(self.logger)
 
     def log_worker_error(self, exc: WorkerError) -> None:
-        """按结构化格式记录 ``WorkerError``。"""
+        """按结构化格式记录 ``WorkerError``。
+
+        Args:
+            exc: 要记录的 WorkerError 实例。
+        """
         self.logger.error("  [%s] %s", exc.code, exc.message, exc_info=exc.cause is not None)
 
     def on_step_error(self, exc: WorkerError) -> Dict[str, Any]:
-        """记录步骤级 ``WorkerError`` 并返回带 error=1 的空结果。"""
+        """记录步骤级 ``WorkerError`` 并返回带 error=1 的空结果。
+
+        Args:
+            exc: 步骤中捕获的 WorkerError 实例。
+
+        Returns:
+            空结果 dict，error 字段为 1。
+        """
         self.log_worker_error(exc)
         return self.empty_result(error=1)
 
     def require_str(self, value: Any, field: str) -> str:
-        """取非空字符串，失败时抛出 ``ValidationError``。"""
+        """取非空字符串。
+
+        Args:
+            value: 待校验的配置值。
+            field: 配置字段名称，用于错误提示。
+
+        Returns:
+            strip 后的非空字符串。
+
+        Raises:
+            ValidationError: 值为空字符串或 None 时。
+        """
         text = (value or "").strip()
         if not text:
             raise ValidationError(
@@ -231,7 +316,17 @@ class BaseWorker(ABC):
         return text
 
     def load_config_safe(self) -> Any:
-        """调用子类 ``load_config()``，失败时抛出 ``ConfigError``。"""
+        """安全加载 Worker 专用配置。
+
+        调用子类的 ``load_config()``，对普通异常包装为 ``ConfigError``。
+        步骤中止异常（``STEP_ABORT_EXCEPTIONS``）直接透传，不包装。
+
+        Returns:
+            子类 ``load_config()`` 的返回值。
+
+        Raises:
+            ConfigError: ``load_config()`` 抛出非中止异常时。
+        """
         try:
             return self.load_config()
         except STEP_ABORT_EXCEPTIONS:
@@ -245,7 +340,15 @@ class BaseWorker(ABC):
 
     @staticmethod
     def empty_result(*, ok: bool = False, error: int = 0) -> Dict[str, Any]:
-        """空结果模板。"""
+        """构造空结果模板。
+
+        Args:
+            ok: 执行是否成功，默认 False。
+            error: 错误计数，默认 0。
+
+        Returns:
+            空结果 dict。
+        """
         return {"ok": ok, "total": 0, "inserted": 0, "skipped": 0, "error": error}
 
     @staticmethod
@@ -255,7 +358,17 @@ class BaseWorker(ABC):
         skipped: int,
         error: int,
     ) -> Dict[str, Any]:
-        """构造标准结果 dict。"""
+        """构造标准结果 dict。
+
+        Args:
+            total: 总处理数。
+            inserted: 成功插入数。
+            skipped: 跳过数。
+            error: 失败数。
+
+        Returns:
+            标准结果 dict，ok 字段由 ``error == 0`` 决定。
+        """
         return {
             "ok": error == 0,
             "total": total,
@@ -266,7 +379,14 @@ class BaseWorker(ABC):
 
     @staticmethod
     def aggregate_thread_results(results: List[ThreadResult]) -> ThreadResult:
-        """汇总多线程返回的 inserted/skipped/error。"""
+        """汇总多线程返回的统计结果。
+
+        Args:
+            results: 各线程返回的 dict 列表，每项含 inserted / skipped / error。
+
+        Returns:
+            按字段累加后的汇总 dict。
+        """
         return {
             "inserted": sum(int(r.get("inserted", 0)) for r in results),
             "skipped": sum(int(r.get("skipped", 0)) for r in results),
@@ -279,7 +399,16 @@ class BaseWorker(ABC):
         thread_count: int,
         start_index: int = 0,
     ) -> List[Tuple[int, int]]:
-        """按总量与线程数划分任务区间。"""
+        """按总量与线程数划分任务区间。
+
+        Args:
+            total_count: 待处理记录总数。
+            thread_count: 线程数。
+            start_index: 起始索引偏移量，默认 0。
+
+        Returns:
+            任务区间列表，每项为 ``(start, end)`` 含头不含尾。
+        """
         return split_tasks(total_count, thread_count, start_index=start_index)
 
     @contextmanager
@@ -296,7 +425,21 @@ class BaseWorker(ABC):
         *,
         use_section_handlers: bool = True,
     ) -> List[ThreadResult]:
-        """在线程池中提交任务并收集各线程结果。"""
+        """在线程池中提交任务并收集各线程结果。
+
+        为每个任务区间调用 ``submit(executor, task_index, task_range)``，
+        轮询等待所有 Future 完成，逐个收集返回的 ThreadResult dict。
+        线程异常会被记录为 ``{"inserted": 0, "skipped": 0, "error": 1}``。
+
+        Args:
+            task_ranges: 任务区间列表。
+            submit: 提交函数，签名为 ``(executor, int, tuple) -> Future``。
+            thread_count: 线程池大小，默认按任务区间数量。
+            use_section_handlers: tqdm 期间是否使用 section 级日志 handler。
+
+        Returns:
+            各线程返回的 ThreadResult 列表。
+        """
         if not task_ranges:
             return []
 
