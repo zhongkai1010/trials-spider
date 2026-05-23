@@ -93,6 +93,8 @@ class CDETrialsInstitutionsRepository(BaseRepository[CDETrialInstitution]):
             if postal_address:
                 setattr(existing, "postal_address", postal_address)
 
+            setattr(existing, "updated_at", func.current_timestamp())
+
             if commit:
                 self.session.commit()
         else:

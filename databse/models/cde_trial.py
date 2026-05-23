@@ -79,7 +79,7 @@ class CDETrial(Base):
     delete_status = Column(Integer, default=0, comment="删除标记（0 正常）")
     is_sync = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CDETrialChangeLog(Base):
@@ -150,7 +150,7 @@ class CDETrialInstitution(Base):
     is_lead_unit = Column(Integer, default=0, comment="是否组长单位（0/1）")
     is_sync = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CDETrialInvestigator(Base):

@@ -28,7 +28,7 @@ class CTRTrial(Base):
     delete_status = Column(Integer, default=0, comment="删除状态")
     is_sync = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CTRTrialEthic(Base):
@@ -197,7 +197,7 @@ class CTRTrialInstitution(Base):
     is_lead_unit = Column(Integer, nullable=False, default=0, comment="是否牵头单位")
     is_sync = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CTRTrialInvestigator(Base):
