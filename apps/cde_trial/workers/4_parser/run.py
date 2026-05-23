@@ -76,9 +76,6 @@ class ParserWorker(BaseWorker):
             status_file=status_file,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        return self._execute_steps()
-
     def _execute_steps(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: ParserConfig = self.load_config_safe()

@@ -93,9 +93,6 @@ class SynCFDIWorker(BaseWorker):
             use_wal_mode=use_wal_mode,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        return self._execute_steps()
-
     def _execute_steps(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: SynCFDIConfig = self.load_config_safe()

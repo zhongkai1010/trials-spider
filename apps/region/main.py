@@ -64,6 +64,7 @@ def main() -> None:
         if not enabled:
             logger.info("  [%s] 已禁用，跳过", section)
             continue
+        logger.info("-" * 60)
         logger.info("  开始执行: %s", name)
         worker_logger = get_logger_from_config(config, section)
         worker = worker_cls(config, worker_logger)

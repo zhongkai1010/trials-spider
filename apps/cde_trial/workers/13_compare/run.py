@@ -77,9 +77,6 @@ class CompareWorker(BaseWorker):
             status_file=status_file,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        return self._execute_steps()
-
     def _execute_steps(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: CompareConfig = self.load_config_safe()

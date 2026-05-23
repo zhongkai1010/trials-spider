@@ -64,10 +64,14 @@ class BaseWorker(ABC):
             return
 
         def execute(self: BaseWorker) -> Dict[str, Any]:
+            self.logger.info("=" * 60)
             try:
-                return self._execute_steps()
-            except STEP_ABORT_EXCEPTIONS:
-                return self.empty_result()
+                try:
+                    return self._execute_steps()
+                except STEP_ABORT_EXCEPTIONS:
+                    return self.empty_result()
+            finally:
+                self.logger.info("=" * 60)
 
         cls.execute = execute  # type: ignore[method-assign]
         cls.__abstractmethods__ = frozenset(abstracts - {"execute"})
