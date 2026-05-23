@@ -181,6 +181,57 @@ class CTRTrialsDetailsRepository(BaseRepository[CTRTrialDetail]):
             for r in rows
         ]
 
+    def fetch_parsed_ethics_range(self, limit: int, offset: int) -> List[Tuple[str, ...]]:
+        """获取已解析详情中伦理委员会字段的分页数据。"""
+        rows = (
+            self.session.query(self.model)
+            .filter(self.model.is_parsed == 1)
+            .order_by(self.model.registration_number)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            (
+                str(getattr(r, "registration_number") or ""),
+                str(getattr(r, "ethic_committee_name") or ""),
+                str(getattr(r, "ethic_committee_name_en") or ""),
+                str(getattr(r, "ethic_committee_approved") or ""),
+                str(getattr(r, "ethic_committee_approved_en") or ""),
+                str(getattr(r, "ethic_committee_no") or ""),
+                str(getattr(r, "ethic_committee_file") or ""),
+                str(getattr(r, "ethic_committee_approval_date") or ""),
+                str(getattr(r, "ethic_committee_contact_name") or ""),
+                str(getattr(r, "ethic_committee_contact_name_en") or ""),
+                str(getattr(r, "ethic_committee_contact_address") or ""),
+                str(getattr(r, "ethic_committee_contact_address_en") or ""),
+                str(getattr(r, "ethic_committee_contact_phone") or ""),
+                str(getattr(r, "ethic_committee_contact_email") or ""),
+            )
+            for r in rows
+        ]
+
+    def fetch_parsed_disease_range(self, limit: int, offset: int) -> List[Tuple[str, ...]]:
+        """获取已解析详情中目标疾病字段的分页数据。"""
+        rows = (
+            self.session.query(self.model)
+            .filter(self.model.is_parsed == 1)
+            .order_by(self.model.registration_number)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            (
+                str(getattr(r, "registration_number") or ""),
+                str(getattr(r, "target_disease") or ""),
+                str(getattr(r, "target_disease_en") or ""),
+                str(getattr(r, "target_disease_code") or ""),
+                str(getattr(r, "target_disease_code_en") or ""),
+            )
+            for r in rows
+        ]
+
     def fetch_parsed_investigator_range(self, limit: int, offset: int) -> List[Tuple[str, ...]]:
         """TBD."""
         rows = (

@@ -80,17 +80,6 @@ class AddressWorker(BaseWorker):
             json_path=json_path,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行地址解析全流程.
-
-        Returns:
-            标准结果 dict；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _resolve_json_path(self, cfg: AddressConfig) -> Path:
         """解析区域 JSON 路径（相对路径相对于 apps/cfdi）.
 

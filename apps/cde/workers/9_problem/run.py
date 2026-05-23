@@ -96,17 +96,6 @@ class ProblemWorker(BaseWorker):
             max_pages=max_pages,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行共性问题公示采集全流程。
-
-        Returns:
-            标准结果 dict。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行：加载配置 → 读取标签 → 处理各 tab → 汇总。"""
         with self.step(1, "加载配置和初始化"):

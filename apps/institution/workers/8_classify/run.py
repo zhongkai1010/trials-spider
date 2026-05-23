@@ -53,18 +53,6 @@ class ClassifyWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行数据分类全流程。
-
-        Returns:
-            含 ok、total、inserted、skipped、error 等字段的结果字典；
-            步骤被中止时返回 ``empty_result()``。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行机构名称分类主流程。
 

@@ -178,6 +178,12 @@ class BaseWorker(ABC):
     def load_config(self) -> Any:
         """加载 worker 专用配置（子类实现）。"""
 
+    def _execute_steps(self) -> Dict[str, Any]:
+        """子类可覆写的步骤方法；由 ``execute()`` / ``__init_subclass__`` 自动调用。"""
+        raise NotImplementedError(
+            f"{self.__class__.__name__} 须实现 execute() 或 _execute_steps()",
+        )
+
     def execute(self) -> Dict[str, Any]:
         """执行业务逻辑，返回标准结果 dict。
 

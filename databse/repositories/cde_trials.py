@@ -119,6 +119,13 @@ class CDETrialsRepository(BaseRepository[CDETrial]):
         """统计已解析记录数."""
         return self.session.query(self.model).filter(self.model.is_parsed == 1).count()
 
+    def reset_all_is_parsed(self) -> int:
+        """将全部记录的 is_parsed 置为 0，返回更新前 is_parsed=1 的记录数."""
+        cnt = self.session.query(self.model).filter(self.model.is_parsed == 1).count()
+        self.session.execute(update(self.model).values(is_parsed=0))
+        self.session.commit()
+        return cnt
+
     def count_delete_status_zero(self) -> int:
         """统计 delete_status=0（待确认注销状态）的记录数."""
         return self.count(delete_status=0)

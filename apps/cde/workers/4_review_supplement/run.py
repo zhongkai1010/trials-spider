@@ -57,17 +57,6 @@ class ReviewSupplementWorker(BaseWorker):
             target_url=target_url,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行补充申请公示采集全流程。
-
-        Returns:
-            标准结果 dict。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行：加载配置 → 批次遍历抓取写库 → 汇总。"""
         with self.step(1, "加载配置和初始化"):

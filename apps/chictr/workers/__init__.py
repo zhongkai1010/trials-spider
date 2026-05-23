@@ -1,6 +1,6 @@
 """ChiCTR Workers 包。
 
-目录按执行顺序命名（``1_scraper`` ~ ``10_status_check``），
+目录按执行顺序命名（``1_scraper`` ~ ``12_status_check``），
 通过此文件保持统一导入路径。
 """
 
@@ -13,11 +13,13 @@ _WORKER_DIRS = {
     "parser": "3_parser",
     "institution": "4_institution",
     "investigator": "5_investigator",
-    "archive": "6_archive",
-    "change_scraper": "7_change_scraper",
-    "change_download": "8_change_download",
-    "change_parser": "9_change_parser",
-    "status_check": "10_status_check",
+    "ethics": "6_ethics",
+    "disease": "7_disease",
+    "archive": "8_archive",
+    "change_scraper": "9_change_scraper",
+    "change_download": "10_change_download",
+    "change_parser": "11_change_parser",
+    "status_check": "12_status_check",
 }
 
 _WORKER_CLASSES = {
@@ -26,6 +28,8 @@ _WORKER_CLASSES = {
     "parser": "ParserWorker",
     "institution": "InstitutionWorker",
     "investigator": "InvestigatorWorker",
+    "ethics": "EthicsWorker",
+    "disease": "DiseaseWorker",
     "archive": "ArchiveWorker",
     "change_scraper": "ChangeScraperWorker",
     "change_download": "ChangeDownloadWorker",
@@ -49,6 +53,8 @@ DownloadWorker = _get_worker("download")
 ParserWorker = _get_worker("parser")
 InstitutionWorker = _get_worker("institution")
 InvestigatorWorker = _get_worker("investigator")
+EthicsWorker = _get_worker("ethics")
+DiseaseWorker = _get_worker("disease")
 ArchiveWorker = _get_worker("archive")
 ChangeScraperWorker = _get_worker("change_scraper")
 ChangeDownloadWorker = _get_worker("change_download")
@@ -61,6 +67,8 @@ __all__ = [
     "ParserWorker",
     "InstitutionWorker",
     "InvestigatorWorker",
+    "EthicsWorker",
+    "DiseaseWorker",
     "ArchiveWorker",
     "ChangeScraperWorker",
     "ChangeDownloadWorker",

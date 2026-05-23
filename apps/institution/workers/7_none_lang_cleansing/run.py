@@ -55,18 +55,6 @@ class NoneLangCleansingWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行无语言名称清洗全流程。
-
-        Returns:
-            含 ok、total、inserted、skipped、error 等字段的结果字典；
-            步骤被中止时返回 ``empty_result()``。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行无语言名称清洗主流程。
 

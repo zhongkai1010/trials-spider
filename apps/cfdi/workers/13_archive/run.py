@@ -67,17 +67,6 @@ class ArchiveWorker(BaseWorker):
             save_dir=save_dir,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行数据归档全流程。
-
-        Returns:
-            标准结果 dict；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行数据归档。"""
         with self.step(1, "加载配置和初始化"):

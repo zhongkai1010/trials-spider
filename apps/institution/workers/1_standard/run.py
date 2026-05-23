@@ -72,17 +72,6 @@ class StandardWorker(BaseWorker):
             standard_file=standard_file,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行标准机构基础数据全流程。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤读取、合并并写入标准机构数据。
 

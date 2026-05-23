@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar, Dict
 
-from apps.cde_trial.constants import LAST_UPDATED_COUNT_KEY
+from apps.cde_trial.constants import CDE_CONFIG_SECTION, LAST_UPDATED_COUNT_KEY
 from apps.cde_trial.utils.file import stem_to_reg_no
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
@@ -48,9 +48,9 @@ class ArchiveWorker(BaseWorker):
         browser_cfg = load_browser_config(self.config, self.logger)
         sec = "archive"
         name = self.config.get(sec, "name", fallback="数据归档")
-        download_dir = self.config.get(sec, "download_dir", fallback="D:/projects/trials-spider/data/cde")
-        save_dir = self.config.get(sec, "save_dir", fallback="D:/药物临床试验登记与信息公示平台")
-        status_file = self.config.get(sec, "status_file", fallback="status.json")
+        download_dir = self.config.get(CDE_CONFIG_SECTION, "download_dir", fallback="")
+        save_dir = self.config.get(CDE_CONFIG_SECTION, "save_dir", fallback="")
+        status_file = self.config.get(CDE_CONFIG_SECTION, "status_file", fallback="status.json")
         if self.logger:
             self.logger.info("  任务名称: %s", name)
             self.logger.info("  下载目录: %s", download_dir)
@@ -75,13 +75,9 @@ class ArchiveWorker(BaseWorker):
             init_db(db_path=cfg.database_path)
             try:
                 with get_session_local()() as session:
-                    from sqlalchemy import text, update
-
                     from databse.repositories.cde_trials import CDETrialsRepository
 
-                    session.execute(update(CDETrialsRepository.model).values(is_parsed=0))
-                    session.commit()
-                    reset_count = session.execute(text("SELECT changes()")).fetchone()[0]
+                    reset_count = CDETrialsRepository(session).reset_all_is_parsed()
                 self.logger.info("  重置解析状态完成，重置记录数=%d", reset_count)
             except Exception as e:
                 self.logger.error("  重置解析状态失败: %s", e, exc_info=True)

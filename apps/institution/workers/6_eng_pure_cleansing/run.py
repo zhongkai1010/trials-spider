@@ -55,17 +55,6 @@ class EngPureCleansingWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行纯英文名称清洗全流程。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤统计、分片并多线程更新 eng_pure 的 clean_name。
 

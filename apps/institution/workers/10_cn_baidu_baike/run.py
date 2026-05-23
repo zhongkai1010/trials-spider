@@ -85,18 +85,6 @@ class CnBaiduBaikeWorker(BaseWorker):
             standard_file=standard_file,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行百度百科机构名称解析全流程。
-
-        Returns:
-            含 ok、total、inserted、skipped、error 等字段的结果字典；
-            步骤被中止时返回 ``empty_result()``。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤采集百度百科匹配结果并回写标准机构与名称表。
 

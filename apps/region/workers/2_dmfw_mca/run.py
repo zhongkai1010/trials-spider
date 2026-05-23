@@ -64,17 +64,6 @@ class DmfwMcaWorker(BaseWorker):
             download_dir=download_dir,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行 dmfw 区划分级采集全流程。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行：配置校验 → 一级数据 → 二/三/四级分级采集 → 汇总。
 

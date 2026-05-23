@@ -58,17 +58,6 @@ class CtrWorker(BaseWorker):
             ctr_db_path=ctr_db_path,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行 CTR 研究者信息清理全流程。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤统计、分片并多线程写入研究者名称表。
 

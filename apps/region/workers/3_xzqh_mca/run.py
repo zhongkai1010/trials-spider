@@ -62,17 +62,6 @@ class XzqhMcaWorker(BaseWorker):
             download_dir=download_dir,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行全国行政区划信息采集全流程。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行：配置校验 → 检查缓存 → 抓取 HTML → 解析 → 入库 → 汇总。
 

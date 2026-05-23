@@ -78,17 +78,6 @@ class ConditionalWorker(BaseWorker):
             max_pages=max_pages,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行附条件批准品种采集全流程。
-
-        Returns:
-            标准结果 dict。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行：加载配置 → 获取总页数 → 划分任务 → 多线程抓取 → 汇总。"""
         with self.step(1, "加载配置和初始化"):

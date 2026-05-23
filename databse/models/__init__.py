@@ -63,6 +63,8 @@ from .chictr import (
     CTRTrialChange,
     CTRTrialChangeDetail,
     CTRTrialDetail,
+    CTRTrialDisease,
+    CTRTrialEthic,
     CTRTrialInstitution,
     CTRTrialInvestigator,
 )
@@ -123,6 +125,8 @@ __all__ = [
     # chictr
     "CTRTrial",
     "CTRTrialDetail",
+    "CTRTrialDisease",
+    "CTRTrialEthic",
     "CTRTrialInstitution",
     "CTRTrialInvestigator",
     "CTRTrialChangeDetail",

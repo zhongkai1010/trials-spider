@@ -96,17 +96,6 @@ class ParserWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行数据解析全流程.
-
-        Returns:
-            标准结果 dict；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行：加载配置 → 前置检查 → 分片 → 多线程解析 → 汇总.
 

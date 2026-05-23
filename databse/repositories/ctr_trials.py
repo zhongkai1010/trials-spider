@@ -176,11 +176,11 @@ class CTRTrialsRepository(BaseRepository[CTRTrial]):
             values["history_url"] = history_url
         if not values:
             return
-        (
-            self.session.query(self.model)
-            .filter(self.model.registration_number == rn)
-            .update(values, synchronize_session=False)
-        )
+        existing = self.get_or_none(registration_number=rn)
+        if existing is None:
+            return
+        for key, value in values.items():
+            setattr(existing, key, value)
         self.session.commit()
 
     def set_is_update(self, row_id: int, is_update: int = 1) -> int:

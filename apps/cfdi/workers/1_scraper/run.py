@@ -108,17 +108,6 @@ class ScraperWorker(BaseWorker):
             medical_page_size=medical_page_size,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行数据抓取全流程。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行：加载配置 → 药物抓取 → 医疗器械抓取 → 汇总。
 

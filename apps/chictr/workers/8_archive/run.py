@@ -81,16 +81,6 @@ class ArchiveWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行归档全流程。
-        Returns:
-            标准结果 dict；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _effective_thread_count(self, cfg: ArchiveConfig) -> int:
         """解析实际使用的线程数。
         Args:

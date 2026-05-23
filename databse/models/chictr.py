@@ -24,11 +24,50 @@ class CTRTrial(Base):
     registration_time = Column(FlexibleDate, comment="注册时间")
     history_url = Column(String, comment="历史URL")
     is_download = Column(Integer, default=0, comment="是否已下载")
+    is_update = Column(Integer, default=0, comment="是否已更新")
+    delete_status = Column(Integer, default=0, comment="删除状态")
     is_sync = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, server_default=func.current_timestamp())
     updated_at = Column(DateTime, server_default=func.current_timestamp())
-    is_update = Column(Integer, nullable=False, default=0, comment="是否已更新")
-    delete_status = Column(Integer, nullable=False, default=0, comment="删除状态")
+
+
+class CTRTrialEthic(Base):
+    """ChiCTR 伦理委员会表"""
+
+    __tablename__ = "ctr_trials_ethics"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    registration_number = Column(String, nullable=False, comment="注册号")
+    ethic_committee_name = Column(String, comment="伦理委员会名称(中文)")
+    ethic_committee_name_en = Column(String, comment="伦理委员会名称(英文)")
+    ethic_committee_approved = Column(String, comment="伦理委员会批准(中文)")
+    ethic_committee_approved_en = Column(String, comment="伦理委员会批准(英文)")
+    ethic_committee_no = Column(String, comment="伦理委员会批件号")
+    ethic_committee_file = Column(String, comment="伦理委员会批件文件")
+    ethic_committee_approval_date = Column(String, comment="伦理委员会批准日期")
+    ethic_committee_contact_name = Column(String, comment="伦理委员会联系人(中文)")
+    ethic_committee_contact_name_en = Column(String, comment="伦理委员会联系人(英文)")
+    ethic_committee_contact_address = Column(String, comment="伦理委员会联系地址(中文)")
+    ethic_committee_contact_address_en = Column(String, comment="伦理委员会联系地址(英文)")
+    ethic_committee_contact_phone = Column(String, comment="伦理委员会联系电话")
+    ethic_committee_contact_email = Column(String, comment="伦理委员会联系邮箱")
+    is_sync = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, server_default=func.current_timestamp())
+    updated_at = Column(DateTime, server_default=func.current_timestamp())
+
+
+class CTRTrialDisease(Base):
+    """ChiCTR 目标疾病表"""
+
+    __tablename__ = "ctr_trials_diseases"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    registration_number = Column(String, nullable=False, comment="注册号")
+    target_disease = Column(String, comment="目标疾病(中文)")
+    target_disease_en = Column(String, comment="目标疾病(英文)")
+    target_disease_code = Column(String, comment="目标疾病代码(中文)")
+    target_disease_code_en = Column(String, comment="目标疾病代码(英文)")
+    is_sync = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, server_default=func.current_timestamp())
+    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CTRTrialDetail(Base):

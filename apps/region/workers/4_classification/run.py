@@ -57,17 +57,6 @@ class ClassificationWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行行政区域归类全流程。
-
-        Returns:
-            标准结果 dict（``ok`` / ``total`` / ``inserted`` / ``skipped`` / ``error``）。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行：初始化 → 国家代码 → 行政区划 → 地名服务 → 邮编 → 汇总。
 

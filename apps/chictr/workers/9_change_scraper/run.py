@@ -94,17 +94,6 @@ class ChangeScraperWorker(BaseWorker):
             max_count=max_count,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行历史版本列表解析全流程。
-
-        Returns:
-            标准结果 dict；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _effective_thread_count(self, cfg: ChangeScraperConfig) -> int:
         """解析实际使用的线程数。
 

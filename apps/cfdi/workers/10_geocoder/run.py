@@ -60,17 +60,6 @@ class GeocoderWorker(BaseWorker):
             request_delay=request_delay,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行地理编码全流程。
-
-        Returns:
-            标准结果 dict；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤执行地理编码补全。"""
         with self.step(1, "加载配置和初始化"):

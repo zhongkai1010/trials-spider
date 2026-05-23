@@ -51,17 +51,6 @@ class CnEngMixedCleansingWorker(BaseWorker):
             enabled=enabled,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行中英混合研究者名称清洗全流程。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典；步骤中止时返回空结果。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤读取 cn_eng_mixed 记录并批量清洗 clean_name。
 

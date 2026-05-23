@@ -1,6 +1,6 @@
 """ChiCTR 临床试验数据采集入口。
 
-依次执行 10 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
+依次执行 12 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
 
 步骤1: 加载配置与日志
 步骤2: 初始化数据库表结构
@@ -21,7 +21,9 @@ from workers import (
     ChangeDownloadWorker,
     ChangeParserWorker,
     ChangeScraperWorker,
+    DiseaseWorker,
     DownloadWorker,
+    EthicsWorker,
     InstitutionWorker,
     InvestigatorWorker,
     ParserWorker,
@@ -35,6 +37,8 @@ _WORKER_CLASSES = [
     ParserWorker,
     InstitutionWorker,
     InvestigatorWorker,
+    EthicsWorker,
+    DiseaseWorker,
     ArchiveWorker,
     ChangeScraperWorker,
     ChangeDownloadWorker,

@@ -92,18 +92,6 @@ class CnSimilarityWorker(BaseWorker):
             standard_file=standard_file,
         )
 
-    def execute(self) -> Dict[str, Any]:
-        """执行中文相似度匹配全流程。
-
-        Returns:
-            含 ok、total、inserted、skipped、error 等字段的结果字典；
-            步骤被中止时返回 ``empty_result()``。
-        """
-        try:
-            return self._execute_steps()
-        except STEP_ABORT_EXCEPTIONS:
-            return self.empty_result()
-
     def _execute_steps(self) -> Dict[str, Any]:
         """按步骤清空相似度表、预加载标准名并多线程写入相似度结果。
 
