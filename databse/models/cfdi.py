@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from sqlalchemy import Column, DateTime, Integer, String, Text, func
 
-from databse.base import Base
+from databse.base import BaseModel
 
 
-class CFDIInstitution(Base):
+class CFDIInstitution(BaseModel):
     """CFDI 机构表"""
 
     __tablename__ = "cfdi_institutions"
@@ -41,7 +41,7 @@ class CFDIInstitution(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
-class CFDIInvestigator(Base):
+class CFDIInvestigator(BaseModel):
     """CFDI 研究者/注册专业明细表"""
 
     __tablename__ = "cfdi_investigators"
@@ -57,7 +57,7 @@ class CFDIInvestigator(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
-class CFDIInspection(Base):
+class CFDIInspection(BaseModel):
     """CFDI 监督检查信息表"""
 
     __tablename__ = "cfdi_inspections"
@@ -73,7 +73,7 @@ class CFDIInspection(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
-class CFDIInstitutionChange(Base):
+class CFDIInstitutionChange(BaseModel):
     """CFDI 机构变更记录表"""
 
     __tablename__ = "cfdi_institution_changes"

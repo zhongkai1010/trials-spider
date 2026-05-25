@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from sqlalchemy import Column, DateTime, Integer, String, Text, func
 
-from databse.base import Base
+from databse.base import BaseModel
 
 
-class CDEAccept(Base):
+class CDEAccept(BaseModel):
     """受理品种表"""
 
     __tablename__ = "cde_accept"
@@ -28,7 +28,7 @@ class CDEAccept(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEAcceptReview(Base):
+class CDEAcceptReview(BaseModel):
     """审评进度表"""
 
     __tablename__ = "cde_accept_review"
@@ -46,7 +46,7 @@ class CDEAcceptReview(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEReviewNew(Base):
+class CDEReviewNew(BaseModel):
     """新报品种公示表"""
 
     __tablename__ = "cde_review_new"
@@ -70,7 +70,7 @@ class CDEReviewNew(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEReviewSupplement(Base):
+class CDEReviewSupplement(BaseModel):
     """补充申请公示表"""
 
     __tablename__ = "cde_review_supplement"
@@ -95,7 +95,7 @@ class CDEReviewSupplement(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEReviewDirect(Base):
+class CDEReviewDirect(BaseModel):
     """直接审批公示表"""
 
     __tablename__ = "cde_review_direct"
@@ -110,7 +110,7 @@ class CDEReviewDirect(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDECommunication(Base):
+class CDECommunication(BaseModel):
     """沟通交流表"""
 
     __tablename__ = "cde_communication"
@@ -125,7 +125,7 @@ class CDECommunication(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEPriority(Base):
+class CDEPriority(BaseModel):
     """优先审评表"""
 
     __tablename__ = "cde_priority"
@@ -150,7 +150,7 @@ class CDEPriority(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEBreakthrough(Base):
+class CDEBreakthrough(BaseModel):
     """突破性治疗表"""
 
     __tablename__ = "cde_breakthrough"
@@ -172,7 +172,7 @@ class CDEBreakthrough(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEConsultation(Base):
+class CDEConsultation(BaseModel):
     """附条件批准公示表"""
 
     __tablename__ = "cde_consultation"
@@ -189,7 +189,7 @@ class CDEConsultation(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEProblem(Base):
+class CDEProblem(BaseModel):
     """共性问题公示表"""
 
     __tablename__ = "cde_problem"
@@ -204,7 +204,7 @@ class CDEProblem(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEDefault(Base):
+class CDEDefault(BaseModel):
     """临床试验默示许可表"""
 
     __tablename__ = "cde_default"
@@ -220,7 +220,7 @@ class CDEDefault(Base):
     updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEMarketDrug(Base):
+class CDEMarketDrug(BaseModel):
     """上市药品目录表"""
 
     __tablename__ = "cde_market_drug"
@@ -240,7 +240,7 @@ class CDEMarketDrug(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEMaterialApi(Base):
+class CDEMaterialApi(BaseModel):
     """原料药登记列表表"""
 
     __tablename__ = "cde_material_api"
@@ -261,7 +261,7 @@ class CDEMaterialApi(Base):
     updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEMaterialCertificate(Base):
+class CDEMaterialCertificate(BaseModel):
     """药用辅料登记列表表"""
 
     __tablename__ = "cde_material_certificate"
@@ -282,7 +282,7 @@ class CDEMaterialCertificate(Base):
     updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEMaterialPackage(Base):
+class CDEMaterialPackage(BaseModel):
     """药包材登记列表表"""
 
     __tablename__ = "cde_material_package"
@@ -303,7 +303,7 @@ class CDEMaterialPackage(Base):
     updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEChemicalDrug(Base):
+class CDEChemicalDrug(BaseModel):
     """中国上市化学药品目录表"""
 
     __tablename__ = "cde_chemical_drug"

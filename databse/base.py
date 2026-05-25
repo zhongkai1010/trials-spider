@@ -118,7 +118,7 @@ SessionLocal: Optional[sessionmaker[Session]] = None
 AsyncSessionLocal: Optional[async_sessionmaker[AsyncSession]] = None
 
 
-class Base(DeclarativeBase):
+class BaseModel(DeclarativeBase):
     """声明式基类 —— 所有 ORM model 继承此类。"""
 
 
@@ -317,7 +317,7 @@ def create_tables(
     tables = get_tables_for_modules(module_names)
     table_names = [t.name for t in tables]
 
-    Base.metadata.create_all(bind=engine, tables=tables)
+    BaseModel.metadata.create_all(bind=engine, tables=tables)
 
     logger.info(
         "表已创建/验证完成（库=%s，模块=%s，共 %d 张: %s）",
@@ -397,6 +397,7 @@ def retry_on_database_lock(
             last_err = e
             msg = str(e).lower()
             if ("locked" in msg or "busy" in msg) and attempt < max_retries - 1:
+                logger.warning("数据库锁定重试 %s: %s/%d", desc, attempt + 1, max_retries)
                 time.sleep(retry_delay)
             else:
                 raise

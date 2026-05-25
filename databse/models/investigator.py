@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from sqlalchemy import Column, DateTime, Integer, String, Text, func
 
-from databse.base import Base
+from databse.base import BaseModel
 
 
-class TrialInvestigatorName(Base):
+class TrialInvestigatorName(BaseModel):
     """研究者名称汇总表"""
 
     __tablename__ = "trials_investigator_names"
@@ -41,7 +41,7 @@ class TrialInvestigatorName(Base):
     )
 
 
-class TrialStandardInvestigator(Base):
+class TrialStandardInvestigator(BaseModel):
     """标准研究者表"""
 
     __tablename__ = "trials_standard_investigators"

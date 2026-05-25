@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from sqlalchemy import Column, DateTime, Integer, String, Text, func
 
-from databse.base import Base
+from databse.base import BaseModel
 
 
-class RegionXzqhMca(Base):
+class RegionXzqhMca(BaseModel):
     """行政区划表（民政部数据）"""
 
     __tablename__ = "region_xzqh_mca"
@@ -30,7 +30,7 @@ class RegionXzqhMca(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class RegionDmfwMca(Base):
+class RegionDmfwMca(BaseModel):
     """行政区划表（代码范围民政部数据）"""
 
     __tablename__ = "region_dmfw_mca"
@@ -49,7 +49,7 @@ class RegionDmfwMca(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class RegionCountryCode(Base):
+class RegionCountryCode(BaseModel):
     """国家代码表"""
 
     __tablename__ = "region_country_code"
@@ -70,7 +70,7 @@ class RegionCountryCode(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class RegionStandardFlat(Base):
+class RegionStandardFlat(BaseModel):
     """标准化行政区划扁平表"""
 
     __tablename__ = "region_standard_flat"

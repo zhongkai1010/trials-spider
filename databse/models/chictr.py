@@ -7,11 +7,11 @@ from __future__ import annotations
 
 from sqlalchemy import Column, DateTime, Integer, String, Text, func
 
-from databse.base import Base
+from databse.base import BaseModel
 from databse.types import FlexibleDate
 
 
-class CTRTrial(Base):
+class CTRTrial(BaseModel):
     """ChiCTR 临床试验主表"""
 
     __tablename__ = "ctr_trials"
@@ -31,7 +31,7 @@ class CTRTrial(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
-class CTRTrialEthic(Base):
+class CTRTrialEthic(BaseModel):
     """ChiCTR 伦理委员会表"""
 
     __tablename__ = "ctr_trials_ethics"
@@ -55,7 +55,7 @@ class CTRTrialEthic(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
-class CTRTrialDisease(Base):
+class CTRTrialDisease(BaseModel):
     """ChiCTR 目标疾病表"""
 
     __tablename__ = "ctr_trials_diseases"
@@ -73,7 +73,7 @@ class CTRTrialDisease(Base):
 
 
 
-class CTRTrialDetail(Base):
+class CTRTrialDetail(BaseModel):
     """ChiCTR 临床试验详情表"""
 
     __tablename__ = "ctr_trials_details"
@@ -182,7 +182,7 @@ class CTRTrialDetail(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
-class CTRTrialInstitution(Base):
+class CTRTrialInstitution(BaseModel):
     """ChiCTR 参与机构表"""
 
     __tablename__ = "ctr_trials_institutions"
@@ -201,7 +201,7 @@ class CTRTrialInstitution(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
-class CTRTrialInvestigator(Base):
+class CTRTrialInvestigator(BaseModel):
     """ChiCTR 研究者表"""
 
     __tablename__ = "ctr_trials_investigators"
@@ -222,7 +222,7 @@ class CTRTrialInvestigator(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
-class CTRTrialChangeDetail(Base):
+class CTRTrialChangeDetail(BaseModel):
     """ChiCTR 变更详情表"""
 
     __tablename__ = "ctr_trials_change_details"
@@ -330,7 +330,7 @@ class CTRTrialChangeDetail(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
-class CTRTrialChange(Base):
+class CTRTrialChange(BaseModel):
     """ChiCTR 版本变更表"""
 
     __tablename__ = "ctr_trials_changes"

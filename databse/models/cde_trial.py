@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from sqlalchemy import Column, DateTime, Float, Integer, String, Text, func
 
-from databse.base import Base
+from databse.base import BaseModel
 
 
-class CDETrial(Base):
+class CDETrial(BaseModel):
     """临床试验主表"""
 
     __tablename__ = "cde_trials"
@@ -82,7 +82,7 @@ class CDETrial(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
-class CDETrialChangeLog(Base):
+class CDETrialChangeLog(BaseModel):
     """临床试验变更日志表"""
 
     __tablename__ = "cde_trials_change_logs"
@@ -136,7 +136,7 @@ class CDETrialChangeLog(Base):
     created_at = Column(String, server_default=func.datetime("now", "localtime"))
 
 
-class CDETrialInstitution(Base):
+class CDETrialInstitution(BaseModel):
     """参与机构明细表"""
 
     __tablename__ = "cde_trials_institutions"
@@ -153,7 +153,7 @@ class CDETrialInstitution(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
-class CDETrialInvestigator(Base):
+class CDETrialInvestigator(BaseModel):
     """研究者明细表"""
 
     __tablename__ = "cde_trials_investigators"
@@ -176,7 +176,7 @@ class CDETrialInvestigator(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
-class CDETrialSponsor(Base):
+class CDETrialSponsor(BaseModel):
     """申办方明细表"""
 
     __tablename__ = "cde_trials_sponsors"
@@ -194,7 +194,7 @@ class CDETrialSponsor(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
-class CDETrialDrug(Base):
+class CDETrialDrug(BaseModel):
     """试验药物明细表（与 cde_trials 主表一对多）"""
 
     __tablename__ = "cde_trials_drug"
@@ -215,7 +215,7 @@ class CDETrialDrug(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
-class CDETrialEthic(Base):
+class CDETrialEthic(BaseModel):
     """伦理委员会审查信息明细表（与 cde_trials 主表一对多）"""
 
     __tablename__ = "cde_trials_ethics"
@@ -229,7 +229,7 @@ class CDETrialEthic(Base):
     updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
-class CDETrialStatistic(Base):
+class CDETrialStatistic(BaseModel):
     """试验统计指标表（与 cde_trials 主表一对一，按 registration_number 唯一）"""
 
     __tablename__ = "cde_trials_statistics"

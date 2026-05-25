@@ -13,9 +13,9 @@ from typing import Any, Dict, Generic, List, Optional, Sequence, Tuple, Type, Ty
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from databse.base import Base
+from databse.base import BaseModel
 
-M = TypeVar("M", bound="Base")
+M = TypeVar("M", bound="BaseModel")
 
 
 class BaseRepository(Generic[M]):

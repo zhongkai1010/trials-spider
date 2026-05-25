@@ -14,7 +14,7 @@ from typing import Iterable, Optional, Sequence, cast
 from sqlalchemy import Table
 from sqlalchemy.orm import DeclarativeBase
 
-from databse.base import Base
+from databse.base import BaseModel
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ def _iter_model_classes(module_name: str) -> Iterable[type[DeclarativeBase]]:
         if attr_name.startswith("_"):
             continue
         obj = getattr(mod, attr_name)
-        if isinstance(obj, type) and issubclass(obj, Base) and obj is not Base and hasattr(obj, "__tablename__"):
+        if isinstance(obj, type) and issubclass(obj, BaseModel) and obj is not BaseModel and hasattr(obj, "__tablename__"):
             yield obj
 
 
