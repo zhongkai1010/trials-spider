@@ -16,24 +16,24 @@ description: "trials-spider 数据库操作规范。涵盖 MCP SQLite 工具使�
 
 ### 可用的 MCP 工具
 
-| 工具 | 用途 |
-|---|---|
-| `mcp-sqlite-spider-cde` | CDE 药品审评数据库 |
+| 工具                          | 用途                   |
+| ----------------------------- | ---------------------- |
+| `mcp-sqlite-spider-cde`       | CDE 药品审评数据库     |
 | `mcp-sqlite-spider-cde-trial` | CDE 临床试验详情数据库 |
-| `mcp-sqlite-spider-cfdi` | CFDI 数据库 |
-| `mcp-sqlite-spider-ctr` | ChiCTR 数据库 |
-| `mcp-sqlite-spider-trials` | 综合 trials 数据库 |
+| `mcp-sqlite-spider-cfdi`      | CFDI 数据库            |
+| `mcp-sqlite-spider-ctr`       | ChiCTR 数据库          |
+| `mcp-sqlite-trials-spider-`   | 综合 trials 数据库     |
 
 ### 每个数据库提供的方法
 
-| 方法 | 说明 |
-|---|---|
-| `list_tables` | 列出所有表 |
-| `describe_table(table_name)` | 查看表结构 |
-| `read_query(query)` | 执行 SELECT 查询 |
-| `write_query(query)` | 执行 INSERT/UPDATE/DELETE |
-| `create_table(query)` | 执行 CREATE TABLE |
-| `append_insight(insight)` | 记录数据分析洞察 |
+| 方法                         | 说明                      |
+| ---------------------------- | ------------------------- |
+| `list_tables`                | 列出所有表                |
+| `describe_table(table_name)` | 查看表结构                |
+| `read_query(query)`          | 执行 SELECT 查询          |
+| `write_query(query)`         | 执行 INSERT/UPDATE/DELETE |
+| `create_table(query)`        | 执行 CREATE TABLE         |
+| `append_insight(insight)`    | 记录数据分析洞察          |
 
 ### 使用示例
 
@@ -52,6 +52,7 @@ write_query("UPDATE region_standard_flat SET postal_code = '100000' WHERE id = 1
 ```
 
 **规则**：
+
 - 临时查询/修改数据 → 优先用 MCP
 - 如果 MCP 未配置目标库，或必须在业务流程中操作 → 使用 Repository
 
@@ -200,33 +201,33 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
 
 ### 命名规则
 
-| 表名 | Model | Repository 类名 | Repository 文件 |
-|---|---|---|---|
+| 表名                  | Model               | Repository 类名               | Repository 文件          |
+| --------------------- | ------------------- | ----------------------------- | ------------------------ |
 | `region_country_code` | `RegionCountryCode` | `RegionCountryCodeRepository` | `region_country_code.py` |
-| `region_dmfw_mca` | `RegionDmfwMca` | `RegionDmfwMcaRepository` | `region_dmfw_mca.py` |
-| `cde_accept` | `CDEAccept` | `CDEAcceptRepository` | `cde_accept.py` |
+| `region_dmfw_mca`     | `RegionDmfwMca`     | `RegionDmfwMcaRepository`     | `region_dmfw_mca.py`     |
+| `cde_accept`          | `CDEAccept`         | `CDEAcceptRepository`         | `cde_accept.py`          |
 
 - Repository 文件名 = 表名（蛇形）
 - Repository 类名 = Model 类名 + `Repository` 后缀
 
 ### 基类提供的方法（继承即用）
 
-| 方法 | 说明 |
-|---|---|
-| `get_by_id(obj_id)` | 按主键查单条 |
-| `get_or_none(**filters)` | 按字段查单条，无则返回 None |
-| `exists(**filters)` | 判断是否存在 |
-| `count_all()` | 统计总记录数 |
-| `count(**filters)` | 条件统计 |
-| `list_all(offset, limit)` | 分页列出 |
-| `list_by(offset, limit, **filters)` | 条件分页 |
-| `create(**kwargs)` | 创建单条 |
-| `create_batch(instances)` | 批量创建 |
-| `update(instance, **kwargs)` | 更新单条 |
-| `delete(instance)` | 删除单条 |
-| `delete_by_id(obj_id)` | 按 ID 删除 |
-| `upsert(model_instance)` | 按主键 upsert（merge） |
-| `batch_upsert(data_list, unique_keys)` | 按业务唯一键批量 upsert |
+| 方法                                   | 说明                        |
+| -------------------------------------- | --------------------------- |
+| `get_by_id(obj_id)`                    | 按主键查单条                |
+| `get_or_none(**filters)`               | 按字段查单条，无则返回 None |
+| `exists(**filters)`                    | 判断是否存在                |
+| `count_all()`                          | 统计总记录数                |
+| `count(**filters)`                     | 条件统计                    |
+| `list_all(offset, limit)`              | 分页列出                    |
+| `list_by(offset, limit, **filters)`    | 条件分页                    |
+| `create(**kwargs)`                     | 创建单条                    |
+| `create_batch(instances)`              | 批量创建                    |
+| `update(instance, **kwargs)`           | 更新单条                    |
+| `delete(instance)`                     | 删除单条                    |
+| `delete_by_id(obj_id)`                 | 按 ID 删除                  |
+| `upsert(model_instance)`               | 按主键 upsert（merge）      |
+| `batch_upsert(data_list, unique_keys)` | 按业务唯一键批量 upsert     |
 
 ### 何时覆写或新增业务方法
 
@@ -249,6 +250,7 @@ class RegionXzqhMcaRepository(BaseRepository[RegionXzqhMca]):
 ```
 
 **规则**：
+
 - 返回 model 实例时用 `Optional[ModelName]`
 - 返回 dict 列表时用 `List[Dict[str, Any]]`
 - 方法名清晰表达查询意图（`get_xxx`、`list_xxx`、`search_xxx`）
@@ -357,6 +359,7 @@ class CountryCodeWorker(BaseWorker):
 ```
 
 **规则**：
+
 - 数据库操作抽到私有辅助方法（`_upsert_rows`、`_step_query_rows` 等）
 - 每个辅助方法内 `init_db` + `get_session_local()()` + `repo.method()`
 - 异常必须包装为 `DatabaseError` 再抛出
@@ -389,6 +392,7 @@ def test_upsert():
 ```
 
 **规则**：
+
 - 测试用 `db_path=":memory:"`
 - 需要先 `import databse.models` 再 `create_tables()`
 - 不直接写裸 SQL，用 Repository
