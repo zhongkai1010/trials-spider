@@ -11,7 +11,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cde_trials_institutions import CDETrialsInstitutionsRepository
+from databse.repositories.cde_trial_institution import CDETrialInstitutionRepository
 from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
 from utils.name import classify_name, normalize_name
 
@@ -70,10 +70,10 @@ class CdeTrialWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计待处理记录总数
-        with self.step(2, "获取 cde_trials 中需要处理的记录总数"):
+        with self.step(2, "获取 cde_trial 中需要处理的记录总数"):
             try:
                 with session_scope(cde_trial_db_path) as session:
-                    total_rows = CDETrialsInstitutionsRepository(session).count_all()
+                    total_rows = CDETrialInstitutionRepository(session).count_all()
             except Exception as exc:
                 raise DatabaseError(
                     "查询 CDE 机构记录总数失败",
@@ -173,7 +173,7 @@ class CdeTrialWorker(BaseWorker):
         try:
             # region 2. 从 CDE 库按区间拉取记录
             with session_scope(cfg.cde_trial_db_path) as read_session:
-                cde_repo = CDETrialsInstitutionsRepository(read_session)
+                cde_repo = CDETrialInstitutionRepository(read_session)
                 rows = cde_repo.fetch_range(start_idx, total)
             # endregion
 
@@ -201,7 +201,7 @@ class CdeTrialWorker(BaseWorker):
                         ok = names_repo.upsert(
                             name=institution_name,
                             clean_name=clean_name,
-                            source="cde_trials",
+                            source="cde_trial",
                             third_party_id=registration_number,
                             category=category,
                             country=row.get("country_or_region"),

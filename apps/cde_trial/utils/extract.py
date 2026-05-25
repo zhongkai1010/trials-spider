@@ -1,5 +1,5 @@
-"""从 cde_trials 单条记录解析出 cde_trials_institutions、cde_trials_investigators、
-cde_trials_sponsors 的待 upsert 数据。
+"""从 cde_trial 单条记录解析出 cde_trial_institution、cde_trial_investigator、
+cde_trial_sponsor 的待 upsert 数据。
 """
 
 from typing import Any, Dict, List
@@ -10,12 +10,12 @@ from common.str_utils import prefer, val
 
 
 def extract_institutions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """从 cde_trials 单条记录解析出 cde_trials_institutions 待 upsert 列表。
+    """从 cde_trial 单条记录解析出 cde_trial_institution 待 upsert 列表。
 
     从 principal_investigator_info（组长单位，is_lead_unit=1）、participating_institutions_info
     （参与机构，is_lead_unit=0）提取并去重，同一机构只保留一条，组长优先；参与机构可补充
     country_or_region、province、city。每条含 registration_number、institution_name、is_lead_unit、
-    country_or_region、province、city、postal_address，可直接传给 upsert_cde_trials_institution(db, **d)。
+    country_or_region、province、city、postal_address，可直接传给 upsert_cde_trial_institution(db, **d)。
     """
     reg = val(row.get("registration_number"))
     if not reg:
@@ -91,13 +91,13 @@ def extract_institutions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """从 cde_trials 单条记录解析出 cde_trials_investigators 待 upsert 列表。
+    """从 cde_trial 单条记录解析出 cde_trial_investigator 待 upsert 列表。
 
     合并 principal_investigator_info（主要研究者，is_principal_investigator=1）与
     participating_institutions_info（参与机构研究者，is_principal_investigator=0；principal 按「、」拆分）。
     每条含 registration_number、institution_name、name、degree、professional_title、phone、email、
     postal_address、postal_code、country_or_region、province、city、is_principal_investigator，
-    可直接传给 upsert_cde_trials_investigator(db, **d)。
+    可直接传给 upsert_cde_trial_investigator(db, **d)。
     """
     reg = val(row.get("registration_number"))
     if not reg:
@@ -205,12 +205,12 @@ def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def extract_sponsors(row: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """从 cde_trials 单条记录解析出 cde_trials_sponsors 待 upsert 列表。
+    """从 cde_trial 单条记录解析出 cde_trial_sponsor 待 upsert 列表。
 
     从 applicant_name（JSON 字符串数组）与 contact_* 得到申办方及联系信息。每条含
     registration_number、institution_name、contact_name、contact_landline、contact_mobile、
     contact_email、contact_postal_address、contact_postal_code，
-    可直接传给 upsert_cde_trials_sponsor(db, **d)。
+    可直接传给 upsert_cde_trial_sponsor(db, **d)。
     """
     reg = val(row.get("registration_number"))
     if not reg:

@@ -108,7 +108,7 @@ def load_test_drug_items(raw: str | bytes | None) -> List[Dict[str, Any]]:
     """将 ``test_drug`` 列中的 JSON 解析为对象列表（仅保留 ``dict`` 元素）。
 
     Args:
-        raw: ``cde_trials.test_drug`` 单元格，可为 str、bytes 或 None。
+        raw: ``cde_trial.test_drug`` 单元格，可为 str、bytes 或 None。
 
     Returns:
         JSON 为数组时返回其中 ``dict`` 项；解析失败、非数组或空输入时返回空列表。

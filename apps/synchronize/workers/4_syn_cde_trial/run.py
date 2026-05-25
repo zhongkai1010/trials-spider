@@ -43,11 +43,11 @@ class SynCDETrialWorker(BaseWorker):
     SECTION: ClassVar[str] = "syn_cde_trial"
 
     _TABLES: ClassVar[List[TABLE_NAME]] = [
-        ("步骤2", "cde_trials", "cde_trial"),
-        ("步骤3", "cde_trials_change_logs", "cde_trial_change_log"),
-        ("步骤4", "cde_trials_institutions", "cde_trial_institution"),
-        ("步骤5", "cde_trials_investigators", "cde_trial_investigator"),
-        ("步骤6", "cde_trials_sponsors", "cde_trial_sponsor"),
+        ("步骤2", "cde_trial", "cde_trial"),
+        ("步骤3", "cde_trial_change_log", "cde_trial_change_log"),
+        ("步骤4", "cde_trial_institution", "cde_trial_institution"),
+        ("步骤5", "cde_trial_investigator", "cde_trial_investigator"),
+        ("步骤6", "cde_trial_sponsor", "cde_trial_sponsor"),
     ]
 
     def load_config(self) -> Any:

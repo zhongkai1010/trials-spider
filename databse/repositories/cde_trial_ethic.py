@@ -1,8 +1,8 @@
-"""cde_trials_ethics -- Repository
+"""cde_trial_ethic -- Repository
 
 伦理委员会审查明细按 (registration_number, name) 唯一 upsert
 
-迁移自 ``apps/cde_trial/database/cde_trials_ethics.py``
+迁移自 ``apps/cde_trial/database/cde_trial_ethic.py``
 
 """
 
@@ -14,7 +14,7 @@ from databse.models import CDETrialEthic
 from databse.repositories.base import BaseRepository
 
 
-class CDETrialsEthicsRepository(BaseRepository[CDETrialEthic]):
+class CDETrialEthicRepository(BaseRepository[CDETrialEthic]):
     model = CDETrialEthic
 
     def list_by_registration_number(self, reg: str) -> List[CDETrialEthic]:

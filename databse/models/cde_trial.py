@@ -13,7 +13,7 @@ from databse.base import BaseModel
 class CDETrial(BaseModel):
     """临床试验主表"""
 
-    __tablename__ = "cde_trials"
+    __tablename__ = "cde_trial"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, unique=True, nullable=False, comment="登记号")
     first_public_info_date = Column(String, comment="首次公示信息日期")
@@ -85,7 +85,7 @@ class CDETrial(BaseModel):
 class CDETrialChangeLog(BaseModel):
     """临床试验变更日志表"""
 
-    __tablename__ = "cde_trials_change_logs"
+    __tablename__ = "cde_trial_change_log"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     source_date = Column(String, nullable=False, comment="源快照日期")
@@ -139,7 +139,7 @@ class CDETrialChangeLog(BaseModel):
 class CDETrialInstitution(BaseModel):
     """参与机构明细表"""
 
-    __tablename__ = "cde_trials_institutions"
+    __tablename__ = "cde_trial_institution"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, comment="机构名称")
@@ -156,7 +156,7 @@ class CDETrialInstitution(BaseModel):
 class CDETrialInvestigator(BaseModel):
     """研究者明细表"""
 
-    __tablename__ = "cde_trials_investigators"
+    __tablename__ = "cde_trial_investigator"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, nullable=False, comment="所属机构名称")
@@ -179,7 +179,7 @@ class CDETrialInvestigator(BaseModel):
 class CDETrialSponsor(BaseModel):
     """申办方明细表"""
 
-    __tablename__ = "cde_trials_sponsors"
+    __tablename__ = "cde_trial_sponsor"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, nullable=False, comment="申办方/机构名称")
@@ -197,7 +197,7 @@ class CDETrialSponsor(BaseModel):
 class CDETrialDrug(BaseModel):
     """试验药物明细表（与 cde_trials 主表一对多）"""
 
-    __tablename__ = "cde_trials_drug"
+    __tablename__ = "cde_trial_drug"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     drug_name = Column(String, comment="药物名称")
@@ -218,7 +218,7 @@ class CDETrialDrug(BaseModel):
 class CDETrialEthic(BaseModel):
     """伦理委员会审查信息明细表（与 cde_trials 主表一对多）"""
 
-    __tablename__ = "cde_trials_ethics"
+    __tablename__ = "cde_trial_ethic"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     name = Column(String, comment="伦理委员会名称")
@@ -232,7 +232,7 @@ class CDETrialEthic(BaseModel):
 class CDETrialStatistic(BaseModel):
     """试验统计指标表（与 cde_trials 主表一对一，按 registration_number 唯一）"""
 
-    __tablename__ = "cde_trials_statistics"
+    __tablename__ = "cde_trial_statistic"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, unique=True, nullable=False, comment="登记号")
     enrollment_completion_rate_domestic = Column(Float, comment="国内入组完成率(%)")

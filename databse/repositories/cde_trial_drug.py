@@ -1,8 +1,8 @@
-"""cde_trials_drug -- Repository
+"""cde_trial_drug -- Repository
 
 试验药明细按 (registration_number, drug_name, generic_name_cn, product_name, dosage_form, specification) 唯一 upsert
 
-迁移自 ``apps/cde_trial/database/cde_trials_drug.py``
+迁移自 ``apps/cde_trial/database/cde_trial_drug.py``
 
 """
 
@@ -14,7 +14,7 @@ from databse.models import CDETrialDrug
 from databse.repositories.base import BaseRepository
 
 
-class CDETrialsDrugRepository(BaseRepository[CDETrialDrug]):
+class CDETrialDrugRepository(BaseRepository[CDETrialDrug]):
     model = CDETrialDrug
 
     def list_by_registration_number(self, reg: str) -> List[CDETrialDrug]:

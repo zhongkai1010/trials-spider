@@ -33,7 +33,7 @@ def get_target_url(config: ConfigParser, section: str = "") -> str:
 FILE_ENCODING: str = "utf-8"
 
 
-# cde_trials 表：插入/更新使用的字段名列表（不含 registration_number）
+# cde_trial 表：插入/更新使用的字段名列表（不含 registration_number）
 CDE_TRIALS_DATA_FIELDS: list[str] = [
     "first_public_info_date",
     "related_registration_number",
@@ -96,7 +96,7 @@ CDE_TRIALS_DATA_FIELDS: list[str] = [
     "clinical_trial_results_summary",
 ]
 
-# cde_trials 表：整型字段名集合（插入/更新时按 int 处理）
+# cde_trial 表：整型字段名集合（插入/更新时按 int 处理）
 CDE_TRIALS_INT_FIELDS: frozenset[str] = frozenset(
     {
         "target_enrollment_domestic",

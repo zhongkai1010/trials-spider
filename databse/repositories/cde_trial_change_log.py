@@ -1,8 +1,8 @@
-"""cde_trials_change_logs -- Repository
+"""cde_trial_change_log -- Repository
 
 变更日志按 (registration_number, source_date, compare_date) 唯一 upsert
 
-迁移自 ``apps/cde_trial/database/cde_trials_change_logs.py``
+迁移自 ``apps/cde_trial/database/cde_trial_change_log.py``
 
 """
 
@@ -61,7 +61,7 @@ _CHANGE_LOG_FIELDS: List[str] = [
 ]
 
 
-class CDETrialsChangeLogsRepository(BaseRepository[CDETrialChangeLog]):
+class CDETrialChangeLogRepository(BaseRepository[CDETrialChangeLog]):
     model = CDETrialChangeLog
 
     def exists_by_keys(self, reg: str, source_date: str, compare_date: str) -> bool:

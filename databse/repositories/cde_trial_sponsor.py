@@ -1,8 +1,8 @@
-"""cde_trials_sponsors -- Repository
+"""cde_trial_sponsor -- Repository
 
 申办方明细按 (registration_number, institution_name) 唯一 upsert
 
-迁移自 ``apps/cde_trial/database/cde_trials_sponsors.py``
+迁移自 ``apps/cde_trial/database/cde_trial_sponsor.py``
 
 """
 
@@ -14,7 +14,7 @@ from databse.models import CDETrialSponsor
 from databse.repositories.base import BaseRepository
 
 
-class CDETrialsSponsorsRepository(BaseRepository[CDETrialSponsor]):
+class CDETrialSponsorRepository(BaseRepository[CDETrialSponsor]):
     model = CDETrialSponsor
 
     def list_by_registration_number(self, reg: str) -> List[CDETrialSponsor]:

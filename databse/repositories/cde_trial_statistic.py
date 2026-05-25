@@ -1,4 +1,4 @@
-"""cde_trials_statistics -- Repository
+"""cde_trial_statistic -- Repository
 
 试验统计指标按 registration_number 唯一 upsert。
 
@@ -60,7 +60,7 @@ _STATISTICS_FIELDS = frozenset(
 )
 
 
-class CDETrialsStatisticsRepository(BaseRepository[CDETrialStatistic]):
+class CDETrialStatisticRepository(BaseRepository[CDETrialStatistic]):
     model = CDETrialStatistic
 
     def upsert_row(self, data: Dict[str, Any], *, commit: bool = True) -> None:

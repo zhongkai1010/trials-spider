@@ -29,11 +29,11 @@ from common.config import DatabaseConfig, load_database_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.cde_trials import CDETrialsRepository
+from databse.repositories.cde_trial import CDETrialRepository
 
 
-def _upsert_cde_trials_batch_sync(data_list: List[Dict]) -> None:
-    """批量 upsert cde_trials（同步，须在 init_db 之后调用）.
+def _upsert_cde_trial_batch_sync(data_list: List[Dict]) -> None:
+    """批量 upsert cde_trial（同步，须在 init_db 之后调用）.
 
     Args:
         data_list: 待写入记录列表。
@@ -41,10 +41,10 @@ def _upsert_cde_trials_batch_sync(data_list: List[Dict]) -> None:
     if not data_list:
         return
     with get_session_local()() as session:
-        CDETrialsRepository(session).upsert_batch(data_list)
+        CDETrialRepository(session).upsert_batch(data_list)
 
 
-async def _flush_cde_trials_batch(
+async def _flush_cde_trial_batch(
     data_list: List[Dict],
     write_lock: asyncio.Lock,
 ) -> None:
@@ -57,7 +57,7 @@ async def _flush_cde_trials_batch(
     if not data_list:
         return
     async with write_lock:
-        await asyncio.to_thread(_upsert_cde_trials_batch_sync, data_list)
+        await asyncio.to_thread(_upsert_cde_trial_batch_sync, data_list)
 
 
 @dataclass
@@ -281,7 +281,7 @@ class ScraperWorker(BaseWorker):
                         result["processed"] += 1
                         result["success"] += 1
                         if len(data_buffer) >= db_batch_size:
-                            await _flush_cde_trials_batch(data_buffer, db_write_lock)
+                            await _flush_cde_trial_batch(data_buffer, db_write_lock)
                             data_buffer.clear()
                         pbar.set_postfix(页=page_num, 文件=registration_number)
                     except RuntimeError as e:
@@ -306,7 +306,7 @@ class ScraperWorker(BaseWorker):
                         pbar.set_postfix(页=page_num, 文件="异常")
                     pbar.update(1)
                 if data_buffer:
-                    await _flush_cde_trials_batch(data_buffer, db_write_lock)
+                    await _flush_cde_trial_batch(data_buffer, db_write_lock)
                     data_buffer.clear()
             finally:
                 try:

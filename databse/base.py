@@ -397,7 +397,7 @@ def retry_on_database_lock(
             last_err = e
             msg = str(e).lower()
             if ("locked" in msg or "busy" in msg) and attempt < max_retries - 1:
-                logger.warning("数据库锁定重试 %s: %s/%d", desc, attempt + 1, max_retries)
+                logger.warning("数据库锁定重试 %s: %d/%d", desc, attempt + 1, max_retries)
                 time.sleep(retry_delay)
             else:
                 raise

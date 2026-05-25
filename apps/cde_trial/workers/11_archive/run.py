@@ -75,9 +75,9 @@ class ArchiveWorker(BaseWorker):
             init_db(db_path=cfg.database_path)
             try:
                 with get_session_local()() as session:
-                    from databse.repositories.cde_trials import CDETrialsRepository
+                    from databse.repositories.cde_trial import CDETrialRepository
 
-                    reset_count = CDETrialsRepository(session).reset_all_is_parsed()
+                    reset_count = CDETrialRepository(session).reset_all_is_parsed()
                 self.logger.info("  重置解析状态完成，重置记录数=%d", reset_count)
             except Exception as e:
                 self.logger.error("  重置解析状态失败: %s", e, exc_info=True)

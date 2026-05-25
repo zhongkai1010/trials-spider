@@ -6,11 +6,11 @@
 
     from databse.base import init_db
     import databse.base as base
-    from databse.repositories import CDETrialsRepository
+    from databse.repositories import CDETrialRepository
 
     init_db(db_path="...")
     with base.SessionLocal() as session:
-        repo = CDETrialsRepository(session)
+        repo = CDETrialRepository(session)
         trial = repo.get_by_registration_number("ChiCTR2000000000")
 """
 
@@ -31,14 +31,14 @@ from .cde_problem import CDEProblemRepository
 from .cde_review_direct import CDEReviewDirectRepository
 from .cde_review_new import CDEReviewNewRepository
 from .cde_review_supplement import CDEReviewSupplementRepository
-from .cde_trials import CDETrialsRepository
-from .cde_trials_change_logs import CDETrialsChangeLogsRepository
-from .cde_trials_drug import CDETrialsDrugRepository
-from .cde_trials_ethics import CDETrialsEthicsRepository
-from .cde_trials_institutions import CDETrialsInstitutionsRepository
-from .cde_trials_investigators import CDETrialsInvestigatorsRepository
-from .cde_trials_sponsors import CDETrialsSponsorsRepository
-from .cde_trials_statistics import CDETrialsStatisticsRepository
+from .cde_trial import CDETrialRepository
+from .cde_trial_change_log import CDETrialChangeLogRepository
+from .cde_trial_drug import CDETrialDrugRepository
+from .cde_trial_ethic import CDETrialEthicRepository
+from .cde_trial_institution import CDETrialInstitutionRepository
+from .cde_trial_investigator import CDETrialInvestigatorRepository
+from .cde_trial_sponsor import CDETrialSponsorRepository
+from .cde_trial_statistic import CDETrialStatisticRepository
 from .cfdi_inspections import CFDIInspectionsRepository
 from .cfdi_institution_changes import CFDIInstitutionChangesRepository
 from .cfdi_institutions import CFDIInstitutionsRepository
@@ -77,14 +77,14 @@ __all__ = [
     "CDEReviewDirectRepository",
     "CDEReviewNewRepository",
     "CDEReviewSupplementRepository",
-    "CDETrialsRepository",
-    "CDETrialsChangeLogsRepository",
-    "CDETrialsDrugRepository",
-    "CDETrialsEthicsRepository",
-    "CDETrialsInstitutionsRepository",
-    "CDETrialsInvestigatorsRepository",
-    "CDETrialsSponsorsRepository",
-    "CDETrialsStatisticsRepository",
+    "CDETrialRepository",
+    "CDETrialChangeLogRepository",
+    "CDETrialDrugRepository",
+    "CDETrialEthicRepository",
+    "CDETrialInstitutionRepository",
+    "CDETrialInvestigatorRepository",
+    "CDETrialSponsorRepository",
+    "CDETrialStatisticRepository",
     "CFDIInspectionsRepository",
     "CFDIInstitutionChangesRepository",
     "CFDIInstitutionsRepository",

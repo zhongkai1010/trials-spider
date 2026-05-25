@@ -21,8 +21,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.str_utils import val
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.cde_trials import CDETrialsRepository
-from databse.repositories.cde_trials_investigators import CDETrialsInvestigatorsRepository
+from databse.repositories.cde_trial import CDETrialRepository
+from databse.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
 
 
 @dataclass
@@ -37,7 +37,7 @@ class InvestigatorConfig(BrowserConfig, DatabaseConfig):
 
 
 class InvestigatorWorker(BaseWorker):
-    """研究者提取 Worker：多线程从 cde_trials 提取研究者信息到 cde_trials_investigators。"""
+    """研究者提取 Worker：多线程从 cde_trial 提取研究者信息到 cde_trial_investigator。"""
 
     SECTION: ClassVar[str] = "investigator"
 
@@ -71,7 +71,7 @@ class InvestigatorWorker(BaseWorker):
         with self.step(2, "统计所有记录"):
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                total_count = CDETrialsRepository(session).count_parsed()
+                total_count = CDETrialRepository(session).count_parsed()
             if total_count <= 0:
                 self.logger.info("  无记录，跳过")
                 return self.empty_result(ok=True)
@@ -137,8 +137,8 @@ class InvestigatorWorker(BaseWorker):
         trials_since_commit = 0
         init_db(db_path=cfg.database_path)
         with get_session_local()() as session:
-            trials_repo = CDETrialsRepository(session)
-            inv_repo = CDETrialsInvestigatorsRepository(session)
+            trials_repo = CDETrialRepository(session)
+            inv_repo = CDETrialInvestigatorRepository(session)
             rows = trials_repo.fetch_parsed_range(start_index, total)
             for r in rows:
                 reg = val(r.get("registration_number"))

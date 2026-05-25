@@ -140,7 +140,7 @@ class TrialsInstitutionNamesRepository(BaseRepository[TrialInstitutionName]):
                 self.model.is_manual == is_manual,
                 func.trim(func.coalesce(self.model.clean_name, "")).isnot(None),
                 func.trim(func.coalesce(self.model.clean_name, "")) != "",
-                self.model.source == "cde_trials",
+                self.model.source == "cde_trial",
             )
             .group_by(self.model.clean_name)
             .having(func.count(self.model.id) >= min_count)

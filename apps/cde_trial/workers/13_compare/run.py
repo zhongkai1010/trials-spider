@@ -26,7 +26,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.file import append_status_pair_to_list_key
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.cde_trials_change_logs import CDETrialsChangeLogsRepository
+from databse.repositories.cde_trial_change_log import CDETrialChangeLogRepository
 
 
 @dataclass
@@ -214,7 +214,7 @@ class CompareWorker(BaseWorker):
         init_db(db_path=cfg.database_path)
         try:
             with get_session_local()() as session:
-                repo = CDETrialsChangeLogsRepository(session)
+                repo = CDETrialChangeLogRepository(session)
                 with ThreadPoolExecutor(max_workers=thread_count) as executor:
                     for batch_lo in range(0, len(main_html_files), batch_size):
                         batch_hi = min(batch_lo + batch_size, len(main_html_files))

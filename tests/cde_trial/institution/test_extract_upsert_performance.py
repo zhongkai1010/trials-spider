@@ -1,9 +1,9 @@
 """
-CDE 机构提取：extract_institutions + upsert_cde_trials_institution 执行时间测试
+CDE 机构提取：extract_institutions + upsert_cde_trial_institution 执行时间测试
 
 验证 task.py 第 78-79 行核心逻辑的性能：
     for inst in extract_institutions(r):
-        upsert_cde_trials_institution(db, **inst)
+        upsert_cde_trial_institution(db, **inst)
 """
 
 import sqlite3
@@ -22,12 +22,12 @@ sys.path.insert(0, str(CDE_ROOT))
 
 # 以下 import 依赖 sys.path 注入 apps/cde，故置于 path 设置之后
 from common.config import DatabaseConfig  # noqa: E402
-from database.cde_trials_institutions import upsert_cde_trials_institution  # noqa: E402  # type: ignore
+from database.cde_trial_institution import upsert_cde_trial_institution  # noqa: E402  # type: ignore
 from utils.extract import extract_institutions  # noqa: E402  # type: ignore
 
-# cde_trials_institutions 建表 SQL（与 apps/cde/database/db.py 一致）
+# cde_trial_institution 建表 SQL（与 apps/cde/database/db.py 一致）
 CREATE_TABLE_SQL = """
-CREATE TABLE IF NOT EXISTS cde_trials_institutions (
+CREATE TABLE IF NOT EXISTS cde_trial_institution (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     registration_number TEXT NOT NULL,
     institution_name TEXT,
@@ -62,7 +62,7 @@ class _MemSqliteDb:
 
 
 def _make_row(registration_number: str, num_principal: int = 1, num_participating: int = 2) -> dict:
-    """构造一条 cde_trials 风格的 row，供 extract_institutions 解析。"""
+    """构造一条 cde_trial 风格的 row，供 extract_institutions 解析。"""
     principal = [
         {
             "organization_name": f"机构A-{registration_number}-{i}",
@@ -90,13 +90,13 @@ def _run_extract_upsert_loop(db: _MemSqliteDb, r: dict) -> int:
     """执行一次 extract + 多次 upsert，返回写入的机构条数。"""
     n = 0
     for inst in extract_institutions(r):
-        upsert_cde_trials_institution(db, **inst)
+        upsert_cde_trial_institution(db, **inst)
         n += 1
     return n
 
 
 def test_extract_upsert_single_row_timing():
-    """单条 cde_trials 的 extract_institutions + upsert 循环，多次执行统计耗时。"""
+    """单条 cde_trial 的 extract_institutions + upsert 循环，多次执行统计耗时。"""
     config = DatabaseConfig(use_wal_mode=True, create_if_not_exists=True, busy_timeout_ms=5000)
     db = _MemSqliteDb(busy_timeout_ms=config.busy_timeout_ms)
     db.execute(CREATE_TABLE_SQL)
@@ -123,7 +123,7 @@ def test_extract_upsert_single_row_timing():
     print(
         f"  [单条 row 重复 {n_rounds} 次] "
         f"总耗时={elapsed:.3f}s, "
-        f"每轮(条 cde_trials)={time_per_round_ms:.2f}ms, "
+        f"每轮(条 cde_trial)={time_per_round_ms:.2f}ms, "
         f"每机构(extract+upsert)={time_per_row_ms:.2f}ms, "
         f"每轮机构数={count}"
     )
@@ -132,7 +132,7 @@ def test_extract_upsert_single_row_timing():
 
 
 def test_extract_upsert_multi_row_timing():
-    """多条不同 cde_trials 的 extract + upsert，模拟小批次任务的总耗时。"""
+    """多条不同 cde_trial 的 extract + upsert，模拟小批次任务的总耗时。"""
     config = DatabaseConfig(use_wal_mode=True, create_if_not_exists=True, busy_timeout_ms=5000)
     db = _MemSqliteDb(busy_timeout_ms=config.busy_timeout_ms)
     db.execute(CREATE_TABLE_SQL)
@@ -155,7 +155,7 @@ def test_extract_upsert_multi_row_timing():
     time_per_inst_ms = (elapsed / total_inst) * 1000 if total_inst else 0
 
     print(
-        f"  [100 条 cde_trials，共 {total_inst} 次 upsert] "
+        f"  [100 条 cde_trial，共 {total_inst} 次 upsert] "
         f"总耗时={elapsed:.3f}s, "
         f"每条 trial={time_per_trial_ms:.2f}ms, "
         f"每机构={time_per_inst_ms:.2f}ms"

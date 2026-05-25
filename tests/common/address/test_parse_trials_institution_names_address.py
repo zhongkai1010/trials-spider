@@ -34,7 +34,7 @@ def main() -> None:
             WHERE address IS NOT NULL
               AND TRIM(address) != ''
               AND is_manual = 0
-              AND source = 'cde_trials'
+              AND source = 'cde_trial'
               AND category = 'cn_pure'
             ORDER BY id
             """

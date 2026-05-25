@@ -1,8 +1,8 @@
-"""cde_trials -- Repository
+"""cde_trial -- Repository
 
 临床试验主表 CRUD,批量 upsert,分页查询及比对查询
 
-迁移自 ``apps/cde_trial/database/cde_trials.py``
+迁移自 ``apps/cde_trial/database/cde_trial.py``
 
 """
 
@@ -13,7 +13,7 @@ from sqlalchemy import update
 from databse.models import CDETrial
 from databse.repositories.base import BaseRepository
 
-# cde_trials 表:插入/更新使用的字段名列表(不含 registration_number)
+# cde_trial 表:插入/更新使用的字段名列表(不含 registration_number)
 _CDE_TRIALS_DATA_FIELDS: List[str] = [
     "first_public_info_date",
     "related_registration_number",
@@ -112,7 +112,7 @@ _CDE_TRIALS_COMPARE_FIELDS: List[str] = [
 ]
 
 
-class CDETrialsRepository(BaseRepository[CDETrial]):
+class CDETrialRepository(BaseRepository[CDETrial]):
     model = CDETrial
 
     def count_parsed(self) -> int:

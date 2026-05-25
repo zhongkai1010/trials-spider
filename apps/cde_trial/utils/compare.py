@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from common.config import DatabaseConfig
 from common.file import append_status_pair_to_list_key, read_status_pairs
 from databse.base import get_session_local, init_db
-from databse.repositories.cde_trials_change_logs import CDETrialsChangeLogsRepository
+from databse.repositories.cde_trial_change_log import CDETrialChangeLogRepository
 from utils.file import list_html_paths_recursive_sorted, parse_dir_html, stem_to_reg_no
 
 # 按日期命名的 zip 文件名 stem（YYYYMMDD）
@@ -172,7 +172,7 @@ def append_compare_pair_to_cde_status(status_path: Path, newer: str, older: str,
     )
 
 
-# 参与比对的字段（与 parse_from_html 的键及 cde_trials_change_logs 的 _old/_new 列对应）
+# 参与比对的字段（与 parse_from_html 的键及 cde_trial_change_log 的 _old/_new 列对应）
 # 注意：funding_source 字段在数据库中存在，但 parse_from_html 可能不返回，需要根据实际情况调整
 COMPARE_FIELDS = [
     "related_registration_number",
@@ -365,7 +365,7 @@ def build_change_log_row_db_compare(
 ) -> Dict[str, Any]:
     """构建变更日志行（HTML 与 DB 比对用）。
 
-    source_date 一般为 cde_trials.updated_at，compare_date 为当前比较时间。
+    source_date 一般为 cde_trial.updated_at，compare_date 为当前比较时间。
     """
     row: Dict[str, Any] = {
         "registration_number": registration_number,
@@ -622,7 +622,7 @@ def compare_single_file(
     try:
         init_db(db_path=database_config.database_path)
         with get_session_local()() as session:
-            CDETrialsChangeLogsRepository(session).upsert_by_row(row)
+            CDETrialChangeLogRepository(session).upsert_by_row(row)
         logger.info("    已写入变更日志: %s", reg_no)
         return True, True, ""
     except Exception as e:

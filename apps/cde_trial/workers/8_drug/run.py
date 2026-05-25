@@ -21,8 +21,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.str_utils import val
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.cde_trials import CDETrialsRepository
-from databse.repositories.cde_trials_drug import CDETrialsDrugRepository
+from databse.repositories.cde_trial import CDETrialRepository
+from databse.repositories.cde_trial_drug import CDETrialDrugRepository
 
 
 @dataclass
@@ -37,7 +37,7 @@ class DrugConfig(BrowserConfig, DatabaseConfig):
 
 
 class DrugWorker(BaseWorker):
-    """试验药物提取 Worker：多线程从 cde_trials 提取试验药物信息到 cde_trials_drug。"""
+    """试验药物提取 Worker：多线程从 cde_trial 提取试验药物信息到 cde_trial_drug。"""
 
     SECTION: ClassVar[str] = "drug"
 
@@ -71,7 +71,7 @@ class DrugWorker(BaseWorker):
         with self.step(2, "统计所有记录"):
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                total_count = CDETrialsRepository(session).count_parsed()
+                total_count = CDETrialRepository(session).count_parsed()
             if total_count <= 0:
                 self.logger.info("  无记录，跳过")
                 return self.empty_result(ok=True)
@@ -138,8 +138,8 @@ class DrugWorker(BaseWorker):
         trials_since_commit = 0
         init_db(db_path=cfg.database_path)
         with get_session_local()() as session:
-            trials_repo = CDETrialsRepository(session)
-            drug_repo = CDETrialsDrugRepository(session)
+            trials_repo = CDETrialRepository(session)
+            drug_repo = CDETrialDrugRepository(session)
             _drug_columns = [
                 "registration_number",
                 "drug_name",

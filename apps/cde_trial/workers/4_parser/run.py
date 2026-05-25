@@ -23,7 +23,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.file import get_html_files, read_files_batch_async, read_status_value
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.cde_trials import CDETrialsRepository
+from databse.repositories.cde_trial import CDETrialRepository
 
 
 @dataclass
@@ -171,7 +171,7 @@ class ParserWorker(BaseWorker):
         init_db(db_path=config.database_path)
         try:
             with get_session_local()() as session:
-                repo = CDETrialsRepository(session)
+                repo = CDETrialRepository(session)
                 current = start_index
                 while current <= end_index and current < len(file_list_paths):
                     file_batch_end = min(current + config.file_batch_size - 1, end_index, len(file_list_paths) - 1)

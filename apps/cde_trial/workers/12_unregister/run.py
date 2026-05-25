@@ -15,7 +15,7 @@ from common.browser_asyn import create_browser, create_browser_context
 from common.config import DatabaseConfig, load_database_config
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.cde_trials import CDETrialsRepository
+from databse.repositories.cde_trial import CDETrialRepository
 
 
 @dataclass
@@ -73,7 +73,7 @@ class UnregisterWorker(BaseWorker):
             reg_numbers: List[str] = []
             try:
                 with get_session_local()() as session:
-                    repo = CDETrialsRepository(session)
+                    repo = CDETrialRepository(session)
                     total_unconfirmed = repo.count_delete_status_zero()
                     if total_unconfirmed == 0:
                         self.logger.info("  无待确认记录（delete_status=0），跳过")
@@ -197,7 +197,7 @@ class UnregisterWorker(BaseWorker):
             status: 1=存在，2=已删除/不存在。
         """
         with get_session_local()() as session:
-            CDETrialsRepository(session).update_delete_status(reg_no, status)
+            CDETrialRepository(session).update_delete_status(reg_no, status)
 
     @staticmethod
     async def _update_delete_status_async(

@@ -24,15 +24,15 @@ from common.config import DatabaseConfig, load_database_config
 from common.str_utils import val
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, retry_on_database_lock
-from databse.repositories.cde_trials import CDETrialsRepository
-from databse.repositories.cde_trials_drug import CDETrialsDrugRepository
-from databse.repositories.cde_trials_ethics import CDETrialsEthicsRepository
-from databse.repositories.cde_trials_institutions import CDETrialsInstitutionsRepository
-from databse.repositories.cde_trials_investigators import CDETrialsInvestigatorsRepository
-from databse.repositories.cde_trials_statistics import CDETrialsStatisticsRepository
+from databse.repositories.cde_trial import CDETrialRepository
+from databse.repositories.cde_trial_drug import CDETrialDrugRepository
+from databse.repositories.cde_trial_ethic import CDETrialEthicRepository
+from databse.repositories.cde_trial_institution import CDETrialInstitutionRepository
+from databse.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
+from databse.repositories.cde_trial_statistic import CDETrialStatisticRepository
 
-# 多线程写入 cde_trials_statistics 时串行化 commit，避免 SQLite database is locked
-_STATISTICS_DB_WRITE_LOCK = threading.Lock()  # 多线程写 cde_trials_statistics 串行化 commit
+# 多线程写入 cde_trial_statistic 时串行化 commit，避免 SQLite database is locked
+_STATISTICS_DB_WRITE_LOCK = threading.Lock()  # 多线程写 cde_trial_statistic 串行化 commit
 
 
 @dataclass
@@ -47,7 +47,7 @@ class StatisticsConfig(BrowserConfig, DatabaseConfig):
 
 
 class StatisticsWorker(BaseWorker):
-    """统计指标计算 Worker：多线程计算试验统计指标并写入 cde_trials_statistics。"""
+    """统计指标计算 Worker：多线程计算试验统计指标并写入 cde_trial_statistic。"""
 
     SECTION: ClassVar[str] = "statistics"
 
@@ -81,7 +81,7 @@ class StatisticsWorker(BaseWorker):
         with self.step(2, "统计所有记录"):
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                total_count = CDETrialsRepository(session).count_parsed()
+                total_count = CDETrialRepository(session).count_parsed()
             if total_count <= 0:
                 self.logger.info("  无记录，跳过")
                 return self.empty_result(ok=True)
@@ -202,10 +202,10 @@ class StatisticsWorker(BaseWorker):
     def _compute_statistics(
         row: dict,
         *,
-        drug_repo: CDETrialsDrugRepository,
-        inst_repo: CDETrialsInstitutionsRepository,
-        inv_repo: CDETrialsInvestigatorsRepository,
-        eth_repo: CDETrialsEthicsRepository,
+        drug_repo: CDETrialDrugRepository,
+        inst_repo: CDETrialInstitutionRepository,
+        inv_repo: CDETrialInvestigatorRepository,
+        eth_repo: CDETrialEthicRepository,
     ) -> dict:
         reg = val(row.get("registration_number")) or ""
         result: dict[str, Any] = {"registration_number": reg}
@@ -353,12 +353,12 @@ class StatisticsWorker(BaseWorker):
         trials_since_commit = 0
         init_db(db_path=cfg.database_path)
         with get_session_local()() as session:
-            trials_repo = CDETrialsRepository(session)
-            drug_repo = CDETrialsDrugRepository(session)
-            inst_repo = CDETrialsInstitutionsRepository(session)
-            inv_repo = CDETrialsInvestigatorsRepository(session)
-            eth_repo = CDETrialsEthicsRepository(session)
-            stats_repo = CDETrialsStatisticsRepository(session)
+            trials_repo = CDETrialRepository(session)
+            drug_repo = CDETrialDrugRepository(session)
+            inst_repo = CDETrialInstitutionRepository(session)
+            inv_repo = CDETrialInvestigatorRepository(session)
+            eth_repo = CDETrialEthicRepository(session)
+            stats_repo = CDETrialStatisticRepository(session)
             _stats_columns = [
                 "registration_number",
                 "test_drug",
@@ -476,7 +476,7 @@ class StatisticsWorker(BaseWorker):
 
         retry_on_database_lock(
             _op,
-            desc="commit cde_trials_statistics batch",
+            desc="commit cde_trial_statistic batch",
             max_retries=max_retries,
             retry_delay=retry_delay,
         )

@@ -11,7 +11,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cde_trials_investigators import CDETrialsInvestigatorsRepository
+from databse.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
 from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
 from utils.name import classify_name
 
@@ -70,10 +70,10 @@ class CdeTrialWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计待处理记录总数
-        with self.step(2, "查询 cde_trials_investigators 可处理记录总数"):
+        with self.step(2, "查询 cde_trial_investigator 可处理记录总数"):
             try:
                 with session_scope(cde_trial_db_path) as session:
-                    total_rows = CDETrialsInvestigatorsRepository(session).count_processable()
+                    total_rows = CDETrialInvestigatorRepository(session).count_processable()
             except Exception as exc:
                 raise DatabaseError(
                     "查询 CDE 研究者记录总数失败",
@@ -173,7 +173,7 @@ class CdeTrialWorker(BaseWorker):
         try:
             # region 2. 从 CDE 库按区间拉取可处理记录
             with session_scope(cfg.cde_trial_db_path) as read_session:
-                rows = CDETrialsInvestigatorsRepository(read_session).fetch_processable_range(start_idx, total)
+                rows = CDETrialInvestigatorRepository(read_session).fetch_processable_range(start_idx, total)
             # endregion
 
             # region 3. 清洗字段并 upsert 到研究者名称表
@@ -200,7 +200,7 @@ class CdeTrialWorker(BaseWorker):
                             phone=str(row.get("phone") or "").strip() or None,
                             email=str(row.get("email") or "").strip() or None,
                             category=classify_name(investigator_name),
-                            source="cde_trials",
+                            source="cde_trial",
                             third_party_id=registration_number,
                             country=str(row.get("country_or_region") or "").strip() or None,
                             province=str(row.get("province") or "").strip() or None,
