@@ -1,13 +1,14 @@
-"""打开 CDE 上市后变更公示页面，填写分页并监听接口响应。
+"""打开 CDE 上市后变更公示页面，逐条打开详情页抓取字段并与列表数据合并打印。
 
 使用 common.browser_sync 公共模块，打开页面后填写分页页码 10，
-点击确定并监听 getPostMarketList 响应。
+点击确定并监听 getPostMarketList 响应，遍历 records 根据 acceptidCODE
+打开详情页抓取详细信息，合并后逐行打印。
 URL: https://www.cde.org.cn/main/xxgk/listpage/b40868b5e21c038a6aa8b4319d21b07d
 """
 
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from playwright.sync_api import Locator, Page, sync_playwright
 
@@ -37,7 +38,7 @@ def fill_page_input(content: Locator, value: str = "10") -> None:
     input_el.fill(value)
     print(f"  已填写页码输入框: {value}")
 
-
+ 
 def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
     """点击分页确定按钮，监听 getPostMarketList 响应并返回 JSON。
 
@@ -58,6 +59,160 @@ def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_T
     data = response.json()
     print(f"  分页接口 HTTP 状态: {response.status}")
     return data
+
+
+def _cell_text_after(row: Locator, label: str) -> str:
+    """在表格行中查找 label 文字后面的 <td> 内容。
+
+    Args:
+        row: 表格行定位器。
+        label: 标签文字（如 ``"受理号:"``）。
+
+    Returns:
+        label 后面紧邻的 td 文本，未找到返回空字符串。
+    """
+    c = row.locator("td").count()
+    for i in range(c):
+        td = row.locator("td").nth(i)
+        if td.inner_text().strip() == label and i + 1 < c:
+            return row.locator("td").nth(i + 1).inner_text().strip()
+    return ""
+
+
+def scrape_postmarket_detail(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, str]:
+    """打开上市药品详情页后抓取字段。
+
+    Args:
+        page: 已加载详情页的 Playwright Page 对象。
+        timeout_ms: 等待超时毫秒数。
+
+    Returns:
+        包含受理号、药品名称、药品类型、注册分类、承办日期、公示日期、企业名称、附件的字典。
+    """
+    page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
+    table = page.locator("table.detail_table")
+    table.wait_for(state="attached", timeout=15000)
+
+    # 通过 id 精确获取
+    drug_name = ""
+    try:
+        drug_name = table.locator("#drgnamecn").inner_text().strip()
+    except Exception:
+        pass
+
+    gsdate = ""
+    try:
+        gsdate = table.locator("#gsdate").inner_text().strip()
+    except Exception:
+        pass
+
+    # 逐行遍历提取 label: value 对
+    accept_id = ""
+    drug_type = ""
+    reg_class = ""
+    accept_date = ""
+    company_name = ""
+
+    rows = table.locator("tr")
+    row_count = rows.count()
+    for ri in range(row_count):
+        row = rows.nth(ri)
+        tds = row.locator("td")
+        td_count = tds.count()
+        i = 0
+        while i < td_count - 1:
+            label = tds.nth(i).inner_text().strip()
+            val = tds.nth(i + 1).inner_text().strip()
+            if label == "受理号:":
+                accept_id = val
+            elif label == "药品类型:":
+                drug_type = val
+            elif label == "注册分类:":
+                reg_class = val
+            elif label == "承办日期:":
+                accept_date = val
+            elif label == "企业名称:":
+                company_name = val
+            i += 2
+
+    # 附件列表
+    attachments: List[str] = []
+    attachment_links = table.locator("a.textLink")
+    a_count = attachment_links.count()
+    for ai in range(a_count):
+        text = attachment_links.nth(ai).inner_text().strip()
+        if text:
+            attachments.append(text)
+
+    return {
+        "accept_id": accept_id,
+        "drug_name": drug_name,
+        "drug_type": drug_type,
+        "reg_class": reg_class,
+        "accept_date": accept_date,
+        "gsdate": gsdate,
+        "company_name": company_name,
+        "attachments": "\n    ".join(attachments) if attachments else "无",
+    }
+
+
+def open_detail_and_merge(
+    context,
+    record: Dict[str, Any],
+    idx: int,
+    total: int,
+    timeout_ms: int = PAGE_TIMEOUT_MS,
+) -> Dict[str, Any]:
+    """打开详情页新标签，抓取字段并与列表 record 合并。
+
+    Args:
+        context: Playwright BrowserContext。
+        record: 列表接口返回的某条 record。
+        idx: 当前序号（1 起始）。
+        total: 总条数。
+        timeout_ms: 等待超时毫秒数。
+
+    Returns:
+        合并后的完整字典。
+    """
+    accept_id_code = record.get("acceptidCODE", "")
+    detail_url = f"https://www.cde.org.cn/main/xxgk/postmarketpage?acceptidCODE={accept_id_code}"
+    print(f"\n  [{idx}/{total}] 正在打开详情: {detail_url}")
+
+    detail_page = context.new_page()
+    try:
+        detail_page.goto(detail_url, timeout=timeout_ms)
+        detail = scrape_postmarket_detail(detail_page, timeout_ms)
+    finally:
+        detail_page.close()
+
+    return {**record, **detail}
+
+
+def print_merged_record(record: Dict[str, Any], idx: int) -> None:
+    """逐字段打印合并后的 record。
+
+    Args:
+        record: 合并后的完整数据字典。
+        idx: 序号。
+    """
+    fields = [
+        ("受理号", "accept_id"),
+        ("药品名称", "drug_name"),
+        ("药品类型", "drug_type"),
+        ("注册分类", "reg_class"),
+        ("承办日期", "accept_date"),
+        ("公示日期", "gsdate"),
+        ("企业名称", "company_name"),
+    ]
+    missing = []
+    for cn_name, key in fields:
+        val = record.get(key, "")
+        if not val and key in ("accept_id", "drug_name"):
+            val = f'<{key} 缺失>'
+        print(f"  {cn_name}: {val}")
+    att = record.get("attachments", "无")
+    print(f"  相关附件: {att}")
 
 
 def main() -> None:
@@ -125,6 +280,21 @@ def main() -> None:
         pages = int(inner.get("pages", 0) or 0)
         total = int(inner.get("total", 0) or 0)
         print(f"  响应 records 条数: {len(records)}, 总页数 pages: {pages}, 总条数 total: {total}")
+
+        print("-" * 60)
+        print("  开始逐条打开详情页并合并字段...")
+        merged_records: List[Dict[str, Any]] = []
+        for i, record in enumerate(records, 1):
+            try:
+                merged = open_detail_and_merge(context, record, i, len(records))
+                merged_records.append(merged)
+                print_merged_record(merged, i)
+            except Exception as exc:
+                print(f"  [{i}/{len(records)}] 详情页抓取失败: {exc}")
+                merged_records.append(record)
+
+        print("-" * 60)
+        print(f"  共处理 {len(merged_records)} 条记录")
 
         print("-" * 60)
         print("  按 Enter 关闭浏览器...")

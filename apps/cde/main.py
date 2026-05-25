@@ -12,6 +12,7 @@ from common.log import get_logger_from_config, load_log_config
 from databse.base import create_tables, init_db
 from workers import (
     AcceptReviewWorker,
+    AcceptTimelineWorker,
     AcceptWorker,
     BreakthroughWorker,
     ChemicalDrugWorker,
@@ -46,6 +47,7 @@ _WORKER_CLASSES = [
     MaterialPackageWorker,
     ChemicalDrugWorker,
     ConditionalWorker,
+    AcceptTimelineWorker,
 ]
 
 

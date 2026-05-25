@@ -28,6 +28,7 @@ from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS
+from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
 from databse.repositories.cde_market_drug import CDEMarketDrugRepository
 
@@ -157,6 +158,82 @@ class MarketWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _enrich_records_with_details(
+        context,
+        records: List[Dict[str, Any]],
+        thread_id: int,
+        timeout_ms: int,
+        logger: logging.Logger,
+    ) -> List[Dict[str, Any]]:
+        """逐条打开详情页，抓取字段并与列表 record 合并。
+
+        根据 ``acceptidCODE`` 拼装详情页 URL，在 context 中打开新标签，
+        调用 ``scrape_postmarket_detail_fields`` 获取药品名称、药品类型、
+        注册分类、承办日期、公示日期、企业名称、附件等字段，合并到 record 中。
+
+        Args:
+            context: Playwright BrowserContext。
+            records: 列表接口返回的 record 列表。
+            thread_id: 线程编号。
+            timeout_ms: 等待超时毫秒数。
+            logger: 日志器。
+
+        Returns:
+            合并详情后富化的 record 列表。
+        """
+        enriched: List[Dict[str, Any]] = []
+        max_detail_retries = 5
+        for i, record in enumerate(records, 1):
+            accept_id_code = str(record.get("acceptidCODE", "") or "").strip()
+            if not accept_id_code:
+                enriched.append(record)
+                continue
+            detail_url = postmarket_detail_url(accept_id_code)
+            merged = None
+            for attempt in range(1, max_detail_retries + 1):
+                detail_page = context.new_page()
+                try:
+                    detail_page.goto(detail_url, timeout=timeout_ms)
+                    detail = scrape_postmarket_detail_fields(
+                        detail_page,
+                        timeout_ms=timeout_ms,
+                        logger=logger,
+                    )
+                    merged = dict(record)
+                    for key in (
+                        "accept_id",
+                        "drgnamecn",
+                        "drugtype",
+                        "registerkind",
+                        "createddate",
+                        "public_notice_date",
+                        "companys",
+                        "attachment",
+                    ):
+                        val = detail.get(key)
+                        if val:
+                            merged[key] = val
+                    merged["is_downloaded"] = 1
+                    break
+                except Exception as exc:
+                    logger.warning(
+                        "  线程 %d 第 %d 条详情页失败 acceptidCODE=%s (重试 %d/%d): %s",
+                        thread_id,
+                        i,
+                        accept_id_code,
+                        attempt,
+                        max_detail_retries,
+                        exc,
+                    )
+                finally:
+                    detail_page.close()
+            if merged is not None:
+                enriched.append(merged)
+            else:
+                enriched.append(record)
+        return enriched
+
+    @staticmethod
     def _process_page_range(
         start_page: int,
         end_page: int,
@@ -180,10 +257,12 @@ class MarketWorker(BaseWorker):
         Returns:
             ``{"inserted": n, "skipped": n, "error": n, "detail_ok": n, "detail_error": n}``。
         """
+        # 第一阶段：下载本线程分片的待下载详情页（提前补全字段）
         detail_ok, detail_err = MarketWorker._download_pending_details(cfg, thread_id, logger)
 
         timeout_ms = getattr(cfg, "page_timeout", 600000)
         max_restarts = max(1, cfg.max_browser_restarts)
+        # 从列表页 URL 解析出页面容器 DOM id（如 "cdeContent"），后续定位元素依赖此 id
         content_id = content_id_from_url(target_url)
         if not content_id:
             logger.warning("  线程 %d: 无法解析 content_id", thread_id)
@@ -193,16 +272,29 @@ class MarketWorker(BaseWorker):
         if page_count <= 0:
             return {"inserted": 0, "skipped": 0, "error": 0, "detail_ok": detail_ok, "detail_error": detail_err}
 
+        pbar = create_tqdm(
+            total=page_count,
+            desc=f"线程{thread_id} [页{start_page}-{end_page})",
+            unit="页",
+            position=thread_id - 1,
+            leave=False,
+        )
+
         inserted, skipped, err = 0, 0, 0
+        # current_page 指向当前待抓取的页码，成功一页后 +1；失败时保持不变以便重试
         current_page = start_page
         restart_count = 0
+        # browser/context/page 延迟初始化，浏览器崩溃后置 None 触发下轮重启
         browser, context, page = None, None, None
 
         try:
+            # 第二阶段：分页抓取列表数据，从 start_page 逐页拉到 end_page
             with sync_playwright() as playwright:
                 while current_page < end_page:
+                    # this_page：本轮尝试的页码快照，失败时下轮仍用同一个值重试
                     this_page = current_page
                     try:
+                        # 浏览器未启动时（首轮或崩溃重启后）创建新浏览器实例
                         if browser is None:
                             browser, context, page = restart_browser(
                                 playwright,
@@ -210,6 +302,7 @@ class MarketWorker(BaseWorker):
                                 target_url,
                                 timeout_ms=timeout_ms,
                             )
+                            # 等待列表容器挂载后，设置每页显示 50 条
                             content = page.locator(f"#{content_id}")
                             content.wait_for(state="attached", timeout=10000)
                             set_market_laypage_limits_per_page(
@@ -226,6 +319,7 @@ class MarketWorker(BaseWorker):
                             )
 
                         assert page is not None
+                        # 在分页输入框填入目标页码 → 点击跳转 → 解析 API 返回的 JSON
                         content = page.locator(f"#{content_id}")
                         fill_market_page_input(content, str(this_page), logger=logger)
                         data = click_market_laypage_confirm(
@@ -234,13 +328,20 @@ class MarketWorker(BaseWorker):
                             timeout_ms=timeout_ms,
                             logger=logger,
                         )
+                        # 从响应中提取 record 列表
                         records = _records_from_post_market_response(data)
-                        inc, skp = MarketWorker._upsert_list_batch(cfg, records, logger)
+                        # 逐条打开详情页抓取字段，与列表数据合并后再写入数据库
+                        enriched_records = MarketWorker._enrich_records_with_details(
+                            context, records, thread_id, timeout_ms, logger
+                        )
+                        inc, skp = MarketWorker._upsert_list_batch(cfg, enriched_records, logger)
                         inserted += inc
                         skipped += skp
+                        pbar.update(1)
                         current_page = this_page + 1
 
                     except Exception as exc:
+                        # 单页异常不回退页码，关闭浏览器后重新启动再重试当前页
                         current_page = this_page
                         logger.error(
                             "  线程 %d 第 %d 页异常: %s (重启 %d/%d)",
@@ -265,6 +366,7 @@ class MarketWorker(BaseWorker):
             err = 1
             close_browser(browser, context)
 
+        pbar.close()
         return {
             "inserted": inserted,
             "skipped": skipped,

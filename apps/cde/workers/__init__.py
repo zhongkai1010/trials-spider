@@ -26,6 +26,7 @@ _WORKER_DIRS = {
     "material_package": "14_material_package",
     "chemical_drug": "15_chemical_drug",
     "conditional": "16_conditional",
+    "accept_timeline": "17_accept_timeline",
 }
 
 _WORKER_CLASSES = {
@@ -45,6 +46,7 @@ _WORKER_CLASSES = {
     "material_package": "MaterialPackageWorker",
     "chemical_drug": "ChemicalDrugWorker",
     "conditional": "ConditionalWorker",
+    "accept_timeline": "AcceptTimelineWorker",
 }
 
 
@@ -73,6 +75,7 @@ MaterialCertificateWorker = _get_worker("material_certificate")
 MaterialPackageWorker = _get_worker("material_package")
 ChemicalDrugWorker = _get_worker("chemical_drug")
 ConditionalWorker = _get_worker("conditional")
+AcceptTimelineWorker = _get_worker("accept_timeline")
 
 __all__ = [
     "AcceptWorker",
@@ -91,4 +94,5 @@ __all__ = [
     "MaterialPackageWorker",
     "ChemicalDrugWorker",
     "ConditionalWorker",
+    "AcceptTimelineWorker",
 ]
