@@ -8,6 +8,7 @@ import logging
 from configparser import ConfigParser
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Generator, Optional
 
@@ -119,8 +120,10 @@ def _add_handlers_from_config(
         if log_dir_str:
             try:
                 log_dir = Path(log_dir_str)
-                log_dir.mkdir(parents=True, exist_ok=True)
-                log_file = log_dir / log_filename
+                date_subdir = datetime.now().strftime("%Y%m%d")
+                log_dir_date = log_dir / date_subdir
+                log_dir_date.mkdir(parents=True, exist_ok=True)
+                log_file = log_dir_date / log_filename
                 file_mode = "a" if config.append_mode else "w"
                 file_handler = logging.FileHandler(log_file, mode=file_mode, encoding=encoding)
                 file_handler.setLevel(level)
