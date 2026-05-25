@@ -1,6 +1,6 @@
 # 项目代码生成/修改约束（trials-spider）
 
-详细规范见 `.cursor/skills/`：`spider-trials-workers-structure`、`spider-trials-sqlite`、`spider-trials-python-code-style`、`spider-trials-logging`。
+详细规范见 `.cursor/skills/`：`trials-spider--workers-structure`、`trials-spider--sqlite`、`trials-spider--python-code-style`、`trials-spider--logging`。
 
 ## 1. 基础代码风格
 
@@ -62,7 +62,7 @@
 - 跨库/外部库路径：`with session_scope(db_path) as session:`（自动 commit/rollback）。
 
 ### 3.3 MCP SQLite（调试优先）
-- Cursor/Agent 中查表结构、临时查询/改数、验证 DDL → 优先 MCP（`.cursor/mcp.json` 中 `mcp-sqlite-spider-cde`、`mcp-sqlite-spider-ctr`、`mcp-sqlite-spider-cfdi`、`mcp-sqlite-spider-trials` 等）：`list_tables`、`describe_table`、`read_query`、`write_query`、`create_table`。
+- Cursor/Agent 中查表结构、临时查询/改数、验证 DDL → 优先 MCP（`.cursor/mcp.json` 中 `mcp-sqlite-spider-cde`、`mcp-sqlite-spider-ctr`、`mcp-sqlite-spider-cfdi`、`mcp-sqlite-trials-spider-` 等）：`list_tables`、`describe_table`、`read_query`、`write_query`、`create_table`。
 - 仅 MCP 不可用或必须与业务同进程时，在 Python 中用 Repository。
 
 ### 3.4 Model 与 Repository
