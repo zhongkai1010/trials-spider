@@ -39,25 +39,25 @@ from .cde_trial_institution import CDETrialInstitutionRepository
 from .cde_trial_investigator import CDETrialInvestigatorRepository
 from .cde_trial_sponsor import CDETrialSponsorRepository
 from .cde_trial_statistic import CDETrialStatisticRepository
-from .cfdi_inspections import CFDIInspectionsRepository
-from .cfdi_institution_changes import CFDIInstitutionChangesRepository
-from .cfdi_institutions import CFDIInstitutionsRepository
-from .cfdi_investigators import CFDIInvestigatorsRepository
-from .ctr_trials import CTRTrialsRepository
-from .ctr_trials_change_details import CTRTrialsChangeDetailsRepository
-from .ctr_trials_changes import CTRTrialsChangesRepository
-from .ctr_trials_details import CTRTrialsDetailsRepository
-from .ctr_trials_institutions import CTRTrialsInstitutionsRepository
-from .ctr_trials_investigators import CTRTrialsInvestigatorsRepository
+from .cfdi_inspection import CFDIInspectionRepository
+from .cfdi_institution_change import CFDIInstitutionChangeRepository
+from .cfdi_institution import CFDIInstitutionRepository
+from .cfdi_investigator import CFDIInvestigatorRepository
+from .ctr_trial import CTRTrialRepository
+from .ctr_trial_change_detail import CTRTrialChangeDetailRepository
+from .ctr_trial_change import CTRTrialChangeRepository
+from .ctr_trial_detail import CTRTrialDetailRepository
+from .ctr_trial_institution import CTRTrialInstitutionRepository
+from .ctr_trial_investigator import CTRTrialInvestigatorRepository
 from .region_country_code import RegionCountryCodeRepository
 from .region_dmfw_mca import RegionDmfwMcaRepository
 from .region_standard_flat import RegionStandardFlatRepository
 from .region_xzqh_mca import RegionXzqhMcaRepository
-from .trials_institution_names import TrialsInstitutionNamesRepository
+from .trials_institution_name import TrialsInstitutionNameRepository
 from .trials_institution_similarity import TrialsInstitutionSimilarityRepository
-from .trials_investigator_names import TrialsInvestigatorNamesRepository
-from .trials_standard_institutions import TrialsStandardInstitutionsRepository
-from .trials_standard_investigators import TrialsStandardInvestigatorsRepository
+from .trials_investigator_name import TrialsInvestigatorNameRepository
+from .trials_standard_institution import TrialsStandardInstitutionRepository
+from .trials_standard_investigator import TrialsStandardInvestigatorRepository
 
 __all__ = [
     "BaseRepository",
@@ -85,23 +85,23 @@ __all__ = [
     "CDETrialInvestigatorRepository",
     "CDETrialSponsorRepository",
     "CDETrialStatisticRepository",
-    "CFDIInspectionsRepository",
-    "CFDIInstitutionChangesRepository",
-    "CFDIInstitutionsRepository",
-    "CFDIInvestigatorsRepository",
-    "CTRTrialsRepository",
-    "CTRTrialsChangeDetailsRepository",
-    "CTRTrialsChangesRepository",
-    "CTRTrialsDetailsRepository",
-    "CTRTrialsInstitutionsRepository",
-    "CTRTrialsInvestigatorsRepository",
+    "CFDIInspectionRepository",
+    "CFDIInstitutionChangeRepository",
+    "CFDIInstitutionRepository",
+    "CFDIInvestigatorRepository",
+    "CTRTrialRepository",
+    "CTRTrialChangeDetailRepository",
+    "CTRTrialChangeRepository",
+    "CTRTrialDetailRepository",
+    "CTRTrialInstitutionRepository",
+    "CTRTrialInvestigatorRepository",
     "RegionCountryCodeRepository",
     "RegionDmfwMcaRepository",
     "RegionStandardFlatRepository",
     "RegionXzqhMcaRepository",
-    "TrialsInstitutionNamesRepository",
+    "TrialsInstitutionNameRepository",
     "TrialsInstitutionSimilarityRepository",
-    "TrialsInvestigatorNamesRepository",
-    "TrialsStandardInstitutionsRepository",
-    "TrialsStandardInvestigatorsRepository",
+    "TrialsInvestigatorNameRepository",
+    "TrialsStandardInstitutionRepository",
+    "TrialsStandardInvestigatorRepository",
 ]

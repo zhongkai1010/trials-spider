@@ -21,7 +21,7 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.file import get_file_content
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from databse.repositories.cfdi_institution import CFDIInstitutionRepository
 from utils.page import parse_from_html
 
 _ALLOWED_FIELDS = [
@@ -54,7 +54,7 @@ class ParserConfig(DatabaseConfig):
 
 
 class ParserWorker(BaseWorker):
-    """CFDI 数据解析 Worker：多线程解析 HTML 并更新 cfdi_institutions."""
+    """CFDI 数据解析 Worker：多线程解析 HTML 并更新 cfdi_institution."""
 
     SECTION: ClassVar[str] = "parser"
 
@@ -112,7 +112,7 @@ class ParserWorker(BaseWorker):
         with self.step(2, "检查是否可执行（is_update=1 且 is_deleted=0 的数量须为 0）"):
             try:
                 with session_scope(cfg.database_path) as session:
-                    pending_count = CFDIInstitutionsRepository(session).count_not_updated_not_deleted()
+                    pending_count = CFDIInstitutionRepository(session).count_not_updated_not_deleted()
             except Exception as exc:
                 raise DatabaseError(
                     "查询待更新机构数量失败",
@@ -121,7 +121,7 @@ class ParserWorker(BaseWorker):
                 ) from exc
             if pending_count > 0:
                 self.logger.info(
-                    "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
+                    "  cfdi_institution 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
                     pending_count,
                 )
                 return self.make_result(0, 0, 1, 0)
@@ -194,7 +194,7 @@ class ParserWorker(BaseWorker):
     def _process_single_institution(
         registration_number: str,
         html_dir: Path,
-        repo: CFDIInstitutionsRepository,
+        repo: CFDIInstitutionRepository,
         logger: logging.Logger,
     ) -> Tuple[bool, bool]:
         """处理单个机构：读取 HTML、解析并更新数据库.
@@ -264,7 +264,7 @@ class ParserWorker(BaseWorker):
         )
         try:
             with session_scope(cfg.database_path) as session:
-                repo = CFDIInstitutionsRepository(session)
+                repo = CFDIInstitutionRepository(session)
                 for reg_no in slice_regs:
                     try:
                         success, skipped = ParserWorker._process_single_institution(

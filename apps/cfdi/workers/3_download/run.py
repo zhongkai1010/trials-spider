@@ -12,7 +12,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from databse.repositories.cfdi_institution import CFDIInstitutionRepository
 from utils.request import download_and_save_page
 
 
@@ -146,7 +146,7 @@ class DownloadWorker(BaseWorker):
         try:
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                total_count = CFDIInstitutionsRepository(session).get_undownloaded_count_drug()
+                total_count = CFDIInstitutionRepository(session).get_undownloaded_count_drug()
         except Exception as exc:
             raise DatabaseError("查询药物未下载记录数失败", cause=exc) from exc
 
@@ -176,7 +176,7 @@ class DownloadWorker(BaseWorker):
         try:
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                total_count = CFDIInstitutionsRepository(session).get_undownloaded_count_medical_device()
+                total_count = CFDIInstitutionRepository(session).get_undownloaded_count_medical_device()
         except Exception as exc:
             raise DatabaseError("查询医疗器械未下载记录数失败", cause=exc) from exc
 
@@ -256,7 +256,7 @@ class DownloadWorker(BaseWorker):
         try:
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                repo = CFDIInstitutionsRepository(session)
+                repo = CFDIInstitutionRepository(session)
                 if category == "drug":
                     institutions_list = repo.get_undownloaded_data_drug(limit=limit, offset=start_index)
                 else:

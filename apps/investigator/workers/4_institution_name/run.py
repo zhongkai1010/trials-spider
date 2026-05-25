@@ -11,8 +11,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
-from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 
 
 @dataclass
@@ -55,7 +55,7 @@ class InstitutionNameWorker(BaseWorker):
         )
 
     def _execute_steps(self) -> Dict[str, Any]:
-        """按步骤统计、分片并多线程同步 trials_investigator_names 机构字段。
+        """按步骤统计、分片并多线程同步 trials_investigator_name 机构字段。
 
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
@@ -67,11 +67,11 @@ class InstitutionNameWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计待处理记录总数
-        with self.step(2, "统计 trials_investigator_names 总数"):
+        with self.step(2, "统计 trials_investigator_name 总数"):
             try:
                 init_db(db_path=database_path)
                 with get_session_local()() as session:
-                    names_total = TrialsInvestigatorNamesRepository(session).count_all_names()
+                    names_total = TrialsInvestigatorNameRepository(session).count_all_names()
             except Exception as exc:
                 raise DatabaseError(
                     "统计研究者名称记录总数失败",
@@ -91,7 +91,7 @@ class InstitutionNameWorker(BaseWorker):
         # endregion
 
         # region 步骤4: 多线程按区间同步机构规范化字段
-        with self.step(4, "多线程按任务范围处理 trials_investigator_names"):
+        with self.step(4, "多线程按任务范围处理 trials_investigator_name"):
             results = self._run_thread_fetch(cfg, task_ranges)
         # endregion
 
@@ -144,7 +144,7 @@ class InstitutionNameWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "机构名称规范化",
     ) -> Dict[str, int]:
-        """处理 trials_investigator_names 指定 id 区间并同步机构规范化字段。
+        """处理 trials_investigator_name 指定 id 区间并同步机构规范化字段。
 
         Args:
             start_idx: 任务区间内最小行下标（含）。
@@ -170,8 +170,8 @@ class InstitutionNameWorker(BaseWorker):
         # endregion
         try:
             with session_scope(cfg.database_path) as session:
-                names_repo = TrialsInvestigatorNamesRepository(session)
-                inst_repo = TrialsInstitutionNamesRepository(session)
+                names_repo = TrialsInvestigatorNameRepository(session)
+                inst_repo = TrialsInstitutionNameRepository(session)
                 # region 2. 按区间拉取研究者名称记录
                 rows = names_repo.fetch_range(offset=start_idx, limit=limit)
                 # endregion

@@ -1,8 +1,8 @@
-"""cfdi_inspections -- Repository
+"""cfdi_inspection -- Repository
 
-监督检查信息按 (registration_number, inspection_date, inspection_category) 唯一 upsert
+CFDI 监督检查表 CRUD, 查询
 
-迁移自 ``apps/cfdi/database/cfdi_inspections.py``
+迁移自 ``apps/cfdi/database/cfdi_inspection.py``
 
 """
 
@@ -12,7 +12,7 @@ from databse.models import CFDIInspection, CFDIInstitution
 from databse.repositories.base import BaseRepository
 
 
-class CFDIInspectionsRepository(BaseRepository[CFDIInspection]):
+class CFDIInspectionRepository(BaseRepository[CFDIInspection]):
     model = CFDIInspection
 
     def list_by_registration_number(self, reg: str) -> List[CFDIInspection]:

@@ -3,7 +3,7 @@
 步骤2: 读取下载目录 html 文件
 步骤3: 划分任务范围（无文件时仅重置 is_parsed）
 步骤4: 多线程执行归档
-步骤5: 重置 ctr_trials_details.is_parsed
+步骤5: 重置 ctr_trial_detail.is_parsed
 步骤6: 汇总结果
 """
 
@@ -23,7 +23,7 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationEr
 from common.file import get_html_files
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
+from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
 
 
 @dataclass
@@ -125,7 +125,7 @@ class ArchiveWorker(BaseWorker):
         # endregion
         if not raw_files:
             # region 步骤3: 无文件时仅重置 is_parsed
-            with self.step(3, "重置 ctr_trials_details.is_parsed", end_division=False):
+            with self.step(3, "重置 ctr_trial_detail.is_parsed", end_division=False):
                 rows_updated = self._reset_all_is_parsed(cfg)
                 self.logger.info("  已更新 is_parsed=0 的记录数: %d", rows_updated)
             # endregion
@@ -143,8 +143,8 @@ class ArchiveWorker(BaseWorker):
             results = self._run_thread_fetch(cfg, task_ranges, file_list)
         # endregion
 
-        # region 步骤5: 重置 ctr_trials_details.is_parsed
-        with self.step(5, "重置 ctr_trials_details.is_parsed"):
+        # region 步骤5: 重置 ctr_trial_detail.is_parsed
+        with self.step(5, "重置 ctr_trial_detail.is_parsed"):
             rows_updated = self._reset_all_is_parsed(cfg)
             self.logger.info("  已更新 is_parsed=0 的记录数: %d", rows_updated)
         # endregion
@@ -160,7 +160,7 @@ class ArchiveWorker(BaseWorker):
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
     def _reset_all_is_parsed(self, cfg: ArchiveConfig) -> int:
-        """将全部 ctr_trials_details.is_parsed 置 0。
+        """将全部 ctr_trial_detail.is_parsed 置 0。
         Args:
             cfg: 含 database_path 的配置。
         Returns:
@@ -170,7 +170,7 @@ class ArchiveWorker(BaseWorker):
         """
         try:
             with session_scope(cfg.database_path) as session:
-                return CTRTrialsDetailsRepository(session).reset_all_is_parsed()
+                return CTRTrialDetailRepository(session).reset_all_is_parsed()
         except Exception as exc:
             raise DatabaseError(
                 "重置 is_parsed 失败",

@@ -30,7 +30,7 @@ def main() -> None:
         cur.execute(
             """
             SELECT address
-            FROM trials_institution_names
+            FROM trials_institution_name
             WHERE address IS NOT NULL
               AND TRIM(address) != ''
               AND is_manual = 0

@@ -14,7 +14,7 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.file import get_html_files
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
+from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
 from utils.parser_details import parse_from_html
 
 
@@ -32,7 +32,7 @@ class ParserConfig(DatabaseConfig):
 
 
 class ParserWorker(BaseWorker):
-    """ChiCTR 详情页解析 Worker：多线程解析 HTML 写入 ctr_trials_details。"""
+    """ChiCTR 详情页解析 Worker：多线程解析 HTML 写入 ctr_trial_detail。"""
 
     SECTION: ClassVar[str] = "parser"
 
@@ -197,7 +197,7 @@ class ParserWorker(BaseWorker):
             # region 2. 逐文件解析并 insert_or_replace
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                details_repo = CTRTrialsDetailsRepository(session)
+                details_repo = CTRTrialDetailRepository(session)
                 for i in range(start_index, end_clamped + 1):
                     if i >= len(file_list):
                         break

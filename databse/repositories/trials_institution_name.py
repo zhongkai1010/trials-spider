@@ -1,9 +1,9 @@
-"""trials_institution_names -- Repository
+"""trials_institution_name -- Repository
 
 机构名称汇总表 CRUD,查询,统计与 upsert
 
-迁移自 ``apps/institution/database/trials_institution_names.py``
-及 ``apps/investigator/database/trials_institution_names.py``
+迁移自 ``apps/institution/database/trials_institution_name.py``
+及 ``apps/investigator/database/trials_institution_name.py``
 
 """
 
@@ -13,7 +13,7 @@ from databse.models import TrialInstitutionName
 from databse.repositories.base import BaseRepository
 
 
-class TrialsInstitutionNamesRepository(BaseRepository[TrialInstitutionName]):
+class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
     model = TrialInstitutionName
 
     def list_by_category(self, category: str, limit: int = -1) -> List[TrialInstitutionName]:

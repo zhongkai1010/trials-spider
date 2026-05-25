@@ -12,7 +12,7 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
 from databse.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
-from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from utils.name import classify_name
 
 
@@ -178,7 +178,7 @@ class CdeTrialWorker(BaseWorker):
 
             # region 3. 清洗字段并 upsert 到研究者名称表
             with session_scope(cfg.database_path) as write_session:
-                names_repo = TrialsInvestigatorNamesRepository(write_session)
+                names_repo = TrialsInvestigatorNameRepository(write_session)
                 for row in rows:
                     registration_number = str(row.get("registration_number") or "").strip()
                     institution_name = str(row.get("institution_name") or "").strip()

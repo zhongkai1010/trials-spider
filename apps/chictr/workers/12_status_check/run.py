@@ -22,7 +22,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.ctr_trials import CTRTrialsRepository
+from databse.repositories.ctr_trial import CTRTrialRepository
 
 DELETE_STATUS_EXISTS = 1
 DELETE_STATUS_NOT_FOUND = 2
@@ -110,7 +110,7 @@ class StatusCheckWorker(BaseWorker):
         with self.step(2, "统计 delete_status=0 条数"):
             try:
                 with session_scope(cfg.database_path) as session:
-                    total_count = CTRTrialsRepository(session).count_delete_status_zero()
+                    total_count = CTRTrialRepository(session).count_delete_status_zero()
             except Exception as exc:
                 raise DatabaseError(
                     "统计待检查试验失败",
@@ -217,7 +217,7 @@ class StatusCheckWorker(BaseWorker):
         try:
             # region 1. 查询 delete_status=0 的试验并初始化进度条
             with session_scope(cfg.database_path) as session:
-                trials_repo = CTRTrialsRepository(session)
+                trials_repo = CTRTrialRepository(session)
                 rows = trials_repo.get_unchecked_delete_status(limit=limit, offset=start_index)
                 if not rows:
                     return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}

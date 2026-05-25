@@ -12,8 +12,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
-from databse.repositories.ctr_trials_ethics import CTRTrialsEthicsRepository
+from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from databse.repositories.ctr_trial_ethic import CTRTrialEthicRepository
 
 
 @dataclass
@@ -66,7 +66,7 @@ class EthicsWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    total_count = CTRTrialsDetailsRepository(session).count_parsed()
+                    total_count = CTRTrialDetailRepository(session).count_parsed()
             except Exception as exc:
                 raise DatabaseError("查询已解析详情总数失败", cause=exc) from exc
 
@@ -125,9 +125,9 @@ class EthicsWorker(BaseWorker):
         try:
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                rows = CTRTrialsDetailsRepository(session).fetch_parsed_ethics_range(limit, offset)
+                rows = CTRTrialDetailRepository(session).fetch_parsed_ethics_range(limit, offset)
         except Exception as exc:
-            logger.warning("  线程 %d 查询 ctr_trials_details 失败: %s", thread_id, exc)
+            logger.warning("  线程 %d 查询 ctr_trial_detail 失败: %s", thread_id, exc)
             return {"inserted": 0, "skipped": 0, "error": 1}
 
         pbar = create_tqdm(
@@ -139,7 +139,7 @@ class EthicsWorker(BaseWorker):
 
         try:
             with get_session_local()() as write_session:
-                ethic_repo = CTRTrialsEthicsRepository(write_session)
+                ethic_repo = CTRTrialEthicRepository(write_session)
                 for row in rows:
                     (
                         registration_number,

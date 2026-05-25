@@ -1,4 +1,4 @@
-"""ctr_trials_diseases -- Repository
+"""ctr_trial_disease -- Repository
 
 ChiCTR 目标疾病表插入按 (registration_number, target_disease) 唯一
 """
@@ -7,7 +7,7 @@ from databse.models import CTRTrialDisease
 from databse.repositories.base import BaseRepository
 
 
-class CTRTrialsDiseasesRepository(BaseRepository[CTRTrialDisease]):
+class CTRTrialDiseaseRepository(BaseRepository[CTRTrialDisease]):
     model = CTRTrialDisease
 
     def insert(

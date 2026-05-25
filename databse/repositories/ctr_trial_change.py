@@ -1,4 +1,4 @@
-"""ctr_trials_changes -- Repository
+"""ctr_trial_change -- Repository
 
 ChiCTR 历史版本记录表 CRUD用于 change_scraper,change_download 等 worker
 
@@ -12,7 +12,7 @@ from databse.models import CTRTrialChange
 from databse.repositories.base import BaseRepository
 
 
-class CTRTrialsChangesRepository(BaseRepository[CTRTrialChange]):
+class CTRTrialChangeRepository(BaseRepository[CTRTrialChange]):
     model = CTRTrialChange
 
     def list_by_registration_number(self, reg: str) -> List[CTRTrialChange]:

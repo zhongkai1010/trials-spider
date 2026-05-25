@@ -1,8 +1,8 @@
-"""cfdi_institution_changes -- Repository
+"""cfdi_institution_change -- Repository
 
-变更记录按 (registration_number, source_time, compare_time) upsert
+CFDI 机构变更记录表 CRUD, 查询
 
-迁移自 ``apps/cfdi/database/cfdi_institution_changes.py``
+迁移自 ``apps/cfdi/database/cfdi_institution_change.py``
 
 """
 
@@ -12,7 +12,7 @@ from databse.models import CFDIInstitutionChange
 from databse.repositories.base import BaseRepository
 
 
-class CFDIInstitutionChangesRepository(BaseRepository[CFDIInstitutionChange]):
+class CFDIInstitutionChangeRepository(BaseRepository[CFDIInstitutionChange]):
     model = CFDIInstitutionChange
 
     def exists_by_keys(self, reg: str, source_time: str, compare_time: str) -> bool:

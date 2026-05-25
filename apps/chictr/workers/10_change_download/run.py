@@ -26,7 +26,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.ctr_trials_changes import CTRTrialsChangesRepository
+from databse.repositories.ctr_trial_change import CTRTrialChangeRepository
 
 
 @dataclass
@@ -117,7 +117,7 @@ class ChangeDownloadWorker(BaseWorker):
         with self.step(2, "统计未下载历史版本条数"):
             try:
                 with session_scope(cfg.database_path) as session:
-                    changes_repo = CTRTrialsChangesRepository(session)
+                    changes_repo = CTRTrialChangeRepository(session)
                     total_count = changes_repo.count(
                         is_download=0,
                     )
@@ -226,7 +226,7 @@ class ChangeDownloadWorker(BaseWorker):
         try:
             # region 2. 查询未下载记录并初始化进度条
             with session_scope(cfg.database_path) as session:
-                changes_repo = CTRTrialsChangesRepository(session)
+                changes_repo = CTRTrialChangeRepository(session)
                 rows = changes_repo.get_undownloaded(limit=limit, offset=start_index)
                 if not rows:
                     return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}

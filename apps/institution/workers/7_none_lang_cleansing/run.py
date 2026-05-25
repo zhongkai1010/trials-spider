@@ -12,7 +12,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
+from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from utils.name_none_lang import clean_none_lang_name
 
 _CATEGORY = "none_lang"
@@ -65,11 +65,11 @@ class NoneLangCleansingWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "获取 trials_institution_names 中 category=none_lang 的记录总数"):
+        with self.step(2, "获取 trials_institution_name 中 category=none_lang 的记录总数"):
             try:
                 init_db(db_path=database_path)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNamesRepository(session).count_candidates(
+                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(
                         category=_CATEGORY, is_manual=0
                     )
             except Exception as exc:
@@ -179,7 +179,7 @@ class NoneLangCleansingWorker(BaseWorker):
         # region 2. 拉取候选记录并逐条清洗
         try:
             with session_scope(cfg.database_path) as session:
-                repo = TrialsInstitutionNamesRepository(session)
+                repo = TrialsInstitutionNameRepository(session)
                 rows = repo.fetch_candidates_range(start_idx, total, category=_CATEGORY, is_manual=0)
                 for row in rows:
                     try:

@@ -10,7 +10,7 @@ from databse.base import BaseModel
 class TrialInvestigatorName(BaseModel):
     """研究者名称汇总表"""
 
-    __tablename__ = "trials_investigator_names"
+    __tablename__ = "trials_investigator_name"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, nullable=False, comment="研究者姓名")
@@ -44,7 +44,7 @@ class TrialInvestigatorName(BaseModel):
 class TrialStandardInvestigator(BaseModel):
     """标准研究者表"""
 
-    __tablename__ = "trials_standard_investigators"
+    __tablename__ = "trials_standard_investigator"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, nullable=False, comment="研究者姓名")

@@ -25,7 +25,7 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS, ValidationError
 from common.file import get_html_files
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.ctr_trials_change_details import CTRTrialsChangeDetailsRepository
+from databse.repositories.ctr_trial_change_detail import CTRTrialChangeDetailRepository
 
 
 @dataclass
@@ -42,7 +42,7 @@ class ChangeParserConfig(DatabaseConfig):
 
 
 class ChangeParserWorker(BaseWorker):
-    """历史版本详情解析 Worker：解析 html 写入 ctr_trials_change_details 并归档文件。"""
+    """历史版本详情解析 Worker：解析 html 写入 ctr_trial_change_detail 并归档文件。"""
 
     SECTION: ClassVar[str] = "change_parser"
 
@@ -275,10 +275,10 @@ class ChangeParserWorker(BaseWorker):
         )
         # endregion
 
-        # region 2. 逐文件读取、解析并 upsert 到 ctr_trials_change_details
+        # region 2. 逐文件读取、解析并 upsert 到 ctr_trial_change_detail
         try:
             with session_scope(cfg.database_path) as session:
-                details_repo = CTRTrialsChangeDetailsRepository(session)
+                details_repo = CTRTrialChangeDetailRepository(session)
                 for i in range(start_index, end_clamped + 1):
                     total_processed += 1
                     file_path = file_list[i]

@@ -14,9 +14,9 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
+from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from databse.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
-from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
+from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 from utils.similarity import (
     DEFAULT_NUMERIC_TOKEN_MARKERS,
     apply_cn_similarity_adjustments,
@@ -119,7 +119,7 @@ class CnSimilarityWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    standard_pairs = TrialsStandardInstitutionsRepository(session).fetch_all_names_with_region_and_id()
+                    standard_pairs = TrialsStandardInstitutionRepository(session).fetch_all_names_with_region_and_id()
             except Exception as exc:
                 raise DatabaseError(
                     "预加载标准机构名称失败",
@@ -150,7 +150,7 @@ class CnSimilarityWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNamesRepository(session).count_candidates(
+                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(
                         category="cn_pure", is_manual=0
                     )
             except Exception as exc:
@@ -286,7 +286,7 @@ class CnSimilarityWorker(BaseWorker):
         # region 2. 拉取候选记录并计算相似度批量写入
         try:
             with session_scope(cfg.database_path) as session:
-                names_repo = TrialsInstitutionNamesRepository(session)
+                names_repo = TrialsInstitutionNameRepository(session)
                 similarity_repo = TrialsInstitutionSimilarityRepository(session)
                 rows = names_repo.fetch_candidates_range(start_idx, total, category="cn_pure", is_manual=0)
 

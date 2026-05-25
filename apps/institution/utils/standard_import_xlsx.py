@@ -22,7 +22,7 @@ def _read_standard_institutions_by_province_xlsx(
     *,
     logger: Optional[logging.Logger] = None,
 ) -> list[dict[str, Any]]:
-    """从 `trials_standard_institutions_by_province.xlsx` 读取所有行。
+    """从 `trials_standard_institution_by_province.xlsx` 读取所有行。
 
     约定列顺序（与导出脚本一致）：
     - A: id（编号）

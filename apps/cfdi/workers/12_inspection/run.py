@@ -18,7 +18,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cfdi_inspections import CFDIInspectionsRepository
+from databse.repositories.cfdi_inspection import CFDIInspectionRepository
 
 
 @dataclass
@@ -32,7 +32,7 @@ class InspectionConfig(DatabaseConfig):
 
 
 class InspectionWorker(BaseWorker):
-    """监督检查数据同步 Worker：从机构 JSON 同步到 cfdi_inspections。"""
+    """监督检查数据同步 Worker：从机构 JSON 同步到 cfdi_inspection。"""
 
     SECTION: ClassVar[str] = "inspection"
 
@@ -101,7 +101,7 @@ class InspectionWorker(BaseWorker):
         """
         try:
             with session_scope(cfg.database_path) as session:
-                return CFDIInspectionsRepository(session).list_institutions_with_inspections()
+                return CFDIInspectionRepository(session).list_institutions_with_inspections()
         except Exception as exc:
             raise DatabaseError(
                 "读取监督检查数据失败",
@@ -154,7 +154,7 @@ class InspectionWorker(BaseWorker):
         )
         try:
             with session_scope(cfg.database_path) as session:
-                repo = CFDIInspectionsRepository(session)
+                repo = CFDIInspectionRepository(session)
                 for registration_number, institution_name, json_data in slice_rows:
                     institution_name = (institution_name or "").strip()
                     try:

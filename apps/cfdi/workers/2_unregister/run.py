@@ -11,7 +11,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.http import post_request
 from databse.base import get_session_local, init_db
-from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from databse.repositories.cfdi_institution import CFDIInstitutionRepository
 
 
 @dataclass
@@ -246,7 +246,7 @@ class UnregisterWorker(BaseWorker):
         try:
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                repo = CFDIInstitutionsRepository(session)
+                repo = CFDIInstitutionRepository(session)
                 db_list = repo.get_all_registration_numbers()
                 to_mark = [r for r in db_list if r not in api_registration_numbers]
                 if not to_mark:

@@ -1,4 +1,4 @@
-"""ctr_trials_details -- Repository
+"""ctr_trial_detail -- Repository
 
 ChiCTR 临床试验详情表 CRUD,解析状态管理,分页查询
 
@@ -11,7 +11,7 @@ from typing import List, Optional, Tuple
 from databse.models import CTRTrialDetail
 from databse.repositories.base import BaseRepository
 
-# 与 ctr_trials_details 业务字段一致(不含 is_parsed)
+# 与 ctr_trial_detail 业务字段一致(不含 is_parsed)
 _CTR_TRIALS_DETAILS_FIELDS: List[str] = [
     "last_refreshed_date",
     "registration_date",
@@ -113,7 +113,7 @@ _CTR_TRIALS_DETAILS_FIELDS: List[str] = [
 ]
 
 
-class CTRTrialsDetailsRepository(BaseRepository[CTRTrialDetail]):
+class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
     model = CTRTrialDetail
 
     def exists_by_registration_number(self, reg: str) -> bool:

@@ -12,7 +12,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from utils.name import (
     collapse_whitespace,
     fullwidth_to_halfwidth,
@@ -104,10 +104,10 @@ class CnPureCleansingWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计 cn_pure 记录总数
-        with self.step(2, f"查询 trials_investigator_names（category = {_CATEGORY_CN_PURE}）"):
+        with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_CN_PURE}）"):
             try:
                 with session_scope(database_path) as session:
-                    total_rows = TrialsInvestigatorNamesRepository(session).count_by_category(
+                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(
                         category=_CATEGORY_CN_PURE
                     )
             except Exception as exc:
@@ -125,7 +125,7 @@ class CnPureCleansingWorker(BaseWorker):
         # region 步骤3: 多线程规范化 clean_name 并写库
         with self.step(3, "读取数据并多线程规范化+写库 clean_name"):
             with session_scope(database_path) as session:
-                rows = TrialsInvestigatorNamesRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
+                rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
             task_ranges = self.split_task_ranges(len(rows or []), cfg.thread_count)
             results = self._run_thread_on_rows(
                 cfg,
@@ -152,7 +152,7 @@ class CnPureCleansingWorker(BaseWorker):
             for pass_idx, spec in enumerate(CN_PURE_CLEAN_NAME_SPLIT_SPECS, start=1):
                 self.logger.info("  子轮次 %d/%d: %s", pass_idx, split_pass_total, spec.log_label)
                 with session_scope(database_path) as session:
-                    rows_split = TrialsInvestigatorNamesRepository(session).fetch_all_by_category(
+                    rows_split = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
                         category=_CATEGORY_CN_PURE
                     )
                 ranges_split = self.split_task_ranges(len(rows_split or []), cfg.thread_count)
@@ -174,7 +174,7 @@ class CnPureCleansingWorker(BaseWorker):
         # region 步骤5: 清除 clean_name 杂符号并写库
         with self.step(5, "清除 clean_name 杂符号并写库（问号、冒号、引号、带圈数字等）"):
             with session_scope(database_path) as session:
-                rows_step5 = TrialsInvestigatorNamesRepository(session).fetch_all_by_category(
+                rows_step5 = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
                     category=_CATEGORY_CN_PURE
                 )
             ranges_step5 = self.split_task_ranges(len(rows_step5 or []), cfg.thread_count)
@@ -319,7 +319,7 @@ class CnPureCleansingWorker(BaseWorker):
         try:
             # region 2. 逐条规范化 clean_name 并写库
             with session_scope(cfg.database_path) as session:
-                repo = TrialsInvestigatorNamesRepository(session)
+                repo = TrialsInvestigatorNameRepository(session)
                 for idx in range(safe_start, safe_end + 1):
                     item = dict(rows[idx])
                     try:
@@ -422,7 +422,7 @@ class CnPureCleansingWorker(BaseWorker):
         try:
             # region 2. 逐条清除杂符号并写库
             with session_scope(cfg.database_path) as session:
-                repo = TrialsInvestigatorNamesRepository(session)
+                repo = TrialsInvestigatorNameRepository(session)
                 for idx in range(safe_start, safe_end + 1):
                     item = dict(rows[idx])
                     try:
@@ -532,7 +532,7 @@ class CnPureCleansingWorker(BaseWorker):
         try:
             # region 2. 逐条按分隔符拆分、upsert 分段并删除原记录
             with session_scope(cfg.database_path) as session:
-                repo = TrialsInvestigatorNamesRepository(session)
+                repo = TrialsInvestigatorNameRepository(session)
                 for idx in range(safe_start, safe_end + 1):
                     row = dict(rows[idx])
                     try:

@@ -1,8 +1,8 @@
-"""trials_standard_investigators -- Repository
+"""trials_standard_investigator -- Repository
 
 标准研究者表 CRUD,查询,机构名称同步
 
-迁移自 ``apps/investigator/database/trials_standard_investigators.py``
+迁移自 ``apps/investigator/database/trials_standard_investigator.py``
 
 """
 
@@ -12,7 +12,7 @@ from databse.models import TrialStandardInvestigator
 from databse.repositories.base import BaseRepository
 
 
-class TrialsStandardInvestigatorsRepository(BaseRepository[TrialStandardInvestigator]):
+class TrialsStandardInvestigatorRepository(BaseRepository[TrialStandardInvestigator]):
     model = TrialStandardInvestigator
 
     def get_by_name(self, name: str) -> Optional[TrialStandardInvestigator]:

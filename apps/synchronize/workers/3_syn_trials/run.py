@@ -40,11 +40,11 @@ class SynTrialsWorker(BaseWorker):
     SECTION: ClassVar[str] = "syn_trials"
 
     _TABLES: ClassVar[List[TABLE_NAME]] = [
-        ("步骤2", "trials_standard_institutions", "trials_standard_institution"),
-        ("步骤3", "trials_institution_names", "trials_institution_name"),
+        ("步骤2", "trials_standard_institution", "trials_standard_institution"),
+        ("步骤3", "trials_institution_name", "trials_institution_name"),
         ("步骤4", "trials_institution_similarity", "trials_institution_similarity"),
-        ("步骤5", "trials_standard_investigators", "trials_standard_investigator"),
-        ("步骤6", "trials_investigator_names", "trials_investigator_name"),
+        ("步骤5", "trials_standard_investigator", "trials_standard_investigator"),
+        ("步骤6", "trials_investigator_name", "trials_investigator_name"),
     ]
 
     def load_config(self) -> Any:

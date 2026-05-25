@@ -1,4 +1,4 @@
-"""ctr_trials -- Repository
+"""ctr_trial -- Repository
 
 ChiCTR 临床试验主表 CRUD,状态管理,下载/更新/删除状态控制.
 
@@ -16,7 +16,7 @@ from databse.models import CTRTrial
 from databse.repositories.base import BaseRepository
 
 
-class CTRTrialsRepository(BaseRepository[CTRTrial]):
+class CTRTrialRepository(BaseRepository[CTRTrial]):
     model = CTRTrial
 
     def exists_by_registration_number(self, reg: str) -> bool:

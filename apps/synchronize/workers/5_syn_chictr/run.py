@@ -43,12 +43,12 @@ class SynChictrWorker(BaseWorker):
     SECTION: ClassVar[str] = "syn_chictr"
 
     _TABLES: ClassVar[List[TABLE_NAME]] = [
-        ("步骤2", "ctr_trials", "ctr_trial"),
-        ("步骤3", "ctr_trials_details", "ctr_trial_detail"),
-        ("步骤4", "ctr_trials_institutions", "ctr_trial_institution"),
-        ("步骤5", "ctr_trials_investigators", "ctr_trial_investigator"),
-        ("步骤6", "ctr_trials_change_details", "ctr_trial_change_detail"),
-        ("步骤7", "ctr_trials_changes", "ctr_trial_change"),
+        ("步骤2", "ctr_trial", "ctr_trial"),
+        ("步骤3", "ctr_trial_detail", "ctr_trial_detail"),
+        ("步骤4", "ctr_trial_institution", "ctr_trial_institution"),
+        ("步骤5", "ctr_trial_investigator", "ctr_trial_investigator"),
+        ("步骤6", "ctr_trial_change_detail", "ctr_trial_change_detail"),
+        ("步骤7", "ctr_trial_change", "ctr_trial_change"),
     ]
 
     def load_config(self) -> Any:

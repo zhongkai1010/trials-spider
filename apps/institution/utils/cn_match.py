@@ -4,11 +4,11 @@ from typing import Dict, Literal, Mapping, Tuple
 
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
-from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
+from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
 
 
 def apply_standard_match(
-    repo: TrialsInstitutionNamesRepository,
+    repo: TrialsInstitutionNameRepository,
     record_id: int,
     standard_row: Dict[str, object] | None,
 ) -> bool:
@@ -37,7 +37,7 @@ def apply_standard_match(
 
 
 def _try_hierarchy_region(
-    repo: TrialsInstitutionNamesRepository,
+    repo: TrialsInstitutionNameRepository,
     record_id: int,
     row: Mapping[str, object],
     standard_region_json: RegionJson,
@@ -67,7 +67,7 @@ def _try_hierarchy_region(
 
 
 def region_fallback_stats(
-    repo: TrialsInstitutionNamesRepository,
+    repo: TrialsInstitutionNameRepository,
     record_id: int,
     row: Mapping[str, object],
     standard_region_json: RegionJson,

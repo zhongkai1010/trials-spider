@@ -19,8 +19,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
-from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
+from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 from utils.aliases import parse_aliases_json
 from utils.page_baidu_baike import get_matched_name_from_page
 
@@ -128,7 +128,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    grouped_rows = TrialsInstitutionNamesRepository(session).fetch_grouped_clean_names(
+                    grouped_rows = TrialsInstitutionNameRepository(session).fetch_grouped_clean_names(
                         category="cn_pure", is_manual=0
                     )
             except Exception as exc:
@@ -171,7 +171,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                 self.logger.info("  待处理更新项数量: %d", len(updates))
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    standard_repo = TrialsStandardInstitutionsRepository(session)
+                    standard_repo = TrialsStandardInstitutionRepository(session)
                     # region 逐条合并 old_clean_name 到标准机构 aliases
                     for item in updates:
                         standard_id_raw = item.get("standard_id")
@@ -235,7 +235,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    latest_standard_list = TrialsStandardInstitutionsRepository(session).fetch_all_for_cn_match()
+                    latest_standard_list = TrialsStandardInstitutionRepository(session).fetch_all_for_cn_match()
                 self.logger.info("  最新标准可匹配名称数: %d", len(latest_standard_list))
             except Exception as exc:
                 self.logger.error("  获取最新标准机构列表失败: %s", exc, exc_info=True)
@@ -253,7 +253,7 @@ class CnBaiduBaikeWorker(BaseWorker):
 
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    names_repo = TrialsInstitutionNamesRepository(session)
+                    names_repo = TrialsInstitutionNameRepository(session)
                     # region 按分组 bulk_update 机构名称与地区字段
                     for row in grouped_rows:
                         old_clean_name = str(row.get("clean_name") or "").strip()
@@ -451,7 +451,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                 try:
                     context = create_browser_context(browser, cfg)
                     with session_scope(cfg.database_path) as session:
-                        standard_repo = TrialsStandardInstitutionsRepository(session)
+                        standard_repo = TrialsStandardInstitutionRepository(session)
                         slice_groups = list(groups[start_idx : end_idx + 1])
                         for row in slice_groups:
                             clean_name = str(row.get("clean_name") or "").strip()

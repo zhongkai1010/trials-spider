@@ -9,7 +9,7 @@ from common.base_worker import BaseWorker
 from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from databse.base import session_scope
-from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 
 _CATEGORY_NONE_LANG = "none_lang"
 _NA_VALUE = "N/A"
@@ -65,10 +65,10 @@ class NoneLangCleansingWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计 none_lang 记录总数
-        with self.step(2, f"查询 trials_investigator_names（category = {_CATEGORY_NONE_LANG}）"):
+        with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_NONE_LANG}）"):
             try:
                 with session_scope(database_path) as session:
-                    total_rows = TrialsInvestigatorNamesRepository(session).count_by_category(
+                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(
                         category=_CATEGORY_NONE_LANG
                     )
             except Exception as exc:
@@ -91,7 +91,7 @@ class NoneLangCleansingWorker(BaseWorker):
         with self.step(3, f"批量更新 clean_name 为 {_NA_VALUE}"):
             try:
                 with session_scope(database_path) as session:
-                    inserted = TrialsInvestigatorNamesRepository(session).update_clean_name_by_category(
+                    inserted = TrialsInvestigatorNameRepository(session).update_clean_name_by_category(
                         category=_CATEGORY_NONE_LANG,
                         clean_name=_NA_VALUE,
                     )

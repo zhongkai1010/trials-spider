@@ -12,7 +12,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
+from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from utils.name import classify_name, is_cn_and_parens_only
 
 
@@ -63,11 +63,11 @@ class ClassifyWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "获取 trials_institution_names 的记录总数"):
+        with self.step(2, "获取 trials_institution_name 的记录总数"):
             try:
                 init_db(db_path=database_path)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNamesRepository(session).count_all_names()
+                    total_rows = TrialsInstitutionNameRepository(session).count_all_names()
             except Exception as exc:
                 raise DatabaseError(
                     "查询机构名称记录总数失败",
@@ -175,7 +175,7 @@ class ClassifyWorker(BaseWorker):
         # region 2. 拉取记录并逐条分类写库
         try:
             with session_scope(cfg.database_path) as session:
-                repo = TrialsInstitutionNamesRepository(session)
+                repo = TrialsInstitutionNameRepository(session)
                 rows = repo.fetch_all_names_range(start_idx, total)
                 for row in rows:
                     try:

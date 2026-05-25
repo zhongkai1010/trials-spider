@@ -1,9 +1,9 @@
-"""trials_standard_institutions -- Repository
+"""trials_standard_institution -- Repository
 
 标准机构表 CRUD,alias 管理,平铺查询,去重合并
 
-迁移自 ``apps/institution/database/trials_standard_institutions.py``
-及 ``apps/investigator/database/trials_standard_institutions.py``
+迁移自 ``apps/institution/database/trials_standard_institution.py``
+及 ``apps/investigator/database/trials_standard_institution.py``
 
 """
 
@@ -14,7 +14,7 @@ from databse.models import TrialStandardInstitution
 from databse.repositories.base import BaseRepository
 
 
-class TrialsStandardInstitutionsRepository(BaseRepository[TrialStandardInstitution]):
+class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitution]):
     model = TrialStandardInstitution
 
     def get_by_name(self, name: str) -> Optional[TrialStandardInstitution]:

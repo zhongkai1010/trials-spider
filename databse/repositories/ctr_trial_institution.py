@@ -1,4 +1,4 @@
-"""ctr_trials_institutions -- Repository
+"""ctr_trial_institution -- Repository
 
 ChiCTR 参与机构表插入按 (registration_number, institution_name) 唯一
 
@@ -12,7 +12,7 @@ from databse.models import CTRTrialInstitution
 from databse.repositories.base import BaseRepository
 
 
-class CTRTrialsInstitutionsRepository(BaseRepository[CTRTrialInstitution]):
+class CTRTrialInstitutionRepository(BaseRepository[CTRTrialInstitution]):
     model = CTRTrialInstitution
 
     def list_by_registration_number(self, reg: str) -> List[CTRTrialInstitution]:
@@ -65,7 +65,7 @@ class CTRTrialsInstitutionsRepository(BaseRepository[CTRTrialInstitution]):
         return True
 
     def count_all(self) -> int:
-        """统计 ctr_trials_institutions 总记录数."""
+        """统计 ctr_trial_institution 总记录数."""
         return super().count_all()
 
     def fetch_range(self, offset: int, limit: int) -> List[Dict[str, Any]]:

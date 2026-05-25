@@ -11,8 +11,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.ctr_trials_institutions import CTRTrialsInstitutionsRepository
-from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
+from databse.repositories.ctr_trial_institution import CTRTrialInstitutionRepository
+from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from utils.name import classify_name, normalize_name
 
 
@@ -71,10 +71,10 @@ class CtrWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计待处理记录总数
-        with self.step(2, "获取 ctr_trials_details 中需要处理的记录总数"):
+        with self.step(2, "获取 ctr_trial_detail 中需要处理的记录总数"):
             try:
                 with session_scope(ctr_db_path) as session:
-                    total_rows = CTRTrialsInstitutionsRepository(session).count_all()
+                    total_rows = CTRTrialInstitutionRepository(session).count_all()
             except Exception as exc:
                 raise DatabaseError(
                     "查询 CTR 机构记录总数失败",
@@ -174,13 +174,13 @@ class CtrWorker(BaseWorker):
         try:
             # region 2. 从 CTR 库按区间拉取记录
             with session_scope(cfg.ctr_db_path) as read_session:
-                ctr_repo = CTRTrialsInstitutionsRepository(read_session)
+                ctr_repo = CTRTrialInstitutionRepository(read_session)
                 rows = ctr_repo.fetch_range(start_idx, total)
             # endregion
 
             # region 3. 清洗名称并 upsert 到机构名称表
             with session_scope(cfg.database_path) as write_session:
-                names_repo = TrialsInstitutionNamesRepository(write_session)
+                names_repo = TrialsInstitutionNameRepository(write_session)
                 for row in rows:
                     registration_number = row.get("registration_number") or ""
                     institution_name = row.get("institution_name") or ""
@@ -202,7 +202,7 @@ class CtrWorker(BaseWorker):
                         ok = names_repo.upsert(
                             name=institution_name,
                             clean_name=clean_name,
-                            source="ctr_trials",
+                            source="ctr_trial",
                             third_party_id=registration_number,
                             category=category,
                             country=row.get("country"),

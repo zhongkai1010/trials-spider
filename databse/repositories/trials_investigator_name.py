@@ -1,8 +1,8 @@
-"""trials_investigator_names -- Repository
+"""trials_investigator_name -- Repository
 
 研究者名称汇总表 CRUD,查询,统计与 upsert
 
-迁移自 ``apps/investigator/database/trials_investigator_names.py``
+迁移自 ``apps/investigator/database/trials_investigator_name.py``
 
 """
 
@@ -12,7 +12,7 @@ from databse.models import TrialInvestigatorName
 from databse.repositories.base import BaseRepository
 
 
-class TrialsInvestigatorNamesRepository(BaseRepository[TrialInvestigatorName]):
+class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
     model = TrialInvestigatorName
 
     def list_by_name(self, name: str, limit: int = 100) -> List[TrialInvestigatorName]:

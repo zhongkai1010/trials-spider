@@ -16,7 +16,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.ctr_trials import CTRTrialsRepository
+from databse.repositories.ctr_trial import CTRTrialRepository
 from utils.browser import build_proj_url, save_page_and_mark
 
 
@@ -96,7 +96,7 @@ class DownloadWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    total_count = CTRTrialsRepository(session).count_undownloaded()
+                    total_count = CTRTrialRepository(session).count_undownloaded()
             except Exception as exc:
                 raise DatabaseError("查询未下载记录数失败", cause=exc) from exc
 
@@ -191,7 +191,7 @@ class DownloadWorker(BaseWorker):
         try:
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                rows = CTRTrialsRepository(session).get_undownloaded_dicts(limit=limit, offset=start_index)
+                rows = CTRTrialRepository(session).get_undownloaded_dicts(limit=limit, offset=start_index)
         except Exception as exc:
             logger.error("  线程 %d 查询未下载记录失败: %s", thread_id, exc, exc_info=True)
             return {"inserted": 0, "skipped": 0, "error": 1}
@@ -285,7 +285,7 @@ class DownloadWorker(BaseWorker):
                             try:
                                 init_db(db_path=cfg.database_path)
                                 with get_session_local()() as session:
-                                    CTRTrialsRepository(session).batch_update_is_download_by_trial_id(
+                                    CTRTrialRepository(session).batch_update_is_download_by_trial_id(
                                         success_trial_ids,
                                         1,
                                     )

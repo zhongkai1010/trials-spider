@@ -1,4 +1,4 @@
-"""ctr_trials_change_details -- Repository
+"""ctr_trial_change_detail -- Repository
 
 ChiCTR 变更详情表按 (registration_number, last_refreshed_date) 唯一 upsert
 
@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from databse.models import CTRTrialChangeDetail
 from databse.repositories.base import BaseRepository
 
-# 与 ctr_trials_details 业务字段一致(无 is_parsed)
+# 与 ctr_trial_detail 业务字段一致(无 is_parsed)
 _CTR_TRIALS_CHANGE_DETAILS_FIELDS: List[str] = [
     "last_refreshed_date",
     "registration_date",
@@ -117,7 +117,7 @@ _CTR_TRIALS_CHANGE_DETAILS_FIELDS: List[str] = [
 _UNIQUE_KEYS = ["registration_number", "last_refreshed_date"]
 
 
-class CTRTrialsChangeDetailsRepository(BaseRepository[CTRTrialChangeDetail]):
+class CTRTrialChangeDetailRepository(BaseRepository[CTRTrialChangeDetail]):
     model = CTRTrialChangeDetail
 
     def list_by_registration_number(self, reg: str) -> List[CTRTrialChangeDetail]:

@@ -1,9 +1,8 @@
-"""cfdi_institutions -- Repository
+"""cfdi_institution -- Repository
 
-CFDI 机构表 CRUD,批量写入,地址信息查询,下载/更新状态管理
+CFDI 机构表 CRUD, 查询
 
-迁移自 ``apps/cfdi/database/cfdi_institutions.py``
-
+迁移自 ``apps/cfdi/database/cfdi_institution.py``
 """
 
 from typing import Any, Dict, List, Optional, Tuple
@@ -14,7 +13,7 @@ from databse.models import CFDIInstitution
 from databse.repositories.base import BaseRepository
 
 
-class CFDIInstitutionsRepository(BaseRepository[CFDIInstitution]):
+class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
     model = CFDIInstitution
 
     def get_by_registration_number(self, reg: str) -> Optional[CFDIInstitution]:

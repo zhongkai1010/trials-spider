@@ -12,8 +12,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
-from databse.repositories.ctr_trials_diseases import CTRTrialsDiseasesRepository
+from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from databse.repositories.ctr_trial_disease import CTRTrialDiseaseRepository
 
 
 @dataclass
@@ -66,7 +66,7 @@ class DiseaseWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    total_count = CTRTrialsDetailsRepository(session).count_parsed()
+                    total_count = CTRTrialDetailRepository(session).count_parsed()
             except Exception as exc:
                 raise DatabaseError("查询已解析详情总数失败", cause=exc) from exc
 
@@ -135,10 +135,10 @@ class DiseaseWorker(BaseWorker):
         try:
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                rows = CTRTrialsDetailsRepository(session).fetch_parsed_disease_range(limit, offset)
+                rows = CTRTrialDetailRepository(session).fetch_parsed_disease_range(limit, offset)
         except Exception as exc:
             logger.error(
-                "  线程 %d 查询 ctr_trials_details 失败（offset=%d, limit=%d）: %s",
+                "  线程 %d 查询 ctr_trial_detail 失败（offset=%d, limit=%d）: %s",
                 thread_id,
                 offset,
                 limit,
@@ -157,7 +157,7 @@ class DiseaseWorker(BaseWorker):
         logged_write_error = False
         try:
             with get_session_local()() as write_session:
-                disease_repo = CTRTrialsDiseasesRepository(write_session)
+                disease_repo = CTRTrialDiseaseRepository(write_session)
                 for row in rows:
                     (
                         registration_number,

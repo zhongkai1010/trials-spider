@@ -22,7 +22,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from databse.repositories.cfdi_institution import CFDIInstitutionRepository
 
 
 @dataclass
@@ -78,7 +78,7 @@ class ArchiveWorker(BaseWorker):
             unupdated_count = self._count_unupdated_not_deleted(cfg)
             if unupdated_count != 0:
                 self.logger.info(
-                    "  cfdi_institutions 中 is_update=0 且 is_deleted=0 的数量为 %d，不为 0，跳过本 worker",
+                    "  cfdi_institution 中 is_update=0 且 is_deleted=0 的数量为 %d，不为 0，跳过本 worker",
                     unupdated_count,
                 )
                 return self.make_result(0, 0, 1, 0)
@@ -106,7 +106,7 @@ class ArchiveWorker(BaseWorker):
         """统计未更新且未删除的机构数量。"""
         try:
             with session_scope(cfg.database_path) as session:
-                return CFDIInstitutionsRepository(session).count_unupdated_not_deleted()
+                return CFDIInstitutionRepository(session).count_unupdated_not_deleted()
         except Exception as exc:
             raise DatabaseError(
                 "查询机构更新状态失败",
@@ -118,7 +118,7 @@ class ArchiveWorker(BaseWorker):
         """重置全部未删除机构的 is_update 与 is_parsed。"""
         try:
             with session_scope(cfg.database_path) as session:
-                return CFDIInstitutionsRepository(session).reset_all_institutions_is_update()
+                return CFDIInstitutionRepository(session).reset_all_institutions_is_update()
         except Exception as exc:
             raise DatabaseError(
                 "重置机构状态失败",

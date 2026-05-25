@@ -43,10 +43,10 @@ class SynCFDIWorker(BaseWorker):
     SECTION: ClassVar[str] = "syn_cfdi"
 
     _TABLES: ClassVar[List[TABLE_NAME]] = [
-        ("步骤2", "cfdi_institutions", "cfdi_institution"),
-        ("步骤3", "cfdi_investigators", "cfdi_investigator"),
-        ("步骤4", "cfdi_inspections", "cfdi_inspection"),
-        ("步骤5", "cfdi_institution_changes", "cfdi_institution_change"),
+        ("步骤2", "cfdi_institution", "cfdi_institution"),
+        ("步骤3", "cfdi_investigator", "cfdi_investigator"),
+        ("步骤4", "cfdi_inspection", "cfdi_inspection"),
+        ("步骤5", "cfdi_institution_change", "cfdi_institution_change"),
     ]
 
     def load_config(self) -> Any:

@@ -11,7 +11,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.http import post_request
 from databse.base import get_session_local, init_db
-from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from databse.repositories.cfdi_institution import CFDIInstitutionRepository
 
 
 @dataclass
@@ -41,7 +41,7 @@ class ScraperConfig(DatabaseConfig):
 
 
 class ScraperWorker(BaseWorker):
-    """CFDI 数据抓取 Worker：从 API 采集药物与医疗器械机构备案并写入 cfdi_institutions。"""
+    """CFDI 数据抓取 Worker：从 API 采集药物与医疗器械机构备案并写入 cfdi_institution。"""
 
     SECTION: ClassVar[str] = "scraper"
 
@@ -205,7 +205,7 @@ class ScraperWorker(BaseWorker):
         label: str,
         logger: logging.Logger,
     ) -> tuple[int, int]:
-        """请求 API 并将返回列表写入 cfdi_institutions.
+        """请求 API 并将返回列表写入 cfdi_institution.
 
         Args:
             cfg: scraper 配置。
@@ -248,7 +248,7 @@ class ScraperWorker(BaseWorker):
         try:
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                repo = CFDIInstitutionsRepository(session)
+                repo = CFDIInstitutionRepository(session)
                 insert_count, skip_count = repo.batch_insert_from_api(data_list)
         except Exception as exc:
             raise DatabaseError(

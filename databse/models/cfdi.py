@@ -13,7 +13,7 @@ from databse.base import BaseModel
 class CFDIInstitution(BaseModel):
     """CFDI 机构表"""
 
-    __tablename__ = "cfdi_institutions"
+    __tablename__ = "cfdi_institution"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, unique=True, comment="登记号")
     institution_name = Column(String, comment="机构名称")
@@ -44,7 +44,7 @@ class CFDIInstitution(BaseModel):
 class CFDIInvestigator(BaseModel):
     """CFDI 研究者/注册专业明细表"""
 
-    __tablename__ = "cfdi_investigators"
+    __tablename__ = "cfdi_investigator"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, comment="机构名称")
@@ -60,7 +60,7 @@ class CFDIInvestigator(BaseModel):
 class CFDIInspection(BaseModel):
     """CFDI 监督检查信息表"""
 
-    __tablename__ = "cfdi_inspections"
+    __tablename__ = "cfdi_inspection"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, comment="机构名称")
@@ -76,7 +76,7 @@ class CFDIInspection(BaseModel):
 class CFDIInstitutionChange(BaseModel):
     """CFDI 机构变更记录表"""
 
-    __tablename__ = "cfdi_institution_changes"
+    __tablename__ = "cfdi_institution_change"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     original_path_file = Column(String, comment="原路径文件")

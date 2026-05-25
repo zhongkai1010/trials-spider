@@ -14,8 +14,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
-from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
+from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 from utils.cn_match import apply_standard_match, region_fallback_stats
 from utils.utils import build_standard_index_for_cn_match
 
@@ -91,7 +91,7 @@ class CnMatchWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    standard_list = TrialsStandardInstitutionsRepository(session).fetch_all_for_cn_match()
+                    standard_list = TrialsStandardInstitutionRepository(session).fetch_all_for_cn_match()
                 self.logger.info("  预加载标准机构可匹配名称数: %d", len(standard_list))
                 standard_index = build_standard_index_for_cn_match(standard_list)
                 del standard_list
@@ -120,7 +120,7 @@ class CnMatchWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNamesRepository(session).count_candidates(
+                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(
                         category="cn_pure", is_manual=0
                     )
             except Exception as exc:
@@ -240,7 +240,7 @@ class CnMatchWorker(BaseWorker):
         # region 2. 拉取候选记录并逐条匹配
         try:
             with session_scope(cfg.database_path) as session:
-                repo = TrialsInstitutionNamesRepository(session)
+                repo = TrialsInstitutionNameRepository(session)
                 rows = repo.fetch_candidates_range(start_idx, total, category="cn_pure", is_manual=0)
 
                 for row in rows:

@@ -12,8 +12,8 @@ from common.base_worker import BaseWorker
 from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, ValidationError
 from databse.base import get_session_local, init_db, session_scope
-from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
-from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
+from databse.repositories.cfdi_institution import CFDIInstitutionRepository
+from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 from utils.aliases import normalize_aliases
 from utils.name_cfdi import clean_name as clean_cfdi_name
 from utils.name_cfdi_aliases import split_name_to_aliases
@@ -91,7 +91,7 @@ class StandardWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 从 CFDI 库读取并解析 standard_rows
-        with self.step(2, "从 cfdi_institutions 读取并解析 standard_rows"):
+        with self.step(2, "从 cfdi_institution 读取并解析 standard_rows"):
             cfdi_rows, error_cfdi = StandardWorker._task_read_cfdi(cfg, self.logger)
             self.logger.info("  CFDI 扩展条目数: %d", len(cfdi_rows))
             if error_cfdi:
@@ -135,8 +135,8 @@ class StandardWorker(BaseWorker):
                 )
         # endregion
 
-        # region 步骤5: upsert 写入 trials_standard_institutions
-        with self.step(5, "写入 trials_standard_institutions（upsert + aliases 合并）"):
+        # region 步骤5: upsert 写入 trials_standard_institution
+        with self.step(5, "写入 trials_standard_institution（upsert + aliases 合并）"):
             inserted, updated, skipped, error, total_processed = StandardWorker._task_write_db(
                 cfg,
                 standard_rows,
@@ -175,7 +175,7 @@ class StandardWorker(BaseWorker):
         standard_config: StandardConfig,
         logger: logging.Logger,
     ) -> Tuple[List[dict], int]:
-        """从 cfdi_institutions 读取数据并输出 standard_rows 扩展条目列表。
+        """从 cfdi_institution 读取数据并输出 standard_rows 扩展条目列表。
 
         Args:
             standard_config: 含 cfdi_db_path 等路径的配置。
@@ -189,10 +189,10 @@ class StandardWorker(BaseWorker):
         error_cfdi = 0
 
         try:
-            # region 1. 全量查询 cfdi_institutions
+            # region 1. 全量查询 cfdi_institution
             with session_scope(standard_config.cfdi_db_path) as session:
-                rows = CFDIInstitutionsRepository(session).fetch_all()
-            logger.info("  cfdi_institutions 总记录数: %d", len(rows or []))
+                rows = CFDIInstitutionRepository(session).fetch_all()
+            logger.info("  cfdi_institution 总记录数: %d", len(rows or []))
             # endregion
 
             # region 2. 逐行解析别名并合并到 by_key
@@ -238,7 +238,7 @@ class StandardWorker(BaseWorker):
             # endregion
         except Exception as exc:
             error_cfdi += 1
-            logger.error("  查询 cfdi_institutions 全量失败: %s", exc, exc_info=True)
+            logger.error("  查询 cfdi_institution 全量失败: %s", exc, exc_info=True)
 
         logger.info(
             "  CFDI 合并统计（空 name/错误）: %d / %d",
@@ -311,7 +311,7 @@ class StandardWorker(BaseWorker):
         standard_rows: List[dict],
         logger: logging.Logger,
     ) -> Tuple[int, int, int, int, int]:
-        """按 standard_rows 聚合后写入 trials_standard_institutions。
+        """按 standard_rows 聚合后写入 trials_standard_institution。
 
         Args:
             standard_config: 含 database_path 的配置。
@@ -329,7 +329,7 @@ class StandardWorker(BaseWorker):
         grouped_by_clean: Dict[str, dict] = {}
         init_db(db_path=standard_config.database_path)
         with get_session_local()() as session:
-            standard_repo = TrialsStandardInstitutionsRepository(session)
+            standard_repo = TrialsStandardInstitutionRepository(session)
             # region 1. 按 clean_name 聚合 aliases 与地址字段
             for it in standard_rows:
                 if not isinstance(it, dict):

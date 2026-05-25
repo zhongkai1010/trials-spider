@@ -1,8 +1,8 @@
-"""cfdi_investigators -- Repository
+"""cfdi_investigator -- Repository
 
-研究者明细按 (registration_number, specialty_name, principal_investigator) 唯一 upsert
+CFDI 研究者表 CRUD, 查询
 
-迁移自 ``apps/cfdi/database/cfdi_investigators.py``
+迁移自 ``apps/cfdi/database/cfdi_investigator.py``
 
 """
 
@@ -12,7 +12,7 @@ from databse.models import CFDIInstitution, CFDIInvestigator
 from databse.repositories.base import BaseRepository
 
 
-class CFDIInvestigatorsRepository(BaseRepository[CFDIInvestigator]):
+class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
     model = CFDIInvestigator
 
     def list_by_registration_number(self, reg: str) -> List[CFDIInvestigator]:

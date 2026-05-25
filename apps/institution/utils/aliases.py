@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
+from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 
 
 def parse_aliases_json(raw: object) -> list[str]:
-    """解析 trials_standard_institutions.aliases 字段的 JSON（list[str]），失败返回空列表。"""
+    """解析 trials_standard_institution.aliases 字段的 JSON（list[str]），失败返回空列表。"""
     if raw is None or raw == "":
         return []
     s = str(raw).strip()
@@ -57,7 +57,7 @@ def build_standard_alias_index(rows: list[dict[str, Any]]) -> dict[str, dict[str
 
 
 def append_alias_to_standard(
-    repo: TrialsStandardInstitutionsRepository,
+    repo: TrialsStandardInstitutionRepository,
     *,
     standard_row: dict[str, Any],
     alias_to_append: str,

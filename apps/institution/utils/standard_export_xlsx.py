@@ -13,7 +13,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from databse.base import session_scope
-from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
+from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 
 
 def _normalize_sheet_title(raw_title: str, used_titles: set[str]) -> str:
@@ -43,7 +43,7 @@ def _normalize_sheet_title(raw_title: str, used_titles: set[str]) -> str:
 
 
 def _aliases_to_multiline_text(aliases_raw: Any) -> str:
-    """将 trials_standard_institutions.aliases(JSON 数组字符串)转换为多行文本。"""
+    """将 trials_standard_institution.aliases(JSON 数组字符串)转换为多行文本。"""
     if aliases_raw is None:
         return ""
     raw = str(aliases_raw).strip()
@@ -127,14 +127,14 @@ def export_standard_institutions_by_province_xlsx(
     database_path: str,
     output_path: Path,
 ) -> None:
-    """将 `trials_standard_institutions` 导出为“按 province 分 Sheet”的 xlsx。
+    """将 `trials_standard_institution` 导出为“按 province 分 Sheet”的 xlsx。
 
     Args:
         database_path: SQLite 数据库路径。
         output_path: 输出 xlsx 文件路径。
     """
     with session_scope(database_path) as session:
-        rows = TrialsStandardInstitutionsRepository(session).fetch_all()
+        rows = TrialsStandardInstitutionRepository(session).fetch_all()
     export_headers = [
         "编号",
         "机构名称",

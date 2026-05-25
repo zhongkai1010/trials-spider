@@ -12,8 +12,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
-from databse.repositories.trials_standard_investigators import TrialsStandardInvestigatorsRepository
+from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from databse.repositories.trials_standard_investigator import TrialsStandardInvestigatorRepository
 
 
 @dataclass
@@ -63,10 +63,10 @@ class CnMatchWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "读取 trials_standard_investigators 全量标准数据"):
+        with self.step(2, "读取 trials_standard_investigator 全量标准数据"):
             try:
                 with session_scope(database_path) as session:
-                    standard_rows = TrialsStandardInvestigatorsRepository(session).fetch_all_for_institution_name_sync()
+                    standard_rows = TrialsStandardInvestigatorRepository(session).fetch_all_for_institution_name_sync()
             except Exception as exc:
                 raise DatabaseError(
                     "读取标准研究者数据失败",
@@ -77,10 +77,10 @@ class CnMatchWorker(BaseWorker):
             self.logger.info("  标准研究者记录数: %d", len(standard_rows))
             self.logger.info("  匹配键对数: %d", len(pair_index))
 
-        with self.step(3, "查询 trials_investigator_names 待处理总数"):
+        with self.step(3, "查询 trials_investigator_name 待处理总数"):
             try:
                 with session_scope(database_path) as session:
-                    total_rows = TrialsInvestigatorNamesRepository(session).count_all_names()
+                    total_rows = TrialsInvestigatorNameRepository(session).count_all_names()
             except Exception as exc:
                 raise DatabaseError(
                     "查询研究者名称记录总数失败",
@@ -157,7 +157,7 @@ class CnMatchWorker(BaseWorker):
         """构建标准研究者匹配键集合 ``(clean_name, institution_clean_name)``。
 
         Args:
-            standard_rows: ``trials_standard_investigators`` 全量记录。
+            standard_rows: ``trials_standard_investigator`` 全量记录。
 
         Returns:
             去重后的二元键集合；任一字段为空则跳过该行。
@@ -216,7 +216,7 @@ class CnMatchWorker(BaseWorker):
         # region 2. 拉取记录并逐条匹配标准键
         try:
             with session_scope(cfg.database_path) as session:
-                repo = TrialsInvestigatorNamesRepository(session)
+                repo = TrialsInvestigatorNameRepository(session)
                 rows = repo.fetch_for_cn_match_range(offset=start_idx, limit=limit)
                 for row in rows or []:
                     try:

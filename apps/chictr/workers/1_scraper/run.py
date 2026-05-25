@@ -15,7 +15,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.ctr_trials import CTRTrialsRepository
+from databse.repositories.ctr_trial import CTRTrialRepository
 from utils.browser import LIST_BASE_URL, fetch_chictr_total_pages, get_table_rows_from_page
 
 BASE_URL = "https://www.chictr.org.cn/searchproj.html"
@@ -35,7 +35,7 @@ class ScraperConfig(BrowserConfig, DatabaseConfig):
 
 
 class ScraperWorker(BaseWorker):
-    """ChiCTR 列表抓取 Worker：顺序翻页解析表格并写入 ctr_trials。"""
+    """ChiCTR 列表抓取 Worker：顺序翻页解析表格并写入 ctr_trial。"""
 
     SECTION: ClassVar[str] = "scraper"
 
@@ -212,7 +212,7 @@ class ScraperWorker(BaseWorker):
         timeout_table_ms: int,
         logger: logging.Logger,
     ) -> Tuple[int, int, int, int]:
-        """处理单页列表：解析表格并按登记号写入或更新 ctr_trials。
+        """处理单页列表：解析表格并按登记号写入或更新 ctr_trial。
         Args:
             page: Playwright 当前页。
             page_num: 当前页码。
@@ -235,7 +235,7 @@ class ScraperWorker(BaseWorker):
         # region 2. 按登记号 insert 或 update
         init_db(db_path=cfg.database_path)
         with get_session_local()() as session:
-            repo = CTRTrialsRepository(session)
+            repo = CTRTrialRepository(session)
             for row in rows_data:
                 rn = (row.get("registration_number") or "").strip()
                 if not rn:

@@ -16,8 +16,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.ctr_trials_details import CTRTrialsDetailsRepository
-from databse.repositories.ctr_trials_investigators import CTRTrialsInvestigatorsRepository
+from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from databse.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
 
 DEFAULT_COUNTRY = "中国"
 
@@ -97,7 +97,7 @@ class InvestigatorWorker(BaseWorker):
             try:
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    total_count = CTRTrialsDetailsRepository(session).count_parsed()
+                    total_count = CTRTrialDetailRepository(session).count_parsed()
             except Exception as exc:
                 raise DatabaseError("查询已解析详情总数失败", cause=exc) from exc
 
@@ -186,7 +186,7 @@ class InvestigatorWorker(BaseWorker):
         region_data: RegionJson,
         logger: logging.Logger,
     ) -> Dict[str, int]:
-        """处理详情行闭区间 ``[start_index, end_index]``，写入 ctr_trials_investigators。
+        """处理详情行闭区间 ``[start_index, end_index]``，写入 ctr_trial_investigator。
         Args:
             start_index: 起始行索引（含），0-based。
             end_index: 结束行索引（含），闭区间。
@@ -210,12 +210,12 @@ class InvestigatorWorker(BaseWorker):
         try:
             init_db(db_path=cfg.database_path)
             with get_session_local()() as session:
-                rows = CTRTrialsDetailsRepository(session).fetch_parsed_investigator_range(
+                rows = CTRTrialDetailRepository(session).fetch_parsed_investigator_range(
                     limit,
                     offset,
                 )
         except Exception as exc:
-            logger.warning("  线程 %d 查询 ctr_trials_details 失败: %s", thread_id, exc)
+            logger.warning("  线程 %d 查询 ctr_trial_detail 失败: %s", thread_id, exc)
             return {"inserted": 0, "skipped": 0, "error": 1}
 
         # endregion
@@ -232,7 +232,7 @@ class InvestigatorWorker(BaseWorker):
         try:
             # region 3. 解析地址并写入研究者表
             with get_session_local()() as write_session:
-                inv_repo = CTRTrialsInvestigatorsRepository(write_session)
+                inv_repo = CTRTrialInvestigatorRepository(write_session)
                 for row in rows:
                     (
                         registration_number,

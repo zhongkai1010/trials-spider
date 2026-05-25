@@ -21,7 +21,7 @@ from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.file import get_file_content
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from databse.repositories.cfdi_institution import CFDIInstitutionRepository
 from utils.page import get_registration_number_from_html
 
 
@@ -87,7 +87,7 @@ class ErratumWorker(BaseWorker):
         with self.step(2, "检查是否可执行勘误（is_update=1 且 is_deleted=0 的数量须为 0）"):
             try:
                 with session_scope(cfg.database_path) as session:
-                    pending_count = CFDIInstitutionsRepository(session).count_not_updated_not_deleted()
+                    pending_count = CFDIInstitutionRepository(session).count_not_updated_not_deleted()
             except Exception as exc:
                 raise DatabaseError(
                     "查询待更新机构数量失败",
@@ -96,7 +96,7 @@ class ErratumWorker(BaseWorker):
                 ) from exc
             if pending_count > 0:
                 self.logger.info(
-                    "  cfdi_institutions 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
+                    "  cfdi_institution 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
                     pending_count,
                 )
                 return self.make_result(0, 0, 1, 0)

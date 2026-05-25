@@ -11,8 +11,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.ctr_trials_investigators import CTRTrialsInvestigatorsRepository
-from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from databse.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
+from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from utils.name import classify_name
 
 
@@ -72,10 +72,10 @@ class CtrWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计待处理记录总数
-        with self.step(2, "查询 ctr_trials_investigators 总数"):
+        with self.step(2, "查询 ctr_trial_investigator 总数"):
             try:
                 with session_scope(ctr_db_path) as session:
-                    total_rows = CTRTrialsInvestigatorsRepository(session).count_processable()
+                    total_rows = CTRTrialInvestigatorRepository(session).count_processable()
             except Exception as exc:
                 raise DatabaseError(
                     "查询 CTR 研究者记录总数失败",
@@ -175,12 +175,12 @@ class CtrWorker(BaseWorker):
         try:
             # region 2. 从 CTR 库按区间拉取可处理记录
             with session_scope(cfg.ctr_db_path) as read_session:
-                rows = CTRTrialsInvestigatorsRepository(read_session).fetch_processable_range(start_idx, total)
+                rows = CTRTrialInvestigatorRepository(read_session).fetch_processable_range(start_idx, total)
             # endregion
 
             # region 3. 清洗字段并 upsert 到研究者名称表
             with session_scope(cfg.database_path) as write_session:
-                names_repo = TrialsInvestigatorNamesRepository(write_session)
+                names_repo = TrialsInvestigatorNameRepository(write_session)
                 for row in rows or []:
                     try:
                         registration_number = str(row.get("registration_number") or "").strip()
@@ -204,7 +204,7 @@ class CtrWorker(BaseWorker):
                             email=str(row.get("email") or "").strip() or None,
                             specialty_name=None,
                             category=classify_name(investigator_name),
-                            source="ctr_trials",
+                            source="ctr_trial",
                             third_party_id=registration_number,
                             country=str(row.get("country") or "").strip() or None,
                             province=str(row.get("province") or "").strip() or None,

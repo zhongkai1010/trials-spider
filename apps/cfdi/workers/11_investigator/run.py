@@ -18,7 +18,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cfdi_investigators import CFDIInvestigatorsRepository
+from databse.repositories.cfdi_investigator import CFDIInvestigatorRepository
 
 
 @dataclass
@@ -32,7 +32,7 @@ class InvestigatorConfig(DatabaseConfig):
 
 
 class InvestigatorWorker(BaseWorker):
-    """研究者数据同步 Worker：从机构 JSON 同步到 cfdi_investigators。"""
+    """研究者数据同步 Worker：从机构 JSON 同步到 cfdi_investigator。"""
 
     SECTION: ClassVar[str] = "investigator"
 
@@ -101,7 +101,7 @@ class InvestigatorWorker(BaseWorker):
         """
         try:
             with session_scope(cfg.database_path) as session:
-                return CFDIInvestigatorsRepository(session).list_institutions_with_investigators()
+                return CFDIInvestigatorRepository(session).list_institutions_with_investigators()
         except Exception as exc:
             raise DatabaseError(
                 "读取研究者数据失败",
@@ -154,7 +154,7 @@ class InvestigatorWorker(BaseWorker):
         )
         try:
             with session_scope(cfg.database_path) as session:
-                repo = CFDIInvestigatorsRepository(session)
+                repo = CFDIInvestigatorRepository(session)
                 for registration_number, institution_name, json_data in slice_rows:
                     institution_name = (institution_name or "").strip()
                     try:

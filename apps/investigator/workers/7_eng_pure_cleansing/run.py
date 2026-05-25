@@ -9,7 +9,7 @@ from common.base_worker import BaseWorker
 from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from databse.base import session_scope
-from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 
 _CATEGORY_ENG_PURE = "eng_pure"
 
@@ -64,10 +64,10 @@ class EngPureCleansingWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计 eng_pure 记录总数
-        with self.step(2, f"查询 trials_investigator_names（category = {_CATEGORY_ENG_PURE}）"):
+        with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_ENG_PURE}）"):
             try:
                 with session_scope(database_path) as session:
-                    total_rows = TrialsInvestigatorNamesRepository(session).count_by_category(
+                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(
                         category=_CATEGORY_ENG_PURE
                     )
             except Exception as exc:

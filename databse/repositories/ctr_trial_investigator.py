@@ -1,4 +1,4 @@
-"""ctr_trials_investigators -- Repository
+"""ctr_trial_investigator -- Repository
 
 ChiCTR 研究者表插入按 (registration_number, institution_name, investigator_name) 唯一
 
@@ -14,7 +14,7 @@ from databse.models import CTRTrialInvestigator
 from databse.repositories.base import BaseRepository
 
 
-class CTRTrialsInvestigatorsRepository(BaseRepository[CTRTrialInvestigator]):
+class CTRTrialInvestigatorRepository(BaseRepository[CTRTrialInvestigator]):
     model = CTRTrialInvestigator
 
     def list_by_registration_number(self, reg: str) -> List[CTRTrialInvestigator]:

@@ -18,7 +18,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from databse.repositories.cfdi_institution import CFDIInstitutionRepository
 from utils.geocoder import call_geocoder_api, extract_address_components
 
 
@@ -96,7 +96,7 @@ class GeocoderWorker(BaseWorker):
         """
         try:
             with session_scope(cfg.database_path) as session:
-                return CFDIInstitutionsRepository(session).list_without_city_or_district()
+                return CFDIInstitutionRepository(session).list_without_city_or_district()
         except Exception as exc:
             raise DatabaseError(
                 "读取待地理编码记录失败",
@@ -131,7 +131,7 @@ class GeocoderWorker(BaseWorker):
             )
             try:
                 with session_scope(cfg.database_path) as session:
-                    repo = CFDIInstitutionsRepository(session)
+                    repo = CFDIInstitutionRepository(session)
                     for row in rows:
                         registration_number = row["registration_number"]
                         address = row.get("address") or ""
@@ -162,7 +162,7 @@ class GeocoderWorker(BaseWorker):
 
     @staticmethod
     def _geocode_single(
-        repo: CFDIInstitutionsRepository,
+        repo: CFDIInstitutionRepository,
         registration_number: str,
         address: str,
         logger: logging.Logger,

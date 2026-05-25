@@ -1,4 +1,4 @@
-"""ctr_trials_ethics -- Repository
+"""ctr_trial_ethic -- Repository
 
 ChiCTR 伦理委员会表插入按 (registration_number, ethic_committee_name) 唯一
 """
@@ -7,7 +7,7 @@ from databse.models import CTRTrialEthic
 from databse.repositories.base import BaseRepository
 
 
-class CTRTrialsEthicsRepository(BaseRepository[CTRTrialEthic]):
+class CTRTrialEthicRepository(BaseRepository[CTRTrialEthic]):
     model = CTRTrialEthic
 
     def insert(

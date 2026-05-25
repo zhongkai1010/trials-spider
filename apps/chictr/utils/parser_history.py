@@ -64,9 +64,9 @@ def _get_text_list_from_selector(tree: HTMLParser, selector: str) -> List[str]:
 
 
 def parse_history_detail_html(html: str) -> Dict[str, str]:
-    """解析历史版本详情页 HTML，提取字段并返回可写入 ctr_trials_change_details 的字典。
+    """解析历史版本详情页 HTML，提取字段并返回可写入 ctr_trial_change_detail 的字典。
 
-    键为表字段名（含 registration_number 及与 ctr_trials_details 相同的业务列），
+    键为表字段名（含 registration_number 及与 ctr_trial_detail 相同的业务列），
     值为字符串；未解析到的字段可不传或传空串。
 
     Args:

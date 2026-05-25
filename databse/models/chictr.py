@@ -14,7 +14,7 @@ from databse.types import FlexibleDate
 class CTRTrial(BaseModel):
     """ChiCTR 临床试验主表"""
 
-    __tablename__ = "ctr_trials"
+    __tablename__ = "ctr_trial"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     research_title = Column(String, comment="研究标题")
@@ -34,7 +34,7 @@ class CTRTrial(BaseModel):
 class CTRTrialEthic(BaseModel):
     """ChiCTR 伦理委员会表"""
 
-    __tablename__ = "ctr_trials_ethics"
+    __tablename__ = "ctr_trial_ethic"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     ethic_committee_name = Column(String, comment="伦理委员会名称(中文)")
@@ -58,7 +58,7 @@ class CTRTrialEthic(BaseModel):
 class CTRTrialDisease(BaseModel):
     """ChiCTR 目标疾病表"""
 
-    __tablename__ = "ctr_trials_diseases"
+    __tablename__ = "ctr_trial_disease"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     target_disease = Column(String, comment="目标疾病(中文)")
@@ -76,7 +76,7 @@ class CTRTrialDisease(BaseModel):
 class CTRTrialDetail(BaseModel):
     """ChiCTR 临床试验详情表"""
 
-    __tablename__ = "ctr_trials_details"
+    __tablename__ = "ctr_trial_detail"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     last_refreshed_date = Column(String, comment="最后刷新日期")
@@ -185,7 +185,7 @@ class CTRTrialDetail(BaseModel):
 class CTRTrialInstitution(BaseModel):
     """ChiCTR 参与机构表"""
 
-    __tablename__ = "ctr_trials_institutions"
+    __tablename__ = "ctr_trial_institution"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     institution_name = Column(String, nullable=False, comment="机构名称")
@@ -204,7 +204,7 @@ class CTRTrialInstitution(BaseModel):
 class CTRTrialInvestigator(BaseModel):
     """ChiCTR 研究者表"""
 
-    __tablename__ = "ctr_trials_investigators"
+    __tablename__ = "ctr_trial_investigator"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     institution_name = Column(String, comment="机构名称")
@@ -225,7 +225,7 @@ class CTRTrialInvestigator(BaseModel):
 class CTRTrialChangeDetail(BaseModel):
     """ChiCTR 变更详情表"""
 
-    __tablename__ = "ctr_trials_change_details"
+    __tablename__ = "ctr_trial_change_detail"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     last_refreshed_date = Column(String, comment="最后刷新日期")
@@ -333,7 +333,7 @@ class CTRTrialChangeDetail(BaseModel):
 class CTRTrialChange(BaseModel):
     """ChiCTR 版本变更表"""
 
-    __tablename__ = "ctr_trials_changes"
+    __tablename__ = "ctr_trial_change"
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     version_time = Column(String, comment="版本时间")

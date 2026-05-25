@@ -12,9 +12,9 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cfdi_investigators import CFDIInvestigatorsRepository
-from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
-from databse.repositories.trials_standard_investigators import TrialsStandardInvestigatorsRepository
+from databse.repositories.cfdi_investigator import CFDIInvestigatorRepository
+from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from databse.repositories.trials_standard_investigator import TrialsStandardInvestigatorRepository
 from utils.standard_institutions import find_sync_payload_for_institution_name
 
 
@@ -73,10 +73,10 @@ class StandardWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 查询标准机构基础数据
-        with self.step(2, "查询 trials_standard_institutions 基础数据"):
+        with self.step(2, "查询 trials_standard_institution 基础数据"):
             try:
                 with session_scope(cfg.database_path) as session:
-                    base_rows = TrialsStandardInstitutionsRepository(session).fetch_all()
+                    base_rows = TrialsStandardInstitutionRepository(session).fetch_all()
             except Exception as exc:
                 raise DatabaseError(
                     "查询标准机构基础数据失败",
@@ -90,7 +90,7 @@ class StandardWorker(BaseWorker):
         with self.step(3, "从配置获取 cfdi_db_path 并查询待处理总数"):
             try:
                 with session_scope(cfdi_db_path) as session:
-                    cfdi_repo = CFDIInvestigatorsRepository(session)
+                    cfdi_repo = CFDIInvestigatorRepository(session)
                     sample_rows = cfdi_repo.fetch_group_sample(limit=5)
                     total_groups = cfdi_repo.count_groups()
             except Exception as exc:
@@ -198,12 +198,12 @@ class StandardWorker(BaseWorker):
         try:
             # region 2. 从 CFDI 库按区间拉取分组记录
             with session_scope(cfg.cfdi_db_path) as read_session:
-                rows = CFDIInvestigatorsRepository(read_session).fetch_groups_range(start_idx, limit)
+                rows = CFDIInvestigatorRepository(read_session).fetch_groups_range(start_idx, limit)
             # endregion
 
             # region 3. 匹配标准机构并 upsert 标准研究者表
             with session_scope(cfg.database_path) as write_session:
-                investigators_repo = TrialsStandardInvestigatorsRepository(write_session)
+                investigators_repo = TrialsStandardInvestigatorRepository(write_session)
                 for row in rows or []:
                     institution_name = str(row.get("institution_name") or "").strip()
                     principal_investigator = str(row.get("principal_investigator") or "").strip()

@@ -11,8 +11,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import get_session_local, init_db
-from databse.repositories.trials_institution_names import TrialsInstitutionNamesRepository
-from databse.repositories.trials_standard_institutions import TrialsStandardInstitutionsRepository
+from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 from utils.aliases import append_alias_to_standard, build_standard_alias_index
 from utils.cn_api import call_cn_api, create_cn_api_client
 
@@ -88,8 +88,8 @@ class CnApiWorker(BaseWorker):
                 client = create_cn_api_client(api_key=api_key, api_url=api_url)
                 init_db(db_path=cfg.database_path)
                 with get_session_local()() as session:
-                    standard_repo = TrialsStandardInstitutionsRepository(session)
-                    names_repo = TrialsInstitutionNamesRepository(session)
+                    standard_repo = TrialsStandardInstitutionRepository(session)
+                    names_repo = TrialsInstitutionNameRepository(session)
                     rows = standard_repo.fetch_all()
                     standard_alias_index = build_standard_alias_index(rows if rows else [])
                     grouped_rows = names_repo.fetch_grouped_clean_names(
@@ -136,8 +136,8 @@ class CnApiWorker(BaseWorker):
                                 json.dumps(api_data, ensure_ascii=False),
                             )
                             with get_session_local()() as session:
-                                names_repo = TrialsInstitutionNamesRepository(session)
-                                standard_repo = TrialsStandardInstitutionsRepository(session)
+                                names_repo = TrialsInstitutionNameRepository(session)
+                                standard_repo = TrialsStandardInstitutionRepository(session)
                                 one = CnApiWorker._process_one_item(
                                     names_repo,
                                     standard_repo,
@@ -173,8 +173,8 @@ class CnApiWorker(BaseWorker):
 
     @staticmethod
     def _process_one_item(
-        names_repo: TrialsInstitutionNamesRepository,
-        standard_repo: TrialsStandardInstitutionsRepository,
+        names_repo: TrialsInstitutionNameRepository,
+        standard_repo: TrialsStandardInstitutionRepository,
         *,
         clean_name: str,
         api_data: dict[str, Any],

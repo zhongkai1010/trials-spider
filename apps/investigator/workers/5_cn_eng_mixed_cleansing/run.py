@@ -10,7 +10,7 @@ from common.base_worker import BaseWorker
 from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from databse.base import get_session_local, init_db
-from databse.repositories.trials_investigator_names import TrialsInvestigatorNamesRepository
+from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from utils.name import normalize_name, remove_ascii_digits, remove_ascii_letters
 
 _CATEGORY_CN_ENG_MIXED = "cn_eng_mixed"
@@ -64,11 +64,11 @@ class CnEngMixedCleansingWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 查询 cn_eng_mixed 候选记录
-        with self.step(2, f"查询 trials_investigator_names（category = {_CATEGORY_CN_ENG_MIXED}）"):
+        with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_CN_ENG_MIXED}）"):
             try:
                 init_db(db_path=database_path)
                 with get_session_local()() as session:
-                    raw_rows = TrialsInvestigatorNamesRepository(session).fetch_all_by_category(
+                    raw_rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
                         category=_CATEGORY_CN_ENG_MIXED
                     )
                 total = len(raw_rows or [])
@@ -142,7 +142,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         rows: List[Dict[str, Any]],
         logger: logging.Logger,
     ) -> Dict[str, int]:
-        """处理 trials_investigator_names 多行（中英混合 category），并同步 clean_name 到数据库。
+        """处理 trials_investigator_name 多行（中英混合 category），并同步 clean_name 到数据库。
 
         Args:
             cfg: 含 database_path 的配置。
@@ -158,7 +158,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         try:
             # region 1. 打开会话
             with get_session_local()() as session:
-                names_repo = TrialsInvestigatorNamesRepository(session)
+                names_repo = TrialsInvestigatorNameRepository(session)
                 # endregion
 
                 # region 2. 逐条清洗并写回 clean_name

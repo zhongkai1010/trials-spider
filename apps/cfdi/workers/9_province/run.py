@@ -23,7 +23,7 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.cfdi_institutions import CFDIInstitutionsRepository
+from databse.repositories.cfdi_institution import CFDIInstitutionRepository
 
 
 @dataclass
@@ -113,7 +113,7 @@ class ProvinceWorker(BaseWorker):
         """
         try:
             with session_scope(cfg.database_path) as session:
-                return CFDIInstitutionsRepository(session).list_without_province()
+                return CFDIInstitutionRepository(session).list_without_province()
         except Exception as exc:
             raise DatabaseError(
                 "读取待补全记录失败",
@@ -221,7 +221,7 @@ class ProvinceWorker(BaseWorker):
         )
         try:
             with session_scope(cfg.database_path) as session:
-                repo = CFDIInstitutionsRepository(session)
+                repo = CFDIInstitutionRepository(session)
                 for row in slice_rows:
                     try:
                         ProvinceWorker._fill_province_for_row(repo, row, region_data, logger)
@@ -241,7 +241,7 @@ class ProvinceWorker(BaseWorker):
 
     @staticmethod
     def _fill_province_for_row(
-        repo: CFDIInstitutionsRepository,
+        repo: CFDIInstitutionRepository,
         row: Dict[str, Any],
         region_data: RegionJson,
         logger: logging.Logger,

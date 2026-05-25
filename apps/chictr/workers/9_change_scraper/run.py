@@ -27,8 +27,8 @@ from common.config import DatabaseConfig, load_database_config
 from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
 from common.tqdm import create_tqdm
 from databse.base import session_scope
-from databse.repositories.ctr_trials import CTRTrialsRepository
-from databse.repositories.ctr_trials_changes import CTRTrialsChangesRepository
+from databse.repositories.ctr_trial import CTRTrialRepository
+from databse.repositories.ctr_trial_change import CTRTrialChangeRepository
 
 NO_DATA_TEXT = "没有查询到任何符合条件的历史版本。"
 VERSION_DATE_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2})")
@@ -49,7 +49,7 @@ class ChangeScraperConfig(BrowserConfig, DatabaseConfig):
 
 
 class ChangeScraperWorker(BaseWorker):
-    """历史版本列表解析 Worker：打开 history_url 写入 ctr_trials_changes。"""
+    """历史版本列表解析 Worker：打开 history_url 写入 ctr_trial_change。"""
 
     SECTION: ClassVar[str] = "change_scraper"
 
@@ -123,7 +123,7 @@ class ChangeScraperWorker(BaseWorker):
         with self.step(2, "统计 is_update=0 并确定处理条数"):
             try:
                 with session_scope(cfg.database_path) as session:
-                    trials_repo = CTRTrialsRepository(session)
+                    trials_repo = CTRTrialRepository(session)
                     total_unupdated = trials_repo.count_is_update_zero()
             except Exception as exc:
                 raise DatabaseError(
@@ -161,7 +161,7 @@ class ChangeScraperWorker(BaseWorker):
         with self.step(5, "检查并重置 is_update 状态"):
             try:
                 with session_scope(cfg.database_path) as session:
-                    trials_repo = CTRTrialsRepository(session)
+                    trials_repo = CTRTrialRepository(session)
                     count = trials_repo.count_is_update_one_and_delete_status_not_two()
                     self.logger.info(
                         "  is_update=1 且 delete_status!=2 的记录数: %d",
@@ -306,12 +306,12 @@ class ChangeScraperWorker(BaseWorker):
 
         # region 1. 按偏移查询 is_update=0 的试验记录
         with session_scope(cfg.database_path) as session:
-            trials_repo = CTRTrialsRepository(session)
-            changes_repo = CTRTrialsChangesRepository(session)
+            trials_repo = CTRTrialRepository(session)
+            changes_repo = CTRTrialChangeRepository(session)
             try:
                 rows = trials_repo.get_unupdated_dicts(limit=limit, offset=offset)
             except Exception as exc:
-                logger.warning("  线程 %d 查询 ctr_trials 失败: %s", thread_id, exc)
+                logger.warning("  线程 %d 查询 ctr_trial 失败: %s", thread_id, exc)
                 return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 1}
 
             if not rows:
@@ -332,7 +332,7 @@ class ChangeScraperWorker(BaseWorker):
                         context = create_browser_context(browser, cfg)
                         try:
                             # endregion
-                            # region 3. 逐条打开 history_url 并写入 ctr_trials_changes
+                            # region 3. 逐条打开 history_url 并写入 ctr_trial_change
                             for row in rows:
                                 total_processed += 1
                                 _rid = row.get("id")

@@ -13,7 +13,7 @@ def main() -> None:
     address_json_path = Path(r"D:\projects\trials-spider\data\region_standard_flat\address.json")
     region_data = load_region_json(address_json_path)
 
-    # 2. 连接 SQLite 数据库并查询 cfdi_institutions.address 字段（全量）
+    # 2. 连接 SQLite 数据库并查询 cfdi_institution.address 字段（全量）
     db_path = Path(r"D:\projects\trials-spider\data\spider-cfdi.db")
     conn = sqlite3.connect(db_path)
     try:
@@ -22,7 +22,7 @@ def main() -> None:
         cur.execute(
             """
             SELECT registration_number, institution_name, address
-            FROM cfdi_institutions
+            FROM cfdi_institution
             WHERE address IS NOT NULL AND TRIM(address) != ''
             """
         )
