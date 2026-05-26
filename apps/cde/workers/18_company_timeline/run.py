@@ -48,6 +48,19 @@ class CompanyTimelineWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "company_timeline"
 
+    _SOURCE_META: ClassVar[Dict[str, tuple]] = {
+        "cde_accept": ("受理", "申请企业"),
+        "cde_accept_review": ("审评进度", "申请企业"),
+        "cde_communication": ("沟通交流", "申请单位"),
+        "cde_priority": ("优先审评", "注册申请人"),
+        "cde_breakthrough": ("突破性治疗", "注册申请人"),
+        "cde_consultation": ("附条件批准", "上市许可持有人"),
+        "cde_default": ("默示许可", "申请人"),
+        "cde_market_drug": ("上市药品", "企业"),
+        "cde_chemical_drug_holder": ("上市化学药品", "上市许可持有人"),
+        "cde_chemical_drug_manufacturer": ("上市化学药品", "生产企业"),
+    }
+
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
         sec = "company_timeline"
@@ -156,31 +169,44 @@ class CompanyTimelineWorker(BaseWorker):
 
     @staticmethod
     def _split_companies(raw: str) -> List[str]:
+        """按 ``;`` 拆分企业名称，过滤无效值。
+
+        清洗规则：
+        1. 去除首尾空白
+        2. 去除首尾单引号和斜杠
+        3. 过滤掉 ``-`` 纯占位符
+        4. 过滤掉包含 2 个及以上 ``-`` 的无效值（如 ``----``、
+           ``---`` 等占位串），防止脏数据写入
+        """
         if not raw:
             return []
         parts = raw.split(";")
         result = []
         for p in parts:
             p = p.strip().strip("'").strip("/").strip()
-            if p and p != "-":
-                result.append(p)
+            if not p or p in ("-", "无") or p.upper() == "N/A":
+                continue
+            if p.count("-") >= 2:
+                continue
+            result.append(p)
         return result
 
     @staticmethod
     def _process_accept(row) -> list:
         raw = getattr(row, "company_name", "") or ""
+        meta = CompanyTimelineWorker._SOURCE_META["cde_accept"]
         companies = CompanyTimelineWorker._split_companies(raw)
         return [
             {
                 "company_name": c,
                 "raw_company_name": raw,
-                "company_role": "申请企业",
-                "event_type": "受理",
+                "company_role": meta[1],
+                "event_type": meta[0],
                 "event_date": getattr(row, "acceptance_date", None),
                 "drug_name": getattr(row, "drug_name", None),
                 "accept_id": getattr(row, "accept_id", None),
                 "source_table": "cde_accept",
-                "source_id": getattr(row, "id", None),
+                "source_id": getattr(row, "acceptid_code", None),
             }
             for c in companies
         ]
@@ -188,18 +214,19 @@ class CompanyTimelineWorker(BaseWorker):
     @staticmethod
     def _process_accept_review(row) -> list:
         raw = getattr(row, "company_name", "") or ""
+        meta = CompanyTimelineWorker._SOURCE_META["cde_accept_review"]
         companies = CompanyTimelineWorker._split_companies(raw)
         return [
             {
                 "company_name": c,
                 "raw_company_name": raw,
-                "company_role": "申请企业",
-                "event_type": "审评进度",
+                "company_role": meta[1],
+                "event_type": meta[0],
                 "event_date": getattr(row, "acceptance_date", None),
                 "drug_name": getattr(row, "drug_name", None),
                 "accept_id": getattr(row, "accept_id", None),
                 "source_table": "cde_accept_review",
-                "source_id": getattr(row, "id", None),
+                "source_id": getattr(row, "acceptid_code", None),
             }
             for c in companies
         ]
@@ -207,18 +234,19 @@ class CompanyTimelineWorker(BaseWorker):
     @staticmethod
     def _process_communication(row) -> list:
         raw = getattr(row, "applicant_unit", "") or ""
+        meta = CompanyTimelineWorker._SOURCE_META["cde_communication"]
         companies = CompanyTimelineWorker._split_companies(raw)
         return [
             {
                 "company_name": c,
                 "raw_company_name": raw,
-                "company_role": "申请单位",
-                "event_type": "沟通交流",
+                "company_role": meta[1],
+                "event_type": meta[0],
                 "event_date": getattr(row, "received_time", None),
                 "drug_name": None,
                 "accept_id": None,
                 "source_table": "cde_communication",
-                "source_id": getattr(row, "id", None),
+                "source_id": getattr(row, "application_number", None),
             }
             for c in companies
         ]
@@ -226,6 +254,7 @@ class CompanyTimelineWorker(BaseWorker):
     @staticmethod
     def _process_priority(row) -> list:
         raw = getattr(row, "registrant", "") or ""
+        meta = CompanyTimelineWorker._SOURCE_META["cde_priority"]
         companies = CompanyTimelineWorker._split_companies(raw)
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
         records = []
@@ -234,13 +263,13 @@ class CompanyTimelineWorker(BaseWorker):
                 {
                     "company_name": c,
                     "raw_company_name": raw,
-                    "company_role": "注册申请人",
-                    "event_type": "优先审评",
+                    "company_role": meta[1],
+                    "event_type": meta[0],
                     "event_date": event_date,
                     "drug_name": getattr(row, "drug_name", None),
                     "accept_id": getattr(row, "accept_id", None),
                     "source_table": "cde_priority",
-                    "source_id": getattr(row, "id", None),
+                    "source_id": getattr(row, "prid_code", None),
                 }
             )
         return records
@@ -248,6 +277,7 @@ class CompanyTimelineWorker(BaseWorker):
     @staticmethod
     def _process_breakthrough(row) -> list:
         raw = getattr(row, "registrant", "") or ""
+        meta = CompanyTimelineWorker._SOURCE_META["cde_breakthrough"]
         companies = CompanyTimelineWorker._split_companies(raw)
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
         records = []
@@ -256,13 +286,13 @@ class CompanyTimelineWorker(BaseWorker):
                 {
                     "company_name": c,
                     "raw_company_name": raw,
-                    "company_role": "注册申请人",
-                    "event_type": "突破性治疗",
+                    "company_role": meta[1],
+                    "event_type": meta[0],
                     "event_date": event_date,
                     "drug_name": getattr(row, "drug_name", None),
                     "accept_id": getattr(row, "accept_id", None),
                     "source_table": "cde_breakthrough",
-                    "source_id": getattr(row, "id", None),
+                    "source_id": getattr(row, "acceptid_code", None),
                 }
             )
         return records
@@ -270,6 +300,7 @@ class CompanyTimelineWorker(BaseWorker):
     @staticmethod
     def _process_consultation(row) -> list:
         raw = getattr(row, "marketing_authorization_holder", "") or ""
+        meta = CompanyTimelineWorker._SOURCE_META["cde_consultation"]
         companies = CompanyTimelineWorker._split_companies(raw)
         records = []
         for c in companies:
@@ -277,8 +308,8 @@ class CompanyTimelineWorker(BaseWorker):
                 {
                     "company_name": c,
                     "raw_company_name": raw,
-                    "company_role": "上市许可持有人",
-                    "event_type": "附条件批准",
+                    "company_role": meta[1],
+                    "event_type": meta[0],
                     "event_date": getattr(row, "conditional_approval_date", None),
                     "drug_name": getattr(row, "variety_name", None),
                     "accept_id": None,
@@ -291,6 +322,7 @@ class CompanyTimelineWorker(BaseWorker):
     @staticmethod
     def _process_default(row) -> list:
         raw = getattr(row, "applicant_name", "") or ""
+        meta = CompanyTimelineWorker._SOURCE_META["cde_default"]
         companies = CompanyTimelineWorker._split_companies(raw)
         records = []
         for c in companies:
@@ -298,13 +330,13 @@ class CompanyTimelineWorker(BaseWorker):
                 {
                     "company_name": c,
                     "raw_company_name": raw,
-                    "company_role": "申请人",
-                    "event_type": "默示许可",
+                    "company_role": meta[1],
+                    "event_type": meta[0],
                     "event_date": None,
                     "drug_name": getattr(row, "drug_name", None),
                     "accept_id": getattr(row, "accept_id", None),
                     "source_table": "cde_default",
-                    "source_id": getattr(row, "id", None),
+                    "source_id": getattr(row, "accept_id", None),
                 }
             )
         return records
@@ -312,6 +344,7 @@ class CompanyTimelineWorker(BaseWorker):
     @staticmethod
     def _process_market_drug(row) -> list:
         raw = getattr(row, "companys", "") or ""
+        meta = CompanyTimelineWorker._SOURCE_META["cde_market_drug"]
         companies = CompanyTimelineWorker._split_companies(raw)
         event_date = getattr(row, "public_notice_date", None) or getattr(row, "createddate", None)
         records = []
@@ -320,13 +353,13 @@ class CompanyTimelineWorker(BaseWorker):
                 {
                     "company_name": c,
                     "raw_company_name": raw,
-                    "company_role": "企业",
-                    "event_type": "上市药品",
+                    "company_role": meta[1],
+                    "event_type": meta[0],
                     "event_date": event_date,
                     "drug_name": getattr(row, "drgnamecn", None),
                     "accept_id": getattr(row, "accept_id", None),
                     "source_table": "cde_market_drug",
-                    "source_id": getattr(row, "id", None),
+                    "source_id": getattr(row, "acceptid_code", None),
                 }
             )
         return records
@@ -335,6 +368,7 @@ class CompanyTimelineWorker(BaseWorker):
     def _process_chemical_drug(row) -> list:
         records = []
 
+        meta_holder = CompanyTimelineWorker._SOURCE_META["cde_chemical_drug_holder"]
         holder_raw = getattr(row, "marketing_authorization_holder", "") or ""
         holder_companies = CompanyTimelineWorker._split_companies(holder_raw)
         for c in holder_companies:
@@ -342,16 +376,17 @@ class CompanyTimelineWorker(BaseWorker):
                 {
                     "company_name": c,
                     "raw_company_name": holder_raw,
-                    "company_role": "上市许可持有人",
-                    "event_type": "上市化学药品",
+                    "company_role": meta_holder[1],
+                    "event_type": meta_holder[0],
                     "event_date": getattr(row, "approval_date", None),
                     "drug_name": getattr(row, "drug_name", None),
                     "accept_id": None,
                     "source_table": "cde_chemical_drug",
-                    "source_id": getattr(row, "id", None),
+                    "source_id": getattr(row, "approval_number", None),
                 }
             )
 
+        meta_manufacturer = CompanyTimelineWorker._SOURCE_META["cde_chemical_drug_manufacturer"]
         manufacturer_raw = getattr(row, "manufacturer", "") or ""
         manufacturer_companies = CompanyTimelineWorker._split_companies(manufacturer_raw)
         for c in manufacturer_companies:
@@ -359,13 +394,13 @@ class CompanyTimelineWorker(BaseWorker):
                 {
                     "company_name": c,
                     "raw_company_name": manufacturer_raw,
-                    "company_role": "生产企业",
-                    "event_type": "上市化学药品",
+                    "company_role": meta_manufacturer[1],
+                    "event_type": meta_manufacturer[0],
                     "event_date": getattr(row, "approval_date", None),
                     "drug_name": getattr(row, "drug_name", None),
                     "accept_id": None,
                     "source_table": "cde_chemical_drug",
-                    "source_id": getattr(row, "id", None),
+                    "source_id": getattr(row, "approval_number", None),
                 }
             )
 

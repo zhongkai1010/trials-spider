@@ -4,11 +4,8 @@
 """
 
 from common.str_utils import (
-    chinese_number_to_arabic,
-    classify_name,
     collapse_whitespace,
     fullwidth_to_halfwidth,
-    is_cn_and_parens_only,
     replace_symbols_with_space,
     to_lowercase,
     traditional_to_simplified,
