@@ -25,7 +25,7 @@ DB_BASENAME_TO_MODULES: dict[str, tuple[str, ...]] = {
     "spider-cfdi.db": ("cfdi",),
     "spider-cde.db": ("cde",),
     "spider-cde-trial.db": ("cde_trial",),
-    "trials-spider.db": ("institution", "investigator"),
+    "trials-spider.db": ("institution", "investigator", "company", "drug", "ethic_committee"),
 }
 
 KNOWN_DB_BASENAMES: tuple[str, ...] = tuple[str, ...](DB_BASENAME_TO_MODULES.keys())

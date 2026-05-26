@@ -26,8 +26,8 @@ _WORKER_DIRS = {
     "material_package": "14_material_package",
     "chemical_drug": "15_chemical_drug",
     "conditional": "16_conditional",
-    "accept_timeline": "17_accept_timeline",
-    "company_timeline": "18_company_timeline",
+    "accept_timeline": "17_timeline_accept",
+    "company_timeline": "18_timeline_company",
 }
 
 _WORKER_CLASSES = {

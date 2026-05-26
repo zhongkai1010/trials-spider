@@ -28,7 +28,7 @@ class CDEAccept(BaseModel):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDEAcceptTimeline(BaseModel):
+class CDETimelineAccept(BaseModel):
     """受理号时间线表
 
     基于 accept_id / acceptid_code 聚合 CDE 各业务表的事件，
@@ -46,14 +46,16 @@ class CDEAcceptTimeline(BaseModel):
     - cde_market_drug（上市药品目录）
     """
 
-    __tablename__ = "cde_accept_timeline"
+    __tablename__ = "cde_timeline_accept"
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     acceptid_code = Column(String, comment="CDE 受理侧编码")
     drug_name = Column(String, comment="药品名称")
     drug_type = Column(String, comment="药品类型（中药/化药/生物制品）")
     company_name = Column(String, comment="企业名称（申请单位/注册申请人）")
-    event_type = Column(String, comment="事件类型：受理/审评进度/新报公示/补充申请/直接审批/优先审评/突破性治疗/默示许可/上市药品")
+    event_type = Column(
+        String, comment="事件类型：受理/审评进度/新报公示/补充申请/直接审批/优先审评/突破性治疗/默示许可/上市药品"
+    )
     event_date = Column(String, comment="事件日期")
     event_status = Column(String, comment="事件状态/结论（如审评状态、公示类型等）")
     source_table = Column(String, comment="数据来源表名")
@@ -370,7 +372,7 @@ class CDEChemicalDrug(BaseModel):
     updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
-class CDECompanyTimeline(BaseModel):
+class CDETimelineCompany(BaseModel):
     """企业时间线表
 
     跨 CDE 各业务表，按企业维度汇总所有业务事件的时间线。
@@ -379,13 +381,16 @@ class CDECompanyTimeline(BaseModel):
     raw_company_name 保留原始值便于回溯。
     """
 
-    __tablename__ = "cde_company_timeline"
+    __tablename__ = "cde_timeline_company"
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     company_name = Column(String, comment="企业名称（已拆分，单条记录只含一个企业）")
     raw_company_name = Column(String, comment="原始企业名称（来源表中的原始字段值，可能含多个企业）")
     company_role = Column(String, comment="企业角色：申请企业/注册申请人/申请单位/申请人/上市许可持有人/生产企业/企业")
-    event_type = Column(String, comment="事件类型：受理/审评进度/沟通交流/优先审评/突破性治疗/附条件批准/默示许可/上市药品/原料药登记/药用辅料登记/药包材登记/上市化学药品")
+    event_type = Column(
+        String,
+        comment="事件类型：受理/审评进度/沟通交流/优先审评/突破性治疗/附条件批准/默示许可/上市药品/原料药登记/药用辅料登记/药包材登记/上市化学药品",
+    )
     event_date = Column(String, comment="事件日期")
     drug_name = Column(String, comment="关联品种名称")
     accept_id = Column(String, comment="关联受理号")

@@ -1,7 +1,7 @@
 """受理号时间线聚合 run 模块。
 
 步骤1: 加载配置和初始化
-步骤2: 清空 cde_accept_timeline 表
+步骤2: 清空 cde_timeline_accept 表
 步骤3: 从 cde_accept 写入时间线
 步骤4: 从 cde_accept_review 写入时间线
 步骤5: 从 cde_review_new 写入时间线
@@ -24,7 +24,6 @@ import sqlalchemy as sa
 from common.base_worker import BaseWorker
 from common.config import DatabaseConfig, load_database_config
 from databse.base import get_session_local, init_db
-from databse.models.cde import CDEAcceptTimeline
 from databse.repositories.cde_accept import CDEAcceptRepository
 from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
 from databse.repositories.cde_breakthrough import CDEBreakthroughRepository
@@ -48,7 +47,7 @@ class AcceptTimelineConfig(DatabaseConfig):
 
 
 class AcceptTimelineWorker(BaseWorker):
-    """受理号时间线聚合 Worker：从 CDE 各业务表读取数据，统一写入 cde_accept_timeline。"""
+    """受理号时间线聚合 Worker：从 CDE 各业务表读取数据，统一写入 cde_timeline_accept。"""
 
     SECTION: ClassVar[str] = "accept_timeline"
 
@@ -56,7 +55,7 @@ class AcceptTimelineWorker(BaseWorker):
         db_cfg = load_database_config(self.config, self.logger)
         sec = "accept_timeline"
         name = self.config.get(sec, "name", fallback="受理号时间线聚合")
-        log_filename = self.config.get(sec, "log_filename", fallback="cde_accept_timeline.log")
+        log_filename = self.config.get(sec, "log_filename", fallback="cde_timeline_accept.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         if self.logger:
             self.logger.info("  任务名称: %s", name)
@@ -72,12 +71,12 @@ class AcceptTimelineWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "清空 cde_accept_timeline 表"):
+        with self.step(2, "清空 cde_timeline_accept 表"):
             init_db(db_path=database_path)
             with get_session_local()() as session:
-                session.query(CDEAcceptTimeline).delete()
+                session.query(CDETimelineAccept).delete()
                 session.commit()
-            self.logger.info("  cde_accept_timeline 表已清空")
+            self.logger.info("  cde_timeline_accept 表已清空")
 
         total = 0
         errors = 0
@@ -173,7 +172,7 @@ class AcceptTimelineWorker(BaseWorker):
                     if records:
                         all_records.extend(records)
                 if all_records:
-                    session.execute(sa.insert(CDEAcceptTimeline), all_records)
+                    session.execute(sa.insert(CDETimelineAccept), all_records)
                     session.commit()
                 count = len(all_records)
                 self.logger.info("  写入 %d 条", count)

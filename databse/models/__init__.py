@@ -26,7 +26,6 @@ from .cde import (
     CDEBreakthrough,
     CDEChemicalDrug,
     CDECommunication,
-    CDECompanyTimeline,
     CDEConsultation,
     CDEDefault,
     CDEMarketDrug,
@@ -38,6 +37,8 @@ from .cde import (
     CDEReviewDirect,
     CDEReviewNew,
     CDEReviewSupplement,
+    CDETimelineAccept,
+    CDETimelineCompany,
 )
 from .cde_trial import (
     CDETrial,
@@ -68,6 +69,24 @@ from .chictr import (
     CTRTrialEthic,
     CTRTrialInstitution,
     CTRTrialInvestigator,
+)
+
+# 企业标准化
+from .company import (
+    TrialCompanyName,
+    TrialStandardCompany,
+)
+
+# 药品标准化
+from .drug import (
+    TrialDrugName,
+    TrialStandardDrug,
+)
+
+# 伦理委员会标准化
+from .ethic_committee import (
+    TrialEthicCommitteeApproval,
+    TrialStandardEthicCommittee,
 )
 
 # 机构标准?
@@ -108,7 +127,8 @@ __all__ = [
     "CDEReviewSupplement",
     "CDEReviewDirect",
     "CDECommunication",
-    "CDECompanyTimeline",
+    "CDETimelineAccept",
+    "CDETimelineCompany",
     "CDEPriority",
     "CDEBreakthrough",
     "CDEConsultation",
@@ -140,6 +160,15 @@ __all__ = [
     # investigator
     "TrialInvestigatorName",
     "TrialStandardInvestigator",
+    # company
+    "TrialCompanyName",
+    "TrialStandardCompany",
+    # ethic_committee
+    "TrialEthicCommitteeApproval",
+    "TrialStandardEthicCommittee",
+    # drug
+    "TrialDrugName",
+    "TrialStandardDrug",
     # region
     "RegionXzqhMca",
     "RegionDmfwMca",
