@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict
@@ -74,10 +75,7 @@ class GroupMergeWorker(BaseWorker):
             groups: Dict[str, Dict[str, Any]] = defaultdict(
                 lambda: {
                     "aliases_json": "",
-                    "contact_name": "",
-                    "contact_phone": "",
-                    "contact_email": "",
-                    "contact_address": "",
+                    "contacts_map": {},
                 }
             )
             for row in rows:
@@ -87,10 +85,14 @@ class GroupMergeWorker(BaseWorker):
                 name = (row.get("name") or "").strip()
                 if name:
                     groups[cn]["aliases_json"] = merge_aliases_cn_json(groups[cn]["aliases_json"], name)
-                self._fill_if_empty(groups[cn], "contact_name", row.get("contact_name"))
-                self._fill_if_empty(groups[cn], "contact_phone", row.get("contact_phone"))
-                self._fill_if_empty(groups[cn], "contact_email", row.get("contact_email"))
-                self._fill_if_empty(groups[cn], "contact_address", row.get("contact_address"))
+                contact_name = (row.get("contact_name") or "").strip()
+                if contact_name and contact_name not in groups[cn]["contacts_map"]:
+                    groups[cn]["contacts_map"][contact_name] = {
+                        "contact_name": contact_name,
+                        "contact_phone": (row.get("contact_phone") or "").strip(),
+                        "contact_email": (row.get("contact_email") or "").strip(),
+                        "contact_address": (row.get("contact_address") or "").strip(),
+                    }
 
             self.logger.info("  clean_name 分组数: %d", len(groups))
 
@@ -110,14 +112,13 @@ class GroupMergeWorker(BaseWorker):
                     standard_repo = TrialStandardEthicCommitteeRepository(session)
                     for clean_name, info in group_items:
                         try:
+                            contacts = list(info["contacts_map"].values())
+                            contacts_json = json.dumps(contacts, ensure_ascii=False) if contacts else ""
                             ok = standard_repo.upsert(
                                 name=clean_name,
                                 clean_name=clean_name,
                                 aliases=info["aliases_json"] or None,
-                                contact_name=info["contact_name"] or None,
-                                contact_phone=info["contact_phone"] or None,
-                                contact_email=info["contact_email"] or None,
-                                contact_address=info["contact_address"] or None,
+                                contacts_json=contacts_json,
                             )
                             if ok:
                                 inserted += 1
@@ -139,10 +140,3 @@ class GroupMergeWorker(BaseWorker):
             total = inserted + skipped + error
 
         return self.make_result(total, inserted, skipped, error)
-
-    @staticmethod
-    def _fill_if_empty(target: Dict[str, Any], key: str, val: Any) -> None:
-        if not target[key]:
-            v = (val or "").strip()
-            if v:
-                target[key] = v

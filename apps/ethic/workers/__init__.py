@@ -16,6 +16,8 @@ _WORKER_DIRS = {
     "eng_pure_cleansing": "6_eng_pure_cleansing",
     "none_lang_cleansing": "7_none_lang_cleansing",
     "group_merge": "8_group_merge",
+    "match_institution": "9_match_institution",
+    "match_ethic": "10_match_ethic",
 }
 
 _WORKER_CLASSES = {
@@ -27,6 +29,8 @@ _WORKER_CLASSES = {
     "eng_pure_cleansing": "EngPureCleansingWorker",
     "none_lang_cleansing": "NoneLangCleansingWorker",
     "group_merge": "GroupMergeWorker",
+    "match_institution": "MatchInstitutionWorker",
+    "match_ethic": "MatchEthicWorker",
 }
 
 
@@ -48,6 +52,8 @@ CnPureCleansingWorker = _get_worker("cn_pure_cleansing")
 EngPureCleansingWorker = _get_worker("eng_pure_cleansing")
 NoneLangCleansingWorker = _get_worker("none_lang_cleansing")
 GroupMergeWorker = _get_worker("group_merge")
+MatchInstitutionWorker = _get_worker("match_institution")
+MatchEthicWorker = _get_worker("match_ethic")
 
 __all__ = [
     "CdeEthicWorker",
@@ -58,4 +64,6 @@ __all__ = [
     "EngPureCleansingWorker",
     "NoneLangCleansingWorker",
     "GroupMergeWorker",
+    "MatchInstitutionWorker",
+    "MatchEthicWorker",
 ]

@@ -105,6 +105,13 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             setattr(inst, "clean_name", clean_name)
             self.session.commit()
 
+    def update_clean_name_and_set_manual(self, record_id: int, clean_name: str) -> None:
+        inst = self.session.get(self.model, record_id)
+        if inst:
+            setattr(inst, "clean_name", clean_name)
+            setattr(inst, "is_manual", 1)
+            self.session.commit()
+
     def update_clean_name_and_category(self, record_id: int, clean_name: str, category: str) -> None:
         inst = self.session.get(self.model, record_id)
         if inst:

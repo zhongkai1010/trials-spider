@@ -354,3 +354,32 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
 
         self.session.commit()
         return {"merged": merged, "deleted": deleted}
+
+    def build_alias_to_clean_name_map(self) -> Dict[str, str]:
+        """构建 alias → clean_name 的映射表。
+
+        遍历所有 trials_standard_institution 记录，
+        将 aliases JSON 数组中的每一项映射到其 clean_name。
+        """
+        rows = self.session.query(self.model).all()
+        mapping: Dict[str, str] = {}
+        for r in rows:
+            clean_name = str(getattr(r, "clean_name") or "").strip()
+            if not clean_name:
+                continue
+            aliases_raw = str(getattr(r, "aliases") or "").strip()
+            if not aliases_raw:
+                continue
+            try:
+                parsed = json.loads(aliases_raw)
+            except Exception:
+                continue
+            if not isinstance(parsed, list):
+                continue
+            for alias in parsed:
+                if not isinstance(alias, str):
+                    continue
+                a = alias.strip()
+                if a and a not in mapping:
+                    mapping[a] = clean_name
+        return mapping
