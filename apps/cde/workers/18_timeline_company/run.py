@@ -17,12 +17,12 @@
 from dataclasses import dataclass
 from typing import Any, ClassVar, Dict, List
 
-from databse.models import CDETimelineCompany
 import sqlalchemy as sa
 
 from common.base_worker import BaseWorker
 from common.config import DatabaseConfig, load_database_config
 from databse.base import get_session_local, init_db
+from databse.models import CDETimelineCompany
 from databse.repositories.cde_accept import CDEAcceptRepository
 from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
 from databse.repositories.cde_breakthrough import CDEBreakthroughRepository

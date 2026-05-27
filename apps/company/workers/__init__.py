@@ -1,6 +1,6 @@
 """申办方名称清理与标准化 Workers 包。
 
-目录按执行顺序命名（``1_cde`` ~ ``8_group_merge``），
+目录按执行顺序命名（``1_cde`` ~ ``7_group_merge``），
 通过此文件保持统一导入路径。
 """
 
@@ -9,18 +9,16 @@ from importlib import import_module
 
 _WORKER_DIRS = {
     "cde": "1_cde",
-    "chictr": "2_chictr",
-    "normalize_name": "3_normalize_name",
-    "cn_eng_mixed_cleansing": "4_cn_eng_mixed_cleansing",
-    "cn_pure_cleansing": "5_cn_pure_cleansing",
-    "eng_pure_cleansing": "6_eng_pure_cleansing",
-    "none_lang_cleansing": "7_none_lang_cleansing",
-    "group_merge": "8_group_merge",
+    "normalize_name": "2_normalize_name",
+    "cn_eng_mixed_cleansing": "3_cn_eng_mixed_cleansing",
+    "cn_pure_cleansing": "4_cn_pure_cleansing",
+    "eng_pure_cleansing": "5_eng_pure_cleansing",
+    "none_lang_cleansing": "6_none_lang_cleansing",
+    "group_merge": "7_group_merge",
 }
 
 _WORKER_CLASSES = {
     "cde": "CdeCompanyWorker",
-    "chictr": "ChictrCompanyWorker",
     "normalize_name": "NormalizeNameWorker",
     "cn_eng_mixed_cleansing": "CnEngMixedCleansingWorker",
     "cn_pure_cleansing": "CnPureCleansingWorker",
@@ -41,7 +39,6 @@ def _get_worker(name: str):
 
 
 CdeCompanyWorker = _get_worker("cde")
-ChictrCompanyWorker = _get_worker("chictr")
 NormalizeNameWorker = _get_worker("normalize_name")
 CnEngMixedCleansingWorker = _get_worker("cn_eng_mixed_cleansing")
 CnPureCleansingWorker = _get_worker("cn_pure_cleansing")
@@ -51,7 +48,6 @@ GroupMergeWorker = _get_worker("group_merge")
 
 __all__ = [
     "CdeCompanyWorker",
-    "ChictrCompanyWorker",
     "NormalizeNameWorker",
     "CnEngMixedCleansingWorker",
     "CnPureCleansingWorker",

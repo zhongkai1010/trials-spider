@@ -2,5 +2,5 @@
 setlocal
 cd /d "%~dp0..\.."
 set "PYTHONPATH=%CD%;%CD%\apps\company"
-python -m workers.5_cn_pure_cleansing.main %*
+python -m workers.2_normalize_name.main %*
 endlocal

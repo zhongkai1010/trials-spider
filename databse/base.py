@@ -78,11 +78,12 @@ import logging
 import os
 import sqlite3
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Generator, Optional, Sequence
 
-from sqlalchemy import Column, DateTime, Engine, Integer, create_engine, event, func
+from sqlalchemy import Column, DateTime, Engine, Integer, String, create_engine, event, func
 from sqlalchemy.exc import OperationalError as SAOperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
