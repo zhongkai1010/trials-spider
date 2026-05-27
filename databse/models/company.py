@@ -24,10 +24,6 @@ class TrialCompanyName(BaseModel):
     source = Column(String, comment="来源（cde/cde_trial/ctr_trial/cfdi）")
     third_party_id = Column(String, comment="第三方ID")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
     __table_args__ = (
         # UNIQUE(name, third_party_id, source)
@@ -49,9 +45,6 @@ class TrialStandardCompany(BaseModel):
     district = Column(String, comment="区")
     address = Column(String, comment="地址")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
     __table_args__ = (
         # UNIQUE(name, clean_name)

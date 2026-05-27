@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, DateTime, Integer, String, Text, func
+from sqlalchemy import Column, Integer, String, Text
 
 from databse.base import BaseModel
 from databse.types import FlexibleDate
@@ -26,9 +26,6 @@ class CTRTrial(BaseModel):
     is_download = Column(Integer, default=0, comment="是否已下载")
     is_update = Column(Integer, default=0, comment="是否已更新")
     delete_status = Column(Integer, default=0, comment="删除状态")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CTRTrialEthic(BaseModel):
@@ -50,9 +47,6 @@ class CTRTrialEthic(BaseModel):
     ethic_committee_contact_address_en = Column(String, comment="伦理委员会联系地址(英文)")
     ethic_committee_contact_phone = Column(String, comment="伦理委员会联系电话")
     ethic_committee_contact_email = Column(String, comment="伦理委员会联系邮箱")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CTRTrialDisease(BaseModel):
@@ -65,12 +59,8 @@ class CTRTrialDisease(BaseModel):
     target_disease_en = Column(String, comment="目标疾病(英文)")
     target_disease_code = Column(String, comment="目标疾病代码(中文)")
     target_disease_code_en = Column(String, comment="目标疾病代码(英文)")
-    is_sync = Column(Integer, nullable=False, default=0)
     is_update = Column(Integer, nullable=False, default=0, comment="是否已更新")
     delete_status = Column(Integer, nullable=False, default=0, comment="删除状态")
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
-
 
 
 class CTRTrialDetail(BaseModel):
@@ -176,10 +166,7 @@ class CTRTrialDetail(BaseModel):
     data_management_en = Column(String, comment="数据管理(英文)")
     safety_committee = Column(String, comment="安全委员会(中文)")
     safety_committee_en = Column(String, comment="安全委员会(英文)")
-    is_sync = Column(Integer, nullable=False, default=0)
     is_parsed = Column(Integer, default=0, comment="是否已解析")
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CTRTrialInstitution(BaseModel):
@@ -196,9 +183,6 @@ class CTRTrialInstitution(BaseModel):
     district = Column(String, comment="区")
     address = Column(String, comment="详细地址")
     is_lead_unit = Column(Integer, nullable=False, default=0, comment="是否牵头单位")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CTRTrialInvestigator(BaseModel):
@@ -217,9 +201,6 @@ class CTRTrialInvestigator(BaseModel):
     city = Column(String, comment="市")
     district = Column(String, comment="区")
     address = Column(String, comment="详细地址")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CTRTrialChangeDetail(BaseModel):
@@ -325,9 +306,6 @@ class CTRTrialChangeDetail(BaseModel):
     data_management_en = Column(String, comment="数据管理(英文)")
     safety_committee = Column(String, comment="安全委员会(中文)")
     safety_committee_en = Column(String, comment="安全委员会(英文)")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CTRTrialChange(BaseModel):
@@ -340,6 +318,3 @@ class CTRTrialChange(BaseModel):
     is_download = Column(Integer, nullable=False, default=0, comment="是否已下载")
     file_url = Column(String, comment="文件URL")
     diff_data = Column(Text, comment="差异数据")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())

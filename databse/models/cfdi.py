@@ -36,9 +36,6 @@ class CFDIInstitution(BaseModel):
     is_deleted = Column(Integer, default=0, comment="是否已删除")
     is_update = Column(Integer, default=0, comment="是否已更新")
     is_parsed = Column(Integer, default=0, comment="是否已解析")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CFDIInvestigator(BaseModel):
@@ -52,9 +49,6 @@ class CFDIInvestigator(BaseModel):
     principal_investigator = Column(String, nullable=False, comment="主要研究者")
     title = Column(String, comment="职称")
     registration_time = Column(String, comment="注册时间")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CFDIInspection(BaseModel):
@@ -68,9 +62,6 @@ class CFDIInspection(BaseModel):
     inspection_category = Column(String, comment="检查类别")
     inspection_result = Column(String, comment="检查结果")
     handling_status = Column(String, comment="处理状态")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CFDIInstitutionChange(BaseModel):
@@ -105,5 +96,3 @@ class CFDIInstitutionChange(BaseModel):
     registered_specialty_and_principal_investigator_new = Column(Text, comment="注册专业和主要研究者（新值）")
     supervision_inspection_info_old = Column(Text, comment="监督检查信息（旧值）")
     supervision_inspection_info_new = Column(Text, comment="监督检查信息（新值）")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())

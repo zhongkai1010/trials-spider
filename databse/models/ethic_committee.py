@@ -26,9 +26,6 @@ class TrialEthicCommitteeApproval(BaseModel):
     source = Column(String, comment="来源（cde_trial/ctr_trial）")
     third_party_id = Column(String, comment="第三方ID（关联试验登记号）")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
     __table_args__ = (
         # UNIQUE(name, registration_number, source)
@@ -50,9 +47,6 @@ class TrialStandardEthicCommittee(BaseModel):
     address = Column(String, comment="地址")
     contacts = Column(Text, comment="联系人JSON数组")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
     __table_args__ = (
         # UNIQUE(name, clean_name)

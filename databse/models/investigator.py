@@ -31,10 +31,6 @@ class TrialInvestigatorName(BaseModel):
     district = Column(String, comment="区")
     address = Column(String, comment="详细地址")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
     __table_args__ = (
         # UNIQUE(name, institution_name, source, third_party_id)
@@ -63,10 +59,6 @@ class TrialStandardInvestigator(BaseModel):
     district = Column(String, comment="区")
     address = Column(String, comment="详细地址")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
     __table_args__ = (
         # UNIQUE(name, institution_name)

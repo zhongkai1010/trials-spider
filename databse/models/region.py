@@ -24,10 +24,6 @@ class RegionXzqhMca(BaseModel):
     area_code = Column(String, comment="区号")
     postal_code = Column(String, comment="邮编")
     admin_division_code = Column(String, comment="行政区划代码")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class RegionDmfwMca(BaseModel):
@@ -43,10 +39,6 @@ class RegionDmfwMca(BaseModel):
     city = Column(String, comment="市")
     district = Column(String, comment="区")
     street = Column(String, comment="街道")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class RegionCountryCode(BaseModel):
@@ -64,10 +56,6 @@ class RegionCountryCode(BaseModel):
     domain_suffix = Column(String, comment="域名后缀")
     remark = Column(Text, comment="备注")
     icon = Column(String, comment="图标")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class RegionStandardFlat(BaseModel):
@@ -91,7 +79,3 @@ class RegionStandardFlat(BaseModel):
     postal_code = Column(String, comment="邮编")
     source_type = Column(String, comment="来源类型")
     admin_type = Column(String, comment="管理类型")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")

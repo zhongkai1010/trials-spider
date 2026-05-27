@@ -24,10 +24,6 @@ class TrialInstitutionName(BaseModel):
     source = Column(String, comment="来源（cde_trial/ctr_trial）")
     third_party_id = Column(String, comment="第三方ID")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
     __table_args__ = (
         # UNIQUE(name, third_party_id, source)
@@ -49,10 +45,6 @@ class TrialStandardInstitution(BaseModel):
     district = Column(String, comment="区")
     address = Column(String, comment="地址")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(String, server_default=func.datetime("now"), comment="创建时间")
-
-    updated_at = Column(String, comment="更新时间")
     __table_args__ = (
         # UNIQUE(name, clean_name)
     )
@@ -77,8 +69,4 @@ class TrialInstitutionSimilarity(BaseModel):
     similarity = Column(Float, comment="相似度")
     source = Column(String, comment="来源")
     third_party_id = Column(String, comment="第三方ID")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-
-    updated_at = Column(DateTime, comment="更新时间")
     target_id = Column(Integer, comment="目标ID")

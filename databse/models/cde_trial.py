@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, DateTime, Float, Integer, String, Text, func
+from sqlalchemy import Column, Float, Integer, String, Text
 
 from databse.base import BaseModel
 
@@ -77,9 +77,6 @@ class CDETrial(BaseModel):
     clinical_trial_results_summary = Column(Text, comment="临床试验结果摘要")
     is_parsed = Column(Integer, default=0, comment="是否已解析（0/1）")
     delete_status = Column(Integer, default=0, comment="删除标记（0 正常）")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CDETrialChangeLog(BaseModel):
@@ -132,8 +129,6 @@ class CDETrialChangeLog(BaseModel):
     current_enrollment_domestic_new = Column(Integer)
     current_enrollment_foreign_old = Column(Integer)
     current_enrollment_foreign_new = Column(Integer)
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(String, server_default=func.datetime("now", "localtime"))
 
 
 class CDETrialInstitution(BaseModel):
@@ -148,9 +143,6 @@ class CDETrialInstitution(BaseModel):
     city = Column(String, comment="市")
     postal_address = Column(String, comment="通讯地址")
     is_lead_unit = Column(Integer, default=0, comment="是否组长单位（0/1）")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), onupdate=func.current_timestamp())
 
 
 class CDETrialInvestigator(BaseModel):
@@ -171,9 +163,6 @@ class CDETrialInvestigator(BaseModel):
     province = Column(String, comment="省（州）")
     city = Column(String, comment="市")
     is_principal_investigator = Column(Integer, nullable=False, default=0, comment="是否主要研究者（0/1）")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CDETrialSponsor(BaseModel):
@@ -189,9 +178,6 @@ class CDETrialSponsor(BaseModel):
     contact_email = Column(String, comment="联系人邮箱")
     contact_postal_address = Column(String, comment="联系人通讯地址")
     contact_postal_code = Column(String, comment="联系人邮编")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CDETrialDrug(BaseModel):
@@ -210,9 +196,6 @@ class CDETrialDrug(BaseModel):
     specification = Column(String, comment="规格")
     dosage_usage = Column(String, comment="用法用量")
     treatment_duration = Column(String, comment="用药时程")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CDETrialEthic(BaseModel):
@@ -224,9 +207,6 @@ class CDETrialEthic(BaseModel):
     name = Column(String, comment="伦理委员会名称")
     review_conclusion = Column(String, comment="审查结论")
     approval_date = Column(String, comment="批准日期")
-    is_sync = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())
 
 
 class CDETrialStatistic(BaseModel):
@@ -277,5 +257,3 @@ class CDETrialStatistic(BaseModel):
     domestic_contribution_index = Column(Float, comment="国内贡献指数")
     complexity_index = Column(Float, comment="复杂度指数")
     calc_version = Column(String, default="1.0", comment="计算版本")
-    created_at = Column(DateTime, server_default=func.current_timestamp())
-    updated_at = Column(DateTime, server_default=func.current_timestamp())

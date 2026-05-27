@@ -82,7 +82,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Generator, Optional, Sequence
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Column, DateTime, Engine, Integer, create_engine, event, func
 from sqlalchemy.exc import OperationalError as SAOperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -120,6 +120,13 @@ AsyncSessionLocal: Optional[async_sessionmaker[AsyncSession]] = None
 
 class BaseModel(DeclarativeBase):
     """声明式基类 —— 所有 ORM model 继承此类。"""
+
+    sync_guid = Column(
+        String(36), nullable=False, unique=True, default=lambda: str(uuid.uuid4()), comment="同步唯一标识（UUID）"
+    )
+    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
+    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
+    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 def _apply_sqlite_connection_pragmas(dbapi_conn, _connection_record) -> None:

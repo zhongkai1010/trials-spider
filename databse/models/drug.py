@@ -22,9 +22,6 @@ class TrialDrugName(BaseModel):
     source = Column(String, comment="来源（cde/cde_trial）")
     third_party_id = Column(String, comment="第三方ID")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
     __table_args__ = (
         # UNIQUE(name, third_party_id, source)
@@ -44,9 +41,6 @@ class TrialStandardDrug(BaseModel):
     dosage_form = Column(String, comment="剂型")
     specification = Column(String, comment="规格")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步（0/1）")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
     __table_args__ = (
         # UNIQUE(name, clean_name)

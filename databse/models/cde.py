@@ -23,9 +23,6 @@ class CDEAccept(BaseModel):
     registration_class = Column(String, comment="注册分类")
     company_name = Column(String, comment="企业名称")
     acceptance_date = Column(String, comment="承办日期")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDETimelineAccept(BaseModel):
@@ -61,9 +58,6 @@ class CDETimelineAccept(BaseModel):
     source_table = Column(String, comment="数据来源表名")
     remark = Column(Text, comment="备注/补充信息（如适应症、审评理由等）")
     sort_order = Column(Integer, default=0, comment="排序序号")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEAcceptReview(BaseModel):
@@ -79,9 +73,6 @@ class CDEAcceptReview(BaseModel):
     registration_class = Column(String, comment="注册分类")
     company_name = Column(String, comment="企业名称")
     acceptance_date = Column(String, comment="承办日期")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEReviewNew(BaseModel):
@@ -103,9 +94,6 @@ class CDEReviewNew(BaseModel):
     publicity_type = Column(String, comment="公示类型")
     review_task_class = Column(String, comment="审评任务分类")
     category = Column(String, comment="类别")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEReviewSupplement(BaseModel):
@@ -128,9 +116,6 @@ class CDEReviewSupplement(BaseModel):
     review_department = Column(String, comment="审评部")
     review_branch = Column(String, comment="综合/专业")
     type = Column(String, comment="类型")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEReviewDirect(BaseModel):
@@ -143,9 +128,6 @@ class CDEReviewDirect(BaseModel):
     drug_type = Column(String, comment="药品类型")
     acceptance_date = Column(String, comment="承办日期")
     publicity_type = Column(String, comment="公示类型")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDECommunication(BaseModel):
@@ -158,9 +140,6 @@ class CDECommunication(BaseModel):
     meeting_type = Column(String, comment="会议类型")
     received_time = Column(String, comment="收到时间")
     current_status = Column(String, comment="当前状态")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEPriority(BaseModel):
@@ -183,9 +162,6 @@ class CDEPriority(BaseModel):
     paid_code = Column(String, comment="PAID 编码")
     prid_code = Column(String, comment="PRID 编码")
     acceptid_code = Column(String, comment="受理侧编码")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEBreakthrough(BaseModel):
@@ -205,9 +181,6 @@ class CDEBreakthrough(BaseModel):
     acceptid_code = Column(String, comment="受理侧编码")
     bcaid_code = Column(String, comment="BCAID 编码")
     bcnid_code = Column(String, comment="BCNID 编码")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEConsultation(BaseModel):
@@ -222,9 +195,6 @@ class CDEConsultation(BaseModel):
     conditional_study_years = Column(String, comment="研究时限")
     certificate_validity = Column(String, comment="注册证书有效期")
     variety_status = Column(String, comment="品种状态")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEProblem(BaseModel):
@@ -237,9 +207,6 @@ class CDEProblem(BaseModel):
     answer_content = Column(Text, comment="回答内容")
     problem_content = Column(Text, comment="问题内容")
     publish_time = Column(String, comment="公示时间")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEDefault(BaseModel):
@@ -253,9 +220,6 @@ class CDEDefault(BaseModel):
     indication = Column(String, comment="适应症")
     registration_class = Column(String, comment="注册分类")
     nid_code = Column(String, comment="NID 编码")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEMarketDrug(BaseModel):
@@ -273,9 +237,6 @@ class CDEMarketDrug(BaseModel):
     attachment = Column(Text, comment="附件")
     is_downloaded = Column(Integer, nullable=False, default=0, comment="是否下载")
     public_notice_date = Column(String, comment="公示日期")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEMaterialApi(BaseModel):
@@ -294,9 +255,6 @@ class CDEMaterialApi(BaseModel):
     co_review_with_preparation_result = Column(String, comment="与制剂共同审评审批结果")
     validity_period = Column(String, comment="有效期")
     remarks = Column(Text, comment="备注")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEMaterialCertificate(BaseModel):
@@ -315,9 +273,6 @@ class CDEMaterialCertificate(BaseModel):
     co_review_with_preparation_result = Column(String, comment="与制剂共同审评审批结果")
     province = Column(String, comment="省份")
     remarks = Column(Text, comment="备注")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEMaterialPackage(BaseModel):
@@ -336,9 +291,6 @@ class CDEMaterialPackage(BaseModel):
     co_review_with_preparation_result = Column(String, comment="与制剂共同审评审批结果")
     province = Column(String, comment="省份")
     remarks = Column(Text, comment="备注")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDEChemicalDrug(BaseModel):
@@ -367,9 +319,6 @@ class CDEChemicalDrug(BaseModel):
     package_insert = Column(String, comment="说明书链接或路径")
     review_report = Column(String, comment="审评报告链接或路径")
     is_downloaded = Column(Integer, nullable=False, default=0, comment="详情 HTML 是否已下载")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
 
 
 class CDETimelineCompany(BaseModel):
@@ -396,6 +345,3 @@ class CDETimelineCompany(BaseModel):
     accept_id = Column(String, comment="关联受理号")
     source_table = Column(String, comment="数据来源表名")
     source_id = Column(Integer, comment="来源表主键 ID")
-    is_sync = Column(Integer, nullable=False, default=0, comment="是否已同步")
-    created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
