@@ -17,6 +17,7 @@
 from dataclasses import dataclass
 from typing import Any, ClassVar, Dict, List
 
+from databse.models import CDETimelineCompany
 import sqlalchemy as sa
 
 from common.base_worker import BaseWorker

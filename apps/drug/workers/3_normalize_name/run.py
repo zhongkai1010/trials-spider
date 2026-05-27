@@ -1,0 +1,38 @@
+"""药品名称规范化 run 模块."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, ClassVar, Dict
+
+from common.base_worker import BaseWorker
+from common.config import DatabaseConfig, load_database_config
+
+
+@dataclass
+class NormalizeNameConfig(DatabaseConfig):
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 20
+
+
+class NormalizeNameWorker(BaseWorker):
+    SECTION: ClassVar[str] = "normalize_name"
+
+    def load_config(self) -> Any:
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "normalize_name"
+        name = self.config.get(sec, "name", fallback="药品名称规范化")
+        filename = self.config.get(sec, "log_filename", fallback="drug.normalize_name.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+        return NormalizeNameConfig(
+            name=name, log_filename=filename, enabled=enabled, thread_count=max(1, thread_count),
+        )
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        self.logger.info("  TODO: 后续补充具体逻辑")
+        return self.make_result(0, 0, 0, 0)

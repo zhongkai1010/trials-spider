@@ -6,7 +6,7 @@
 
 """
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func
 
@@ -28,6 +28,27 @@ class CDETrialEthicRepository(BaseRepository[CDETrialEthic]):
             return None
         m = self.model
         return self.session.query(func.min(m.approval_date)).filter(m.registration_number == rn).scalar()
+
+    def fetch_range(self, offset: int, limit: int) -> List[Dict[str, Any]]:
+        """按 ``[offset, offset+limit)`` 区间分页查询。
+
+        Args:
+            offset: 起始偏移量
+            limit: 查询条数
+
+        Returns:
+            每行为含 registration_number / name / approval_date / review_conclusion 的 dict。
+        """
+        rows = self.session.query(self.model).order_by(self.model.id).offset(offset).limit(limit).all()
+        return [
+            {
+                "registration_number": r.registration_number,
+                "name": r.name,
+                "approval_date": r.approval_date,
+                "review_conclusion": r.review_conclusion,
+            }
+            for r in rows
+        ]
 
     def upsert(
         self,

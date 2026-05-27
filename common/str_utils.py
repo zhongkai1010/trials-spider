@@ -1,7 +1,8 @@
 """通用字符串/取值工具。"""
 
-from typing import Optional
 import re
+from typing import Optional
+
 import zhconv
 
 
@@ -247,6 +248,44 @@ def chinese_number_to_arabic(text: str) -> str:
     result = []
     for ch in text:
         result.append(cn_to_arabic.get(ch, ch))
+    return "".join(result)
+
+
+def arabic_number_to_chinese(text: str) -> str:
+    """将阿拉伯数字字符逐个替换为中文数字。
+
+    与 ``chinese_number_to_arabic`` 互为反向操作，单字符映射替换。
+    "10"→"十"（双字符映射）。
+
+    Example:
+        - ``"第1人民医院"`` -> ``"第一人民医院"``
+    """
+    if not text:
+        return ""
+
+    arabic_to_cn = {
+        "1": "一",
+        "2": "二",
+        "3": "三",
+        "4": "四",
+        "5": "五",
+        "6": "六",
+        "7": "七",
+        "8": "八",
+        "9": "九",
+        "0": "〇",
+        "10": "十",
+    }
+
+    result = []
+    i = 0
+    while i < len(text):
+        if i + 1 < len(text) and text[i : i + 2] in arabic_to_cn:
+            result.append(arabic_to_cn[text[i : i + 2]])
+            i += 2
+        else:
+            result.append(arabic_to_cn.get(text[i], text[i]))
+            i += 1
     return "".join(result)
 
 
