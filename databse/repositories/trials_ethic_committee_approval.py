@@ -15,6 +15,15 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
     model = TrialEthicCommitteeApproval
 
     def count_candidates(self, *, category: str, is_manual: int = 0) -> int:
+        """按 category 和 is_manual 统计候选记录总数.
+
+        Args:
+            category: 语言分类（cn_pure/eng_pure/cn_eng_mixed 等）
+            is_manual: 是否手动录入（0/1），默认 0
+
+        Returns:
+            符合条件的记录总数
+        """
         return (
             self.session.query(self.model)
             .filter(self.model.category == category, self.model.is_manual == is_manual)
@@ -22,6 +31,13 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         )
 
     def count_all_non_manual(self) -> int:
+        """统计 is_manual=0 的记录总数.
+
+        查询 trials_ethic_committee_approval 表中 is_manual == 0 的记录数。
+
+        Returns:
+            非手动记录总数
+        """
         return self.session.query(self.model).filter(self.model.is_manual == 0).count()
 
     def fetch_candidates_range(
@@ -32,6 +48,17 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         category: str,
         is_manual: int = 0,
     ) -> List[Dict[str, Any]]:
+        """按条件分页查询候选记录.
+
+        Args:
+            offset: 偏移量（从 0 开始）
+            limit: 每页条数
+            category: 语言分类
+            is_manual: 是否手动录入（0/1），默认 0
+
+        Returns:
+            字典列表，每条包含 id/name/clean_name/category/source/third_party_id/is_manual
+        """
         rows = (
             self.session.query(self.model)
             .filter(self.model.category == category, self.model.is_manual == is_manual)
@@ -54,6 +81,14 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         ]
 
     def fetch_all_candidates(self) -> List[Dict[str, Any]]:
+        """查询所有已清洗的候选记录（is_manual=0 且 clean_name 非空）.
+
+        用于 8_group_merge 分组聚合。
+        按 clean_name、id 升序排列。
+
+        Returns:
+            字典列表，每条包含 id/name/clean_name/contact_name/contact_phone/contact_email/contact_address
+        """
         rows = (
             self.session.query(self.model)
             .filter(
@@ -82,6 +117,18 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         offset: int,
         limit: int,
     ) -> List[Dict[str, Any]]:
+        """分页查询 is_manual=0 的记录.
+
+        按 id 升序分页查询 is_manual=0 的记录。
+        用于 10_match_ethic 多线程分页处理。
+
+        Args:
+            offset: 偏移量（从 0 开始）
+            limit: 每页条数
+
+        Returns:
+            字典列表，每条包含 id、name 和 clean_name 字段
+        """
         rows = (
             self.session.query(self.model)
             .filter(self.model.is_manual == 0)
@@ -100,12 +147,29 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         ]
 
     def update_name_clean_name(self, record_id: int, clean_name: str) -> None:
+        """更新 clean_name 字段.
+
+        按主键 id 查询记录，仅更新 clean_name 字段并提交事务。
+
+        Args:
+            record_id: 记录主键 id
+            clean_name: 新的清洗后名称
+        """
         inst = self.session.get(self.model, record_id)
         if inst:
             setattr(inst, "clean_name", clean_name)
             self.session.commit()
 
     def update_clean_name_and_set_manual(self, record_id: int, clean_name: str) -> None:
+        """更新 clean_name 并标记 is_manual=1.
+
+        按主键 id 查询记录，更新 clean_name 字段并将 is_manual 置为 1，
+        然后提交事务。
+
+        Args:
+            record_id: 记录主键 id
+            clean_name: 新的清洗后名称
+        """
         inst = self.session.get(self.model, record_id)
         if inst:
             setattr(inst, "clean_name", clean_name)
@@ -113,6 +177,16 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             self.session.commit()
 
     def update_clean_name_and_category(self, record_id: int, clean_name: str, category: str) -> None:
+        """更新 clean_name 和 category 字段.
+
+        按主键 id 查询记录，同时更新 clean_name 和 category 并提交事务。
+        用于清洗 worker 中 name 类型发生变化时同步更新。
+
+        Args:
+            record_id: 记录主键 id
+            clean_name: 新的清洗后名称
+            category: 语言分类（cn_pure/eng_pure/cn_eng_mixed 等）
+        """
         inst = self.session.get(self.model, record_id)
         if inst:
             setattr(inst, "clean_name", clean_name)
@@ -136,6 +210,30 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         is_manual: int = 0,
         is_sync: int = 0,
     ) -> bool:
+        """按 (name, third_party_id, source) upsert 伦理委员会审批记录.
+
+        如果记录已存在且 is_manual=1 则跳过（不覆盖手动维护的数据）。
+        存在时仅更新传入的非 None 字段，不存在时新增一条完整记录。
+
+        Args:
+            name: 伦理委员会名称
+            third_party_id: 第三方数据源 ID
+            source: 来源（cde_trial/ctr_trial 等）
+            clean_name: 清洗后名称
+            approval_date: 批准日期
+            review_conclusion: 审查结论
+            approval_number: 批准文号
+            contact_name: 联系人姓名
+            contact_phone: 联系人电话
+            contact_email: 联系人邮箱
+            contact_address: 联系人地址
+            category: 语言分类
+            is_manual: 是否手动录入（0/1）
+            is_sync: 是否已同步（0/1）
+
+        Returns:
+            True 表示 upsert 成功，False 表示 name 或 source 为空
+        """
         n = (name or "").strip()
         tpid = (third_party_id or "").strip()
         src = (source or "").strip()
