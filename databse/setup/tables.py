@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import logging
+import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
-import databse.engine as _engine
 from databse.model import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -28,17 +28,18 @@ def create_tables(
         RuntimeError: 未调用 ``init_db``。
         ValueError: 无法推断模块且未显式指定 ``modules``。
     """
-    if _engine.engine is None:
+    _engine_mod = sys.modules.get("databse.engine")
+    if _engine_mod is None or _engine_mod.engine is None:
         raise RuntimeError("请先调用 init_db() 初始化引擎")
 
     from databse.setup.registry import get_tables_for_modules, resolve_modules_for_db_path
 
-    path = (db_path or _engine._DEFAULT_DB_PATH or "").strip()
+    path = (db_path or _engine_mod._DEFAULT_DB_PATH or "").strip()
 
     if modules is not None:
         module_names = tuple(modules)
-    elif _engine._BOUND_MODULES is not None and db_path is None:
-        module_names = _engine._BOUND_MODULES
+    elif _engine_mod._BOUND_MODULES is not None and db_path is None:
+        module_names = _engine_mod._BOUND_MODULES
     elif path and path != ":memory:":
         module_names = resolve_modules_for_db_path(path)
     else:
@@ -50,7 +51,7 @@ def create_tables(
     tables = get_tables_for_modules(module_names)
     table_names = [t.name for t in tables]
 
-    BaseModel.metadata.create_all(bind=_engine.engine, tables=tables)
+    BaseModel.metadata.create_all(bind=_engine_mod.engine, tables=tables)
 
     logger.info(
         "表已创建/验证完成（库=%s，模块=%s，共 %d 张: %s）",
