@@ -22,11 +22,12 @@ from apps.chictr.utils.file import save_change_detail_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import session_scope
+from databse import session_scope
 from databse.repositories.ctr_trial_change import CTRTrialChangeRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass

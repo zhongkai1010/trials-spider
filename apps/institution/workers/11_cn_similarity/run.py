@@ -10,13 +10,14 @@ from typing import Any, ClassVar, Dict, List, Tuple
 from rapidfuzz import fuzz, process  # pyright: ignore[reportMissingImports]
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db, session_scope
+from databse import get_session_local, init_db, session_scope
 from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from databse.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.similarity import (
     DEFAULT_NUMERIC_TOKEN_MARKERS,
     apply_cn_similarity_adjustments,
@@ -104,7 +105,7 @@ class CnSimilarityWorker(BaseWorker):
 
         with self.step(2, "清空 trials_institution_similarity 数据"):
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     cleared = TrialsInstitutionSimilarityRepository(session).clear()
                 self.logger.info("  已清空记录数: %d", cleared)
@@ -117,7 +118,7 @@ class CnSimilarityWorker(BaseWorker):
 
         with self.step(3, "预加载 standard 名称与地区信息"):
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     standard_pairs = TrialsStandardInstitutionRepository(session).fetch_all_names_with_region_and_id()
             except Exception as exc:
@@ -148,7 +149,7 @@ class CnSimilarityWorker(BaseWorker):
 
         with self.step(4, "获取候选记录总数（category=cn_pure 且 is_manual=0）"):
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     total_rows = TrialsInstitutionNameRepository(session).count_candidates(
                         category="cn_pure", is_manual=0

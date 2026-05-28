@@ -7,19 +7,19 @@
 
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
 from common.exceptions import DatabaseError
 from common.json_utils import merge_aliases_cn_json
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db, session_scope
+from databse import get_session_local, init_db, session_scope
 from databse.repositories.trials_company_name import TrialsCompanyNameRepository
 from databse.repositories.trials_standard_company import TrialStandardCompanyRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -58,7 +58,7 @@ class GroupMergeWorker(BaseWorker):
 
         with self.step(2, "从 trials_company_name 获取所有已清洗候选记录"):
             try:
-                init_db(db_path=database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     rows = TrialsCompanyNameRepository(session).fetch_all_candidates()
             except Exception as exc:

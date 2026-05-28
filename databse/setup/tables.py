@@ -31,7 +31,7 @@ def create_tables(
     if _engine.engine is None:
         raise RuntimeError("请先调用 init_db() 初始化引擎")
 
-    from databse.model_registry import get_tables_for_modules, resolve_modules_for_db_path
+    from databse.setup.registry import get_tables_for_modules, resolve_modules_for_db_path
 
     path = (db_path or _engine._DEFAULT_DB_PATH or "").strip()
 

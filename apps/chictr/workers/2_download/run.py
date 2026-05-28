@@ -12,11 +12,12 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_pla
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.ctr_trial import CTRTrialRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.browser import build_proj_url, save_page_and_mark
 
 
@@ -94,7 +95,7 @@ class DownloadWorker(BaseWorker):
         # region 步骤2: 获取未下载数据总数
         with self.step(2, "获取未下载数据总数"):
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     total_count = CTRTrialRepository(session).count_undownloaded()
             except Exception as exc:
@@ -189,7 +190,7 @@ class DownloadWorker(BaseWorker):
 
         # region 1. 拉取本区间未下载记录
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 rows = CTRTrialRepository(session).get_undownloaded_dicts(limit=limit, offset=start_index)
         except Exception as exc:
@@ -283,7 +284,7 @@ class DownloadWorker(BaseWorker):
                         if success_trial_ids:
                             # 批量标记 is_download
                             try:
-                                init_db(db_path=cfg.database_path)
+                                init_db(cfg)
                                 with get_session_local()() as session:
                                     CTRTrialRepository(session).batch_update_is_download_by_trial_id(
                                         success_trial_ids,

@@ -25,11 +25,12 @@ from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
-from common.config import DatabaseConfig, load_database_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_trial import CDETrialRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 def _upsert_cde_trial_batch_sync(data_list: List[Dict]) -> None:
@@ -128,7 +129,7 @@ class ScraperWorker(BaseWorker):
         with self.step(1, "加载配置和初始化"):
             cfg: ScraperConfig = self.load_config_safe()
             self.require_str(cfg.target_url, "target_url")
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
 
         with self.step(2, "获取当前最新总记录数"):
             total_items = await get_trial_total_items(

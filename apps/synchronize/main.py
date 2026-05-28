@@ -18,7 +18,6 @@ from pathlib import Path
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
-
 from workers import (
     SynCDETrialWorker,
     SynCFDIWorker,

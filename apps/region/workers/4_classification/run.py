@@ -9,13 +9,14 @@ from apps.region.utils.country_code import build_country_unified_rows
 from apps.region.utils.dmfw_mca import build_dmfw_flat_rows
 from apps.region.utils.xzqh_mca import build_xzqh_province_city_rows
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.region_country_code import RegionCountryCodeRepository
 from databse.repositories.region_standard_flat import RegionStandardFlatRepository
 from databse.repositories.region_xzqh_mca import RegionXzqhMcaRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -72,7 +73,7 @@ class ClassificationWorker(BaseWorker):
         with self.step(1, "加载配置和初始化"):
             classification_config = self.load_config_safe()
             try:
-                init_db(db_path=classification_config.database_path)
+                init_db(classification_config)
             except Exception as exc:
                 return self.on_step_error(
                     DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc)

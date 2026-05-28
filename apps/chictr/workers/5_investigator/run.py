@@ -12,12 +12,13 @@ from common.address import load_region_json
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ValidationError
+from common.exceptions import DatabaseError, ValidationError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
 from databse.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 DEFAULT_COUNTRY = "中国"
 
@@ -95,7 +96,7 @@ class InvestigatorWorker(BaseWorker):
         # region 步骤2: 查询已解析详情总数
         with self.step(2, "查询已解析详情总数"):
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     total_count = CTRTrialDetailRepository(session).count_parsed()
             except Exception as exc:
@@ -208,7 +209,7 @@ class InvestigatorWorker(BaseWorker):
 
         # region 1. 拉取本区间已解析详情行
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 rows = CTRTrialDetailRepository(session).fetch_parsed_investigator_range(
                     limit,

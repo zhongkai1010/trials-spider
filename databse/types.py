@@ -1,14 +1,27 @@
-"""SQLAlchemy 自定义类型。"""
+"""SQLAlchemy 自定义类型与数据库配置 dataclass."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
 from sqlalchemy import Date as SADate
 from sqlalchemy.types import TypeDecorator
 
-from databse.date_utils import parse_sqlite_date
+from databse.utils import parse_sqlite_date
+
+
+@dataclass
+class DatabaseConfig:
+    """数据库配置"""
+
+    database_path: str = ""
+    create_if_not_exists: bool = True
+    use_wal_mode: bool = True
+    busy_timeout_ms: int = 30000
+    db_max_retries: int = 5
+    db_retry_delay: float = 0.3
 
 
 class FlexibleDate(TypeDecorator):

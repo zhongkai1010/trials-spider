@@ -12,7 +12,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from databse.base import session_scope
+from databse import session_scope
 from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 
 

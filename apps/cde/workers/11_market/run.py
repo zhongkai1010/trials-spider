@@ -26,11 +26,11 @@ from apps.cde.utils.page_market import (
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_market_drug import CDEMarketDrugRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -396,7 +396,7 @@ class MarketWorker(BaseWorker):
         """
         tc = max(1, cfg.thread_count)
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEMarketDrugRepository(session)
                 pending_all = repo.list_pending_details()
@@ -421,7 +421,7 @@ class MarketWorker(BaseWorker):
                 page = create_browser_page(context)
                 page.set_default_timeout(timeout_ms)
                 try:
-                    init_db(db_path=cfg.database_path)
+                    init_db(cfg)
                     with get_session_local()() as session:
                         repo = CDEMarketDrugRepository(session)
                         for code in codes:
@@ -473,7 +473,7 @@ class MarketWorker(BaseWorker):
         if not records:
             return 0, 0
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEMarketDrugRepository(session)
                 return repo.upsert_batch(records, is_sync=is_sync)

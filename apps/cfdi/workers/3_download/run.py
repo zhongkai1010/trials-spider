@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cfdi_institution import CFDIInstitutionRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.request import download_and_save_page
 
 
@@ -144,7 +145,7 @@ class DownloadWorker(BaseWorker):
             各线程统计结果列表。
         """
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 total_count = CFDIInstitutionRepository(session).get_undownloaded_count_drug()
         except Exception as exc:
@@ -174,7 +175,7 @@ class DownloadWorker(BaseWorker):
             各线程统计结果列表。
         """
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 total_count = CFDIInstitutionRepository(session).get_undownloaded_count_medical_device()
         except Exception as exc:
@@ -254,7 +255,7 @@ class DownloadWorker(BaseWorker):
         pbar = None
 
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CFDIInstitutionRepository(session)
                 if category == "drug":

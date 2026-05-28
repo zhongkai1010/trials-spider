@@ -11,10 +11,10 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from common.config import DatabaseConfig
 from common.file import append_status_pair_to_list_key, read_status_pairs
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_trial_change_log import CDETrialChangeLogRepository
+from databse.types import DatabaseConfig
 from utils.file import list_html_paths_recursive_sorted, parse_dir_html, stem_to_reg_no
 
 # 按日期命名的 zip 文件名 stem（YYYYMMDD）
@@ -620,7 +620,7 @@ def compare_single_file(
         return True, False, ""
 
     try:
-        init_db(db_path=database_config.database_path)
+        init_db(database_config)
         with get_session_local()() as session:
             CDETrialChangeLogRepository(session).upsert_by_row(row)
         logger.info("    已写入变更日志: %s", reg_no)

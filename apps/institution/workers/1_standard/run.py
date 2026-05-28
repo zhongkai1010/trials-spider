@@ -9,11 +9,12 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, ValidationError
-from databse.base import get_session_local, init_db, session_scope
+from common.exceptions import ValidationError
+from databse import get_session_local, init_db, session_scope
 from databse.repositories.cfdi_institution import CFDIInstitutionRepository
 from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.aliases import normalize_aliases
 from utils.name_cfdi import clean_name as clean_cfdi_name
 from utils.name_cfdi_aliases import split_name_to_aliases
@@ -327,7 +328,7 @@ class StandardWorker(BaseWorker):
         error = 0
 
         grouped_by_clean: Dict[str, dict] = {}
-        init_db(db_path=standard_config.database_path)
+        init_db(standard_config)
         with get_session_local()() as session:
             standard_repo = TrialsStandardInstitutionRepository(session)
             # region 1. 按 clean_name 聚合 aliases 与地址字段

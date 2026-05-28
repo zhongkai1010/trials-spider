@@ -22,10 +22,11 @@ from apps.cde_trial.constants import CDE_CONFIG_SECTION, LAST_UPDATED_COUNT_KEY
 from apps.cde_trial.utils.file import stem_to_reg_no
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -72,7 +73,7 @@ class ArchiveWorker(BaseWorker):
             save_dir_path = Path(cfg.save_dir)
 
         with self.step(2, "重置解析状态"):
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             try:
                 with get_session_local()() as session:
                     from databse.repositories.cde_trial import CDETrialRepository

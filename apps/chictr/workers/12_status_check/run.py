@@ -18,11 +18,12 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_pla
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import session_scope
+from databse import session_scope
 from databse.repositories.ctr_trial import CTRTrialRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 DELETE_STATUS_EXISTS = 1
 DELETE_STATUS_NOT_FOUND = 2

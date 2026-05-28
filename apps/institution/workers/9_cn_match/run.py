@@ -10,12 +10,13 @@ from typing import Any, ClassVar, Dict, List, Mapping, Optional, Tuple
 
 from common.address import RegionJson, load_region_json
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db, session_scope
+from databse import get_session_local, init_db, session_scope
 from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.cn_match import apply_standard_match, region_fallback_stats
 from utils.utils import build_standard_index_for_cn_match
 
@@ -89,7 +90,7 @@ class CnMatchWorker(BaseWorker):
         with self.step(2, "预加载标准机构列表（含 aliases 展开）"):
             standard_index: Dict[str, Dict[str, object]] = {}
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     standard_list = TrialsStandardInstitutionRepository(session).fetch_all_for_cn_match()
                 self.logger.info("  预加载标准机构可匹配名称数: %d", len(standard_list))
@@ -118,7 +119,7 @@ class CnMatchWorker(BaseWorker):
 
         with self.step(4, "获取 cn_match 候选记录总数（category=cn_pure 且 is_manual=0）"):
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     total_rows = TrialsInstitutionNameRepository(session).count_candidates(
                         category="cn_pure", is_manual=0

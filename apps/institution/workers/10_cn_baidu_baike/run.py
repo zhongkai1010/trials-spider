@@ -15,12 +15,13 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_pla
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db, session_scope
+from databse import get_session_local, init_db, session_scope
 from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.aliases import parse_aliases_json
 from utils.page_baidu_baike import get_matched_name_from_page
 
@@ -126,7 +127,7 @@ class CnBaiduBaikeWorker(BaseWorker):
 
         with self.step(3, "获取未匹配名称的分组数据（category=cn_pure）"):
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     grouped_rows = TrialsInstitutionNameRepository(session).fetch_grouped_clean_names(
                         category="cn_pure", is_manual=0
@@ -169,7 +170,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             updated_alias_count = 0
             if updates:
                 self.logger.info("  待处理更新项数量: %d", len(updates))
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     standard_repo = TrialsStandardInstitutionRepository(session)
                     # region 逐条合并 old_clean_name 到标准机构 aliases
@@ -233,7 +234,7 @@ class CnBaiduBaikeWorker(BaseWorker):
         with self.step(8, "获取最新标准机构列表（含 aliases 展开）"):
             latest_standard_list: List[Dict[str, object]] = []
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     latest_standard_list = TrialsStandardInstitutionRepository(session).fetch_all_for_cn_match()
                 self.logger.info("  最新标准可匹配名称数: %d", len(latest_standard_list))
@@ -251,7 +252,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                         continue
                     standard_index[raw_clean_name] = item
 
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     names_repo = TrialsInstitutionNameRepository(session)
                     # region 按分组 bulk_update 机构名称与地区字段

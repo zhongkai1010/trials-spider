@@ -4,8 +4,8 @@
 
 使用方式：
 
-    from databse.base import init_db
-    import databse.base as base
+    from databse import init_db
+    import databse as base
     from databse.repositories import CDETrialRepository
 
     init_db(db_path="...")
@@ -40,12 +40,12 @@ from .cde_trial_investigator import CDETrialInvestigatorRepository
 from .cde_trial_sponsor import CDETrialSponsorRepository
 from .cde_trial_statistic import CDETrialStatisticRepository
 from .cfdi_inspection import CFDIInspectionRepository
-from .cfdi_institution_change import CFDIInstitutionChangeRepository
 from .cfdi_institution import CFDIInstitutionRepository
+from .cfdi_institution_change import CFDIInstitutionChangeRepository
 from .cfdi_investigator import CFDIInvestigatorRepository
 from .ctr_trial import CTRTrialRepository
-from .ctr_trial_change_detail import CTRTrialChangeDetailRepository
 from .ctr_trial_change import CTRTrialChangeRepository
+from .ctr_trial_change_detail import CTRTrialChangeDetailRepository
 from .ctr_trial_detail import CTRTrialDetailRepository
 from .ctr_trial_institution import CTRTrialInstitutionRepository
 from .ctr_trial_investigator import CTRTrialInvestigatorRepository

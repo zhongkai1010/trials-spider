@@ -22,11 +22,12 @@ from apps.cde_trial.utils.compare import (
 from apps.cde_trial.utils.file import build_reg_no_html_path_index
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
 from common.file import append_status_pair_to_list_key
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_trial_change_log import CDETrialChangeLogRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -211,7 +212,7 @@ class CompareWorker(BaseWorker):
             position=min(pair_index, 7),
             leave=False,
         )
-        init_db(db_path=cfg.database_path)
+        init_db(cfg)
         try:
             with get_session_local()() as session:
                 repo = CDETrialChangeLogRepository(session)

@@ -11,10 +11,11 @@ from typing import Any, ClassVar, Dict, Tuple
 from apps.cde.utils.page_review_direct import scrape_review_direct_list_batches
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, ScrapeError
-from databse.base import get_session_local, init_db
+from common.exceptions import ScrapeError
+from databse import get_session_local, init_db
 from databse.repositories.cde_review_direct import CDEReviewDirectRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -140,7 +141,7 @@ class ReviewDirectWorker(BaseWorker):
         if not records:
             return 0, 0
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEReviewDirectRepository(session)
                 return repo.upsert_batch(

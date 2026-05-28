@@ -8,12 +8,13 @@ from multiprocessing import cpu_count
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
 from databse.repositories.ctr_trial_disease import CTRTrialDiseaseRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -64,7 +65,7 @@ class DiseaseWorker(BaseWorker):
 
         with self.step(2, "查询已解析详情总数"):
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     total_count = CTRTrialDetailRepository(session).count_parsed()
             except Exception as exc:
@@ -91,9 +92,7 @@ class DiseaseWorker(BaseWorker):
                 agg["error"],
             )
             if agg["error"] > 0 and agg["inserted"] == 0:
-                self.logger.warning(
-                    "  全部失败时请查看步骤4中各线程的首条 ERROR（逐条失败默认不再打完整堆栈）"
-                )
+                self.logger.warning("  全部失败时请查看步骤4中各线程的首条 ERROR（逐条失败默认不再打完整堆栈）")
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
@@ -133,7 +132,7 @@ class DiseaseWorker(BaseWorker):
         offset = start_index
 
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 rows = CTRTrialDetailRepository(session).fetch_parsed_disease_range(limit, offset)
         except Exception as exc:

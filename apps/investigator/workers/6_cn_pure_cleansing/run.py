@@ -8,11 +8,12 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, NamedTuple, Optional, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import session_scope
+from databse import session_scope
 from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.name import (
     collapse_whitespace,
     fullwidth_to_halfwidth,
@@ -107,9 +108,7 @@ class CnPureCleansingWorker(BaseWorker):
         with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_CN_PURE}）"):
             try:
                 with session_scope(database_path) as session:
-                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(
-                        category=_CATEGORY_CN_PURE
-                    )
+                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(category=_CATEGORY_CN_PURE)
             except Exception as exc:
                 raise DatabaseError(
                     "查询 CN_PURE 研究者记录总数失败",
@@ -174,9 +173,7 @@ class CnPureCleansingWorker(BaseWorker):
         # region 步骤5: 清除 clean_name 杂符号并写库
         with self.step(5, "清除 clean_name 杂符号并写库（问号、冒号、引号、带圈数字等）"):
             with session_scope(database_path) as session:
-                rows_step5 = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
-                    category=_CATEGORY_CN_PURE
-                )
+                rows_step5 = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
             ranges_step5 = self.split_task_ranges(len(rows_step5 or []), cfg.thread_count)
             results_step5 = self._run_thread_on_rows(
                 cfg,

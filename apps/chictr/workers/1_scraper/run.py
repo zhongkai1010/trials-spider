@@ -11,11 +11,11 @@ from playwright.sync_api import sync_playwright
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.ctr_trial import CTRTrialRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.browser import LIST_BASE_URL, fetch_chictr_total_pages, get_table_rows_from_page
 
 BASE_URL = "https://www.chictr.org.cn/searchproj.html"
@@ -233,7 +233,7 @@ class ScraperWorker(BaseWorker):
         exists_count = 0
 
         # region 2. 按登记号 insert 或 update
-        init_db(db_path=cfg.database_path)
+        init_db(cfg)
         with get_session_local()() as session:
             repo = CTRTrialRepository(session)
             for row in rows_data:

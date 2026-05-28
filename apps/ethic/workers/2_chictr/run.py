@@ -7,14 +7,15 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse.base import session_scope
+from databse import session_scope
 from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
 from databse.repositories.ctr_trial_ethic import CTRTrialEthicRepository
 from databse.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass

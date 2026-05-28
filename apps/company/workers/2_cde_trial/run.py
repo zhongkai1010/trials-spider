@@ -19,13 +19,14 @@ from typing import Any, ClassVar, Dict, List, Tuple
 from sqlalchemy import func, select
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db, session_scope
+from databse import get_session_local, init_db, session_scope
 from databse.models import CDETrial, CDETrialSponsor
 from databse.repositories.trials_company_name import TrialsCompanyNameRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -85,7 +86,7 @@ class CdeTrialCompanyWorker(BaseWorker):
 
         with self.step(2, "获取 cde_trial_sponsor 记录总数"):
             try:
-                init_db(db_path=cde_trial_db_path)
+                init_db(DatabaseConfig(database_path=cde_trial_db_path))
                 with get_session_local()() as session:
                     total_rows = session.execute(select(func.count()).select_from(CDETrialSponsor)).scalar() or 0
             except Exception as exc:

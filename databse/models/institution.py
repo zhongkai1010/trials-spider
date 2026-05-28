@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, DateTime, Float, Integer, String, Text, func
+from sqlalchemy import Column, Float, Integer, String, Text
 
-from databse.base import BaseModel
+from databse import BaseModel
 
 
 class TrialInstitutionName(BaseModel):

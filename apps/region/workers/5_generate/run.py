@@ -10,10 +10,11 @@ from typing import Any, ClassVar, Dict, List
 
 from common.address import build_region_json_structure, region_json_to_dict
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ScrapeError
-from databse.base import get_session_local, init_db
+from common.exceptions import DatabaseError, ScrapeError
+from databse import get_session_local, init_db
 from databse.repositories.region_standard_flat import RegionStandardFlatRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -71,7 +72,7 @@ class GenerateWorker(BaseWorker):
                 return self.empty_result(ok=True)
 
             try:
-                init_db(db_path=generate_config.database_path)
+                init_db(generate_config)
             except Exception as exc:
                 return self.on_step_error(
                     DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc)

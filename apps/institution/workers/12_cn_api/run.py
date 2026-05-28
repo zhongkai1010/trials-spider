@@ -7,12 +7,13 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.aliases import append_alias_to_standard, build_standard_alias_index
 from utils.cn_api import call_cn_api, create_cn_api_client
 
@@ -86,7 +87,7 @@ class CnApiWorker(BaseWorker):
         with self.step(2, "查询待处理 clean_name 分组"):
             try:
                 client = create_cn_api_client(api_key=api_key, api_url=api_url)
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     standard_repo = TrialsStandardInstitutionRepository(session)
                     names_repo = TrialsInstitutionNameRepository(session)

@@ -8,13 +8,14 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import session_scope
+from databse import session_scope
 from databse.repositories.cfdi_investigator import CFDIInvestigatorRepository
 from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 from databse.repositories.trials_standard_investigator import TrialsStandardInvestigatorRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.standard_institutions import find_sync_payload_for_institution_name
 
 

@@ -26,11 +26,11 @@ from apps.cde.utils.page_accept_review import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -289,7 +289,7 @@ class AcceptReviewWorker(BaseWorker):
             ``(inserted, skipped)``。
         """
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEAcceptReviewRepository(session)
                 return repo.upsert(record, is_sync=is_sync)

@@ -22,8 +22,7 @@ from typing import Any, ClassVar, Dict
 import sqlalchemy as sa
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_accept import CDEAcceptRepository
 from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
 from databse.repositories.cde_breakthrough import CDEBreakthroughRepository
@@ -35,6 +34,8 @@ from databse.repositories.cde_priority import CDEPriorityRepository
 from databse.repositories.cde_review_direct import CDEReviewDirectRepository
 from databse.repositories.cde_review_new import CDEReviewNewRepository
 from databse.repositories.cde_review_supplement import CDEReviewSupplementRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -72,7 +73,7 @@ class AcceptTimelineWorker(BaseWorker):
             database_path = self.require_str(cfg.database_path, "database_path")
 
         with self.step(2, "清空 cde_timeline_accept 表"):
-            init_db(db_path=database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 session.query(CDETimelineAccept).delete()
                 session.commit()
@@ -162,7 +163,7 @@ class AcceptTimelineWorker(BaseWorker):
         process_func,
     ) -> tuple:
         try:
-            init_db(db_path=database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = repo_cls(session)
                 rows = repo.list_by(limit=-1)

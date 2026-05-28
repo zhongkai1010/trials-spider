@@ -16,13 +16,14 @@ from typing import Any, ClassVar, Dict, List, Optional, Tuple
 from apps.cde_trial.constants import APP_NAME
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
 from common.json_utils import loads_json_array_dict_items
 from common.str_utils import val
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_trial import CDETrialRepository
 from databse.repositories.cde_trial_ethic import CDETrialEthicRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -69,7 +70,7 @@ class EthicsWorker(BaseWorker):
             cfg: EthicsConfig = self.load_config_safe()
 
         with self.step(2, "统计所有记录"):
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 total_count = CDETrialRepository(session).count_parsed()
             if total_count <= 0:
@@ -136,7 +137,7 @@ class EthicsWorker(BaseWorker):
         error_trials = 0
         batch_size = max(1, cfg.batch_size)
         trials_since_commit = 0
-        init_db(db_path=cfg.database_path)
+        init_db(cfg)
         with get_session_local()() as session:
             trials_repo = CDETrialRepository(session)
             ethics_repo = CDETrialEthicRepository(session)

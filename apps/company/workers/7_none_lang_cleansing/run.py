@@ -13,11 +13,12 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db, session_scope
+from databse import get_session_local, init_db, session_scope
 from databse.repositories.trials_company_name import TrialsCompanyNameRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 _CATEGORY = "none_lang"
 
@@ -61,7 +62,7 @@ class NoneLangCleansingWorker(BaseWorker):
 
         with self.step(2, "获取 trials_company_name 中 category=none_lang 的记录总数"):
             try:
-                init_db(db_path=database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     total_rows = TrialsCompanyNameRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
             except Exception as exc:

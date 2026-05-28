@@ -12,10 +12,11 @@ from apps.cde_trial.constants import get_target_url
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_browser_context
-from common.config import DatabaseConfig, load_database_config
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_trial import CDETrialRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -66,7 +67,7 @@ class UnregisterWorker(BaseWorker):
     async def _execute_async(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: UnregisterConfig = self.load_config_safe()
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
 
         with self.step(2, "获取 delete_status=0 的总数"):
             total_unconfirmed = 0

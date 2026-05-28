@@ -9,12 +9,13 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.file import get_html_files
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.parser_details import parse_from_html
 
 
@@ -195,7 +196,7 @@ class ParserWorker(BaseWorker):
         # endregion
         try:
             # region 2. 逐文件解析并 insert_or_replace
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 details_repo = CTRTrialDetailRepository(session)
                 for i in range(start_index, end_clamped + 1):

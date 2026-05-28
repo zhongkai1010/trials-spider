@@ -30,10 +30,11 @@ from apps.cde.utils.page_chemical_drug import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
-from databse.base import get_session_local, init_db
+from common.exceptions import DatabaseError
+from databse import get_session_local, init_db
 from databse.repositories.cde_chemical_drug import CDEChemicalDrugRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 DETAIL_PAGE_BATCH_SIZE = 10
 LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD = 10
@@ -241,7 +242,7 @@ class ChemicalDrugWorker(BaseWorker):
             待抓详情条数。
         """
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEChemicalDrugRepository(session)
                 return repo.count_pending_details()
@@ -270,7 +271,7 @@ class ChemicalDrugWorker(BaseWorker):
 
         inserted, skipped, err = 0, 0, 0
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEChemicalDrugRepository(session)
                 for path in paths:
@@ -408,7 +409,7 @@ class ChemicalDrugWorker(BaseWorker):
         if not records:
             return 0, 0
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEChemicalDrugRepository(session)
                 return repo.upsert_list_batch(records)
@@ -453,7 +454,7 @@ class ChemicalDrugWorker(BaseWorker):
             return {"inserted": 0, "skipped": 0, "error": 1}
 
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEChemicalDrugRepository(session)
                 id_codes = repo.fetch_pending_id_codes(offset=start_rank, limit=limit)
@@ -561,7 +562,7 @@ class ChemicalDrugWorker(BaseWorker):
             ``(updated, skipped)``。
         """
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEChemicalDrugRepository(session)
                 return repo.mark_downloaded(id_code)

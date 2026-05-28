@@ -9,7 +9,7 @@ from configparser import ConfigParser
 from dataclasses import asdict
 from typing import Optional
 
-from common.config import load_database_config
+from databse.utils import load_database_config
 
 from .types import (
     AddressConfig,

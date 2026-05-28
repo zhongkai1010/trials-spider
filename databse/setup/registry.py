@@ -14,11 +14,10 @@ from typing import Iterable, Optional, Sequence, cast
 from sqlalchemy import Table
 from sqlalchemy.orm import DeclarativeBase
 
-from databse.base import BaseModel
+from databse.model import BaseModel
 
 logger = logging.getLogger(__name__)
 
-# 数据库文件名（basename，小写）-> models 子模块名
 DB_BASENAME_TO_MODULES: dict[str, tuple[str, ...]] = {
     "spider-region.db": ("region",),
     "spider-ctr.db": ("chictr",),
@@ -68,7 +67,12 @@ def _iter_model_classes(module_name: str) -> Iterable[type[DeclarativeBase]]:
         if attr_name.startswith("_"):
             continue
         obj = getattr(mod, attr_name)
-        if isinstance(obj, type) and issubclass(obj, BaseModel) and obj is not BaseModel and hasattr(obj, "__tablename__"):
+        if (
+            isinstance(obj, type)
+            and issubclass(obj, BaseModel)
+            and obj is not BaseModel
+            and hasattr(obj, "__tablename__")
+        ):
             yield obj
 
 

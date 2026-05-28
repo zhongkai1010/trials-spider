@@ -11,9 +11,9 @@ from typing import Any, Dict, List, Optional, Union
 
 from sqlalchemy import func, select
 
-from databse.date_utils import parse_sqlite_date
 from databse.models import CTRTrial
 from databse.repositories.base import BaseRepository
+from databse.utils import parse_sqlite_date
 
 
 class CTRTrialRepository(BaseRepository[CTRTrial]):

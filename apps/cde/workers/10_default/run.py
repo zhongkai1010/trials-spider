@@ -23,10 +23,10 @@ from apps.cde.utils.page_default import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_default import CDEDefaultRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -278,7 +278,7 @@ class DefaultWorker(BaseWorker):
         if not records:
             return 0, 0
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEDefaultRepository(session)
                 return repo.upsert_batch(records, is_sync=is_sync)

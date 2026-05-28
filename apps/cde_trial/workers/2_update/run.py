@@ -13,10 +13,11 @@ from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_to
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
-from common.config import DatabaseConfig, load_database_config
 from common.exceptions import ScrapeError
 from common.file import flush_file_buffer, read_status_value, write_status_value
 from common.tqdm import create_tqdm
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 async def _close_browser(context: Optional[BrowserContext], browser: Optional[Browser]) -> None:

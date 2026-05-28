@@ -13,12 +13,13 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db, session_scope
+from databse import get_session_local, init_db, session_scope
 from databse.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
 from databse.repositories.trials_standard_ethic_committee import TrialStandardEthicCommitteeRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -60,7 +61,7 @@ class MatchEthicWorker(BaseWorker):
 
         with self.step(2, "获取 trials_ethic_committee_approval 中 is_manual=0 的记录总数"):
             try:
-                init_db(db_path=database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     total_rows = TrialsEthicCommitteeApprovalRepository(session).count_all_non_manual()
             except Exception as exc:

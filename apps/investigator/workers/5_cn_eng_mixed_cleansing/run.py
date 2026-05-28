@@ -7,10 +7,11 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, List
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
-from databse.base import get_session_local, init_db
+from common.exceptions import DatabaseError
+from databse import get_session_local, init_db
 from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 from utils.name import normalize_name, remove_ascii_digits, remove_ascii_letters
 
 _CATEGORY_CN_ENG_MIXED = "cn_eng_mixed"
@@ -66,7 +67,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         # region 步骤2: 查询 cn_eng_mixed 候选记录
         with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_CN_ENG_MIXED}）"):
             try:
-                init_db(db_path=database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     raw_rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
                         category=_CATEGORY_CN_ENG_MIXED

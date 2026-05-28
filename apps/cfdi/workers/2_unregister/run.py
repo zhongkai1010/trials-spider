@@ -7,11 +7,12 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Dict, Set
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.http import post_request
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cfdi_institution import CFDIInstitutionRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -244,7 +245,7 @@ class UnregisterWorker(BaseWorker):
             DatabaseError: 数据库操作失败。
         """
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CFDIInstitutionRepository(session)
                 db_list = repo.get_all_registration_numbers()

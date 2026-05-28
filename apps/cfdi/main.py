@@ -11,7 +11,7 @@ import databse.models  # noqa: F401 — 注册 ORM 表元数据
 from common.config import load_config, load_database_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import get_logger_from_config, load_log_config, setup_logger_from_config
-from databse.base import create_tables, init_db
+from databse import create_tables, init_db
 from workers import (
     AddressWorker,
     ArchiveWorker,
@@ -60,7 +60,7 @@ def main() -> None:
 
     db_cfg = load_database_config(config, logger)
     logger.info("  初始化数据库表结构")
-    init_db(db_path=db_cfg.database_path)
+    init_db(db_cfg)
     create_tables()
     logger.info("  数据库表结构初始化完成")
 

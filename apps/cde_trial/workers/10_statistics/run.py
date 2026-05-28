@@ -20,16 +20,17 @@ from typing import Any, ClassVar, Dict, List, Optional, Tuple
 from apps.cde_trial.constants import APP_NAME
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
 from common.str_utils import val
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db, retry_on_database_lock
+from databse import get_session_local, init_db, retry_on_database_lock
 from databse.repositories.cde_trial import CDETrialRepository
 from databse.repositories.cde_trial_drug import CDETrialDrugRepository
 from databse.repositories.cde_trial_ethic import CDETrialEthicRepository
 from databse.repositories.cde_trial_institution import CDETrialInstitutionRepository
 from databse.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
 from databse.repositories.cde_trial_statistic import CDETrialStatisticRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 # 多线程写入 cde_trial_statistic 时串行化 commit，避免 SQLite database is locked
 _STATISTICS_DB_WRITE_LOCK = threading.Lock()  # 多线程写 cde_trial_statistic 串行化 commit
@@ -84,7 +85,7 @@ class StatisticsWorker(BaseWorker):
 
         # 步骤2：连接数据库，统计已解析的试验记录总数
         with self.step(2, "统计所有记录"):
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 total_count = CDETrialRepository(session).count_parsed()
             if total_count <= 0:
@@ -442,7 +443,7 @@ class StatisticsWorker(BaseWorker):
         trials_since_commit = 0  # 自上次提交以来累积的试验数
 
         # 创建数据库会话与各仓储实例
-        init_db(db_path=cfg.database_path)
+        init_db(cfg)
         with get_session_local()() as session:
             trials_repo = CDETrialRepository(session)
             drug_repo = CDETrialDrugRepository(session)

@@ -13,7 +13,7 @@ from typing import Any, Dict, Generic, List, Optional, Sequence, Tuple, Type, Ty
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from databse.base import BaseModel
+from databse import BaseModel
 
 M = TypeVar("M", bound="BaseModel")
 

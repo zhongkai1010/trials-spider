@@ -20,12 +20,13 @@ from typing import Any, ClassVar, Dict, List, Optional, Tuple
 from apps.chictr.utils.file import extract_history_version_date, extract_registration_number
 from apps.chictr.utils.parser_history import parse_history_detail_html
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, ValidationError
+from common.exceptions import ValidationError
 from common.file import get_html_files
 from common.tqdm import create_tqdm
-from databse.base import session_scope
+from databse import session_scope
 from databse.repositories.ctr_trial_change_detail import CTRTrialChangeDetailRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass

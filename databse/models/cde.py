@@ -5,9 +5,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, DateTime, Integer, String, Text, func
+from sqlalchemy import Column, Integer, String, Text
 
-from databse.base import BaseModel
+from databse import BaseModel
 
 
 class CDEAccept(BaseModel):

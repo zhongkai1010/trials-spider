@@ -9,7 +9,7 @@ from pathlib import Path
 from common.config import load_config, load_database_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import get_logger_from_config, load_log_config
-from databse.base import create_tables, init_db
+from databse import create_tables, init_db
 from workers import (
     AcceptReviewWorker,
     AcceptTimelineWorker,
@@ -56,7 +56,7 @@ def main() -> None:
     config = load_config(config_path)
 
     db_cfg = load_database_config(config)
-    init_db(db_path=db_cfg.database_path)
+    init_db(db_cfg)
     create_tables()
 
     app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")

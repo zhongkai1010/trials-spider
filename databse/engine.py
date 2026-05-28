@@ -21,6 +21,9 @@ from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from databse.types import DatabaseConfig
+from databse.utils import make_sqlite_url
+
 logger = logging.getLogger(__name__)
 
 
@@ -83,16 +86,6 @@ def _create_sqlite_engine(sync_url: str, *, echo: bool) -> Engine:
     return eng
 
 
-def _make_sqlite_url(db_path: str, async_mode: bool = False) -> str:
-    """根据数据库文件路径生成 SQLAlchemy URL."""
-    if db_path == ":memory:":
-        return "sqlite+aiosqlite://" if async_mode else "sqlite://"
-
-    abs_path = Path(db_path).resolve()
-    url = abs_path.as_posix()
-    return f"sqlite+aiosqlite:///{url}" if async_mode else f"sqlite:///{url}"
-
-
 # ---------------------------------------------------------------------------
 
 # 公开 API
@@ -121,47 +114,29 @@ def configure_sqlite_pragmas(use_wal_mode: bool = True, busy_timeout_ms: int = 3
 
 
 def init_db(
-    db_path: Optional[str] = None,
-    config_path: Optional[Path] = None,
-    section: str = "database",
+    db_cfg: DatabaseConfig,
     echo: Optional[bool] = None,
 ) -> None:
-    """初始化 SQLAlchemy 引擎和会话工厂。
+    """统一入口：通过 ``DatabaseConfig`` 初始化 SQLAlchemy 引擎和会话工厂.
 
-    可通过 ``db_path`` 直接指定，也可通过 ``config_path`` + ``section`` 从配置文件读取。
-    优先使用 ``db_path``。
+    PRAGMA 配置（WAL 模式、busy_timeout）直接从 ``db_cfg`` 读取并应用到全局连接。
 
     Args:
-        db_path: SQLite 数据库文件路径（直接指定时）
-        config_path: 配置文件路径（与 ``section`` 配合使用）
-        section: 配置节点名，默认 ``database``
+        db_cfg: 数据库配置，含 database_path / use_wal_mode / busy_timeout_ms 等
         echo: 是否输出 SQL 日志；默认读取环境变量 ``SQLALCHEMY_ECHO``
     """
     global engine, async_engine, SessionLocal, AsyncSessionLocal, _DEFAULT_DB_PATH, _BOUND_MODULES
     global _SQLITE_USE_WAL_MODE, _SQLITE_BUSY_TIMEOUT_MS
 
-    # 1. 确定数据库路径，并读取 WAL / busy_timeout 配置
+    db_path = (db_cfg.database_path or "").strip()
 
-    if db_path is None and config_path is not None:
-        config = configparser.ConfigParser()
-        config.read(config_path, encoding="utf-8")
-        db_path = config.get(section, "database_path", fallback="")
-
-        try:
-            _SQLITE_USE_WAL_MODE = config.getboolean(section, "use_wal_mode", fallback=True)
-        except ValueError:
-            pass
-        try:
-            _SQLITE_BUSY_TIMEOUT_MS = config.getint(section, "busy_timeout_ms", fallback=30000)
-        except ValueError:
-            pass
-        logger.info(
-            "从 %s [%s] 读取 SQLite PRAGMA 配置: WAL=%s, busy_timeout=%dms",
-            config_path,
-            section,
-            _SQLITE_USE_WAL_MODE,
-            _SQLITE_BUSY_TIMEOUT_MS,
-        )
+    _SQLITE_USE_WAL_MODE = db_cfg.use_wal_mode
+    _SQLITE_BUSY_TIMEOUT_MS = max(0, db_cfg.busy_timeout_ms)
+    logger.info(
+        "SQLite PRAGMA: WAL=%s, busy_timeout=%dms",
+        _SQLITE_USE_WAL_MODE,
+        _SQLITE_BUSY_TIMEOUT_MS,
+    )
 
     if not db_path:
         db_path = _DEFAULT_DB_PATH
@@ -174,7 +149,7 @@ def init_db(
     _BOUND_MODULES = None
     if db_path and db_path != ":memory:":
         try:
-            from databse.model_registry import resolve_modules_for_db_path
+            from databse.setup.registry import resolve_modules_for_db_path
 
             _BOUND_MODULES = resolve_modules_for_db_path(db_path)
             logger.debug("数据库 %s 绑定模型模块: %s", Path(db_path).name, _BOUND_MODULES)
@@ -184,12 +159,12 @@ def init_db(
     echo = _ECHO_SQL if echo is None else echo
 
     # 2. 创建同步引擎
-    sync_url = _make_sqlite_url(db_path, async_mode=False)
+    sync_url = make_sqlite_url(db_path, async_mode=False)
     engine = _create_sqlite_engine(sync_url, echo=echo)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
     # 3. 创建异步引擎
-    async_url = _make_sqlite_url(db_path, async_mode=True)
+    async_url = make_sqlite_url(db_path, async_mode=True)
     async_engine = create_async_engine(async_url, echo=echo)
     AsyncSessionLocal = async_sessionmaker(async_engine, expire_on_commit=False)
 
@@ -225,7 +200,7 @@ def session_scope(db_path: str) -> Generator[Session, None, None]:
     if not (db_path or "").strip():
         raise ValueError("db_path 不能为空")
 
-    sync_url = _make_sqlite_url(db_path.strip(), async_mode=False)
+    sync_url = make_sqlite_url(db_path.strip(), async_mode=False)
     local_engine = _create_sqlite_engine(sync_url, echo=_ECHO_SQL)
     local_session = sessionmaker(autocommit=False, autoflush=False, bind=local_engine)
     session = local_session()

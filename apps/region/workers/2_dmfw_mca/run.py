@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError, ScrapeError
+from common.exceptions import DatabaseError, ScrapeError
 from common.http import get_request
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.region_dmfw_mca import RegionDmfwMcaRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 from .task import ROOT_PATH, save_root_response, task
 
@@ -84,7 +85,7 @@ class DmfwMcaWorker(BaseWorker):
                 return self.empty_result(ok=True)
 
             download_dir.mkdir(parents=True, exist_ok=True)
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
         # endregion
 
         inserted_total = 0

@@ -8,12 +8,13 @@ from multiprocessing import cpu_count
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, DatabaseError
+from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
 from databse.repositories.ctr_trial_ethic import CTRTrialEthicRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -64,7 +65,7 @@ class EthicsWorker(BaseWorker):
 
         with self.step(2, "查询已解析详情总数"):
             try:
-                init_db(db_path=cfg.database_path)
+                init_db(cfg)
                 with get_session_local()() as session:
                     total_count = CTRTrialDetailRepository(session).count_parsed()
             except Exception as exc:
@@ -123,7 +124,7 @@ class EthicsWorker(BaseWorker):
         offset = start_index
 
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 rows = CTRTrialDetailRepository(session).fetch_parsed_ethics_range(limit, offset)
         except Exception as exc:

@@ -38,7 +38,7 @@ def fill_page_input(content: Locator, value: str = "10") -> None:
     input_el.fill(value)
     print(f"  已填写页码输入框: {value}")
 
- 
+
 def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
     """点击分页确定按钮，监听 getPostMarketList 响应并返回 JSON。
 
@@ -209,7 +209,7 @@ def print_merged_record(record: Dict[str, Any], idx: int) -> None:
     for cn_name, key in fields:
         val = record.get(key, "")
         if not val and key in ("accept_id", "drug_name"):
-            val = f'<{key} 缺失>'
+            val = f"<{key} 缺失>"
         print(f"  {cn_name}: {val}")
     att = record.get("attachments", "无")
     print(f"  相关附件: {att}")

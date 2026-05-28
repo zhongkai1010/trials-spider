@@ -27,10 +27,10 @@ from apps.cde.utils.page_problem import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_problem import CDEProblemRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 PROBLEM_TAB_ACCEPTANCE = "受理共性问题"
 PROBLEM_TAB_GENERAL = "常见一般性技术问题"
@@ -285,7 +285,7 @@ class ProblemWorker(BaseWorker):
         if not records:
             return 0, 0
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEProblemRepository(session)
                 return repo.upsert_batch(records, problem_type=problem_type, is_sync=is_sync)

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from sqlalchemy import Column, Float, Integer, String, Text
 
-from databse.base import BaseModel
+from databse import BaseModel
 
 
 class CDETrial(BaseModel):

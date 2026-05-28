@@ -11,10 +11,11 @@ from apps.region.utils.parser_country_code import parse_html_to_list
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_manager import BrowserManager
-from common.config import DatabaseConfig, load_database_config
-from common.exceptions import STEP_ABORT_EXCEPTIONS, BrowserError, DatabaseError, ScrapeError
-from databse.base import get_session_local, init_db
+from common.exceptions import BrowserError, DatabaseError, ScrapeError
+from databse import get_session_local, init_db
 from databse.repositories.region_country_code import RegionCountryCodeRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -216,7 +217,7 @@ class CountryCodeWorker(BaseWorker):
             DatabaseError: 写入失败。
         """
         try:
-            init_db(db_path=cfg.database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = RegionCountryCodeRepository(session)
                 # upsert 批量写入

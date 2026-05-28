@@ -19,11 +19,12 @@ from apps.cde_trial.constants import APP_NAME, FILE_ENCODING, LAST_UPDATED_COUNT
 from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.config import DatabaseConfig, load_database_config
 from common.file import get_html_files, read_files_batch_async, read_status_value
 from common.tqdm import create_tqdm
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.repositories.cde_trial import CDETrialRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -168,7 +169,7 @@ class ParserWorker(BaseWorker):
         success_count = 0
         error_count = 0
         batch_buffer: List[Dict] = []
-        init_db(db_path=config.database_path)
+        init_db(config)
         try:
             with get_session_local()() as session:
                 repo = CDETrialRepository(session)

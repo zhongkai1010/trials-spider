@@ -14,9 +14,10 @@ from apps.cde_trial.utils.browser import fetch_single_page_content
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
-from common.config import DatabaseConfig, load_database_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass

@@ -20,8 +20,7 @@ from typing import Any, ClassVar, Dict, List
 import sqlalchemy as sa
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
-from databse.base import get_session_local, init_db
+from databse import get_session_local, init_db
 from databse.models import CDETimelineCompany
 from databse.repositories.cde_accept import CDEAcceptRepository
 from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
@@ -32,6 +31,8 @@ from databse.repositories.cde_consultation import CDEConsultationRepository
 from databse.repositories.cde_default import CDEDefaultRepository
 from databse.repositories.cde_market_drug import CDEMarketDrugRepository
 from databse.repositories.cde_priority import CDEPriorityRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -82,7 +83,7 @@ class CompanyTimelineWorker(BaseWorker):
             database_path = self.require_str(cfg.database_path, "database_path")
 
         with self.step(2, "清空 cde_timeline_company 表"):
-            init_db(db_path=database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 session.query(CDETimelineCompany).delete()
                 session.commit()
@@ -148,7 +149,7 @@ class CompanyTimelineWorker(BaseWorker):
         process_func,
     ) -> tuple:
         try:
-            init_db(db_path=database_path)
+            init_db(cfg)
             with get_session_local()() as session:
                 repo = repo_cls(session)
                 rows = repo.list_by(limit=-1)

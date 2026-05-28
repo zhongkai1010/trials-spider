@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from sqlalchemy import Column, Integer, String, Text
 
-from databse.base import BaseModel
+from databse import BaseModel
 from databse.types import FlexibleDate
 
 

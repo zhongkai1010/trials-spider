@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, Dict
 
 from common.base_worker import BaseWorker
-from common.config import DatabaseConfig, load_database_config
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
 
 
 @dataclass
@@ -30,7 +31,10 @@ class GroupMergeWorker(BaseWorker):
         if self.logger:
             self.logger.info("  任务名称: %s", name)
         return GroupMergeConfig(
-            name=name, log_filename=filename, enabled=enabled, thread_count=max(1, thread_count),
+            name=name,
+            log_filename=filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
         )
 
     def _execute_steps(self) -> Dict[str, Any]:
