@@ -22,7 +22,6 @@ class TrialCompanyName(BaseModel):
     district = Column(String, comment="区")
     address = Column(String, comment="地址")
     event_date = Column(String, comment="事件日期")
-    event_data = Column(Text, comment="事件数据")
     event_summary = Column(String, comment="事件摘要")
     source = Column(String, comment="来源（cde/cde_trial/ctr_trial/cfdi）")
     third_party_id = Column(String, comment="第三方ID")

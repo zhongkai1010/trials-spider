@@ -1,0 +1,308 @@
+"""trials_company_name -- Repository
+
+企业名称汇总表按 (name, third_party_id, source) upsert
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+from databse.models import TrialCompanyName
+from databse.repositories.base import BaseRepository
+
+
+class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
+    """企业名称汇总表 Repository."""
+
+    model = TrialCompanyName
+
+    def get_or_none_by_key(
+        self,
+        name: str,
+        third_party_id: str,
+        source: str,
+    ) -> Optional[TrialCompanyName]:
+        """按业务唯一键查询记录.
+
+        Args:
+            name: 企业名称
+            third_party_id: 第三方数据源 ID
+            source: 来源标识
+
+        Returns:
+            匹配的模型实例，或 None
+        """
+        return self.get_or_none(name=name, third_party_id=third_party_id, source=source)
+
+    def count_all_non_manual(self) -> int:
+        """统计 is_manual=0 的记录总数.
+
+        查询 trials_company_name 表中 is_manual == 0 的记录数。
+
+        Returns:
+            非手动记录总数
+        """
+        return self.session.query(self.model).filter(self.model.is_manual == 0).count()
+
+    def count_candidates(self, *, category: str, is_manual: int = 0) -> int:
+        """按 category 和 is_manual 统计候选记录总数.
+
+        Args:
+            category: 语言分类（cn_pure/eng_pure/cn_eng_mixed 等）
+            is_manual: 是否手动录入（0/1），默认 0
+
+        Returns:
+            符合条件的记录总数
+        """
+        return (
+            self.session.query(self.model)
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .count()
+        )
+
+    def fetch_all_non_manual_range(
+        self,
+        offset: int,
+        limit: int,
+    ) -> List[Dict[str, Any]]:
+        """分页查询 is_manual=0 的记录.
+
+        按 id 升序分页查询 is_manual=0 的记录。
+
+        Args:
+            offset: 偏移量（从 0 开始）
+            limit: 每页条数
+
+        Returns:
+            字典列表，每条包含 id、name 和 clean_name 字段
+        """
+        rows = (
+            self.session.query(self.model)
+            .filter(self.model.is_manual == 0)
+            .order_by(self.model.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": int(getattr(r, "id") or 0),
+                "name": str(getattr(r, "name") or ""),
+                "clean_name": str(getattr(r, "clean_name") or ""),
+            }
+            for r in rows
+        ]
+
+    def fetch_candidates_range(
+        self,
+        offset: int,
+        limit: int,
+        *,
+        category: str,
+        is_manual: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """按条件分页查询候选记录.
+
+        Args:
+            offset: 偏移量（从 0 开始）
+            limit: 每页条数
+            category: 语言分类
+            is_manual: 是否手动录入（0/1），默认 0
+
+        Returns:
+            字典列表，每条包含 id/name/clean_name/category/source/third_party_id/is_manual
+        """
+        rows = (
+            self.session.query(self.model)
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .order_by(self.model.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": int(getattr(r, "id") or 0),
+                "name": str(getattr(r, "name") or ""),
+                "clean_name": str(getattr(r, "clean_name") or ""),
+                "category": str(getattr(r, "category") or ""),
+                "source": str(getattr(r, "source") or ""),
+                "third_party_id": str(getattr(r, "third_party_id") or ""),
+                "is_manual": int(getattr(r, "is_manual") or 0),
+            }
+            for r in rows
+        ]
+
+    def fetch_all_candidates(self) -> List[Dict[str, Any]]:
+        """获取所有 is_manual=0 的候选记录.
+
+        Returns:
+            字典列表，每条包含 clean_name/name/source/third_party_id
+        """
+        rows = self.session.query(self.model).filter(self.model.is_manual == 0).all()
+        return [
+            {
+                "clean_name": str(getattr(r, "clean_name") or ""),
+                "name": str(getattr(r, "name") or ""),
+                "source": str(getattr(r, "source") or ""),
+                "third_party_id": str(getattr(r, "third_party_id") or ""),
+            }
+            for r in rows
+        ]
+
+    def update_clean_name_and_category(
+        self,
+        record_id: int,
+        new_clean_name: str,
+        new_category: str,
+    ) -> None:
+        """更新 clean_name 和 category.
+
+        Args:
+            record_id: 记录主键 id
+            new_clean_name: 新的清洗后名称
+            new_category: 新的语言分类
+        """
+        row = self.session.query(self.model).filter(self.model.id == record_id).first()
+        if row:
+            setattr(row, "clean_name", new_clean_name)
+            setattr(row, "category", new_category)
+            self.session.commit()
+
+    def update_clean_name(self, record_id: int, new_clean_name: str) -> None:
+        """更新 clean_name.
+
+        Args:
+            record_id: 记录主键 id
+            new_clean_name: 新的清洗后名称
+        """
+        row = self.session.query(self.model).filter(self.model.id == record_id).first()
+        if row:
+            setattr(row, "clean_name", new_clean_name)
+            self.session.commit()
+
+    def upsert(
+        self,
+        name: str,
+        third_party_id: str,
+        source: str,
+        *,
+        category: Optional[str] = None,
+        event_date: Optional[str] = None,
+        event_summary: Optional[str] = None,
+        is_manual: int = 0,
+    ) -> bool:
+        """按 (name, third_party_id, source) upsert 企业名称.
+
+        存在且 is_manual=1 则跳过，不覆盖手动数据。
+        存在时更新 event 相关字段，否则新增。
+
+        Args:
+            name: 企业名称
+            third_party_id: 第三方数据源 ID
+            source: 来源标识
+            category: 语言分类
+            event_date: 事件日期
+            event_summary: 事件摘要
+            is_manual: 是否手动录入
+
+        Returns:
+            True 表示 upsert 成功
+        """
+        n = (name or "").strip()
+        tpid = (third_party_id or "").strip()
+        src = (source or "").strip()
+        if not n or not src:
+            return False
+
+        existing = self.get_or_none(name=n, third_party_id=tpid, source=src)
+
+        if existing:
+            if int(getattr(existing, "is_manual") or 0):
+                return True
+            if category is not None:
+                setattr(existing, "category", category)
+            if event_date is not None:
+                setattr(existing, "event_date", event_date)
+            if event_summary is not None:
+                setattr(existing, "event_summary", event_summary)
+            setattr(existing, "is_manual", is_manual)
+            self.session.commit()
+        else:
+            self.session.add(
+                self.model(
+                    name=n,
+                    clean_name=n,
+                    third_party_id=tpid,
+                    category=category,
+                    event_date=event_date,
+                    event_summary=event_summary,
+                    source=src,
+                    is_manual=is_manual,
+                )
+            )
+            self.session.commit()
+        return True
+
+    def batch_upsert(
+        self,
+        records: List[Dict[str, Any]],
+        *,
+        is_manual: int = 0,
+    ) -> int:
+        """批量 upsert 企业名称，所有记录在单个事务中提交.
+
+        按 (name, third_party_id, source) 逐条判断：
+        - 存在且 is_manual=1 则跳过
+        - 存在则更新 event 字段
+        - 不存在则新增
+        循环结束后统一 commit 一次。
+
+        Args:
+            records: 记录字典列表，每项含 name/third_party_id/source/category/event_date/event_summary
+            is_manual: 是否手动录入
+
+        Returns:
+            成功 upsert 的记录数
+        """
+        if not records:
+            return 0
+        count = 0
+        for rec in records:
+            n = (rec.get("name") or "").strip()
+            tpid = (rec.get("third_party_id") or "").strip()
+            src = (rec.get("source") or "").strip()
+            if not n or not src:
+                continue
+
+            existing = self.get_or_none(name=n, third_party_id=tpid, source=src)
+            if existing:
+                if int(getattr(existing, "is_manual") or 0):
+                    count += 1
+                    continue
+                category = rec.get("category")
+                if category is not None:
+                    setattr(existing, "category", category)
+                event_date = rec.get("event_date")
+                if event_date is not None:
+                    setattr(existing, "event_date", event_date)
+                event_summary = rec.get("event_summary")
+                if event_summary is not None:
+                    setattr(existing, "event_summary", event_summary)
+                setattr(existing, "is_manual", is_manual)
+            else:
+                self.session.add(
+                    self.model(
+                        name=n,
+                        clean_name=n,
+                        third_party_id=tpid,
+                        category=rec.get("category"),
+                        event_date=rec.get("event_date"),
+                        event_summary=rec.get("event_summary"),
+                        source=src,
+                        is_manual=is_manual,
+                    )
+                )
+            count += 1
+        self.session.commit()
+        return count
