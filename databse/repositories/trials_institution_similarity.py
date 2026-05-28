@@ -68,8 +68,6 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
     def insert_similarity_rows(
         self,
         rows: Iterable[Sequence[object]],
-        *,
-        is_sync: int = 0,
     ) -> int:
         """批量插入相似度结果.
 
@@ -78,7 +76,6 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
          target_name, target_name_len, target_province, target_city, target_district,
          similarity, source, third_party_id, target_id)
         """
-        is_sync_value = 1 if int(is_sync) == 1 else 0
         objs: list[TrialInstitutionSimilarity] = []
         for row in rows:
             t = tuple(row)
@@ -100,7 +97,6 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
                     source=t[11],
                     third_party_id=t[12],
                     target_id=t[13],
-                    is_sync=is_sync_value,
                 )
             )
         if not objs:

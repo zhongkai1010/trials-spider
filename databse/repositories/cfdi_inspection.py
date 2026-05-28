@@ -24,8 +24,6 @@ class CFDIInspectionRepository(BaseRepository[CFDIInspection]):
         registration_number: str,
         institution_name: str,
         inspections_data: List[Dict[str, str]],
-        *,
-        is_sync: int = 0,
     ) -> int:
         """插入或更新监督检查明细数据.
 
@@ -33,7 +31,6 @@ class CFDIInspectionRepository(BaseRepository[CFDIInspection]):
             registration_number: 备案号
             institution_name: 机构名称
             inspections_data: 监督检查数据列表每项含 检查日期/检查类别/监督检查结果/处理情况
-            is_sync: 同步标记
 
         Returns:
             插入/更新的记录数
@@ -54,7 +51,6 @@ class CFDIInspectionRepository(BaseRepository[CFDIInspection]):
                 inspection_category=str(item.get("检查类别") or "").strip(),
                 inspection_result=str(item.get("监督检查结果") or "").strip(),
                 handling_status=str(item.get("处理情况") or "").strip(),
-                is_sync=1 if int(is_sync) == 1 else 0,
             )
             w, _ = self.batch_upsert(
                 [data],

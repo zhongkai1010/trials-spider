@@ -36,7 +36,6 @@ class CDEReviewSupplementRepository(BaseRepository[CDEReviewSupplement]):
         review_department: str,
         review_branch: str,
         type_label: str,
-        is_sync: int = 0,
         acceptid_code: str = "",
         company_name: str = "",
         drug_type: str = "",
@@ -65,7 +64,6 @@ class CDEReviewSupplementRepository(BaseRepository[CDEReviewSupplement]):
             "review_department": review_department,
             "review_branch": review_branch,
             "type": type_label,
-            "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def _fetch_timeline_map(self, accept_ids: List[str]) -> Dict[str, Dict[str, str]]:
@@ -103,7 +101,6 @@ class CDEReviewSupplementRepository(BaseRepository[CDEReviewSupplement]):
         review_department: str,
         review_branch: str,
         type_label: str,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """按 ``accept_id`` 批量插入或更新补充资料公示记录.
 
@@ -113,7 +110,6 @@ class CDEReviewSupplementRepository(BaseRepository[CDEReviewSupplement]):
             review_department: 当前审评部门展示文案
             review_branch: 综合或专业化药/中药生物制品及其它为空字符串
             type_label: 写入 ``type`` 列的页面维度标签
-            is_sync: 写入 ``is_sync`` 列默认 0
 
         Returns:
             ``(written, skipped)``
@@ -129,7 +125,6 @@ class CDEReviewSupplementRepository(BaseRepository[CDEReviewSupplement]):
                 review_department=review_department,
                 review_branch=review_branch,
                 type_label=type_label,
-                is_sync=is_sync,
                 acceptid_code=timeline_map.get(aid, {}).get("acceptid_code", ""),
                 company_name=timeline_map.get(aid, {}).get("company_name", ""),
                 drug_type=timeline_map.get(aid, {}).get("drug_type", ""),

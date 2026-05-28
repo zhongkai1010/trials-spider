@@ -289,7 +289,6 @@ class MaterialPackageWorker(BaseWorker):
         cfg: MaterialPackageConfig,
         records: List[Dict[str, Any]],
         logger: logging.Logger,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """将 API records 批量写入 cde_material_package 表。
 
@@ -297,7 +296,6 @@ class MaterialPackageWorker(BaseWorker):
             cfg: worker 配置（含 ``database_path``）。
             records: API 返回的 record 列表。
             logger: 日志器。
-            is_sync: 同步标记，默认 0。
 
         Returns:
             ``(inserted, skipped)``。
@@ -308,6 +306,6 @@ class MaterialPackageWorker(BaseWorker):
             init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEMaterialPackageRepository(session)
-                return repo.upsert_batch(records, is_sync=is_sync)
+                return repo.upsert_batch(records)
         except Exception:
             raise

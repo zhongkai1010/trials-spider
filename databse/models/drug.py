@@ -13,7 +13,6 @@ class TrialDrugName(BaseModel):
     __tablename__ = "trials_drug_name"
     __table_args__ = (
         Index("idx_trial_drug_name_name", "name"),
-        Index("idx_trial_drug_name_is_sync", "is_sync"),
         Index("uq_trial_drug_name_name_third_party_id_source", "name", "third_party_id", "source", unique=True),
     )
 
@@ -35,7 +34,6 @@ class TrialStandardDrug(BaseModel):
     __tablename__ = "trials_standard_drug"
     __table_args__ = (
         Index("idx_trial_standard_drug_clean_name", "clean_name"),
-        Index("idx_trial_standard_drug_is_sync", "is_sync"),
         Index("uq_trial_standard_drug_name_clean_name", "name", "clean_name", unique=True),
     )
 

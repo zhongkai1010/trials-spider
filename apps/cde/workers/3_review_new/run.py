@@ -138,7 +138,6 @@ class ReviewNewWorker(BaseWorker):
         publicity_type: str,
         review_task_class: str,
         category_from_page: str = "",
-        is_sync: int = 0,
     ) -> tuple[int, int]:
         """将 API records 批量写入 cde_review_new 表。
 
@@ -148,7 +147,6 @@ class ReviewNewWorker(BaseWorker):
             publicity_type: 公示类型文案。
             review_task_class: 审评任务分类。
             category_from_page: 从页面获取的类别。
-            is_sync: 同步标记，默认 0。
 
         Returns:
             ``(inserted, skipped)``。
@@ -164,7 +162,6 @@ class ReviewNewWorker(BaseWorker):
                     publicity_type=publicity_type,
                     review_task_class=review_task_class,
                     category_from_page=category_from_page,
-                    is_sync=is_sync,
                 )
         except Exception:
             raise

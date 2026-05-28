@@ -31,7 +31,6 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
             "approval_date": str(rec.get("scpzrq") or "").strip().strip("'"),
             "manufacturer": str(rec.get("sccs") or "").strip(),
             "marketing_authorization_holder": str(rec.get("ssxkzcyr") or "").strip(),
-            "is_sync": 0,
             "is_downloaded": 0,
         }
 

@@ -32,7 +32,6 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
         publicity_type: str,
         review_task_class: str,
         category_from_page: str,
-        is_sync: int = 0,
         acceptid_code: str = "",
         company_name: str = "",
         drug_type: str = "",
@@ -74,7 +73,6 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
             "publicity_type": publicity_type,
             "review_task_class": review_task_class,
             "category": (category_from_page or "").strip(),
-            "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def _fetch_timeline_map(self, accept_ids: List[str]) -> Dict[str, Dict[str, str]]:
@@ -111,7 +109,6 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
         publicity_type: str,
         review_task_class: str,
         category_from_page: str = "",
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """按 ``accept_id`` 批量插入或更新新报品种公示记录.
 
@@ -120,7 +117,6 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
             publicity_type: 当前公示类型展示文案
             review_task_class: 审评任务分类
             category_from_page: 页面类别
-            is_sync: 同步标记
 
         Returns:
             ``(written, skipped)``
@@ -135,7 +131,6 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
                 publicity_type=publicity_type,
                 review_task_class=review_task_class,
                 category_from_page=category_from_page,
-                is_sync=is_sync,
                 acceptid_code=timeline_map.get(aid, {}).get("acceptid_code", ""),
                 company_name=timeline_map.get(aid, {}).get("company_name", ""),
                 drug_type=timeline_map.get(aid, {}).get("drug_type", ""),

@@ -76,7 +76,7 @@ class CDEPriorityRepository(BaseRepository[CDEPriority]):
         return " ".join(parts).strip()
 
     @staticmethod
-    def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0, drug_type: str = "") -> Optional[Dict[str, Any]]:
+    def _record_to_data(record: Dict[str, Any], *, drug_type: str = "") -> Optional[Dict[str, Any]]:
         """将合并后的单条 dict 转为 model kwargs;pridCODE 为空返回 None."""
         prid_code = CDEPriorityRepository._scalar_str(record.get("pridCODE"))
         if not prid_code:
@@ -103,7 +103,6 @@ class CDEPriorityRepository(BaseRepository[CDEPriority]):
             "paid_code": paid_code,
             "prid_code": prid_code,
             "acceptid_code": CDEPriorityRepository._scalar_str(record.get("acceptidCODE")),
-            "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def _fetch_accept_drug_type_map(self, acceptid_codes: List[str]) -> Dict[str, str]:
@@ -130,14 +129,11 @@ class CDEPriorityRepository(BaseRepository[CDEPriority]):
     def upsert_batch(
         self,
         records: List[Dict[str, Any]],
-        *,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """按 ``prid_code`` 批量插入或更新优先审评记录.
 
         Args:
             records: 每条为列表与详情合并后的 dict
-            is_sync: 写入 ``is_sync`` 列默认 0
 
         Returns:
             ``(written, skipped)``
@@ -149,7 +145,6 @@ class CDEPriorityRepository(BaseRepository[CDEPriority]):
         data_list = [
             self._record_to_data(
                 r,
-                is_sync=is_sync,
                 drug_type=accept_map.get(c, ""),
             )
             for r, c in zip(records, raw_codes)

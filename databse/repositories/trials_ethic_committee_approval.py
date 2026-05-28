@@ -208,7 +208,6 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         contact_address: Optional[str] = None,
         category: Optional[str] = None,
         is_manual: int = 0,
-        is_sync: int = 0,
     ) -> bool:
         """按 (name, third_party_id, source) upsert 伦理委员会审批记录.
 
@@ -229,7 +228,6 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             contact_address: 联系人地址
             category: 语言分类
             is_manual: 是否手动录入（0/1）
-            is_sync: 是否已同步（0/1）
 
         Returns:
             True 表示 upsert 成功，False 表示 name 或 source 为空
@@ -264,7 +262,6 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             if category is not None:
                 setattr(existing, "category", category)
             setattr(existing, "is_manual", is_manual)
-            setattr(existing, "is_sync", 1 if int(is_sync) == 1 else 0)
             self.session.commit()
         else:
             self.session.add(
@@ -282,7 +279,6 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
                     category=category,
                     source=src,
                     is_manual=is_manual,
-                    is_sync=1 if int(is_sync) == 1 else 0,
                 )
             )
             self.session.commit()

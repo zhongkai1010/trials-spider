@@ -175,7 +175,6 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
                     is_manual=0,
                     is_deleted=0,
                     is_update=0,
-                    is_sync=0,
                 )
             )
             insert_count += 1

@@ -140,7 +140,6 @@ class ReviewSupplementWorker(BaseWorker):
         review_department: str,
         review_branch: str,
         type_label: str,
-        is_sync: int = 0,
     ) -> tuple[int, int]:
         """将 API records 批量写入 cde_review_supplement 表。
 
@@ -151,7 +150,6 @@ class ReviewSupplementWorker(BaseWorker):
             review_department: 审评部门。
             review_branch: 分支类型。
             type_label: 页面维度标签。
-            is_sync: 同步标记，默认 0。
 
         Returns:
             ``(inserted, skipped)``。
@@ -168,7 +166,6 @@ class ReviewSupplementWorker(BaseWorker):
                     review_department=review_department,
                     review_branch=review_branch,
                     type_label=type_label,
-                    is_sync=is_sync,
                 )
         except Exception:
             raise

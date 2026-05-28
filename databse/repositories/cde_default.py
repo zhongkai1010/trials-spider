@@ -27,7 +27,7 @@ class CDEDefaultRepository(BaseRepository[CDEDefault]):
 
     @staticmethod
     def _record_to_data(
-        record: Dict[str, Any], *, is_sync: int = 0, drug_type: str = "", acceptid_code: str = ""
+        record: Dict[str, Any], *, drug_type: str = "", acceptid_code: str = ""
     ) -> Optional[Dict[str, Any]]:
         """将 API record 转为 model kwargs;受理号或 nidCODE 为空返回 None."""
         accept_id = str(record.get("acceptid") or "").strip()
@@ -43,7 +43,6 @@ class CDEDefaultRepository(BaseRepository[CDEDefault]):
             "indication": str(record.get("lcmsxkIndication") or "").strip(),
             "registration_class": str(record.get("lcmsxkRegisterkind") or "").strip(),
             "nid_code": nid_code,
-            "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def _fetch_accept_map(self, accept_ids: List[str]) -> Dict[str, Dict[str, str]]:
@@ -74,14 +73,11 @@ class CDEDefaultRepository(BaseRepository[CDEDefault]):
     def upsert_batch(
         self,
         records: List[Dict[str, Any]],
-        *,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """按 ``nid_code`` 批量插入或更新默示许可列表记录.
 
         Args:
             records: ``getCliniCalList`` 返回的 ``records`` 列表.
-            is_sync: 写入 ``is_sync`` 列, 默认 0.
 
         Returns:
             ``(written, skipped)``.
@@ -93,7 +89,6 @@ class CDEDefaultRepository(BaseRepository[CDEDefault]):
         data_list = [
             self._record_to_data(
                 r,
-                is_sync=is_sync,
                 drug_type=accept_map.get(aid, {}).get("drug_type", ""),
                 acceptid_code=accept_map.get(aid, {}).get("acceptid_code", ""),
             )

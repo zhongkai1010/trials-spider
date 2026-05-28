@@ -37,7 +37,6 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         city: Optional[str] = None,
         district: Optional[str] = None,
         address: Optional[str] = None,
-        is_sync: int = 0,
     ) -> str:
         """按 (name, clean_name) upsert.
 
@@ -87,7 +86,6 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
                     district=district,
                     address=address,
                     is_manual=1 if int(is_manual) == 1 else 0,
-                    is_sync=1 if int(is_sync) == 1 else 0,
                 )
             )
 

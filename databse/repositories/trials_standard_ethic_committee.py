@@ -118,7 +118,6 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
         address: Optional[str] = None,
         contacts_json: Optional[str] = None,
         is_manual: int = 0,
-        is_sync: int = 0,
     ) -> bool:
         """按 (name, clean_name) upsert 标准伦理委员会记录.
 
@@ -137,7 +136,6 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
             address: 地址
             contacts_json: 联系人 JSON 数组字符串
             is_manual: 是否手动录入（0/1）
-            is_sync: 是否已同步（0/1）
 
         Returns:
             True 表示 upsert 成功，False 表示 name 为空
@@ -172,7 +170,6 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
                 merged = self._merge_contacts(existing_contacts, contacts_json)
                 setattr(existing, "contacts", merged)
             setattr(existing, "is_manual", is_manual)
-            setattr(existing, "is_sync", 1 if int(is_sync) == 1 else 0)
             self.session.commit()
         else:
             self.session.add(
@@ -186,7 +183,6 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
                     address=address,
                     contacts=contacts_json,
                     is_manual=is_manual,
-                    is_sync=1 if int(is_sync) == 1 else 0,
                 )
             )
             self.session.commit()

@@ -39,10 +39,7 @@ class CTRTrialEthic(BaseModel):
     """ChiCTR 伦理委员会表"""
 
     __tablename__ = "ctr_trial_ethic"
-    __table_args__ = (
-        Index("idx_ctr_trial_ethic_registration_number", "registration_number"),
-        Index("idx_ctr_trial_ethic_is_sync", "is_sync"),
-    )
+    __table_args__ = (Index("idx_ctr_trial_ethic_registration_number", "registration_number"),)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
@@ -65,10 +62,7 @@ class CTRTrialDisease(BaseModel):
     """ChiCTR 目标疾病表"""
 
     __tablename__ = "ctr_trial_disease"
-    __table_args__ = (
-        Index("idx_ctr_trial_disease_registration_number", "registration_number"),
-        Index("idx_ctr_trial_disease_is_sync", "is_sync"),
-    )
+    __table_args__ = (Index("idx_ctr_trial_disease_registration_number", "registration_number"),)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")

@@ -16,7 +16,6 @@ class TrialInvestigatorName(BaseModel):
         Index("idx_tin_institution_clean_name", "institution_clean_name"),
         Index("idx_tin_institution_name", "institution_name"),
         Index("idx_tin_is_manual", "is_manual"),
-        Index("idx_tin_is_sync", "is_sync"),
         Index("idx_tin_name", "name"),
         Index(
             "uq_tin_name_institution_source_third_party_id",
@@ -58,7 +57,6 @@ class TrialStandardInvestigator(BaseModel):
         Index("idx_tsi_institution_name", "institution_name"),
         Index("idx_tsi_inv_clean_name", "clean_name"),
         Index("idx_tsi_is_manual", "is_manual"),
-        Index("idx_tsi_is_sync", "is_sync"),
         Index("idx_tsi_name", "name"),
         Index("uq_tsi_name_institution_name", "name", "institution_name", unique=True),
     )

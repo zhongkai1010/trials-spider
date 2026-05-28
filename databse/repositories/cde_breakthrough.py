@@ -22,7 +22,7 @@ class CDEBreakthroughRepository(BaseRepository[CDEBreakthrough]):
         return self.get_or_none(bcnid_code=code)
 
     @staticmethod
-    def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0, drug_type: str = "") -> Optional[Dict[str, Any]]:
+    def _record_to_data(record: Dict[str, Any], *, drug_type: str = "") -> Optional[Dict[str, Any]]:
         """将合并后的单条 dict 转为 model kwargs;bcnidCODE 为空返回 None."""
         bcnid_code = str(record.get("bcnidCODE") or "").strip()
         if not bcnid_code:
@@ -41,7 +41,6 @@ class CDEBreakthroughRepository(BaseRepository[CDEBreakthrough]):
             "acceptid_code": str(record.get("acceptidCODE") or "").strip(),
             "bcaid_code": str(record.get("bcaidCODE") or "").strip(),
             "bcnid_code": bcnid_code,
-            "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def _fetch_accept_drug_type_map(self, acceptid_codes: List[str]) -> Dict[str, str]:
@@ -68,14 +67,11 @@ class CDEBreakthroughRepository(BaseRepository[CDEBreakthrough]):
     def upsert_batch(
         self,
         records: List[Dict[str, Any]],
-        *,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """按 ``bcnid_code`` 批量插入或更新突破性治疗记录.
 
         Args:
             records: 每条为列表项与详情合并后的 dict.
-            is_sync: 写入 ``is_sync`` 列,默认 0.
 
         Returns:
             ``(written, skipped)``.
@@ -87,7 +83,6 @@ class CDEBreakthroughRepository(BaseRepository[CDEBreakthrough]):
         data_list = [
             self._record_to_data(
                 r,
-                is_sync=is_sync,
                 drug_type=accept_map.get(c, ""),
             )
             for r, c in zip(records, raw_codes)

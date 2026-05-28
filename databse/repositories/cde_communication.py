@@ -20,7 +20,7 @@ class CDECommunicationRepository(BaseRepository[CDECommunication]):
         return self.get_or_none(application_number=num)
 
     @staticmethod
-    def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0) -> Optional[Dict[str, Any]]:
+    def _record_to_data(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """将 API record 转为 model kwargs;无有效 subcode 返回 None."""
         application_number = str(record.get("subcode") or "").strip()
         if not application_number:
@@ -31,24 +31,20 @@ class CDECommunicationRepository(BaseRepository[CDECommunication]):
             "meeting_type": str(record.get("appType") or "").strip(),
             "received_time": str(record.get("receiveTime") or "").strip(),
             "current_status": str(record.get("nowstate") or "").strip(),
-            "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def upsert_batch(
         self,
         records: List[Dict[str, Any]],
-        *,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """按 ``application_number`` 批量插入或更新沟通交流记录.
 
         Args:
             records: 接口 ``data.records`` 列表.
-            is_sync: 写入 ``is_sync`` 列, 默认 0.
 
         Returns:
             ``(written, skipped)``.
         """
-        data_list = [self._record_to_data(r, is_sync=is_sync) for r in records]
+        data_list = [self._record_to_data(r) for r in records]
 
         return self.batch_upsert(data_list, unique_keys=["application_number"])

@@ -20,7 +20,7 @@ class CDEConsultationRepository(BaseRepository[CDEConsultation]):
         return self.exists(variety_name=variety, indication=indication)
 
     @staticmethod
-    def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0) -> Dict[str, Any]:
+    def _record_to_data(record: Dict[str, Any]) -> Dict[str, Any]:
         """将平铺后的单行转为 model kwargs."""
 
         def _cell(value: Any) -> str:
@@ -36,24 +36,20 @@ class CDEConsultationRepository(BaseRepository[CDEConsultation]):
             "conditional_study_years": _cell(record.get("ftjpzLimit")),
             "certificate_validity": _cell(record.get("ypzczsyxq")),
             "variety_status": _cell(record.get("state")),
-            "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def upsert_batch(
         self,
         records: List[Dict[str, Any]],
-        *,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """按 ``(variety_name, indication)`` 批量插入或更新附条件批准品种列表.
 
         Args:
             records: 接口 ``data.records`` 经平铺后的行列表.
-            is_sync: 写入 ``is_sync``, 默认 0.
 
         Returns:
             ``(written, skipped)``.
         """
-        data_list: List[Optional[Dict[str, Any]]] = [self._record_to_data(r, is_sync=is_sync) for r in records]
+        data_list: List[Optional[Dict[str, Any]]] = [self._record_to_data(r) for r in records]
 
         return self.batch_upsert(data_list, unique_keys=["variety_name", "indication"])

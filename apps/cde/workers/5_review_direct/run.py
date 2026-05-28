@@ -125,7 +125,6 @@ class ReviewDirectWorker(BaseWorker):
         records: List[Dict[str, Any]],
         *,
         publicity_type: str,
-        is_sync: int = 0,
     ) -> tuple[int, int]:
         """将 API records 批量写入 cde_review_direct 表。
 
@@ -133,7 +132,6 @@ class ReviewDirectWorker(BaseWorker):
             cfg: worker 配置（含 ``database_path``）。
             records: API 返回的 record 列表。
             publicity_type: 公示类型文案。
-            is_sync: 同步标记，默认 0。
 
         Returns:
             ``(inserted, skipped)``。
@@ -147,7 +145,6 @@ class ReviewDirectWorker(BaseWorker):
                 return repo.upsert_batch(
                     records,
                     publicity_type=publicity_type,
-                    is_sync=is_sync,
                 )
         except Exception:
             raise

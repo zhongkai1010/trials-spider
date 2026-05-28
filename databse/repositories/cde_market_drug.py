@@ -31,7 +31,7 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
         return ""
 
     @staticmethod
-    def _record_to_data(record: Dict[str, Any], *, is_sync: int = 0) -> Optional[Dict[str, Any]]:
+    def _record_to_data(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """将 API record 转为 model kwargs;acceptid_code 为空返回 None."""
         acceptid_code = CDEMarketDrugRepository._first_str(
             record,
@@ -88,14 +88,11 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
                 ),
             ),
             "is_downloaded": is_downloaded,
-            "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def upsert_batch(
         self,
         records: List[Dict[str, Any]],
-        *,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """按 ``acceptid_code`` 批量插入或更新上市后变更列表记录.
 
@@ -103,7 +100,6 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
 
         Args:
             records: ``getPostMarketList`` 返回的 ``records`` 列表
-            is_sync: 写入 ``is_sync`` 列默认 0
 
         Returns:
             ``(written, skipped)``
@@ -111,7 +107,7 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
         written, skipped = 0, 0
 
         for record in records:
-            data = self._record_to_data(record, is_sync=is_sync)
+            data = self._record_to_data(record)
 
             if data is None:
                 skipped += 1

@@ -26,7 +26,6 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
         record: Dict[str, Any],
         *,
         publicity_type: str,
-        is_sync: int = 0,
         acceptid_code: str = "",
         company_name: str = "",
         drug_type: str = "",
@@ -43,7 +42,6 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
             "drug_type": drug_type or str(record.get("drugtype") or "").strip(),
             "acceptance_date": str(record.get("createdate") or "").strip(),
             "publicity_type": publicity_type,
-            "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def _fetch_timeline_map(self, accept_ids: List[str]) -> Dict[str, Dict[str, str]]:
@@ -78,14 +76,12 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
         records: List[Dict[str, Any]],
         *,
         publicity_type: str,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """按 ``accept_id`` 批量插入或更新直接行政审批公示记录.
 
         Args:
             records: ``getApprovalList`` 返回的 ``records`` 列表.
             publicity_type: 当前公示类型展示文案.
-            is_sync: 写入 ``is_sync`` 列, 默认 0.
 
         Returns:
             ``(written, skipped)``.
@@ -98,7 +94,6 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
             self._record_to_data(
                 r,
                 publicity_type=publicity_type,
-                is_sync=is_sync,
                 acceptid_code=timeline_map.get(aid, {}).get("acceptid_code", ""),
                 company_name=timeline_map.get(aid, {}).get("company_name", ""),
                 drug_type=timeline_map.get(aid, {}).get("drug_type", ""),

@@ -268,7 +268,6 @@ class ProblemWorker(BaseWorker):
         *,
         problem_type: str,
         logger: logging.Logger,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """将 API records 批量写入 cde_problem 表。
 
@@ -277,7 +276,6 @@ class ProblemWorker(BaseWorker):
             records: API 返回的 record 列表。
             problem_type: 当前 tab 固定类型。
             logger: 日志器。
-            is_sync: 同步标记，默认 0。
 
         Returns:
             ``(inserted, skipped)``。
@@ -288,6 +286,6 @@ class ProblemWorker(BaseWorker):
             init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEProblemRepository(session)
-                return repo.upsert_batch(records, problem_type=problem_type, is_sync=is_sync)
+                return repo.upsert_batch(records, problem_type=problem_type)
         except Exception:
             raise

@@ -26,8 +26,6 @@ class CFDIInstitutionChangeRepository(BaseRepository[CFDIInstitutionChange]):
         if not rn:
             return
 
-        is_sync = 1 if int(row.get("is_sync") or 0) == 1 else 0
-
         # 映射所有字段
         field_map = {
             "original_path_file": "original_path_file",
@@ -66,10 +64,9 @@ class CFDIInstitutionChangeRepository(BaseRepository[CFDIInstitutionChange]):
                 val = row.get(model_key)
                 if val is not None:
                     setattr(existing, model_key, val)
-            setattr(existing, "is_sync", is_sync)
             self.session.commit()
         else:
-            kwargs = {"registration_number": rn, "source_time": st, "compare_time": ct, "is_sync": is_sync}
+            kwargs = {"registration_number": rn, "source_time": st, "compare_time": ct}
             for model_key in field_map.values():
                 val = row.get(model_key)
                 if val is not None:

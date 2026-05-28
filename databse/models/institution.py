@@ -13,7 +13,6 @@ class TrialInstitutionName(BaseModel):
     __tablename__ = "trials_institution_name"
     __table_args__ = (
         Index("idx_trials_institution_names_category", "category"),
-        Index("idx_trials_institution_names_is_sync", "is_sync"),
         Index("idx_trials_institution_names_source", "source"),
         Index("idx_trials_institution_names_third_party_id", "third_party_id"),
         Index("idx_trials_institution_names_unique", "name", "third_party_id", "source", unique=True),
@@ -38,7 +37,6 @@ class TrialStandardInstitution(BaseModel):
 
     __tablename__ = "trials_standard_institution"
     __table_args__ = (
-        Index("idx_trials_standard_institutions_is_sync", "is_sync"),
         Index("idx_tsi_clean_name", "clean_name"),
         Index("idx_tsi_name_clean_name_unique", "name", "clean_name", unique=True),
         Index("idx_tsi_region", "country", "province", "city", "district"),
@@ -61,7 +59,6 @@ class TrialInstitutionSimilarity(BaseModel):
 
     __tablename__ = "trials_institution_similarity"
     __table_args__ = (
-        Index("idx_trials_institution_similarity_is_sync", "is_sync"),
         Index("idx_trials_institution_similarity_source_name", "source_name"),
         Index("idx_trials_institution_similarity_target_id", "target_id"),
         Index("idx_trials_institution_similarity_target_name", "target_name"),

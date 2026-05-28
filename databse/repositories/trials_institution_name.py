@@ -326,7 +326,6 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         district: Optional[str] = None,
         address: Optional[str] = None,
         is_manual: int = 0,
-        is_sync: int = 0,
     ) -> bool:
         """按 (name, third_party_id, source) upsert.
 
@@ -362,7 +361,6 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
             if address is not None:
                 setattr(existing, "address", address)
             setattr(existing, "is_manual", is_manual)
-            setattr(existing, "is_sync", 1 if int(is_sync) == 1 else 0)
 
             self.session.commit()
         else:
@@ -379,7 +377,6 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
                     source=source,
                     third_party_id=third_party_id,
                     is_manual=is_manual,
-                    is_sync=1 if int(is_sync) == 1 else 0,
                 )
             )
 

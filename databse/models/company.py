@@ -13,7 +13,6 @@ class TrialCompanyName(BaseModel):
     __tablename__ = "trials_company_name"
     __table_args__ = (
         Index("idx_trial_company_name_name", "name"),
-        Index("idx_trial_company_name_is_sync", "is_sync"),
         Index("uq_trial_company_name_name_third_party_id_source", "name", "third_party_id", "source", unique=True),
     )
 
@@ -39,7 +38,6 @@ class TrialStandardCompany(BaseModel):
     __tablename__ = "trials_standard_company"
     __table_args__ = (
         Index("idx_trial_standard_company_clean_name", "clean_name"),
-        Index("idx_trial_standard_company_is_sync", "is_sync"),
         Index("uq_trial_standard_company_name_clean_name", "name", "clean_name", unique=True),
     )
 

@@ -297,15 +297,13 @@ class BreakthroughWorker(BaseWorker):
         cfg: BreakthroughConfig,
         records: List[Dict[str, Any]],
         logger: logging.Logger,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
-        """将合并后的 records 批量写入 cde_breakthrough 表。
+        """将合并后的 list+detail records 批量写入 cde_breakthrough 表。
 
         Args:
             cfg: worker 配置（含 ``database_path``）。
             records: 列表+详情合并后的 dict 列表。
             logger: 日志器。
-            is_sync: 同步标记，默认 0。
 
         Returns:
             ``(inserted, skipped)``。
@@ -316,6 +314,6 @@ class BreakthroughWorker(BaseWorker):
             init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEBreakthroughRepository(session)
-                return repo.upsert_batch(records, is_sync=is_sync)
+                return repo.upsert_batch(records)
         except Exception:
             raise

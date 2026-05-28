@@ -275,7 +275,6 @@ class AcceptReviewWorker(BaseWorker):
         cfg: AcceptReviewConfig,
         record: Dict[str, Any],
         logger: logging.Logger,
-        is_sync: int = 0,
     ) -> Tuple[int, int]:
         """将单条 API record 写入 cde_accept_review 表。
 
@@ -283,7 +282,6 @@ class AcceptReviewWorker(BaseWorker):
             cfg: worker 配置（含 ``database_path``）。
             record: API 返回的单条 record。
             logger: 日志器。
-            is_sync: 同步标记，默认 0。
 
         Returns:
             ``(inserted, skipped)``。
@@ -292,6 +290,6 @@ class AcceptReviewWorker(BaseWorker):
             init_db(cfg)
             with get_session_local()() as session:
                 repo = CDEAcceptReviewRepository(session)
-                return repo.upsert(record, is_sync=is_sync)
+                return repo.upsert(record)
         except Exception:
             raise

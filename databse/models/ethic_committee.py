@@ -13,7 +13,6 @@ class TrialEthicCommitteeApproval(BaseModel):
     __tablename__ = "trials_ethic_committee_approval"
     __table_args__ = (
         Index("idx_trial_ethic_committee_approval_name", "name"),
-        Index("idx_trial_ethic_committee_approval_is_sync", "is_sync"),
         Index(
             "uq_trial_ethic_committee_approval_name_third_party_id_source",
             "name",
@@ -45,7 +44,6 @@ class TrialStandardEthicCommittee(BaseModel):
     __tablename__ = "trials_standard_ethic_committee"
     __table_args__ = (
         Index("idx_trial_standard_ethic_committee_clean_name", "clean_name"),
-        Index("idx_trial_standard_ethic_committee_is_sync", "is_sync"),
         Index("uq_trial_standard_ethic_committee_name_clean_name", "name", "clean_name", unique=True),
     )
 
