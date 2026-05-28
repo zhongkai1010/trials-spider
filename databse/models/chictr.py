@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Integer, String, Text
+from sqlalchemy import Column, Index, Integer, String, Text
 
 from databse import BaseModel
 from databse.types import FlexibleDate
@@ -15,6 +15,13 @@ class CTRTrial(BaseModel):
     """ChiCTR 临床试验主表"""
 
     __tablename__ = "ctr_trial"
+    __table_args__ = (
+        Index("idx_ctr_trials_delete_status", "delete_status"),
+        Index("idx_ctr_trials_is_download", "is_download"),
+        Index("idx_ctr_trials_registration_number", "registration_number"),
+        Index("idx_ctr_trials_registration_number_unique", "registration_number", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     research_title = Column(String, comment="研究标题")
@@ -32,6 +39,11 @@ class CTRTrialEthic(BaseModel):
     """ChiCTR 伦理委员会表"""
 
     __tablename__ = "ctr_trial_ethic"
+    __table_args__ = (
+        Index("idx_ctr_trial_ethic_registration_number", "registration_number"),
+        Index("idx_ctr_trial_ethic_is_sync", "is_sync"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     ethic_committee_name = Column(String, comment="伦理委员会名称(中文)")
@@ -53,6 +65,11 @@ class CTRTrialDisease(BaseModel):
     """ChiCTR 目标疾病表"""
 
     __tablename__ = "ctr_trial_disease"
+    __table_args__ = (
+        Index("idx_ctr_trial_disease_registration_number", "registration_number"),
+        Index("idx_ctr_trial_disease_is_sync", "is_sync"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     target_disease = Column(String, comment="目标疾病(中文)")
@@ -67,6 +84,14 @@ class CTRTrialDetail(BaseModel):
     """ChiCTR 临床试验详情表"""
 
     __tablename__ = "ctr_trial_detail"
+    __table_args__ = (
+        Index("idx_ctr_trials_details_is_parsed", "is_parsed"),
+        Index("idx_ctr_trials_details_last_refreshed_date", "last_refreshed_date"),
+        Index("idx_ctr_trials_details_registration_date", "registration_date"),
+        Index("idx_ctr_trials_details_registration_number", "registration_number"),
+        Index("idx_ctr_trials_details_registration_number_unique", "registration_number", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     last_refreshed_date = Column(String, comment="最后刷新日期")
@@ -173,6 +198,12 @@ class CTRTrialInstitution(BaseModel):
     """ChiCTR 参与机构表"""
 
     __tablename__ = "ctr_trial_institution"
+    __table_args__ = (
+        Index("idx_ctr_trials_institutions_institution_name", "institution_name"),
+        Index("idx_ctr_trials_institutions_registration_number", "registration_number"),
+        Index("idx_ctr_trials_institutions_unique", "registration_number", "institution_name", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     institution_name = Column(String, nullable=False, comment="机构名称")
@@ -189,6 +220,18 @@ class CTRTrialInvestigator(BaseModel):
     """ChiCTR 研究者表"""
 
     __tablename__ = "ctr_trial_investigator"
+    __table_args__ = (
+        Index("idx_ctr_trials_investigators_institution_name", "institution_name"),
+        Index("idx_ctr_trials_investigators_registration_number", "registration_number"),
+        Index(
+            "idx_ctr_trials_investigators_unique",
+            "registration_number",
+            "institution_name",
+            "investigator_name",
+            unique=True,
+        ),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     institution_name = Column(String, comment="机构名称")
@@ -207,6 +250,18 @@ class CTRTrialChangeDetail(BaseModel):
     """ChiCTR 变更详情表"""
 
     __tablename__ = "ctr_trial_change_detail"
+    __table_args__ = (
+        Index("idx_ctr_trials_change_details_last_refreshed_date", "last_refreshed_date"),
+        Index("idx_ctr_trials_change_details_registration_date", "registration_date"),
+        Index("idx_ctr_trials_change_details_registration_number", "registration_number"),
+        Index(
+            "idx_ctr_trials_change_details_reg_no_refresh",
+            "registration_number",
+            "last_refreshed_date",
+            unique=True,
+        ),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     last_refreshed_date = Column(String, comment="最后刷新日期")
@@ -312,6 +367,11 @@ class CTRTrialChange(BaseModel):
     """ChiCTR 版本变更表"""
 
     __tablename__ = "ctr_trial_change"
+    __table_args__ = (
+        Index("idx_ctr_trials_changes_registration_number", "registration_number"),
+        Index("idx_ctr_trials_changes_unique", "registration_number", "version_time", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="注册号")
     version_time = Column(String, comment="版本时间")

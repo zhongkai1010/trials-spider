@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Integer, String, Text
+from sqlalchemy import Column, Index, Integer, String, Text
 
 from databse import BaseModel
 
@@ -11,6 +11,17 @@ class TrialEthicCommitteeApproval(BaseModel):
     """伦理委员会审批汇总表"""
 
     __tablename__ = "trials_ethic_committee_approval"
+    __table_args__ = (
+        Index("idx_trial_ethic_committee_approval_name", "name"),
+        Index("idx_trial_ethic_committee_approval_is_sync", "is_sync"),
+        Index(
+            "uq_trial_ethic_committee_approval_name_third_party_id_source",
+            "name",
+            "third_party_id",
+            "source",
+            unique=True,
+        ),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, nullable=False, comment="伦理委员会名称")
@@ -27,15 +38,16 @@ class TrialEthicCommitteeApproval(BaseModel):
     third_party_id = Column(String, comment="第三方ID（关联试验登记号）")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
 
-    __table_args__ = (
-        # UNIQUE(name, registration_number, source)
-    )
-
 
 class TrialStandardEthicCommittee(BaseModel):
     """标准伦理委员会表"""
 
     __tablename__ = "trials_standard_ethic_committee"
+    __table_args__ = (
+        Index("idx_trial_standard_ethic_committee_clean_name", "clean_name"),
+        Index("idx_trial_standard_ethic_committee_is_sync", "is_sync"),
+        Index("uq_trial_standard_ethic_committee_name_clean_name", "name", "clean_name", unique=True),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, nullable=False, comment="伦理委员会名称")
@@ -47,7 +59,3 @@ class TrialStandardEthicCommittee(BaseModel):
     address = Column(String, comment="地址")
     contacts = Column(Text, comment="联系人JSON数组")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-
-    __table_args__ = (
-        # UNIQUE(name, clean_name)
-    )

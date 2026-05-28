@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Float, Integer, String, Text
+from sqlalchemy import Column, Float, Index, Integer, String, Text
 
 from databse import BaseModel
 
@@ -11,6 +11,13 @@ class TrialInstitutionName(BaseModel):
     """机构名称汇总表"""
 
     __tablename__ = "trials_institution_name"
+    __table_args__ = (
+        Index("idx_trials_institution_names_category", "category"),
+        Index("idx_trials_institution_names_is_sync", "is_sync"),
+        Index("idx_trials_institution_names_source", "source"),
+        Index("idx_trials_institution_names_third_party_id", "third_party_id"),
+        Index("idx_trials_institution_names_unique", "name", "third_party_id", "source", unique=True),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, nullable=False, comment="机构名称")
@@ -25,15 +32,17 @@ class TrialInstitutionName(BaseModel):
     third_party_id = Column(String, comment="第三方ID")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
 
-    __table_args__ = (
-        # UNIQUE(name, third_party_id, source)
-    )
-
 
 class TrialStandardInstitution(BaseModel):
     """标准机构表"""
 
     __tablename__ = "trials_standard_institution"
+    __table_args__ = (
+        Index("idx_trials_standard_institutions_is_sync", "is_sync"),
+        Index("idx_tsi_clean_name", "clean_name"),
+        Index("idx_tsi_name_clean_name_unique", "name", "clean_name", unique=True),
+        Index("idx_tsi_region", "country", "province", "city", "district"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, nullable=False, comment="机构名称")
@@ -45,15 +54,19 @@ class TrialStandardInstitution(BaseModel):
     district = Column(String, comment="区")
     address = Column(String, comment="地址")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    __table_args__ = (
-        # UNIQUE(name, clean_name)
-    )
 
 
 class TrialInstitutionSimilarity(BaseModel):
     """机构名称相似度表"""
 
     __tablename__ = "trials_institution_similarity"
+    __table_args__ = (
+        Index("idx_trials_institution_similarity_is_sync", "is_sync"),
+        Index("idx_trials_institution_similarity_source_name", "source_name"),
+        Index("idx_trials_institution_similarity_target_id", "target_id"),
+        Index("idx_trials_institution_similarity_target_name", "target_name"),
+        Index("idx_trials_institution_similarity_third_party_id", "third_party_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     source_name = Column(String, nullable=False, comment="源名称")

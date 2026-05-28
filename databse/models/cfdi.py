@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Integer, String, Text
+from sqlalchemy import Column, Index, Integer, String, Text
 
 from databse import BaseModel
 
@@ -14,6 +14,12 @@ class CFDIInstitution(BaseModel):
     """CFDI 机构表"""
 
     __tablename__ = "cfdi_institution"
+    __table_args__ = (
+        Index("idx_cfdi_institutions_institution_name", "institution_name"),
+        Index("idx_cfdi_institutions_is_parsed", "is_parsed"),
+        Index("idx_cfdi_institutions_province", "province"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, unique=True, comment="登记号")
     institution_name = Column(String, comment="机构名称")
@@ -42,6 +48,11 @@ class CFDIInvestigator(BaseModel):
     """CFDI 研究者/注册专业明细表"""
 
     __tablename__ = "cfdi_investigator"
+    __table_args__ = (
+        Index("idx_cfdi_investigators_principal_investigator", "principal_investigator"),
+        Index("idx_cfdi_investigators_registration_number", "registration_number"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, comment="机构名称")
@@ -55,6 +66,11 @@ class CFDIInspection(BaseModel):
     """CFDI 监督检查信息表"""
 
     __tablename__ = "cfdi_inspection"
+    __table_args__ = (
+        Index("idx_cfdi_inspections_inspection_date", "inspection_date"),
+        Index("idx_cfdi_inspections_registration_number", "registration_number"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, comment="机构名称")
@@ -68,6 +84,12 @@ class CFDIInstitutionChange(BaseModel):
     """CFDI 机构变更记录表"""
 
     __tablename__ = "cfdi_institution_change"
+    __table_args__ = (
+        Index("idx_cfdi_institution_changes_registration_number", "registration_number"),
+        Index("idx_cfdi_institution_changes_source_time", "source_time"),
+        Index("idx_cfdi_institution_changes_unique", "registration_number", "source_time", "compare_time", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     original_path_file = Column(String, comment="原路径文件")

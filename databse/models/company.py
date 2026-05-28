@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Integer, String, Text
+from sqlalchemy import Column, Index, Integer, String, Text
 
 from databse import BaseModel
 
@@ -11,6 +11,11 @@ class TrialCompanyName(BaseModel):
     """企业名称汇总表"""
 
     __tablename__ = "trials_company_name"
+    __table_args__ = (
+        Index("idx_trial_company_name_name", "name"),
+        Index("idx_trial_company_name_is_sync", "is_sync"),
+        Index("uq_trial_company_name_name_third_party_id_source", "name", "third_party_id", "source", unique=True),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, nullable=False, comment="企业名称")
@@ -27,15 +32,16 @@ class TrialCompanyName(BaseModel):
     third_party_id = Column(String, comment="第三方ID")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
 
-    __table_args__ = (
-        # UNIQUE(name, third_party_id, source)
-    )
-
 
 class TrialStandardCompany(BaseModel):
     """标准企业表"""
 
     __tablename__ = "trials_standard_company"
+    __table_args__ = (
+        Index("idx_trial_standard_company_clean_name", "clean_name"),
+        Index("idx_trial_standard_company_is_sync", "is_sync"),
+        Index("uq_trial_standard_company_name_clean_name", "name", "clean_name", unique=True),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, nullable=False, comment="企业名称")
@@ -47,7 +53,3 @@ class TrialStandardCompany(BaseModel):
     district = Column(String, comment="区")
     address = Column(String, comment="地址")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-
-    __table_args__ = (
-        # UNIQUE(name, clean_name)
-    )

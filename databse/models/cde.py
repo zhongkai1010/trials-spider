@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Integer, String, Text
+from sqlalchemy import Column, Index, Integer, String, Text
 
 from databse import BaseModel
 
@@ -14,6 +14,11 @@ class CDEAccept(BaseModel):
     """受理品种表"""
 
     __tablename__ = "cde_accept"
+    __table_args__ = (
+        Index("idx_cde_accept_accept_id", "accept_id"),
+        Index("uq_cde_accept_acceptid_code", "acceptid_code", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     acceptid_code = Column(String, comment="CDE 受理侧编码")
     accept_id = Column(String, comment="受理号")
@@ -29,6 +34,20 @@ class CDEAcceptReview(BaseModel):
     """审评进度表"""
 
     __tablename__ = "cde_accept_review"
+    __table_args__ = (
+        Index("idx_cde_accept_review_accept_id", "accept_id"),
+        Index("idx_cde_accept_review_acceptance_date", "acceptance_date"),
+        Index("idx_cde_accept_review_application_type", "application_type"),
+        Index("idx_cde_accept_review_company_name", "company_name"),
+        Index("idx_cde_accept_review_created_at", "created_at"),
+        Index("idx_cde_accept_review_drug_name", "drug_name"),
+        Index("idx_cde_accept_review_drug_type", "drug_type"),
+        Index("idx_cde_accept_review_is_sync", "is_sync"),
+        Index("idx_cde_accept_review_registration_class", "registration_class"),
+        Index("idx_cde_accept_review_updated_at", "updated_at"),
+        Index("uq_cde_accept_review_acceptid_code", "acceptid_code", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     acceptid_code = Column(String, comment="CDE 受理侧编码")
     accept_id = Column(String, comment="受理号")
@@ -44,6 +63,17 @@ class CDEReviewNew(BaseModel):
     """新报品种公示表"""
 
     __tablename__ = "cde_review_new"
+    __table_args__ = (
+        Index("idx_cde_review_new_category", "category"),
+        Index("idx_cde_review_new_center_entry_time", "center_entry_time"),
+        Index("idx_cde_review_new_drug_name", "drug_name"),
+        Index("idx_cde_review_new_is_sync", "is_sync"),
+        Index("idx_cde_review_new_publicity_type", "publicity_type"),
+        Index("idx_cde_review_new_review_status", "review_status"),
+        Index("idx_cde_review_new_review_task_class", "review_task_class"),
+        Index("uq_cde_review_new_accept_id", "accept_id", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     acceptid_code = Column(String, comment="CDE 受理侧编码")
@@ -69,6 +99,27 @@ class CDEReviewSupplement(BaseModel):
     """补充申请公示表"""
 
     __tablename__ = "cde_review_supplement"
+    __table_args__ = (
+        Index("idx_cde_review_supplement_clinical", "clinical"),
+        Index("idx_cde_review_supplement_clinical_pharmacology", "clinical_pharmacology"),
+        Index("idx_cde_review_supplement_compliance", "compliance"),
+        Index("idx_cde_review_supplement_created_at", "created_at"),
+        Index("idx_cde_review_supplement_drug_name", "drug_name"),
+        Index("idx_cde_review_supplement_is_sync", "is_sync"),
+        Index("idx_cde_review_supplement_pharmacology_toxicology", "pharmacology_toxicology"),
+        Index("idx_cde_review_supplement_pharmacy", "pharmacy"),
+        Index("idx_cde_review_supplement_publicity_type", "publicity_type"),
+        Index("idx_cde_review_supplement_remark", "remark"),
+        Index("idx_cde_review_supplement_review_branch", "review_branch"),
+        Index("idx_cde_review_supplement_review_department", "review_department"),
+        Index("idx_cde_review_supplement_review_status", "review_status"),
+        Index("idx_cde_review_supplement_statistics", "statistics"),
+        Index("idx_cde_review_supplement_task_start_time", "task_start_time"),
+        Index("idx_cde_review_supplement_type", "type"),
+        Index("idx_cde_review_supplement_updated_at", "updated_at"),
+        Index("uq_cde_review_supplement_accept_id", "accept_id", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     acceptid_code = Column(String, comment="CDE 受理侧编码")
@@ -95,6 +146,17 @@ class CDEReviewDirect(BaseModel):
     """直接审批公示表"""
 
     __tablename__ = "cde_review_direct"
+    __table_args__ = (
+        Index("idx_cde_review_direct_acceptance_date", "acceptance_date"),
+        Index("idx_cde_review_direct_created_at", "created_at"),
+        Index("idx_cde_review_direct_drug_name", "drug_name"),
+        Index("idx_cde_review_direct_drug_type", "drug_type"),
+        Index("idx_cde_review_direct_is_sync", "is_sync"),
+        Index("idx_cde_review_direct_publicity_type", "publicity_type"),
+        Index("idx_cde_review_direct_updated_at", "updated_at"),
+        Index("uq_cde_review_direct_accept_id", "accept_id", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     acceptid_code = Column(String, comment="CDE 受理侧编码")
@@ -109,6 +171,17 @@ class CDECommunication(BaseModel):
     """沟通交流表"""
 
     __tablename__ = "cde_communication"
+    __table_args__ = (
+        Index("idx_cde_communication_applicant_unit", "applicant_unit"),
+        Index("idx_cde_communication_created_at", "created_at"),
+        Index("idx_cde_communication_current_status", "current_status"),
+        Index("idx_cde_communication_is_sync", "is_sync"),
+        Index("idx_cde_communication_meeting_type", "meeting_type"),
+        Index("idx_cde_communication_received_time", "received_time"),
+        Index("idx_cde_communication_updated_at", "updated_at"),
+        Index("uq_cde_communication_application_number", "application_number", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     application_number = Column(String, comment="申请编号")
     applicant_unit = Column(String, comment="申请单位")
@@ -121,6 +194,27 @@ class CDEPriority(BaseModel):
     """优先审评表"""
 
     __tablename__ = "cde_priority"
+    __table_args__ = (
+        Index("idx_cde_priority_accept_id", "accept_id"),
+        Index("idx_cde_priority_acceptance_date", "acceptance_date"),
+        Index("idx_cde_priority_acceptid_code", "acceptid_code"),
+        Index("idx_cde_priority_application_date", "application_date"),
+        Index("idx_cde_priority_created_at", "created_at"),
+        Index("idx_cde_priority_dosage_form", "dosage_form"),
+        Index("idx_cde_priority_drug_name", "drug_name"),
+        Index("idx_cde_priority_indication", "indication"),
+        Index("idx_cde_priority_is_rare_disease", "is_rare_disease"),
+        Index("idx_cde_priority_is_sync", "is_sync"),
+        Index("idx_cde_priority_paid_code", "paid_code"),
+        Index("idx_cde_priority_publicity_date", "publicity_date"),
+        Index("idx_cde_priority_reason", "reason"),
+        Index("idx_cde_priority_registrant", "registrant"),
+        Index("idx_cde_priority_specification", "specification"),
+        Index("idx_cde_priority_status", "status"),
+        Index("idx_cde_priority_updated_at", "updated_at"),
+        Index("uq_cde_priority_prid_code", "prid_code", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     drug_name = Column(String, comment="药品名称")
@@ -144,6 +238,24 @@ class CDEBreakthrough(BaseModel):
     """突破性治疗表"""
 
     __tablename__ = "cde_breakthrough"
+    __table_args__ = (
+        Index("idx_cde_breakthrough_accept_id", "accept_id"),
+        Index("idx_cde_breakthrough_acceptid_code", "acceptid_code"),
+        Index("idx_cde_breakthrough_application_date", "application_date"),
+        Index("idx_cde_breakthrough_bcaid_code", "bcaid_code"),
+        Index("idx_cde_breakthrough_created_at", "created_at"),
+        Index("idx_cde_breakthrough_drug_name", "drug_name"),
+        Index("idx_cde_breakthrough_indication", "indication"),
+        Index("idx_cde_breakthrough_is_rare_disease", "is_rare_disease"),
+        Index("idx_cde_breakthrough_is_sync", "is_sync"),
+        Index("idx_cde_breakthrough_publicity_date", "publicity_date"),
+        Index("idx_cde_breakthrough_publicity_deadline", "publicity_deadline"),
+        Index("idx_cde_breakthrough_reason", "reason"),
+        Index("idx_cde_breakthrough_registrant", "registrant"),
+        Index("idx_cde_breakthrough_updated_at", "updated_at"),
+        Index("uq_cde_breakthrough_bcnid_code", "bcnid_code", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     drug_name = Column(String, comment="药品名称")
@@ -164,6 +276,12 @@ class CDEProblem(BaseModel):
     """共性问题公示表"""
 
     __tablename__ = "cde_problem"
+    __table_args__ = (
+        Index("idx_cde_problem_problem_type", "problem_type"),
+        Index("idx_cde_problem_publish_time", "publish_time"),
+        Index("uq_cde_problem_id_code", "id_code", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     id_code = Column(String, comment="条目编码")
     problem_type = Column(String, comment="类型")
@@ -176,6 +294,15 @@ class CDEDefault(BaseModel):
     """临床试验默示许可表"""
 
     __tablename__ = "cde_default"
+    __table_args__ = (
+        Index("idx_cde_default_accept_id", "accept_id"),
+        Index("idx_cde_default_applicant_name", "applicant_name"),
+        Index("idx_cde_default_drug_name", "drug_name"),
+        Index("idx_cde_default_indication", "indication"),
+        Index("idx_cde_default_registration_class", "registration_class"),
+        Index("uq_cde_default_nid_code", "nid_code", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     acceptid_code = Column(String, comment="CDE 受理侧编码")
@@ -191,6 +318,16 @@ class CDEMarketDrug(BaseModel):
     """上市药品目录表"""
 
     __tablename__ = "cde_market_drug"
+    __table_args__ = (
+        Index("idx_cde_market_drug_accept_id", "accept_id"),
+        Index("idx_cde_market_drug_createddate", "createddate"),
+        Index("idx_cde_market_drug_drgnamecn", "drgnamecn"),
+        Index("idx_cde_market_drug_is_downloaded", "is_downloaded"),
+        Index("idx_cde_market_drug_public_notice_date", "public_notice_date"),
+        Index("idx_cde_market_drug_registerkind", "registerkind"),
+        Index("uq_cde_market_drug_acceptid_code", "acceptid_code", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理侧 ID")
     acceptid_code = Column(String, comment="受理侧编码")
@@ -208,6 +345,16 @@ class CDEConsultation(BaseModel):
     """附条件批准公示表"""
 
     __tablename__ = "cde_consultation"
+    __table_args__ = (
+        Index("idx_cde_consultation_certificate_validity", "certificate_validity"),
+        Index("idx_cde_consultation_conditional_approval_date", "conditional_approval_date"),
+        Index("idx_cde_consultation_conditional_study_years", "conditional_study_years"),
+        Index("idx_cde_consultation_indication", "indication"),
+        Index("idx_cde_consultation_marketing_authorization_holder", "marketing_authorization_holder"),
+        Index("idx_cde_consultation_variety_status", "variety_status"),
+        Index("uq_cde_consultation_variety_name_indication", "variety_name", "indication", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     variety_name = Column(String, comment="品种名称")
     marketing_authorization_holder = Column(String, comment="上市许可持有人")
@@ -222,6 +369,13 @@ class CDEMaterialApi(BaseModel):
     """原料药登记列表表"""
 
     __tablename__ = "cde_material_api"
+    __table_args__ = (
+        Index("idx_cde_material_api_company_name", "company_name"),
+        Index("idx_cde_material_api_update_date", "update_date"),
+        Index("idx_cde_material_api_validity_period", "validity_period"),
+        Index("uq_cde_material_api_registration_number", "registration_number", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, comment="登记号")
     variety_name = Column(String, comment="品种名称")
@@ -240,6 +394,13 @@ class CDEMaterialCertificate(BaseModel):
     """药用辅料登记列表表"""
 
     __tablename__ = "cde_material_certificate"
+    __table_args__ = (
+        Index("idx_cde_material_certificate_company_name", "company_name"),
+        Index("idx_cde_material_certificate_province", "province"),
+        Index("idx_cde_material_certificate_update_date", "update_date"),
+        Index("uq_cde_material_certificate_registration_number", "registration_number", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, comment="登记号")
     variety_name = Column(String, comment="品种名称")
@@ -258,6 +419,13 @@ class CDEMaterialPackage(BaseModel):
     """药包材登记列表表"""
 
     __tablename__ = "cde_material_package"
+    __table_args__ = (
+        Index("idx_cde_material_package_company_name", "company_name"),
+        Index("idx_cde_material_package_province", "province"),
+        Index("idx_cde_material_package_update_date", "update_date"),
+        Index("uq_cde_material_package_registration_number", "registration_number", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, comment="登记号")
     variety_name = Column(String, comment="品种名称")
@@ -276,6 +444,15 @@ class CDEChemicalDrug(BaseModel):
     """中国上市化学药品目录表"""
 
     __tablename__ = "cde_chemical_drug"
+    __table_args__ = (
+        Index("idx_cde_chemical_drug_approval_number", "approval_number"),
+        Index("idx_cde_chemical_drug_drug_name", "drug_name"),
+        Index("idx_cde_chemical_drug_id_code", "id_code", unique=True),
+        Index("idx_cde_chemical_drug_inclusion_category", "inclusion_category"),
+        Index("idx_cde_chemical_drug_marketing_authorization_holder", "marketing_authorization_holder"),
+        Index("idx_cde_chemical_drug_marketing_status", "marketing_status"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     id_code = Column(String, comment="目录记录编码（业务唯一）")
     approval_number = Column(String, comment="批准文号")
@@ -319,6 +496,7 @@ class CDETimelineAccept(BaseModel):
     """
 
     __tablename__ = "cde_timeline_accept"
+
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     acceptid_code = Column(String, comment="CDE 受理侧编码")

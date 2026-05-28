@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Float, Integer, String, Text
+from sqlalchemy import Column, Float, Index, Integer, String, Text
 
 from databse import BaseModel
 
@@ -14,6 +14,12 @@ class CDETrial(BaseModel):
     """临床试验主表"""
 
     __tablename__ = "cde_trial"
+    __table_args__ = (
+        Index("idx_cde_trials_delete_status", "delete_status"),
+        Index("idx_cde_trials_is_parsed", "is_parsed"),
+        Index("idx_cde_trials_registration_number", "registration_number"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, unique=True, nullable=False, comment="登记号")
     first_public_info_date = Column(String, comment="首次公示信息日期")
@@ -83,6 +89,10 @@ class CDETrialChangeLog(BaseModel):
     """临床试验变更日志表"""
 
     __tablename__ = "cde_trial_change_log"
+    __table_args__ = (
+        Index("idx_cde_trials_change_logs_unique", "registration_number", "source_date", "compare_date", unique=True),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     source_date = Column(String, nullable=False, comment="源快照日期")
@@ -135,6 +145,11 @@ class CDETrialInstitution(BaseModel):
     """参与机构明细表"""
 
     __tablename__ = "cde_trial_institution"
+    __table_args__ = (
+        Index("idx_cde_trials_institutions_institution_name", "institution_name"),
+        Index("idx_cde_trials_institutions_registration_number", "registration_number"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, comment="机构名称")
@@ -149,6 +164,12 @@ class CDETrialInvestigator(BaseModel):
     """研究者明细表"""
 
     __tablename__ = "cde_trial_investigator"
+    __table_args__ = (
+        Index("idx_cde_trials_investigators_institution_name", "institution_name"),
+        Index("idx_cde_trials_investigators_name", "name"),
+        Index("idx_cde_trials_investigators_registration_number", "registration_number"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, nullable=False, comment="所属机构名称")
@@ -169,6 +190,11 @@ class CDETrialSponsor(BaseModel):
     """申办方明细表"""
 
     __tablename__ = "cde_trial_sponsor"
+    __table_args__ = (
+        Index("idx_cde_trials_sponsors_institution_name", "institution_name"),
+        Index("idx_cde_trials_sponsors_registration_number", "registration_number"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, nullable=False, comment="申办方/机构名称")
@@ -184,6 +210,11 @@ class CDETrialDrug(BaseModel):
     """试验药物明细表（与 cde_trials 主表一对多）"""
 
     __tablename__ = "cde_trial_drug"
+    __table_args__ = (
+        Index("idx_cde_trials_drug_drug_name", "drug_name"),
+        Index("idx_cde_trials_drug_registration_number", "registration_number"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     drug_name = Column(String, comment="药物名称")
@@ -202,6 +233,11 @@ class CDETrialEthic(BaseModel):
     """伦理委员会审查信息明细表（与 cde_trials 主表一对多）"""
 
     __tablename__ = "cde_trial_ethic"
+    __table_args__ = (
+        Index("idx_cde_trials_ethics_name", "name"),
+        Index("idx_cde_trials_ethics_registration_number", "registration_number"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, nullable=False, comment="登记号")
     name = Column(String, comment="伦理委员会名称")
@@ -213,6 +249,12 @@ class CDETrialStatistic(BaseModel):
     """试验统计指标表（与 cde_trials 主表一对一，按 registration_number 唯一）"""
 
     __tablename__ = "cde_trial_statistic"
+    __table_args__ = (
+        Index("idx_cde_trials_statistics_drug_type", "drug_type"),
+        Index("idx_cde_trials_statistics_trial_phase", "trial_phase"),
+        Index("idx_cde_trials_statistics_trial_status", "trial_status"),
+    )
+
     id = Column(Integer, primary_key=True, autoincrement=True)
     registration_number = Column(String, unique=True, nullable=False, comment="登记号")
     enrollment_completion_rate_domestic = Column(Float, comment="国内入组完成率(%)")
