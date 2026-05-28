@@ -4,13 +4,10 @@
 - ``init_db`` — 初始化全局引擎和会话工厂（统一入口，需传入 ``DatabaseConfig``）
 - ``get_session_local`` — 获取已初始化的会话工厂
 - ``session_scope`` — 为独立数据库路径创建临时会话的上下文管理器
-- ``dispose_engine`` / ``dispose_engine_async`` — 释放引擎和连接池
-- ``configure_sqlite_pragmas`` — 运行时修改 SQLite PRAGMA 参数
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 from contextlib import contextmanager
@@ -18,7 +15,6 @@ from pathlib import Path
 from typing import Generator, Optional
 
 from sqlalchemy import Engine, create_engine, event
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from databse.types import DatabaseConfig
@@ -26,11 +22,8 @@ from databse.utils import make_sqlite_url
 
 logger = logging.getLogger(__name__)
 
-
 # ---------------------------------------------------------------------------
-
-# 缺省数据库路径（可通过 init_db() 覆盖）
-
+# 全局状态
 # ---------------------------------------------------------------------------
 
 _DEFAULT_DB_PATH: str = ""
@@ -43,35 +36,18 @@ _SQLITE_USE_WAL_MODE: bool = True
 
 _SQLITE_BUSY_TIMEOUT_MS: int = 30000
 
-
-# ---------------------------------------------------------------------------
-
-# 全局引擎 & 会话工厂（延迟初始化）
-
-# ---------------------------------------------------------------------------
-
 engine: Optional[Engine] = None
-
-async_engine: Optional[AsyncEngine] = None
 
 SessionLocal: Optional[sessionmaker[Session]] = None
 
-AsyncSessionLocal: Optional[async_sessionmaker[AsyncSession]] = None
-
 
 # ---------------------------------------------------------------------------
-
-# 内部函数
-
+# 内部
 # ---------------------------------------------------------------------------
 
 
 def _apply_sqlite_connection_pragmas(dbapi_conn, _connection_record) -> None:
-    """为 SQLite 连接设置 WAL 与 busy_timeout，降低多线程读写锁冲突.
-
-    参数值来源于 ``_SQLITE_USE_WAL_MODE`` 和 ``_SQLITE_BUSY_TIMEOUT_MS`` 全局变量，
-    可通过 ``init_db()`` 从 config.ini 加载或直接调用 ``configure_sqlite_pragmas()`` 修改。
-    """
+    """为 SQLite 连接设置 WAL 与 busy_timeout."""
     cursor = dbapi_conn.cursor()
     cursor.execute(f"PRAGMA busy_timeout = {_SQLITE_BUSY_TIMEOUT_MS}")
     if _SQLITE_USE_WAL_MODE:
@@ -87,30 +63,8 @@ def _create_sqlite_engine(sync_url: str, *, echo: bool) -> Engine:
 
 
 # ---------------------------------------------------------------------------
-
 # 公开 API
-
 # ---------------------------------------------------------------------------
-
-
-def configure_sqlite_pragmas(use_wal_mode: bool = True, busy_timeout_ms: int = 30000) -> None:
-    """修改全局 SQLite PRAGMA 参数（对后续所有新连接生效）.
-
-    如不调用此函数或 ``init_db`` 从 config.ini 加载 [database] 节，
-    则默认启用 WAL 模式且 busy_timeout=30000ms。
-
-    Args:
-        use_wal_mode: 是否启用 WAL 模式
-        busy_timeout_ms: 锁等待超时（毫秒）
-    """
-    global _SQLITE_USE_WAL_MODE, _SQLITE_BUSY_TIMEOUT_MS
-    _SQLITE_USE_WAL_MODE = use_wal_mode
-    _SQLITE_BUSY_TIMEOUT_MS = max(0, busy_timeout_ms)
-    logger.info(
-        "SQLite PRAGMA 已配置: WAL=%s, busy_timeout=%dms",
-        _SQLITE_USE_WAL_MODE,
-        _SQLITE_BUSY_TIMEOUT_MS,
-    )
 
 
 def init_db(
@@ -125,7 +79,7 @@ def init_db(
         db_cfg: 数据库配置，含 database_path / use_wal_mode / busy_timeout_ms 等
         echo: 是否输出 SQL 日志；默认读取环境变量 ``SQLALCHEMY_ECHO``
     """
-    global engine, async_engine, SessionLocal, AsyncSessionLocal, _DEFAULT_DB_PATH, _BOUND_MODULES
+    global engine, SessionLocal, _DEFAULT_DB_PATH, _BOUND_MODULES
     global _SQLITE_USE_WAL_MODE, _SQLITE_BUSY_TIMEOUT_MS
 
     db_path = (db_cfg.database_path or "").strip()
@@ -140,7 +94,6 @@ def init_db(
 
     if not db_path:
         db_path = _DEFAULT_DB_PATH
-
     if not db_path:
         db_path = ":memory:"
 
@@ -158,15 +111,9 @@ def init_db(
 
     echo = _ECHO_SQL if echo is None else echo
 
-    # 2. 创建同步引擎
     sync_url = make_sqlite_url(db_path, async_mode=False)
     engine = _create_sqlite_engine(sync_url, echo=echo)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-    # 3. 创建异步引擎
-    async_url = make_sqlite_url(db_path, async_mode=True)
-    async_engine = create_async_engine(async_url, echo=echo)
-    AsyncSessionLocal = async_sessionmaker(async_engine, expire_on_commit=False)
 
     logger.info("SQLAlchemy 引擎已初始化: %s", sync_url)
 
@@ -213,42 +160,3 @@ def session_scope(db_path: str) -> Generator[Session, None, None]:
     finally:
         session.close()
         local_engine.dispose()
-
-
-def dispose_engine() -> None:
-    """关闭引擎并释放连接池."""
-    global engine, async_engine, SessionLocal, AsyncSessionLocal
-
-    if engine:
-        engine.dispose()
-
-    if async_engine:
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            asyncio.run(async_engine.dispose())
-        else:
-            raise RuntimeError(
-                "dispose_engine() 无法在已运行的事件循环中关闭异步引擎，请在异步代码中调用 await dispose_engine_async()"
-            )
-
-    engine = None
-    async_engine = None
-    SessionLocal = None
-    AsyncSessionLocal = None
-
-
-async def dispose_engine_async() -> None:
-    """在异步上下文中关闭引擎并释放连接池."""
-    global engine, async_engine, SessionLocal, AsyncSessionLocal
-
-    if engine:
-        engine.dispose()
-
-    if async_engine:
-        await async_engine.dispose()
-
-    engine = None
-    async_engine = None
-    SessionLocal = None
-    AsyncSessionLocal = None
