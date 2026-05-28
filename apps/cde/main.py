@@ -1,6 +1,6 @@
 """NMPA 国家药品监督管理局药品审评中心公开信息采集。
 
-依次执行 16 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
+依次执行 18 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
 """
 
 import sys
@@ -16,6 +16,7 @@ from workers import (
     AcceptWorker,
     BreakthroughWorker,
     ChemicalDrugWorker,
+    CompanyTimelineWorker,
     ConditionalWorker,
     ConsultationWorker,
     DefaultWorker,
@@ -48,6 +49,7 @@ _WORKER_CLASSES = [
     ChemicalDrugWorker,
     ConditionalWorker,
     AcceptTimelineWorker,
+    CompanyTimelineWorker,
 ]
 
 

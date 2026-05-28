@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
+from common.tqdm import create_tqdm
 from playwright.sync_api import Page, sync_playwright
 
 from apps.cde.utils.browser import close_browser, restart_browser
@@ -204,6 +205,7 @@ class ChemicalDrugWorker(BaseWorker):
                 cfg,
                 target_url,
                 self.logger,
+                position=idx,
             )
 
         return self.run_thread_pool(list_ranges, _submit, len(list_ranges))
@@ -304,6 +306,7 @@ class ChemicalDrugWorker(BaseWorker):
         cfg: ChemicalDrugConfig,
         target_url: str,
         logger: logging.Logger,
+        position: int = 0,
     ) -> Dict[str, int]:
         """处理列表页码区间 ``[start_page, end_page)``（右开），降序处理。
 
@@ -314,6 +317,7 @@ class ChemicalDrugWorker(BaseWorker):
             cfg: worker 配置。
             target_url: 列表页 URL。
             logger: 日志器。
+            position: tqdm 进度条纵向位置。
 
         Returns:
             ``{"inserted": n, "skipped": n, "error": n}``。
@@ -324,6 +328,14 @@ class ChemicalDrugWorker(BaseWorker):
         page_count = end_page - start_page
         if page_count <= 0:
             return {"inserted": 0, "skipped": 0, "error": 0}
+
+        pbar = create_tqdm(
+            total=page_count,
+            desc=f"列表抓取-线程{thread_id}[{start_page}-{end_page - 1}页]",
+            unit="页",
+            position=position,
+            leave=True,
+        )
 
         inserted, skipped, err = 0, 0, 0
         current_page = end_page - 1
@@ -348,6 +360,7 @@ class ChemicalDrugWorker(BaseWorker):
                         inc, skp = ChemicalDrugWorker._upsert_list_batch(cfg, records, logger)
                         inserted += inc
                         skipped += skp
+                        pbar.update(1)
 
                         if skipped >= LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD:
                             logger.info(
@@ -361,7 +374,6 @@ class ChemicalDrugWorker(BaseWorker):
                         current_page -= 1
 
                     except Exception as exc:
-                        # 单页处理异常：记录日志，关闭浏览器，递增重启计数器
                         logger.error(
                             "  线程 %d 列表第 %d 页异常: %s (重启 %d/%d)",
                             thread_id,
@@ -374,18 +386,16 @@ class ChemicalDrugWorker(BaseWorker):
                         close_browser(browser, context)
                         browser, context, page = None, None, None
                         restart_count += 1
-                        # 超过最大重启次数则终止本线程
                         if restart_count > max_restarts:
                             logger.error("  线程 %d 重启次数已达上限，放弃", thread_id)
                             err = 1
                             break
         except Exception as exc:
-            # 线程级外层异常（如 playwright 启动失败等），标记为失败
             logger.error("  线程 %d 列表任务异常: %s", thread_id, exc, exc_info=True)
             err = 1
         finally:
-            # 确保浏览器实例被关闭，释放资源
             close_browser(browser, context)
+            pbar.close()
 
         # 返回本线程处理区间的累计统计
         return {"inserted": inserted, "skipped": skipped, "error": err}

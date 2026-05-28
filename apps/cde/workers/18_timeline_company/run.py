@@ -15,6 +15,7 @@
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any, ClassVar, Dict, List
 
 import sqlalchemy as sa
@@ -123,7 +124,13 @@ class CompanyTimelineWorker(BaseWorker):
             errors += err
 
         with self.step(9, "从 cde_default 写入时间线"):
-            count, err = self._process_table(cfg, CDEDefaultRepository, self._process_default)
+            default_event_dates = _build_default_event_date_map(cfg)
+            count, err = self._process_table(
+                cfg,
+                CDEDefaultRepository,
+                self._process_default,
+                process_kwargs={"default_event_date": default_event_dates},
+            )
             total += count
             errors += err
 
@@ -147,6 +154,7 @@ class CompanyTimelineWorker(BaseWorker):
         cfg: CompanyTimelineConfig,
         repo_cls,
         process_func,
+        process_kwargs: dict | None = None,
     ) -> tuple:
         try:
             init_db(cfg)
@@ -154,8 +162,9 @@ class CompanyTimelineWorker(BaseWorker):
                 repo = repo_cls(session)
                 rows = repo.list_by(limit=-1)
                 all_records: list = []
+                kwargs = process_kwargs or {}
                 for row in rows:
-                    records = process_func(row)
+                    records = process_func(row, **kwargs)
                     if records:
                         all_records.extend(records)
                 if all_records:
@@ -178,10 +187,12 @@ class CompanyTimelineWorker(BaseWorker):
         3. 过滤掉 ``-`` 纯占位符
         4. 过滤掉包含 2 个及以上 ``-`` 的无效值（如 ``----``、
            ``---`` 等占位串），防止脏数据写入
+        5. 去重，保留首次出现顺序
         """
         if not raw:
             return []
         parts = raw.split(";")
+        seen: set[str] = set()
         result = []
         for p in parts:
             p = p.strip().strip("'").strip("/").strip()
@@ -189,6 +200,9 @@ class CompanyTimelineWorker(BaseWorker):
                 continue
             if p.count("-") >= 2:
                 continue
+            if p in seen:
+                continue
+            seen.add(p)
             result.append(p)
         return result
 
@@ -321,10 +335,13 @@ class CompanyTimelineWorker(BaseWorker):
         return records
 
     @staticmethod
-    def _process_default(row) -> list:
+    def _process_default(row, default_event_date: Dict[str, str] | None = None) -> list:
         raw = getattr(row, "applicant_name", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_default"]
         companies = CompanyTimelineWorker._split_companies(raw)
+        accept_id = getattr(row, "accept_id", None) or ""
+        date_map = default_event_date or {}
+        event_date = date_map.get(accept_id) or None
         records = []
         for c in companies:
             records.append(
@@ -333,11 +350,11 @@ class CompanyTimelineWorker(BaseWorker):
                     "raw_company_name": raw,
                     "company_role": meta[1],
                     "event_type": meta[0],
-                    "event_date": None,
+                    "event_date": event_date,
                     "drug_name": getattr(row, "drug_name", None),
-                    "accept_id": getattr(row, "accept_id", None),
+                    "accept_id": accept_id or None,
                     "source_table": "cde_default",
-                    "source_id": getattr(row, "accept_id", None),
+                    "source_id": accept_id or None,
                 }
             )
         return records
@@ -406,3 +423,33 @@ class CompanyTimelineWorker(BaseWorker):
             )
 
         return records
+
+
+def _build_default_event_date_map(cfg) -> Dict[str, str]:
+    """查询 cde_accept 表，为每个 accept_id 计算 acceptance_date + 60 天."""
+    init_db(cfg)
+    with get_session_local()() as session:
+        default_repo = CDEDefaultRepository(session)
+        default_rows = default_repo.list_by(limit=-1)
+        accept_ids = {getattr(r, "accept_id", "") or "" for r in default_rows}
+        accept_ids = {aid for aid in accept_ids if aid}
+        if not accept_ids:
+            return {}
+
+        accept_repo = CDEAcceptRepository(session)
+        accept_rows = accept_repo.list_by(limit=-1)
+        accept_date_map: Dict[str, str] = {}
+        for row in accept_rows:
+            aid = (getattr(row, "accept_id", "") or "").strip()
+            date_val = (getattr(row, "acceptance_date", "") or "").strip()
+            if aid and date_val and aid in accept_ids:
+                accept_date_map[aid] = date_val
+
+    result: Dict[str, str] = {}
+    for aid, date_str in accept_date_map.items():
+        try:
+            dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
+            result[aid] = (dt + timedelta(days=60)).strftime("%Y-%m-%d")
+        except (ValueError, IndexError):
+            pass
+    return result

@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import select
 
-from databse.models import CDEReviewNew, CDETimelineAccept
+from databse.models import CDEAccept, CDEReviewNew
 from databse.repositories.base import BaseRepository
 
 
@@ -78,17 +78,17 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
         }
 
     def _fetch_timeline_map(self, accept_ids: List[str]) -> Dict[str, Dict[str, str]]:
-        """根据 accept_id 列表查询 cde_timeline_accept，返回 {accept_id: {acceptid_code, company_name, drug_type}}."""
+        """根据 accept_id 列表查询 cde_accept，返回 {accept_id: {acceptid_code, company_name, drug_type}}."""
         if not accept_ids:
             return {}
         rows = (
             self.session.execute(
                 select(
-                    CDETimelineAccept.accept_id,
-                    CDETimelineAccept.acceptid_code,
-                    CDETimelineAccept.company_name,
-                    CDETimelineAccept.drug_type,
-                ).where(CDETimelineAccept.accept_id.in_(accept_ids))
+                    CDEAccept.accept_id,
+                    CDEAccept.acceptid_code,
+                    CDEAccept.company_name,
+                    CDEAccept.drug_type,
+                ).where(CDEAccept.accept_id.in_(accept_ids))
             )
             .mappings()
             .all()
