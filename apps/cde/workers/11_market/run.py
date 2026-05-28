@@ -203,7 +203,7 @@ class MarketWorker(BaseWorker):
                     for key in (
                         "accept_id",
                         "drgnamecn",
-                        "drugtype",
+                        "drug_type",
                         "registerkind",
                         "createddate",
                         "public_notice_date",

@@ -7,16 +7,15 @@
 步骤5: 从 cde_review_new 写入时间线
 步骤6: 从 cde_review_supplement 写入时间线
 步骤7: 从 cde_review_direct 写入时间线
-步骤8: 从 cde_communication 写入时间线
-步骤9: 从 cde_priority 写入时间线
-步骤10: 从 cde_breakthrough 写入时间线
-步骤11: 从 cde_consultation 写入时间线
-步骤12: 从 cde_default 写入时间线
-步骤13: 从 cde_market_drug 写入时间线
-步骤14: 汇总结果
+步骤8: 从 cde_priority 写入时间线
+步骤9: 从 cde_breakthrough 写入时间线
+步骤10: 从 cde_default 写入时间线
+步骤11: 从 cde_market_drug 写入时间线
+步骤12: 汇总结果
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any, ClassVar, Dict
 
 import sqlalchemy as sa
@@ -27,8 +26,6 @@ from databse.models import CDETimelineAccept
 from databse.repositories.cde_accept import CDEAcceptRepository
 from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
 from databse.repositories.cde_breakthrough import CDEBreakthroughRepository
-from databse.repositories.cde_communication import CDECommunicationRepository
-from databse.repositories.cde_consultation import CDEConsultationRepository
 from databse.repositories.cde_default import CDEDefaultRepository
 from databse.repositories.cde_market_drug import CDEMarketDrugRepository
 from databse.repositories.cde_priority import CDEPriorityRepository
@@ -113,44 +110,38 @@ class AcceptTimelineWorker(BaseWorker):
             total += count
             errors += err
 
-        # --------------- 步骤 8: cde_communication ---------------
-        with self.step(8, "从 cde_communication 写入时间线"):
-            count, err = self._process_table(cfg, CDECommunicationRepository, self._process_communication)
-            total += count
-            errors += err
-
-        # --------------- 步骤 9: cde_priority ---------------
-        with self.step(9, "从 cde_priority 写入时间线"):
+        # --------------- 步骤 8: cde_priority ---------------
+        with self.step(8, "从 cde_priority 写入时间线"):
             count, err = self._process_table(cfg, CDEPriorityRepository, self._process_priority)
             total += count
             errors += err
 
-        # --------------- 步骤 10: cde_breakthrough ---------------
-        with self.step(10, "从 cde_breakthrough 写入时间线"):
+        # --------------- 步骤 9: cde_breakthrough ---------------
+        with self.step(9, "从 cde_breakthrough 写入时间线"):
             count, err = self._process_table(cfg, CDEBreakthroughRepository, self._process_breakthrough)
             total += count
             errors += err
 
-        # --------------- 步骤 11: cde_consultation ---------------
-        with self.step(11, "从 cde_consultation 写入时间线"):
-            count, err = self._process_table(cfg, CDEConsultationRepository, self._process_consultation)
+        # --------------- 步骤 10: cde_default ---------------
+        with self.step(10, "从 cde_default 写入时间线"):
+            default_event_dates = _build_default_event_date_map(cfg)
+            count, err = self._process_table(
+                cfg,
+                CDEDefaultRepository,
+                self._process_default,
+                process_kwargs={"default_event_date": default_event_dates},
+            )
             total += count
             errors += err
 
-        # --------------- 步骤 12: cde_default ---------------
-        with self.step(12, "从 cde_default 写入时间线"):
-            count, err = self._process_table(cfg, CDEDefaultRepository, self._process_default)
-            total += count
-            errors += err
-
-        # --------------- 步骤 13: cde_market_drug ---------------
-        with self.step(13, "从 cde_market_drug 写入时间线"):
+        # --------------- 步骤 11: cde_market_drug ---------------
+        with self.step(11, "从 cde_market_drug 写入时间线"):
             count, err = self._process_table(cfg, CDEMarketDrugRepository, self._process_market_drug)
             total += count
             errors += err
 
-        # --------------- 步骤 14: 汇总结果 ---------------
-        with self.step(14, "汇总结果", end_division=False):
+        # --------------- 步骤 12: 汇总结果 ---------------
+        with self.step(12, "汇总结果", end_division=False):
             self.logger.info("  总计写入: %d 条, 失败表数: %d", total, errors)
 
         return self.make_result(total, total, 0, errors)
@@ -160,6 +151,7 @@ class AcceptTimelineWorker(BaseWorker):
         cfg: AcceptTimelineConfig,
         repo_cls,
         process_func,
+        process_kwargs: dict | None = None,
     ) -> tuple:
         try:
             init_db(cfg)
@@ -167,8 +159,9 @@ class AcceptTimelineWorker(BaseWorker):
                 repo = repo_cls(session)
                 rows = repo.list_by(limit=-1)
                 all_records: list = []
+                kwargs = process_kwargs or {}
                 for row in rows:
-                    records = process_func(row)
+                    records = process_func(row, **kwargs)
                     if records:
                         all_records.extend(records)
                 if all_records:
@@ -207,7 +200,7 @@ class AcceptTimelineWorker(BaseWorker):
                 "drug_name": getattr(row, "drug_name", None),
                 "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "company_name", None),
-                "event_type": "审评进度",
+                "event_type": "在审",
                 "event_date": getattr(row, "acceptance_date", None),
                 "event_status": getattr(row, "application_type", None),
                 "source_table": "cde_accept_review",
@@ -218,14 +211,14 @@ class AcceptTimelineWorker(BaseWorker):
     @staticmethod
     def _process_review_new(row) -> list:
         rtc = getattr(row, "review_task_class", "") or ""
-        event_type = f"新报公示-{rtc}" if rtc else "新报公示"
+        event_type = f"审评新报任务公示-{rtc}" if rtc else "新报公示"
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
-                "acceptid_code": None,
+                "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drug_name", None),
-                "drug_type": None,
-                "company_name": None,
+                "drug_type": getattr(row, "publicity_type", None),
+                "company_name": getattr(row, "company_name", None),
                 "event_type": event_type,
                 "event_date": getattr(row, "center_entry_time", None),
                 "event_status": getattr(row, "review_status", None),
@@ -239,11 +232,11 @@ class AcceptTimelineWorker(BaseWorker):
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
-                "acceptid_code": None,
+                "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drug_name", None),
-                "drug_type": None,
-                "company_name": None,
-                "event_type": "补充申请",
+                "drug_type": getattr(row, "publicity_type", None),
+                "company_name": getattr(row, "company_name", None),
+                "event_type": "补充资料任务公示",
                 "event_date": getattr(row, "task_start_time", None),
                 "event_status": getattr(row, "review_status", None),
                 "source_table": "cde_review_supplement",
@@ -256,32 +249,15 @@ class AcceptTimelineWorker(BaseWorker):
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
-                "acceptid_code": None,
+                "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drug_name", None),
-                "drug_type": getattr(row, "drug_type", None),
-                "company_name": None,
-                "event_type": "直接审批",
+                "drug_type": getattr(row, "publicity_type", None),
+                "company_name": getattr(row, "company_name", None),
+                "event_type": "直接行政审批公示",
                 "event_date": getattr(row, "acceptance_date", None),
                 "event_status": getattr(row, "publicity_type", None),
                 "source_table": "cde_review_direct",
                 "remark": None,
-            }
-        ]
-
-    @staticmethod
-    def _process_communication(row) -> list:
-        return [
-            {
-                "accept_id": getattr(row, "application_number", None),
-                "acceptid_code": None,
-                "drug_name": None,
-                "drug_type": None,
-                "company_name": getattr(row, "applicant_unit", None),
-                "event_type": "沟通交流",
-                "event_date": getattr(row, "received_time", None),
-                "event_status": getattr(row, "current_status", None),
-                "source_table": "cde_communication",
-                "remark": getattr(row, "meeting_type", None),
             }
         ]
 
@@ -292,7 +268,7 @@ class AcceptTimelineWorker(BaseWorker):
                 "accept_id": getattr(row, "accept_id", None),
                 "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drug_name", None),
-                "drug_type": None,
+                "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "registrant", None),
                 "event_type": "优先审评-申请",
                 "event_date": getattr(row, "application_date", None),
@@ -304,7 +280,7 @@ class AcceptTimelineWorker(BaseWorker):
                 "accept_id": getattr(row, "accept_id", None),
                 "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drug_name", None),
-                "drug_type": None,
+                "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "registrant", None),
                 "event_type": "优先审评-公示",
                 "event_date": getattr(row, "publicity_date", None),
@@ -321,7 +297,7 @@ class AcceptTimelineWorker(BaseWorker):
                 "accept_id": getattr(row, "accept_id", None),
                 "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drug_name", None),
-                "drug_type": None,
+                "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "registrant", None),
                 "event_type": "突破性治疗-申请",
                 "event_date": getattr(row, "application_date", None),
@@ -333,7 +309,7 @@ class AcceptTimelineWorker(BaseWorker):
                 "accept_id": getattr(row, "accept_id", None),
                 "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drug_name", None),
-                "drug_type": None,
+                "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "registrant", None),
                 "event_type": "突破性治疗-公示",
                 "event_date": getattr(row, "publicity_date", None),
@@ -345,7 +321,7 @@ class AcceptTimelineWorker(BaseWorker):
                 "accept_id": getattr(row, "accept_id", None),
                 "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drug_name", None),
-                "drug_type": None,
+                "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "registrant", None),
                 "event_type": "突破性治疗-公示截止",
                 "event_date": getattr(row, "publicity_deadline", None),
@@ -356,45 +332,18 @@ class AcceptTimelineWorker(BaseWorker):
         ]
 
     @staticmethod
-    def _process_consultation(row) -> list:
+    def _process_default(row, default_event_date: Dict[str, str] | None = None) -> list:
+        accept_id = getattr(row, "accept_id", None) or ""
+        date_map = default_event_date or {}
         return [
             {
-                "accept_id": None,
-                "acceptid_code": None,
-                "drug_name": getattr(row, "variety_name", None),
-                "drug_type": None,
-                "company_name": getattr(row, "marketing_authorization_holder", None),
-                "event_type": "附条件批准-批准",
-                "event_date": getattr(row, "conditional_approval_date", None),
-                "event_status": getattr(row, "variety_status", None),
-                "source_table": "cde_consultation",
-                "remark": getattr(row, "indication", None),
-            },
-            {
-                "accept_id": None,
-                "acceptid_code": None,
-                "drug_name": getattr(row, "variety_name", None),
-                "drug_type": None,
-                "company_name": getattr(row, "marketing_authorization_holder", None),
-                "event_type": "附条件批准-有效期",
-                "event_date": getattr(row, "certificate_validity", None),
-                "event_status": getattr(row, "variety_status", None),
-                "source_table": "cde_consultation",
-                "remark": getattr(row, "indication", None),
-            },
-        ]
-
-    @staticmethod
-    def _process_default(row) -> list:
-        return [
-            {
-                "accept_id": getattr(row, "accept_id", None),
-                "acceptid_code": None,
+                "accept_id": accept_id or None,
+                "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drug_name", None),
-                "drug_type": None,
+                "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "applicant_name", None),
                 "event_type": "默示许可",
-                "event_date": None,
+                "event_date": date_map.get(accept_id) or None,
                 "event_status": getattr(row, "registration_class", None),
                 "source_table": "cde_default",
                 "remark": getattr(row, "indication", None),
@@ -408,7 +357,7 @@ class AcceptTimelineWorker(BaseWorker):
                 "accept_id": getattr(row, "accept_id", None),
                 "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drgnamecn", None),
-                "drug_type": getattr(row, "drugtype", None),
+                "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "companys", None),
                 "event_type": "上市药品-承办",
                 "event_date": getattr(row, "createddate", None),
@@ -420,7 +369,7 @@ class AcceptTimelineWorker(BaseWorker):
                 "accept_id": getattr(row, "accept_id", None),
                 "acceptid_code": getattr(row, "acceptid_code", None),
                 "drug_name": getattr(row, "drgnamecn", None),
-                "drug_type": getattr(row, "drugtype", None),
+                "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "companys", None),
                 "event_type": "上市药品-公示",
                 "event_date": getattr(row, "public_notice_date", None),
@@ -429,3 +378,33 @@ class AcceptTimelineWorker(BaseWorker):
                 "remark": None,
             },
         ]
+
+
+def _build_default_event_date_map(cfg) -> Dict[str, str]:
+    """查询 cde_accept 表，为每个 accept_id 计算 acceptance_date + 60 天."""
+    init_db(cfg)
+    with get_session_local()() as session:
+        default_repo = CDEDefaultRepository(session)
+        default_rows = default_repo.list_by(limit=-1)
+        accept_ids = {getattr(r, "accept_id", "") or "" for r in default_rows}
+        accept_ids = {aid for aid in accept_ids if aid}
+        if not accept_ids:
+            return {}
+
+        accept_repo = CDEAcceptRepository(session)
+        accept_rows = accept_repo.list_by(limit=-1)
+        accept_date_map: Dict[str, str] = {}
+        for row in accept_rows:
+            aid = (getattr(row, "accept_id", "") or "").strip()
+            date_val = (getattr(row, "acceptance_date", "") or "").strip()
+            if aid and date_val and aid in accept_ids:
+                accept_date_map[aid] = date_val
+
+    result: Dict[str, str] = {}
+    for aid, date_str in accept_date_map.items():
+        try:
+            dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
+            result[aid] = (dt + timedelta(days=60)).strftime("%Y-%m-%d")
+        except (ValueError, IndexError):
+            pass
+    return result

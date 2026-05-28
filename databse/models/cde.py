@@ -25,41 +25,6 @@ class CDEAccept(BaseModel):
     acceptance_date = Column(String, comment="承办日期")
 
 
-class CDETimelineAccept(BaseModel):
-    """受理号时间线表
-
-    基于 accept_id / acceptid_code 聚合 CDE 各业务表的事件，
-    按时间排序形成单一受理号的完整审评审批时间线。
-
-    数据来源覆盖：
-    - cde_accept（受理品种）
-    - cde_accept_review（审评进度）
-    - cde_review_new（新报品种公示）
-    - cde_review_supplement（补充申请公示）
-    - cde_review_direct（直接审批公示）
-    - cde_priority（优先审评）
-    - cde_breakthrough（突破性治疗）
-    - cde_default（临床试验默示许可）
-    - cde_market_drug（上市药品目录）
-    """
-
-    __tablename__ = "cde_timeline_accept"
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    accept_id = Column(String, comment="受理号")
-    acceptid_code = Column(String, comment="CDE 受理侧编码")
-    drug_name = Column(String, comment="药品名称")
-    drug_type = Column(String, comment="药品类型（中药/化药/生物制品）")
-    company_name = Column(String, comment="企业名称（申请单位/注册申请人）")
-    event_type = Column(
-        String, comment="事件类型：受理/审评进度/新报公示/补充申请/直接审批/优先审评/突破性治疗/默示许可/上市药品"
-    )
-    event_date = Column(String, comment="事件日期")
-    event_status = Column(String, comment="事件状态/结论（如审评状态、公示类型等）")
-    source_table = Column(String, comment="数据来源表名")
-    remark = Column(Text, comment="备注/补充信息（如适应症、审评理由等）")
-    sort_order = Column(Integer, default=0, comment="排序序号")
-
-
 class CDEAcceptReview(BaseModel):
     """审评进度表"""
 
@@ -85,6 +50,7 @@ class CDEReviewNew(BaseModel):
     company_name = Column(String, comment="企业名称")
     acceptance_date = Column(String, comment="承办日期")
     drug_name = Column(String, comment="药品名称")
+    drug_type = Column(String, comment="药品类型")
     center_entry_time = Column(String, comment="进入中心时间")
     review_status = Column(String, comment="审评状态")
     pharmacology_toxicology = Column(String, comment="药理毒理")
@@ -109,6 +75,7 @@ class CDEReviewSupplement(BaseModel):
     company_name = Column(String, comment="企业名称")
     acceptance_date = Column(String, comment="承办日期")
     drug_name = Column(String, comment="药品名称")
+    drug_type = Column(String, comment="药品类型")
     task_start_time = Column(String, comment="任务启动时间")
     review_status = Column(String, comment="审评状态")
     pharmacology_toxicology = Column(String, comment="药理毒理")
@@ -157,6 +124,7 @@ class CDEPriority(BaseModel):
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     drug_name = Column(String, comment="药品名称")
+    drug_type = Column(String, comment="药品类型")
     registrant = Column(String, comment="注册申请人")
     acceptance_date = Column(String, comment="承办日期")
     application_date = Column(String, comment="申请日期")
@@ -179,6 +147,7 @@ class CDEBreakthrough(BaseModel):
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
     drug_name = Column(String, comment="药品名称")
+    drug_type = Column(String, comment="药品类型")
     registrant = Column(String, comment="注册申请人")
     application_date = Column(String, comment="申请日期")
     publicity_date = Column(String, comment="公示日期")
@@ -189,20 +158,6 @@ class CDEBreakthrough(BaseModel):
     acceptid_code = Column(String, comment="受理侧编码")
     bcaid_code = Column(String, comment="BCAID 编码")
     bcnid_code = Column(String, comment="BCNID 编码")
-
-
-class CDEConsultation(BaseModel):
-    """附条件批准公示表"""
-
-    __tablename__ = "cde_consultation"
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    variety_name = Column(String, comment="品种名称")
-    marketing_authorization_holder = Column(String, comment="上市许可持有人")
-    indication = Column(String, comment="适应症")
-    conditional_approval_date = Column(String, comment="附条件批准时间")
-    conditional_study_years = Column(String, comment="研究时限")
-    certificate_validity = Column(String, comment="注册证书有效期")
-    variety_status = Column(String, comment="品种状态")
 
 
 class CDEProblem(BaseModel):
@@ -223,7 +178,9 @@ class CDEDefault(BaseModel):
     __tablename__ = "cde_default"
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
+    acceptid_code = Column(String, comment="CDE 受理侧编码")
     drug_name = Column(String, comment="药品名称")
+    drug_type = Column(String, comment="药品类型")
     applicant_name = Column(String, comment="申请人名称")
     indication = Column(String, comment="适应症")
     registration_class = Column(String, comment="注册分类")
@@ -240,11 +197,25 @@ class CDEMarketDrug(BaseModel):
     createddate = Column(String, comment="创建日期")
     companys = Column(String, comment="企业名称")
     drgnamecn = Column(String, comment="药品中文名称")
-    drugtype = Column(String, comment="药品类型")
+    drug_type = Column(String, comment="药品类型")
     registerkind = Column(String, comment="注册分类")
     attachment = Column(Text, comment="附件")
     is_downloaded = Column(Integer, nullable=False, default=0, comment="是否下载")
     public_notice_date = Column(String, comment="公示日期")
+
+
+class CDEConsultation(BaseModel):
+    """附条件批准公示表"""
+
+    __tablename__ = "cde_consultation"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    variety_name = Column(String, comment="品种名称")
+    marketing_authorization_holder = Column(String, comment="上市许可持有人")
+    indication = Column(String, comment="适应症")
+    conditional_approval_date = Column(String, comment="附条件批准时间")
+    conditional_study_years = Column(String, comment="研究时限")
+    certificate_validity = Column(String, comment="注册证书有效期")
+    variety_status = Column(String, comment="品种状态")
 
 
 class CDEMaterialApi(BaseModel):
@@ -327,6 +298,41 @@ class CDEChemicalDrug(BaseModel):
     package_insert = Column(String, comment="说明书链接或路径")
     review_report = Column(String, comment="审评报告链接或路径")
     is_downloaded = Column(Integer, nullable=False, default=0, comment="详情 HTML 是否已下载")
+
+
+class CDETimelineAccept(BaseModel):
+    """受理号时间线表
+
+    基于 accept_id / acceptid_code 聚合 CDE 各业务表的事件，
+    按时间排序形成单一受理号的完整审评审批时间线。
+
+    数据来源覆盖：
+    - cde_accept（受理品种）
+    - cde_accept_review（审评进度）
+    - cde_review_new（新报品种公示）
+    - cde_review_supplement（补充申请公示）
+    - cde_review_direct（直接审批公示）
+    - cde_priority（优先审评）
+    - cde_breakthrough（突破性治疗）
+    - cde_default（临床试验默示许可）
+    - cde_market_drug（上市药品目录）
+    """
+
+    __tablename__ = "cde_timeline_accept"
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id = Column(String, comment="受理号")
+    acceptid_code = Column(String, comment="CDE 受理侧编码")
+    drug_name = Column(String, comment="药品名称")
+    drug_type = Column(String, comment="药品类型（中药/化药/生物制品）")
+    company_name = Column(String, comment="企业名称（申请单位/注册申请人）")
+    event_type = Column(
+        String, comment="事件类型：受理/审评进度/新报公示/补充申请/直接审批/优先审评/突破性治疗/默示许可/上市药品"
+    )
+    event_date = Column(String, comment="事件日期")
+    event_status = Column(String, comment="事件状态/结论（如审评状态、公示类型等）")
+    source_table = Column(String, comment="数据来源表名")
+    remark = Column(Text, comment="备注/补充信息（如适应症、审评理由等）")
+    sort_order = Column(Integer, default=0, comment="排序序号")
 
 
 class CDETimelineCompany(BaseModel):

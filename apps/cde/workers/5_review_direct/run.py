@@ -6,7 +6,7 @@
 """
 
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, Tuple
+from typing import Any, ClassVar, Dict, List, Tuple
 
 from apps.cde.utils.page_review_direct import scrape_review_direct_list_batches
 from common.base_worker import BaseWorker

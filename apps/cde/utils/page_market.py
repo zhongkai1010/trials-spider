@@ -24,7 +24,7 @@ POSTMARKET_DETAIL_PAGE_BASE = "https://www.cde.org.cn/main/xxgk/postmarketpage"
 _POSTMARKET_DETAIL_LABEL_TO_COLUMN: dict[str, str] = {
     "受理号": "accept_id",
     "药品名称": "drgnamecn",
-    "药品类型": "drugtype",
+    "药品类型": "drug_type",
     "注册分类": "registerkind",
     "承办日期": "createddate",
     "公示日期": "public_notice_date",
@@ -63,7 +63,7 @@ def scrape_postmarket_detail_fields(
     out: dict[str, Any] = {
         "accept_id": "",
         "drgnamecn": "",
-        "drugtype": "",
+        "drug_type": "",
         "registerkind": "",
         "createddate": "",
         "public_notice_date": "",

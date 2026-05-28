@@ -63,7 +63,7 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
                 record,
                 ("drgnamecn", "drugName", "drug_name", "ypmc"),
             ),
-            "drugtype": CDEMarketDrugRepository._first_str(
+            "drug_type": CDEMarketDrugRepository._first_str(
                 record,
                 ("drugtype", "drugType", "drug_type", "ypzl"),
             ),
@@ -167,7 +167,7 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
             "drgnamecn",
             "createddate",
             "companys",
-            "drugtype",
+            "drug_type",
             "registerkind",
             "attachment",
             "public_notice_date",

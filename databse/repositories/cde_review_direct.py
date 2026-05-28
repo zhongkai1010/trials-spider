@@ -29,6 +29,7 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
         is_sync: int = 0,
         acceptid_code: str = "",
         company_name: str = "",
+        drug_type: str = "",
     ) -> Optional[Dict[str, Any]]:
         """将 API record 转为 model kwargs;受理号为空返回 None."""
         accept_id = str(record.get("acceptid") or "").strip()
@@ -39,14 +40,14 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
             "acceptid_code": acceptid_code,
             "company_name": company_name,
             "drug_name": str(record.get("drgnamecn") or "").strip(),
-            "drug_type": str(record.get("drugtype") or "").strip(),
+            "drug_type": drug_type or str(record.get("drugtype") or "").strip(),
             "acceptance_date": str(record.get("createdate") or "").strip(),
             "publicity_type": publicity_type,
             "is_sync": 1 if int(is_sync) == 1 else 0,
         }
 
     def _fetch_timeline_map(self, accept_ids: List[str]) -> Dict[str, Dict[str, str]]:
-        """根据 accept_id 列表查询 cde_timeline_accept，返回 {accept_id: {acceptid_code, company_name}}."""
+        """根据 accept_id 列表查询 cde_timeline_accept，返回 {accept_id: {acceptid_code, company_name, drug_type}}."""
         if not accept_ids:
             return {}
         rows = (
@@ -55,6 +56,7 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
                     CDETimelineAccept.accept_id,
                     CDETimelineAccept.acceptid_code,
                     CDETimelineAccept.company_name,
+                    CDETimelineAccept.drug_type,
                 ).where(CDETimelineAccept.accept_id.in_(accept_ids))
             )
             .mappings()
@@ -67,6 +69,7 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
                 result[aid] = {
                     "acceptid_code": (row["acceptid_code"] or "").strip(),
                     "company_name": (row["company_name"] or "").strip(),
+                    "drug_type": (row["drug_type"] or "").strip(),
                 }
         return result
 
@@ -98,6 +101,7 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
                 is_sync=is_sync,
                 acceptid_code=timeline_map.get(aid, {}).get("acceptid_code", ""),
                 company_name=timeline_map.get(aid, {}).get("company_name", ""),
+                drug_type=timeline_map.get(aid, {}).get("drug_type", ""),
             )
             for r, aid in zip(records, raw_accept_ids)
         ]
