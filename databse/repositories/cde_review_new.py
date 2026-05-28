@@ -8,7 +8,9 @@
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from databse.models import CDEReviewNew
+from sqlalchemy import select
+
+from databse.models import CDEReviewNew, CDETimelineAccept
 from databse.repositories.base import BaseRepository
 
 
@@ -24,25 +26,6 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
         return self.list_by(publicity_type=typ, limit=-1)
 
     @staticmethod
-    def _first_str(record: Dict[str, Any], keys: Tuple[str, ...]) -> str:
-        """按候选键顺序取第一个非空字符串."""
-        for key in keys:
-            raw = record.get(key)
-            if raw is None:
-                continue
-            s = str(raw).strip()
-            if s:
-                return s
-        return ""
-
-    @staticmethod
-    def _lamp_str(value: Any) -> str:
-        """将接口进度码转为字符串."""
-        if value is None:
-            return ""
-        return str(value)
-
-    @staticmethod
     def _record_to_data(
         record: Dict[str, Any],
         *,
@@ -50,42 +33,72 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
         review_task_class: str,
         category_from_page: str,
         is_sync: int = 0,
+        acceptid_code: str = "",
+        company_name: str = "",
     ) -> Optional[Dict[str, Any]]:
-        """将 API record 转为 model kwargs;受理号为空返回 None."""
-        accept_id = CDEReviewNewRepository._first_str(
-            record,
-            ("acceptid", "acceptId", "ACCEPTID", "acceptance_number", "acceptanceNumber", "受理号", "slh"),
-        )
+        """将 API record 转为 model kwargs;受理号为空返回 None.
+
+        API 字段映射:
+        - acceptid       → accept_id
+        - createdate     → acceptance_date
+        - drgnamecn      → drug_name
+        - taskstrtdate   → center_entry_time
+        - spzt           → review_status
+        - yldl           → pharmacology_toxicology
+        - lc             → clinical
+        - yx             → pharmacy
+        - tj             → statistics
+        - lcyl           → clinical_pharmacology
+        - hg             → compliance
+        """
+        accept_id = str(record.get("acceptid") or "").strip()
         if not accept_id:
             return None
-        drug_name = CDEReviewNewRepository._first_str(record, ("drgnamecn", "drugName", "drug_name", "ypmc"))
-        center_entry_time = CDEReviewNewRepository._first_str(
-            record,
-            ("taskstrtdate", "taskStrtDate", "center_entry_time", "承办日期"),
-        )
-        review_status = CDEReviewNewRepository._first_str(record, ("spzt", "review_status", "审评状态"))
-        page_cat = (category_from_page or "").strip()
-        category = page_cat or CDEReviewNewRepository._first_str(
-            record,
-            ("applytype", "applyType", "splx", "jylb", "类别", "lb", "drugType", "drugtype", "drug_category"),
-        )
         return {
             "accept_id": accept_id,
-            "drug_name": drug_name,
-            "center_entry_time": center_entry_time,
-            "review_status": review_status,
-            "pharmacology_toxicology": CDEReviewNewRepository._lamp_str(record.get("yldl")),
-            "clinical": CDEReviewNewRepository._lamp_str(record.get("lc")),
-            "pharmacy": CDEReviewNewRepository._lamp_str(record.get("yx")),
-            "statistics": CDEReviewNewRepository._lamp_str(record.get("tj")),
-            "clinical_pharmacology": CDEReviewNewRepository._lamp_str(record.get("lcyl")),
-            "compliance": CDEReviewNewRepository._lamp_str(record.get("hg")),
-            "remark": str(record.get("planChkMemo") or "").strip(),
+            "acceptid_code": acceptid_code,
+            "company_name": company_name,
+            "acceptance_date": str(record.get("createdate") or "").strip(),
+            "drug_name": str(record.get("drgnamecn") or "").strip(),
+            "center_entry_time": str(record.get("taskstrtdate") or "").strip(),
+            "review_status": str(record.get("spzt") or "").strip(),
+            "pharmacology_toxicology": str(record["yldl"]) if record.get("yldl") is not None else "",
+            "clinical": str(record["lc"]) if record.get("lc") is not None else "",
+            "pharmacy": str(record["yx"]) if record.get("yx") is not None else "",
+            "statistics": str(record["tj"]) if record.get("tj") is not None else "",
+            "clinical_pharmacology": str(record["lcyl"]) if record.get("lcyl") is not None else "",
+            "compliance": str(record["hg"]) if record.get("hg") is not None else "",
+            "remark": "",
             "publicity_type": publicity_type,
             "review_task_class": review_task_class,
-            "category": category,
+            "category": (category_from_page or "").strip(),
             "is_sync": 1 if int(is_sync) == 1 else 0,
         }
+
+    def _fetch_timeline_map(self, accept_ids: List[str]) -> Dict[str, Dict[str, str]]:
+        """根据 accept_id 列表查询 cde_timeline_accept，返回 {accept_id: {acceptid_code, company_name}}."""
+        if not accept_ids:
+            return {}
+        rows = (
+            self.session.execute(
+                select(
+                    CDETimelineAccept.accept_id,
+                    CDETimelineAccept.acceptid_code,
+                    CDETimelineAccept.company_name,
+                ).where(CDETimelineAccept.accept_id.in_(accept_ids))
+            )
+            .mappings()
+            .all()
+        )
+        result: Dict[str, Dict[str, str]] = {}
+        for row in rows:
+            aid = (row["accept_id"] or "").strip()
+            if aid and aid not in result:
+                result[aid] = {
+                    "acceptid_code": (row["acceptid_code"] or "").strip(),
+                    "company_name": (row["company_name"] or "").strip(),
+                }
+        return result
 
     def upsert_batch(
         self,
@@ -101,10 +114,17 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
         Args:
             records: ``getNewTaskList`` 返回的 ``records`` 列表
             publicity_type: 当前公示类型展示文案
+            review_task_class: 审评任务分类
+            category_from_page: 页面类别
+            is_sync: 同步标记
 
         Returns:
             ``(written, skipped)``
         """
+        raw_accept_ids = [str(r.get("acceptid") or "").strip() for r in records]
+        valid_ids = [aid for aid in raw_accept_ids if aid]
+        timeline_map = self._fetch_timeline_map(valid_ids)
+
         data_list = [
             self._record_to_data(
                 r,
@@ -112,8 +132,10 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
                 review_task_class=review_task_class,
                 category_from_page=category_from_page,
                 is_sync=is_sync,
+                acceptid_code=timeline_map.get(aid, {}).get("acceptid_code", ""),
+                company_name=timeline_map.get(aid, {}).get("company_name", ""),
             )
-            for r in records
+            for r, aid in zip(records, raw_accept_ids)
         ]
 
         return self.batch_upsert(data_list, unique_keys=["accept_id"])

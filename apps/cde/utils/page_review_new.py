@@ -433,6 +433,7 @@ def scrape_review_new_list_batches(
         context = create_browser_context(browser, browser_config)
         page = create_browser_page(context)
         try:
+            # 打开列表页，等待内容加载完成
             open_url_and_wait_new_task_list(page, url, timeout_ms=timeout_ms, logger=logger)
             page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
             page.wait_for_load_state("networkidle", timeout=timeout_ms)
@@ -440,6 +441,7 @@ def scrape_review_new_list_batches(
             content = page.locator(f"#{content_id}")
             content.wait_for(state="attached", timeout=10000)
 
+            # 公示类型选项
             options = get_public_type_options(content)
             logger.info("  公示类型选项数: %d", len(options))
 
@@ -450,11 +452,14 @@ def scrape_review_new_list_batches(
 
                 # 生物制品多一步：先选药品类型再选审评任务
                 if option["text"] == PUBLIC_TYPE_TEXT_SHENGWU:
+                    # 生物制品：先选药品类型再选审评任务
                     drug_options = get_drugtype_new_report_options(content)
                     for drug_opt in drug_options:
                         logger.info("-" * 60)
                         set_drugtype_new_report_option(content, drug_opt, logger)
+                        # 生物制品：先选药品类型再选审评任务
                         task_options = get_review_task_type_options(content, option)
+                        # 生物制品：审评任务分类选项数
                         yield from _iter_review_task_queries(
                             content,
                             page,
@@ -466,8 +471,9 @@ def scrape_review_new_list_batches(
                         )
                     # 已在上支处理本公示类型，勿再执行下方化药/中药通用逻辑
                     continue
-
+                # 非化药-ANDA：审评任务分类选项数
                 task_options = get_review_task_type_options(content, option)
+                # 非化药-ANDA：审评任务分类选项数
                 yield from _iter_review_task_queries(
                     content,
                     page,

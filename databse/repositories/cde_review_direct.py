@@ -8,7 +8,9 @@
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from databse.models import CDEReviewDirect
+from sqlalchemy import select
+
+from databse.models import CDEReviewDirect, CDETimelineAccept
 from databse.repositories.base import BaseRepository
 
 
@@ -25,6 +27,8 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
         *,
         publicity_type: str,
         is_sync: int = 0,
+        acceptid_code: str = "",
+        company_name: str = "",
     ) -> Optional[Dict[str, Any]]:
         """将 API record 转为 model kwargs;受理号为空返回 None."""
         accept_id = str(record.get("acceptid") or "").strip()
@@ -32,12 +36,39 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
             return None
         return {
             "accept_id": accept_id,
+            "acceptid_code": acceptid_code,
+            "company_name": company_name,
             "drug_name": str(record.get("drgnamecn") or "").strip(),
             "drug_type": str(record.get("drugtype") or "").strip(),
             "acceptance_date": str(record.get("createdate") or "").strip(),
             "publicity_type": publicity_type,
             "is_sync": 1 if int(is_sync) == 1 else 0,
         }
+
+    def _fetch_timeline_map(self, accept_ids: List[str]) -> Dict[str, Dict[str, str]]:
+        """根据 accept_id 列表查询 cde_timeline_accept，返回 {accept_id: {acceptid_code, company_name}}."""
+        if not accept_ids:
+            return {}
+        rows = (
+            self.session.execute(
+                select(
+                    CDETimelineAccept.accept_id,
+                    CDETimelineAccept.acceptid_code,
+                    CDETimelineAccept.company_name,
+                ).where(CDETimelineAccept.accept_id.in_(accept_ids))
+            )
+            .mappings()
+            .all()
+        )
+        result: Dict[str, Dict[str, str]] = {}
+        for row in rows:
+            aid = (row["accept_id"] or "").strip()
+            if aid and aid not in result:
+                result[aid] = {
+                    "acceptid_code": (row["acceptid_code"] or "").strip(),
+                    "company_name": (row["company_name"] or "").strip(),
+                }
+        return result
 
     def upsert_batch(
         self,
@@ -56,6 +87,19 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
         Returns:
             ``(written, skipped)``.
         """
-        data_list = [self._record_to_data(r, publicity_type=publicity_type, is_sync=is_sync) for r in records]
+        raw_accept_ids = [str(r.get("acceptid") or "").strip() for r in records]
+        valid_ids = [aid for aid in raw_accept_ids if aid]
+        timeline_map = self._fetch_timeline_map(valid_ids)
+
+        data_list = [
+            self._record_to_data(
+                r,
+                publicity_type=publicity_type,
+                is_sync=is_sync,
+                acceptid_code=timeline_map.get(aid, {}).get("acceptid_code", ""),
+                company_name=timeline_map.get(aid, {}).get("company_name", ""),
+            )
+            for r, aid in zip(records, raw_accept_ids)
+        ]
 
         return self.batch_upsert(data_list, unique_keys=["accept_id"])

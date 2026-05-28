@@ -23,6 +23,7 @@ import sqlalchemy as sa
 
 from common.base_worker import BaseWorker
 from databse import get_session_local, init_db
+from databse.models import CDETimelineAccept
 from databse.repositories.cde_accept import CDEAcceptRepository
 from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
 from databse.repositories.cde_breakthrough import CDEBreakthroughRepository
@@ -70,7 +71,7 @@ class AcceptTimelineWorker(BaseWorker):
     def _execute_steps(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
-            database_path = self.require_str(cfg.database_path, "database_path")
+            self.require_str(cfg.database_path, "database_path")
 
         with self.step(2, "清空 cde_timeline_accept 表"):
             init_db(cfg)
@@ -84,69 +85,67 @@ class AcceptTimelineWorker(BaseWorker):
 
         # --------------- 步骤 3: cde_accept ---------------
         with self.step(3, "从 cde_accept 写入时间线"):
-            count, err = self._process_table(database_path, CDEAcceptRepository, self._process_accept)
+            count, err = self._process_table(cfg, CDEAcceptRepository, self._process_accept)
             total += count
             errors += err
 
         # --------------- 步骤 4: cde_accept_review ---------------
         with self.step(4, "从 cde_accept_review 写入时间线"):
-            count, err = self._process_table(database_path, CDEAcceptReviewRepository, self._process_accept_review)
+            count, err = self._process_table(cfg, CDEAcceptReviewRepository, self._process_accept_review)
             total += count
             errors += err
 
         # --------------- 步骤 5: cde_review_new ---------------
         with self.step(5, "从 cde_review_new 写入时间线"):
-            count, err = self._process_table(database_path, CDEReviewNewRepository, self._process_review_new)
+            count, err = self._process_table(cfg, CDEReviewNewRepository, self._process_review_new)
             total += count
             errors += err
 
         # --------------- 步骤 6: cde_review_supplement ---------------
         with self.step(6, "从 cde_review_supplement 写入时间线"):
-            count, err = self._process_table(
-                database_path, CDEReviewSupplementRepository, self._process_review_supplement
-            )
+            count, err = self._process_table(cfg, CDEReviewSupplementRepository, self._process_review_supplement)
             total += count
             errors += err
 
         # --------------- 步骤 7: cde_review_direct ---------------
         with self.step(7, "从 cde_review_direct 写入时间线"):
-            count, err = self._process_table(database_path, CDEReviewDirectRepository, self._process_review_direct)
+            count, err = self._process_table(cfg, CDEReviewDirectRepository, self._process_review_direct)
             total += count
             errors += err
 
         # --------------- 步骤 8: cde_communication ---------------
         with self.step(8, "从 cde_communication 写入时间线"):
-            count, err = self._process_table(database_path, CDECommunicationRepository, self._process_communication)
+            count, err = self._process_table(cfg, CDECommunicationRepository, self._process_communication)
             total += count
             errors += err
 
         # --------------- 步骤 9: cde_priority ---------------
         with self.step(9, "从 cde_priority 写入时间线"):
-            count, err = self._process_table(database_path, CDEPriorityRepository, self._process_priority)
+            count, err = self._process_table(cfg, CDEPriorityRepository, self._process_priority)
             total += count
             errors += err
 
         # --------------- 步骤 10: cde_breakthrough ---------------
         with self.step(10, "从 cde_breakthrough 写入时间线"):
-            count, err = self._process_table(database_path, CDEBreakthroughRepository, self._process_breakthrough)
+            count, err = self._process_table(cfg, CDEBreakthroughRepository, self._process_breakthrough)
             total += count
             errors += err
 
         # --------------- 步骤 11: cde_consultation ---------------
         with self.step(11, "从 cde_consultation 写入时间线"):
-            count, err = self._process_table(database_path, CDEConsultationRepository, self._process_consultation)
+            count, err = self._process_table(cfg, CDEConsultationRepository, self._process_consultation)
             total += count
             errors += err
 
         # --------------- 步骤 12: cde_default ---------------
         with self.step(12, "从 cde_default 写入时间线"):
-            count, err = self._process_table(database_path, CDEDefaultRepository, self._process_default)
+            count, err = self._process_table(cfg, CDEDefaultRepository, self._process_default)
             total += count
             errors += err
 
         # --------------- 步骤 13: cde_market_drug ---------------
         with self.step(13, "从 cde_market_drug 写入时间线"):
-            count, err = self._process_table(database_path, CDEMarketDrugRepository, self._process_market_drug)
+            count, err = self._process_table(cfg, CDEMarketDrugRepository, self._process_market_drug)
             total += count
             errors += err
 
@@ -158,7 +157,7 @@ class AcceptTimelineWorker(BaseWorker):
 
     def _process_table(
         self,
-        database_path: str,
+        cfg: AcceptTimelineConfig,
         repo_cls,
         process_func,
     ) -> tuple:

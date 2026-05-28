@@ -80,7 +80,7 @@ class CompanyTimelineWorker(BaseWorker):
     def _execute_steps(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
-            database_path = self.require_str(cfg.database_path, "database_path")
+            self.require_str(cfg.database_path, "database_path")
 
         with self.step(2, "清空 cde_timeline_company 表"):
             init_db(cfg)
@@ -93,47 +93,47 @@ class CompanyTimelineWorker(BaseWorker):
         errors = 0
 
         with self.step(3, "从 cde_accept 写入时间线"):
-            count, err = self._process_table(database_path, CDEAcceptRepository, self._process_accept)
+            count, err = self._process_table(cfg, CDEAcceptRepository, self._process_accept)
             total += count
             errors += err
 
         with self.step(4, "从 cde_accept_review 写入时间线"):
-            count, err = self._process_table(database_path, CDEAcceptReviewRepository, self._process_accept_review)
+            count, err = self._process_table(cfg, CDEAcceptReviewRepository, self._process_accept_review)
             total += count
             errors += err
 
         with self.step(5, "从 cde_communication 写入时间线"):
-            count, err = self._process_table(database_path, CDECommunicationRepository, self._process_communication)
+            count, err = self._process_table(cfg, CDECommunicationRepository, self._process_communication)
             total += count
             errors += err
 
         with self.step(6, "从 cde_priority 写入时间线"):
-            count, err = self._process_table(database_path, CDEPriorityRepository, self._process_priority)
+            count, err = self._process_table(cfg, CDEPriorityRepository, self._process_priority)
             total += count
             errors += err
 
         with self.step(7, "从 cde_breakthrough 写入时间线"):
-            count, err = self._process_table(database_path, CDEBreakthroughRepository, self._process_breakthrough)
+            count, err = self._process_table(cfg, CDEBreakthroughRepository, self._process_breakthrough)
             total += count
             errors += err
 
         with self.step(8, "从 cde_consultation 写入时间线"):
-            count, err = self._process_table(database_path, CDEConsultationRepository, self._process_consultation)
+            count, err = self._process_table(cfg, CDEConsultationRepository, self._process_consultation)
             total += count
             errors += err
 
         with self.step(9, "从 cde_default 写入时间线"):
-            count, err = self._process_table(database_path, CDEDefaultRepository, self._process_default)
+            count, err = self._process_table(cfg, CDEDefaultRepository, self._process_default)
             total += count
             errors += err
 
         with self.step(10, "从 cde_market_drug 写入时间线"):
-            count, err = self._process_table(database_path, CDEMarketDrugRepository, self._process_market_drug)
+            count, err = self._process_table(cfg, CDEMarketDrugRepository, self._process_market_drug)
             total += count
             errors += err
 
         with self.step(11, "从 cde_chemical_drug 写入时间线"):
-            count, err = self._process_table(database_path, CDEChemicalDrugRepository, self._process_chemical_drug)
+            count, err = self._process_table(cfg, CDEChemicalDrugRepository, self._process_chemical_drug)
             total += count
             errors += err
 
@@ -144,7 +144,7 @@ class CompanyTimelineWorker(BaseWorker):
 
     def _process_table(
         self,
-        database_path: str,
+        cfg: CompanyTimelineConfig,
         repo_cls,
         process_func,
     ) -> tuple:

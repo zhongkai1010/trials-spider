@@ -81,6 +81,9 @@ class CDEReviewNew(BaseModel):
     __tablename__ = "cde_review_new"
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
+    acceptid_code = Column(String, comment="CDE 受理侧编码")
+    company_name = Column(String, comment="企业名称")
+    acceptance_date = Column(String, comment="承办日期")
     drug_name = Column(String, comment="药品名称")
     center_entry_time = Column(String, comment="进入中心时间")
     review_status = Column(String, comment="审评状态")
@@ -102,6 +105,9 @@ class CDEReviewSupplement(BaseModel):
     __tablename__ = "cde_review_supplement"
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
+    acceptid_code = Column(String, comment="CDE 受理侧编码")
+    company_name = Column(String, comment="企业名称")
+    acceptance_date = Column(String, comment="承办日期")
     drug_name = Column(String, comment="药品名称")
     task_start_time = Column(String, comment="任务启动时间")
     review_status = Column(String, comment="审评状态")
@@ -124,6 +130,8 @@ class CDEReviewDirect(BaseModel):
     __tablename__ = "cde_review_direct"
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id = Column(String, comment="受理号")
+    acceptid_code = Column(String, comment="CDE 受理侧编码")
+    company_name = Column(String, comment="企业名称")
     drug_name = Column(String, comment="药品名称")
     drug_type = Column(String, comment="药品类型")
     acceptance_date = Column(String, comment="承办日期")
