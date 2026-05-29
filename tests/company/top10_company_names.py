@@ -1,7 +1,7 @@
 """trials_company_name.name 词语频次 Top10 汇总（jieba + scikit-learn）.
 
 从本地 SQLite 读取全部非空 name，先用 jieba 切分为完整词语，
-再用 CountVectorizer 统计词语出现次数，输出频次最高的前 N 个词。
+再按 ``WORD_LEN`` 过滤字数（如 3 表示只统计 3 字词），用 CountVectorizer 统计出现次数。
 
 直接运行（需已安装依赖: ``pip install -e .``）:
     python tests/company/top10_company_names.py
@@ -21,10 +21,16 @@ TABLE_NAME = "trials_company_name"
 COLUMN_NAME = "name"
 TOP_K = 20
 
+# 只统计指定字数的词（按 Unicode 字符数）；设为 None 表示不限字数
+WORD_LEN: int | None = 4
+
 
 def _jieba_analyzer(text: str) -> list[str]:
-    """将单条名称切分为词语列表（供 CountVectorizer 使用）."""
-    return [word.strip() for word in jieba.lcut(text) if word.strip()]
+    """将单条名称切分为词语列表，并按 ``WORD_LEN`` 过滤（供 CountVectorizer 使用）."""
+    words = [word.strip() for word in jieba.lcut(text) if word.strip()]
+    if WORD_LEN is not None:
+        words = [word for word in words if len(word) == WORD_LEN]
+    return words
 
 
 def fetch_names() -> list[str]:
@@ -80,7 +86,8 @@ def top_words_by_sklearn(names: list[str], *, top_k: int = TOP_K) -> list[tuple[
 def main() -> None:
     print(f"数据库: {DB_PATH}")
     print(f"表: {TABLE_NAME}.{COLUMN_NAME}")
-    print("统计方式: jieba 分词 + CountVectorizer 词语出现频次")
+    word_desc = f"仅 {WORD_LEN} 字词" if WORD_LEN is not None else "不限字数"
+    print(f"统计方式: jieba 分词 + CountVectorizer 词语频次（{word_desc}）")
     print("-" * 60)
 
     names = fetch_names()
@@ -91,7 +98,7 @@ def main() -> None:
         print("无可用数据")
         sys.exit(1)
 
-    print(f"\nTop {TOP_K} 高频词语:\n")
+    print(f"\nTop {TOP_K} 高频词语（{word_desc}）:\n")
     for rank, (term, count) in enumerate(top_words, start=1):
         print(f"{rank:2d}. {count:>7}  {term!r}")
 

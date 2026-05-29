@@ -9,19 +9,21 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar, Dict, List, Literal, Tuple
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from databse import get_session_local, init_db, session_scope
+from databse.models import TrialCompanyName
 from databse.repositories.trials_company_name import TrialsCompanyNameRepository
 from databse.types import DatabaseConfig
 from databse.utils import load_database_config
 from utils.name_cn_pure import clean_cn_pure_name
 
 _CATEGORY = "cn_pure"
+_RecordOutcome = Literal["inserted", "skipped", "error"]
 
 
 @dataclass
@@ -31,7 +33,7 @@ class CnPureCleansingConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 20
+    thread_count: int = 8
 
 
 class CnPureCleansingWorker(BaseWorker):
@@ -45,9 +47,10 @@ class CnPureCleansingWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="纯中文申办方名称清洗")
         log_filename = self.config.get(sec, "log_filename", fallback="company.cn_pure_cleansing.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        thread_count = self.config.getint(sec, "thread_count", fallback=8)
         if self.logger:
             self.logger.info("  任务名称: %s", name)
+            self.logger.info("  并发线程数: %d", max(1, thread_count))
         return CnPureCleansingConfig(
             **asdict(db_cfg),
             name=name,
@@ -113,6 +116,33 @@ class CnPureCleansingWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _clean_one_entity(row: TrialCompanyName, logger: logging.Logger) -> _RecordOutcome:
+        """清洗单条 ORM 记录：有变更则直接改实体属性（不立即 commit）."""
+        record_id = int(getattr(row, "id") or 0)
+        old_clean_name = str(getattr(row, "clean_name") or "")
+
+        if not old_clean_name.strip():
+            return "skipped"
+
+        try:
+            new_clean_name = clean_cn_pure_name(old_clean_name)
+            if new_clean_name == old_clean_name:
+                return "skipped"
+
+            setattr(row, "clean_name", new_clean_name)
+            setattr(row, "category", classify_name(new_clean_name))
+            return "inserted"
+        except Exception as exc:
+            logger.error(
+                "CN_PURE 处理失败: id=%s, clean_name=%s, error=%s",
+                record_id,
+                old_clean_name,
+                exc,
+                exc_info=True,
+            )
+            return "error"
+
+    @staticmethod
     def _process_range(
         start_idx: int,
         end_idx: int,
@@ -134,34 +164,16 @@ class CnPureCleansingWorker(BaseWorker):
             leave=False,
         )
         try:
+            # session_scope 退出时统一 commit
             with session_scope(cfg.database_path) as session:
                 repo = TrialsCompanyNameRepository(session)
-                rows = repo.fetch_candidates_range(start_idx, total, category=_CATEGORY, is_manual=0)
-                for row in rows:
-                    try:
-                        record_id = int(row.get("id") or 0)
-                        old_clean_name = str(row.get("clean_name") or "")
-                        if not old_clean_name.strip():
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-                        new_clean_name = clean_cn_pure_name(old_clean_name)
-                        if new_clean_name != old_clean_name:
-                            new_category = classify_name(new_clean_name)
-                            repo.update_clean_name_and_category(record_id, new_clean_name, new_category)
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
-                    except Exception as exc:
-                        stats["error"] += 1
-                        logger.error(
-                            "CN_PURE 处理失败: id=%s, clean_name=%s, error=%s",
-                            row.get("id"),
-                            row.get("clean_name"),
-                            exc,
-                            exc_info=True,
-                        )
+                entities = repo.fetch_candidate_entities_range(
+                    start_idx, total, category=_CATEGORY, is_manual=0
+                )
+
+                for row in entities:
+                    outcome = CnPureCleansingWorker._clean_one_entity(row, logger)
+                    stats[outcome] += 1
                     with _lock:
                         pbar.update(1)
         except Exception as exc:

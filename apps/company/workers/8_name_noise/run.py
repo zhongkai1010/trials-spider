@@ -13,13 +13,14 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass, field
-from typing import Any, ClassVar, Dict, List, Literal, Mapping, Tuple
+from typing import Any, ClassVar, Dict, List, Literal, Tuple
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from databse import get_session_local, init_db, session_scope
+from databse.models import TrialCompanyName
 from databse.repositories.trials_company_name import TrialsCompanyNameRepository
 from databse.types import DatabaseConfig
 from databse.utils import load_database_config
@@ -27,38 +28,6 @@ from utils.name_noise import remove_company_name_noise
 
 # 单条记录处理结果：新增（有变更）、跳过（无变更或空名）、失败
 _RecordOutcome = Literal["inserted", "skipped", "error"]
-
-
-def _parse_noise_keywords(raw: str) -> List[str]:
-    """解析 config.ini 中的噪声词配置.
-
-    支持换行、英文逗号、中文逗号、竖线、分号分隔；去重保序。
-
-    Args:
-        raw: ``[name_noise] noise_keywords`` 原始字符串
-
-    Returns:
-        噪声词列表；未配置或解析后为空时返回空列表
-    """
-    # region 1. 空配置快速返回
-    if not raw or not str(raw).strip():
-        return []
-    # endregion
-
-    # region 2. 按行与逗号拆分并去重
-    text = str(raw).replace("，", ",").replace("|", ",").replace(";", ",")
-    seen: set[str] = set()
-    result: List[str] = []
-    for line in text.splitlines():
-        for part in line.split(","):
-            word = part.strip()
-            if not word or word in seen:
-                continue
-            seen.add(word)
-            result.append(word)
-    # endregion
-
-    return result
 
 
 @dataclass
@@ -76,60 +45,8 @@ class NameNoiseConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 20
+    thread_count: int = 8
     noise_keywords: List[str] = field(default_factory=list)
-
-
-def _denoise_one_record(
-    row: Mapping[str, Any],
-    *,
-    cfg: NameNoiseConfig,
-    repo: TrialsCompanyNameRepository,
-    logger: logging.Logger,
-) -> _RecordOutcome:
-    """处理单条 trials_company_name 记录：去噪声并按需回写.
-
-    Args:
-        row: 含 id、clean_name 的字典
-        cfg: Worker 配置（noise_keywords）
-        repo: 当前线程的数据库仓储
-        logger: 线程日志记录器
-
-    Returns:
-        ``inserted`` 表示 clean_name 有变更并已回写；
-        ``skipped`` 表示空名或无变更；
-        ``error`` 表示处理异常
-    """
-    record_id = int(row.get("id") or 0)
-    old_clean_name = str(row.get("clean_name") or "")
-
-    # region 1. 跳过 clean_name 为空的记录
-    if not old_clean_name.strip():
-        return "skipped"
-    # endregion
-
-    try:
-        # region 2. 去噪声并按变更回写 category
-        new_clean_name = remove_company_name_noise(
-            old_clean_name,
-            keywords=cfg.noise_keywords,
-        )
-        if new_clean_name == old_clean_name:
-            return "skipped"
-
-        new_category = classify_name(new_clean_name)
-        repo.update_clean_name_and_category(record_id, new_clean_name, new_category)
-        return "inserted"
-        # endregion
-    except Exception as exc:
-        logger.error(
-            "NAME_NOISE 处理失败: id=%s, clean_name=%s, error=%s",
-            row.get("id"),
-            row.get("clean_name"),
-            exc,
-            exc_info=True,
-        )
-        return "error"
 
 
 class NameNoiseWorker(BaseWorker):
@@ -151,12 +68,13 @@ class NameNoiseWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="申办方名称去噪声")
         log_filename = self.config.get(sec, "log_filename", fallback="company.name_noise.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        thread_count = self.config.getint(sec, "thread_count", fallback=8)
         # noise_keywords 仅来自配置，非空校验在 _execute_steps 中统一进行
-        noise_keywords = _parse_noise_keywords(self.config.get(sec, "noise_keywords", fallback=""))
+        noise_keywords = self._parse_noise_keywords(self.config.get(sec, "noise_keywords", fallback=""))
         if self.logger:
             self.logger.info("  任务名称: %s", name)
             self.logger.info("  噪声词数量: %d", len(noise_keywords))
+            self.logger.info("  并发线程数: %d", max(1, thread_count))
         return NameNoiseConfig(
             **asdict(db_cfg),
             name=name,
@@ -243,6 +161,84 @@ class NameNoiseWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _parse_noise_keywords(raw: str) -> List[str]:
+        """解析 config.ini 中的噪声词配置.
+
+        支持换行、英文逗号、中文逗号、竖线、分号分隔；去重保序。
+
+        Args:
+            raw: ``[name_noise] noise_keywords`` 原始字符串
+
+        Returns:
+            噪声词列表；未配置或解析后为空时返回空列表
+        """
+        # region 1. 空配置快速返回
+        if not raw or not str(raw).strip():
+            return []
+        # endregion
+
+        # region 2. 按行与逗号拆分并去重
+        text = str(raw).replace("，", ",").replace("|", ",").replace(";", ",")
+        seen: set[str] = set()
+        result: List[str] = []
+        for line in text.splitlines():
+            for part in line.split(","):
+                word = part.strip()
+                if not word or word in seen:
+                    continue
+                seen.add(word)
+                result.append(word)
+        # endregion
+
+        return result
+
+    @staticmethod
+    def _denoise_one_entity(
+        row: TrialCompanyName,
+        *,
+        cfg: NameNoiseConfig,
+        logger: logging.Logger,
+    ) -> _RecordOutcome:
+        """处理单条 ORM 记录：去噪声并按需改实体属性（不立即 commit）.
+
+        Args:
+            row: 已加载的 ``TrialCompanyName`` 实体
+            cfg: Worker 配置（noise_keywords）
+            logger: 线程日志记录器
+
+        Returns:
+            ``inserted`` 有变更；``skipped`` 无变更或空名；``error`` 处理异常
+        """
+        record_id = int(getattr(row, "id") or 0)
+        old_clean_name = str(getattr(row, "clean_name") or "")
+
+        # 空名无需处理
+        if not old_clean_name.strip():
+            return "skipped"
+
+        try:
+            new_clean_name = remove_company_name_noise(
+                old_clean_name,
+                keywords=cfg.noise_keywords,
+            )
+            if new_clean_name == old_clean_name:
+                return "skipped"
+
+            # 直接改 session 内实体，等区间结束后统一 commit
+            setattr(row, "clean_name", new_clean_name)
+            setattr(row, "category", classify_name(new_clean_name))
+            return "inserted"
+        except Exception as exc:
+            logger.error(
+                "NAME_NOISE 处理失败: id=%s, clean_name=%s, error=%s",
+                record_id,
+                old_clean_name,
+                exc,
+                exc_info=True,
+            )
+            return "error"
+
+    @staticmethod
     def _process_range(
         start_idx: int,
         end_idx: int,
@@ -280,24 +276,21 @@ class NameNoiseWorker(BaseWorker):
         )
 
         try:
-            # region 1. 打开数据库会话并拉取区间记录
+            # session_scope 退出时统一 commit，替代逐条 update + commit
             with session_scope(cfg.database_path) as session:
                 repo = TrialsCompanyNameRepository(session)
-                rows = repo.fetch_all_non_manual_range(start_idx, total)
-                # endregion
+                # 一次查询拿到 ORM 实体，避免 update 时再 SELECT
+                entities = repo.fetch_non_manual_entities_range(start_idx, total)
 
-                # region 2. 逐条去噪声
-                for row in rows:
-                    outcome = _denoise_one_record(
+                for row in entities:
+                    outcome = NameNoiseWorker._denoise_one_entity(
                         row,
                         cfg=cfg,
-                        repo=repo,
                         logger=logger,
                     )
                     stats[outcome] += 1
                     with _lock:
                         pbar.update(1)
-                # endregion
         except Exception as exc:
             logger.error(
                 "NAME_NOISE 子线程处理失败: start=%d end=%d, error=%s",

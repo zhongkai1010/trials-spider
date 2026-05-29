@@ -53,6 +53,7 @@ class TrialStandardCompany(BaseModel):
     __table_args__ = (
         Index("idx_tsc_name", "name"),
         Index("idx_tsc_clean_name", "clean_name"),
+        Index("idx_tsc_category", "category"),
         Index("idx_tsc_is_manual", "is_manual"),
         Index("idx_tsc_region", "country", "province", "city", "district"),
         Index(
@@ -66,10 +67,25 @@ class TrialStandardCompany(BaseModel):
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, nullable=False, comment="企业名称")
     clean_name = Column(String, comment="清洗后名称")
+    category = Column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
     aliases = Column(Text, comment="别名列表")
     country = Column(String, comment="国家")
     province = Column(String, comment="省")
     city = Column(String, comment="市")
     district = Column(String, comment="区")
     address = Column(String, comment="地址")
+    license_number = Column(String, comment="许可证编号")
+    unified_social_credit_code = Column(String, comment="统一社会信用代码")
+    classification_code = Column(String, comment="分类码")
+    legal_representative = Column(String, comment="法定代表人")
+    enterprise_principal = Column(String, comment="企业负责人")
+    quality_principal = Column(String, comment="质量负责人")
+    production_principal = Column(String, comment="生产负责人")
+    quality_authorized_person = Column(String, comment="质量受权人")
+    production_scope = Column(Text, comment="生产范围")
+    issuing_authority = Column(String, comment="发证机关")
+    valid_until = Column(String, comment="有效期至")
+    issue_date = Column(String, comment="发证日期")
+    remarks = Column(Text, comment="备注")
+    license_status = Column(String, comment="许可证状态")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")

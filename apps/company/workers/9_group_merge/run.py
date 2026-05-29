@@ -1,7 +1,7 @@
 """分组聚合公司标准表 run 模块.
 
 按 clean_name 对 trials_company_name 中的已清洗记录分组，
-将每组聚合后的 name、别名列表写入 trials_standard_company。
+根据 clean_name 计算 category，将每组聚合后的 name、别名列表写入 trials_standard_company。
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from typing import Any, ClassVar, Dict
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.json_utils import merge_aliases_cn_json
+from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from databse import get_session_local, init_db, session_scope
 from databse.repositories.trials_company_name import TrialsCompanyNameRepository
@@ -103,10 +104,12 @@ class GroupMergeWorker(BaseWorker):
                     standard_repo = TrialStandardCompanyRepository(session)
                     for clean_name, info in group_items:
                         try:
+                            category = classify_name(clean_name)
                             ok = standard_repo.upsert(
                                 name=clean_name,
                                 clean_name=clean_name,
                                 aliases=info["aliases_json"] or None,
+                                category=category,
                             )
                             if ok:
                                 inserted += 1

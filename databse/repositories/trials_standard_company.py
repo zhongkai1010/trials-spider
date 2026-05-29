@@ -22,6 +22,7 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
         name: str,
         clean_name: str,
         aliases: Optional[str] = None,
+        category: Optional[str] = None,
         is_manual: int = 0,
     ) -> bool:
         """按 (name, clean_name) upsert 标准企业记录.
@@ -33,6 +34,7 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
             name: 企业名称
             clean_name: 清洗后名称
             aliases: 别名 JSON 数组字符串
+            category: 语言分类
             is_manual: 是否手动录入（0/1）
 
         Returns:
@@ -54,6 +56,8 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
                 for alias in self._parse_aliases_list(aliases):
                     merged = merge_aliases_cn_json(merged, alias)
                 setattr(existing, "aliases", merged)
+            if category is not None:
+                setattr(existing, "category", category)
             setattr(existing, "is_manual", is_manual)
             self.session.commit()
         else:
@@ -62,6 +66,7 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
                     name=n,
                     clean_name=cn,
                     aliases=aliases,
+                    category=category,
                     is_manual=is_manual,
                 )
             )

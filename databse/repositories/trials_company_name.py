@@ -93,6 +93,29 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             for r in rows
         ]
 
+    def fetch_non_manual_entities_range(
+        self,
+        offset: int,
+        limit: int,
+    ) -> List[TrialCompanyName]:
+        """分页查询 is_manual=0 的 ORM 实体（内存中修改后批量提交，避免逐条再查）.
+
+        Args:
+            offset: 偏移量（从 0 开始）
+            limit: 每页条数
+
+        Returns:
+            ``TrialCompanyName`` 实体列表，按 id 升序
+        """
+        return (
+            self.session.query(self.model)
+            .filter(self.model.is_manual == 0)
+            .order_by(self.model.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+
     def fetch_candidates_range(
         self,
         offset: int,
@@ -133,6 +156,34 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             for r in rows
         ]
 
+    def fetch_candidate_entities_range(
+        self,
+        offset: int,
+        limit: int,
+        *,
+        category: str,
+        is_manual: int = 0,
+    ) -> List[TrialCompanyName]:
+        """按 category 分页查询 ORM 实体（内存中修改后批量提交，避免逐条再查）.
+
+        Args:
+            offset: 偏移量（从 0 开始）
+            limit: 每页条数
+            category: 语言分类
+            is_manual: 是否手动录入（0/1），默认 0
+
+        Returns:
+            ``TrialCompanyName`` 实体列表，按 id 升序
+        """
+        return (
+            self.session.query(self.model)
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .order_by(self.model.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+
     def fetch_all_candidates(self) -> List[Dict[str, Any]]:
         """查询所有已清洗的候选记录（is_manual=0 且 clean_name 非空）.
 
@@ -167,6 +218,8 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         record_id: int,
         new_clean_name: str,
         new_category: str,
+        *,
+        commit: bool = True,
     ) -> None:
         """更新 clean_name 和 category.
 
@@ -174,24 +227,34 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             record_id: 记录主键 id
             new_clean_name: 新的清洗后名称
             new_category: 新的语言分类
+            commit: 是否立即提交；批量处理时传 False，由调用方统一 commit
         """
-        row = self.session.query(self.model).filter(self.model.id == record_id).first()
+        row = self.session.get(self.model, record_id)
         if row:
             setattr(row, "clean_name", new_clean_name)
             setattr(row, "category", new_category)
-            self.session.commit()
+            if commit:
+                self.session.commit()
 
-    def update_clean_name(self, record_id: int, new_clean_name: str) -> None:
+    def update_clean_name(
+        self,
+        record_id: int,
+        new_clean_name: str,
+        *,
+        commit: bool = True,
+    ) -> None:
         """更新 clean_name.
 
         Args:
             record_id: 记录主键 id
             new_clean_name: 新的清洗后名称
+            commit: 是否立即提交；批量处理时传 False，由调用方统一 commit
         """
-        row = self.session.query(self.model).filter(self.model.id == record_id).first()
+        row = self.session.get(self.model, record_id)
         if row:
             setattr(row, "clean_name", new_clean_name)
-            self.session.commit()
+            if commit:
+                self.session.commit()
 
     def update_match_result(
         self,
