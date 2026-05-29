@@ -189,9 +189,13 @@ class NormalizeNameWorker(BaseWorker):
         5. 英文 → 小写
 
         """
+        # 1. 繁体 → 简体
         result = traditional_to_simplified(text)
+        # 2. 标点符号 → 空格
         result = replace_symbols_with_space(result)
+        # 3. 全角 → 半角（字母、数字、符号）
         result = fullwidth_to_halfwidth(result)
+        # 4. 合并连续空白
         result = collapse_whitespace(result)
         result = to_lowercase(result)
 

@@ -34,6 +34,44 @@ def exists_one(cursor: Any, table_name: str, where_sql: str, params: tuple[Any, 
     return cursor.fetchone() is not None
 
 
+def fetch_existing_sync_guids(
+    cursor: Any,
+    table_name: str,
+    sync_guids: list[str],
+    *,
+    chunk_size: int = 900,
+) -> set[str]:
+    """批量查询 MySQL 目标表中已存在的 sync_guid。
+
+    Args:
+        cursor: MySQL cursor。
+        table_name: 目标表名。
+        sync_guids: 待检查的 sync_guid 列表。
+        chunk_size: IN 子句每批数量。
+
+    Returns:
+        已存在于目标表中的 sync_guid 集合。
+    """
+    guids = [str(g).strip() for g in sync_guids if str(g or "").strip()]
+    if not guids:
+        return set()
+
+    existing: set[str] = set()
+    for i in range(0, len(guids), chunk_size):
+        chunk = guids[i : i + chunk_size]
+        placeholders = ", ".join(["%s"] * len(chunk))
+        cursor.execute(
+            f"SELECT sync_guid FROM {table_name} WHERE sync_guid IN ({placeholders})",
+            tuple(chunk),
+        )
+        rows = cursor.fetchall()
+        for row in rows:
+            guid = row.get("sync_guid") if isinstance(row, dict) else row[0]
+            if guid:
+                existing.add(str(guid))
+    return existing
+
+
 def insert_row(cursor: Any, table_name: str, col_list: str, common_cols: list[str], row: dict[str, Any]) -> None:
     """按公共列顺序插入单行。"""
     placeholders = ", ".join(["%s"] * len(common_cols))

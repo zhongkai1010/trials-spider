@@ -2,7 +2,6 @@
 
 按 clean_name 对 trials_company_name 中的已清洗记录分组，
 将每组聚合后的 name、别名列表写入 trials_standard_company。
-具体聚合逻辑待后续实现。
 """
 
 from __future__ import annotations
@@ -76,7 +75,6 @@ class GroupMergeWorker(BaseWorker):
             groups: Dict[str, Dict[str, Any]] = defaultdict(
                 lambda: {
                     "aliases_json": "",
-                    "source_set": set(),
                 }
             )
             for row in rows:
@@ -86,9 +84,6 @@ class GroupMergeWorker(BaseWorker):
                 name = (row.get("name") or "").strip()
                 if name:
                     groups[cn]["aliases_json"] = merge_aliases_cn_json(groups[cn]["aliases_json"], name)
-                src = (row.get("source") or "").strip()
-                if src:
-                    groups[cn]["source_set"].add(src)
 
             self.logger.info("  clean_name 分组数: %d", len(groups))
 

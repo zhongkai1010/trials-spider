@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from common.json_utils import merge_aliases_cn_json
 from databse.models import TrialStandardCompany
@@ -88,3 +88,52 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
             pass
         s = raw.strip()
         return [s] if s else []
+
+    def fetch_all_for_cn_match(self) -> List[Dict[str, Any]]:
+        """查询标准企业全量记录并展开 aliases，供 cn_match 构建索引.
+
+        Returns:
+            字典列表，每项含 raw_clean_name 及标准企业字段
+        """
+        import json
+
+        rows = self.session.query(self.model).all()
+        result: List[Dict[str, Any]] = []
+        for row in rows:
+            name = str(getattr(row, "name") or "").strip()
+            clean_name = str(getattr(row, "clean_name") or "").strip()
+            country = str(getattr(row, "country") or "").strip() or None
+            province = str(getattr(row, "province") or "").strip() or None
+            city = str(getattr(row, "city") or "").strip() or None
+            district = str(getattr(row, "district") or "").strip() or None
+            address = str(getattr(row, "address") or "").strip() or None
+
+            aliases_list: list[str] = []
+            aliases_raw = str(getattr(row, "aliases") or "").strip()
+            if aliases_raw:
+                try:
+                    parsed = json.loads(aliases_raw)
+                    if isinstance(parsed, list):
+                        aliases_list = [str(item).strip() for item in parsed if str(item).strip()]
+                except Exception:
+                    pass
+
+            candidate_names = [clean_name, name, *aliases_list]
+            seen: set[str] = set()
+            for raw_clean_name in candidate_names:
+                if not raw_clean_name or raw_clean_name in seen:
+                    continue
+                seen.add(raw_clean_name)
+                result.append(
+                    {
+                        "raw_clean_name": raw_clean_name,
+                        "name": name,
+                        "clean_name": clean_name,
+                        "country": country,
+                        "province": province,
+                        "city": city,
+                        "district": district,
+                        "address": address,
+                    }
+                )
+        return result

@@ -134,18 +134,30 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         ]
 
     def fetch_all_candidates(self) -> List[Dict[str, Any]]:
-        """获取所有 is_manual=0 的候选记录.
+        """查询所有已清洗的候选记录（is_manual=0 且 clean_name 非空）.
+
+        用于 9_group_merge 分组聚合。
+        按 clean_name、id 升序排列。
 
         Returns:
             字典列表，每条包含 clean_name/name/source/third_party_id
         """
-        rows = self.session.query(self.model).filter(self.model.is_manual == 0).all()
+        rows = (
+            self.session.query(self.model)
+            .filter(
+                self.model.is_manual == 0,
+                self.model.clean_name.isnot(None),
+                self.model.clean_name != "",
+            )
+            .order_by(self.model.clean_name, self.model.id)
+            .all()
+        )
         return [
             {
-                "clean_name": str(getattr(r, "clean_name") or ""),
-                "name": str(getattr(r, "name") or ""),
-                "source": str(getattr(r, "source") or ""),
-                "third_party_id": str(getattr(r, "third_party_id") or ""),
+                "clean_name": str(getattr(r, "clean_name") or "").strip(),
+                "name": str(getattr(r, "name") or "").strip(),
+                "source": str(getattr(r, "source") or "").strip(),
+                "third_party_id": str(getattr(r, "third_party_id") or "").strip(),
             }
             for r in rows
         ]
@@ -180,6 +192,51 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         if row:
             setattr(row, "clean_name", new_clean_name)
             self.session.commit()
+
+    def update_match_result(
+        self,
+        record_id: int,
+        *,
+        new_clean_name: str,
+        country: Optional[str] = None,
+        province: Optional[str] = None,
+        city: Optional[str] = None,
+        district: Optional[str] = None,
+        address: Optional[str] = None,
+        is_manual: int = 1,
+    ) -> bool:
+        """回写 cn_match 匹配结果.
+
+        Args:
+            record_id: 记录主键 id
+            new_clean_name: 匹配后的 clean_name
+            country: 国家
+            province: 省
+            city: 市
+            district: 区
+            address: 地址
+            is_manual: 是否手动录入标记
+
+        Returns:
+            更新成功返回 True，记录不存在返回 False
+        """
+        row = self.session.query(self.model).filter(self.model.id == record_id).first()
+        if not row:
+            return False
+        setattr(row, "clean_name", new_clean_name)
+        if country is not None:
+            setattr(row, "country", country)
+        if province is not None:
+            setattr(row, "province", province)
+        if city is not None:
+            setattr(row, "city", city)
+        if district is not None:
+            setattr(row, "district", district)
+        if address is not None:
+            setattr(row, "address", address)
+        setattr(row, "is_manual", is_manual)
+        self.session.commit()
+        return True
 
     def upsert(
         self,

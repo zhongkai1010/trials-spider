@@ -1,4 +1,4 @@
-"""使 `python -m workers.2_chictr` 可执行."""
+"""使 `python -m workers.10_cn_match` 可执行."""
 
 from .main import main
 

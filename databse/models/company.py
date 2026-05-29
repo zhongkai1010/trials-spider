@@ -12,8 +12,22 @@ class TrialCompanyName(BaseModel):
 
     __tablename__ = "trials_company_name"
     __table_args__ = (
-        Index("idx_trial_company_name_name", "name"),
-        Index("uq_trial_company_name_name_third_party_id_source", "name", "third_party_id", "source", unique=True),
+        Index("idx_tcn_name", "name"),
+        Index("idx_tcn_clean_name", "clean_name"),
+        Index("idx_tcn_category", "category"),
+        Index("idx_tcn_is_manual", "is_manual"),
+        Index("idx_tcn_source", "source"),
+        Index("idx_tcn_third_party_id", "third_party_id"),
+        Index("idx_tcn_category_is_manual", "category", "is_manual"),
+        Index("idx_tcn_is_manual_id", "is_manual", "id"),
+        Index("idx_tcn_is_manual_clean_name", "is_manual", "clean_name"),
+        Index(
+            "uq_trial_company_name_name_third_party_id_source",
+            "name",
+            "third_party_id",
+            "source",
+            unique=True,
+        ),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -37,8 +51,16 @@ class TrialStandardCompany(BaseModel):
 
     __tablename__ = "trials_standard_company"
     __table_args__ = (
-        Index("idx_trial_standard_company_clean_name", "clean_name"),
-        Index("uq_trial_standard_company_name_clean_name", "name", "clean_name", unique=True),
+        Index("idx_tsc_name", "name"),
+        Index("idx_tsc_clean_name", "clean_name"),
+        Index("idx_tsc_is_manual", "is_manual"),
+        Index("idx_tsc_region", "country", "province", "city", "district"),
+        Index(
+            "uq_trial_standard_company_name_clean_name",
+            "name",
+            "clean_name",
+            unique=True,
+        ),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)

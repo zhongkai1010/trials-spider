@@ -1,0 +1,240 @@
+"""药品名称去噪声 run 模块.
+
+对 trials_drug_name 中 is_manual=0 的记录，
+按配置的 noise_keywords 从 clean_name 移除共有噪声词（如剂型后缀），
+并回写 clean_name 与 category。
+
+配置要求：
+- ``noise_keywords`` 必须在 config.ini 中配置（支持换行分隔），为空则终止执行。
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from dataclasses import asdict, dataclass, field
+from typing import Any, ClassVar, Dict, List, Literal, Mapping, Tuple
+
+from common.base_worker import BaseWorker
+from common.exceptions import DatabaseError, ValidationError
+from common.str_utils import classify_name
+from common.tqdm import create_tqdm
+from databse import get_session_local, init_db, session_scope
+from databse.repositories.trials_drug_name import TrialsDrugNameRepository
+from databse.types import DatabaseConfig
+from databse.utils import load_database_config
+from utils.name_noise import remove_drug_name_noise
+
+_RecordOutcome = Literal["inserted", "skipped", "error"]
+
+
+def _parse_noise_keywords(raw: str) -> List[str]:
+    """解析 config.ini 中的噪声词配置.
+
+    支持换行、英文逗号、中文逗号、竖线、分号分隔；去重保序。
+
+    Args:
+        raw: ``[name_noise] noise_keywords`` 原始字符串
+
+    Returns:
+        噪声词列表；未配置或解析后为空时返回空列表
+    """
+    if not raw or not str(raw).strip():
+        return []
+
+    text = str(raw).replace("，", ",").replace("|", ",").replace(";", ",")
+    seen: set[str] = set()
+    result: List[str] = []
+    for line in text.splitlines():
+        for part in line.split(","):
+            word = part.strip()
+            if not word or word in seen:
+                continue
+            seen.add(word)
+            result.append(word)
+    return result
+
+
+@dataclass
+class NameNoiseConfig(DatabaseConfig):
+    """[name_noise] 药品名称去噪声配置."""
+
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 20
+    noise_keywords: List[str] = field(default_factory=list)
+
+
+def _denoise_one_record(
+    row: Mapping[str, Any],
+    *,
+    cfg: NameNoiseConfig,
+    repo: TrialsDrugNameRepository,
+    logger: logging.Logger,
+) -> _RecordOutcome:
+    """处理单条 trials_drug_name 记录：去噪声并按需回写."""
+    record_id = int(row.get("id") or 0)
+    old_clean_name = str(row.get("clean_name") or "")
+
+    if not old_clean_name.strip():
+        return "skipped"
+
+    try:
+        new_clean_name = remove_drug_name_noise(
+            old_clean_name,
+            keywords=cfg.noise_keywords,
+        )
+        if new_clean_name == old_clean_name:
+            return "skipped"
+
+        new_category = classify_name(new_clean_name)
+        repo.update_clean_name_and_category(record_id, new_clean_name, new_category)
+        return "inserted"
+    except Exception as exc:
+        logger.error(
+            "NAME_NOISE 处理失败: id=%s, clean_name=%s, error=%s",
+            row.get("id"),
+            row.get("clean_name"),
+            exc,
+            exc_info=True,
+        )
+        return "error"
+
+
+class NameNoiseWorker(BaseWorker):
+    """药品名称去噪声 Worker。"""
+
+    SECTION: ClassVar[str] = "name_noise"
+
+    def load_config(self) -> Any:
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "name_noise"
+        name = self.config.get(sec, "name", fallback="药品名称去噪声")
+        log_filename = self.config.get(sec, "log_filename", fallback="drug.name_noise.log")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        noise_keywords = _parse_noise_keywords(self.config.get(sec, "noise_keywords", fallback=""))
+        if self.logger:
+            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  噪声词数量: %d", len(noise_keywords))
+        return NameNoiseConfig(
+            **asdict(db_cfg),
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=max(1, thread_count),
+            noise_keywords=noise_keywords,
+        )
+
+    def _execute_steps(self) -> Dict[str, Any]:
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            database_path = self.require_str(cfg.database_path, "database_path")
+            if not cfg.noise_keywords:
+                raise ValidationError(
+                    "noise_keywords 未配置或为空",
+                    context={"field": "noise_keywords", "section": self.section},
+                )
+
+        with self.step(2, "获取 trials_drug_name 中 is_manual=0 的记录总数"):
+            try:
+                init_db(cfg)
+                with get_session_local()() as session:
+                    total_rows = TrialsDrugNameRepository(session).count_all_non_manual()
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询药品记录总数失败",
+                    context={"database_path": database_path},
+                    cause=exc,
+                ) from exc
+            self.logger.info("  需要处理的记录总数: %d", total_rows)
+            if total_rows <= 0:
+                return self.empty_result(ok=True)
+
+        with self.step(3, "划分任务范围"):
+            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
+            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+
+        with self.step(4, "多线程按任务范围处理"):
+            results = self._run_thread_fetch(cfg, task_ranges)
+
+        with self.step(5, "汇总结果", end_division=False):
+            agg = self.aggregate_thread_results(results)
+            total = agg["inserted"] + agg["skipped"] + agg["error"]
+
+        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
+
+    def _run_thread_fetch(
+        self,
+        cfg: NameNoiseConfig,
+        task_ranges: List[Tuple[int, int]],
+    ) -> List[Dict[str, int]]:
+        pbar_lock = threading.Lock()
+
+        def _submit(executor, idx, rng):
+            start, end = rng
+            return executor.submit(
+                NameNoiseWorker._process_range,
+                start,
+                end,
+                idx,
+                cfg,
+                self.logger,
+                idx - 1,
+                self.worker_name,
+                pbar_lock,
+            )
+
+        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+
+    @staticmethod
+    def _process_range(
+        start_idx: int,
+        end_idx: int,
+        thread_id: int,
+        cfg: NameNoiseConfig,
+        logger: logging.Logger,
+        position: int = 0,
+        worker_name: str = "名称去噪声",
+        pbar_lock: threading.Lock | None = None,
+    ) -> Dict[str, int]:
+        _lock = pbar_lock if pbar_lock is not None else threading.Lock()
+        stats = {"inserted": 0, "skipped": 0, "error": 0}
+        total = end_idx - start_idx + 1
+        pbar = create_tqdm(
+            total=total,
+            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            unit="条",
+            position=position,
+            leave=False,
+        )
+
+        try:
+            with session_scope(cfg.database_path) as session:
+                repo = TrialsDrugNameRepository(session)
+                rows = repo.fetch_all_non_manual_range(start_idx, total)
+                for row in rows:
+                    outcome = _denoise_one_record(
+                        row,
+                        cfg=cfg,
+                        repo=repo,
+                        logger=logger,
+                    )
+                    stats[outcome] += 1
+                    with _lock:
+                        pbar.update(1)
+        except Exception as exc:
+            logger.error(
+                "NAME_NOISE 子线程处理失败: start=%d end=%d, error=%s",
+                start_idx,
+                end_idx,
+                exc,
+                exc_info=True,
+            )
+            stats["error"] += 1
+        finally:
+            with _lock:
+                pbar.close()
+
+        return stats

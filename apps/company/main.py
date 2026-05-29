@@ -1,17 +1,43 @@
 """申办方名称清理与标准化。
 
-TODO: 后续补充具体 Worker 逻辑。
+依次执行 10 个 Worker，从 CDE、CDE 临床试验数据源收集申办方名称，
+规范化后按语言分类清洗、去噪声、聚合标准表、中文 API 匹配。
 """
 
 import os
 import sys
 from pathlib import Path
 
-import databse.models  # noqa: F401
+import databse.models  # noqa: F401 — 注册 ORM 表元数据
 from common.config import load_config, load_database_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
-from common.log import load_log_config, setup_logger_from_config
+from common.log import get_logger_from_config, load_log_config, setup_logger_from_config
 from databse import create_tables, init_db
+from workers import (
+    CdeCompanyWorker,
+    CdeTrialCompanyWorker,
+    CnEngMixedCleansingWorker,
+    CnMatchWorker,
+    CnPureCleansingWorker,
+    EngPureCleansingWorker,
+    GroupMergeWorker,
+    NameNoiseWorker,
+    NoneLangCleansingWorker,
+    NormalizeNameWorker,
+)
+
+_WORKER_CLASSES = [
+    CdeCompanyWorker,
+    CdeTrialCompanyWorker,
+    NormalizeNameWorker,
+    CnEngMixedCleansingWorker,
+    CnPureCleansingWorker,
+    EngPureCleansingWorker,
+    NoneLangCleansingWorker,
+    NameNoiseWorker,
+    GroupMergeWorker,
+    CnMatchWorker,
+]
 
 
 def main() -> None:
@@ -32,7 +58,34 @@ def main() -> None:
     create_tables()
     logger.info("  数据库表结构初始化完成")
 
-    # TODO: 后续补充 Worker 执行逻辑
+    for worker_cls in _WORKER_CLASSES:
+        section = worker_cls.SECTION
+        name = config.get(section, "name", fallback=section)
+        enabled = config.getboolean(section, "enabled", fallback=True)
+        if not enabled:
+            logger.info("  [%s] 已禁用，跳过", section)
+            continue
+        logger.info("-" * 60)
+        logger.info("  开始执行: %s", name)
+        worker_logger = get_logger_from_config(config, section)
+        worker = worker_cls(config, worker_logger)
+        result = worker.execute()
+        ok = result.get("ok", False)
+        inserted = result.get("inserted", 0)
+        skipped = result.get("skipped", 0)
+        total = result.get("total", 0)
+        error = result.get("error", 0)
+        logger.info(
+            "  %s: %s — 新增 %d, 跳过 %d, 失败 %d",
+            name,
+            "成功" if ok else "部分失败",
+            inserted,
+            skipped,
+            error,
+        )
+        if total > 0 and total != inserted + skipped + error:
+            logger.info("    明细: 总 %d, 新增 %d, 跳过 %d, 错误 %d", total, inserted, skipped, error)
+        logger.info("")
 
     logger.info("=" * 60)
     logger.info("%s 任务结束执行", app_name)

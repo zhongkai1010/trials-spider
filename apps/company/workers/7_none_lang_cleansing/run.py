@@ -1,8 +1,7 @@
 """无语言信息公司名称清洗 run 模块.
 
 对 trials_company_name 中 category=none_lang 的记录
-进行 clean_name 后处理。
-具体清洗逻辑待后续实现。
+进行 clean_name 后处理，调用 utils.name_none_lang 清洗逻辑。
 """
 
 from __future__ import annotations
@@ -19,6 +18,7 @@ from databse import get_session_local, init_db, session_scope
 from databse.repositories.trials_company_name import TrialsCompanyNameRepository
 from databse.types import DatabaseConfig
 from databse.utils import load_database_config
+from utils.name_none_lang import clean_none_lang_name
 
 _CATEGORY = "none_lang"
 
@@ -112,20 +112,6 @@ class NoneLangCleansingWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
-    def _clean_none_lang_name(name: str) -> str:
-        """清洗无语言信息名称.
-
-        TODO: 后续实现具体清洗逻辑。
-
-        Args:
-            name: 原始名称
-
-        Returns:
-            清洗后的名称
-        """
-        return name
-
-    @staticmethod
     def _process_range(
         start_idx: int,
         end_idx: int,
@@ -159,7 +145,7 @@ class NoneLangCleansingWorker(BaseWorker):
                             with _lock:
                                 pbar.update(1)
                             continue
-                        new_clean_name = NoneLangCleansingWorker._clean_none_lang_name(old_clean_name)
+                        new_clean_name = clean_none_lang_name(old_clean_name)
                         if new_clean_name != old_clean_name:
                             repo.update_clean_name(record_id, new_clean_name)
                             stats["inserted"] += 1

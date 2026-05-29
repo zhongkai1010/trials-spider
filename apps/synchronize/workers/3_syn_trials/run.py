@@ -1,4 +1,7 @@
-"""trials-spider 核心数据同步 Worker。"""
+"""trials-spider 核心数据同步 Worker。
+
+从 trials-spider SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
+"""
 
 from __future__ import annotations
 
@@ -7,7 +10,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
-from utils.sync import count_pending_rows, sync_one_table
+from utils.sync import count_source_rows, sync_one_table
 
 TABLE_NAME = Tuple[str, str, str]
 
@@ -112,8 +115,8 @@ class SynTrialsWorker(BaseWorker):
 
         for step_label, source_table, target_table in self._TABLES:
             with self.step(0, step_label):
-                pending = count_pending_rows(str(source_db), source_table, cfg, self.logger)
-                self.logger.info("  表 %s is_sync=0 总数: %d", source_table, pending)
+                pending = count_source_rows(str(source_db), source_table, cfg, self.logger)
+                self.logger.info("  表 %s 源行总数: %d", source_table, pending)
                 total_all += pending
                 if pending <= 0:
                     self.logger.info("  无需处理，跳过执行")

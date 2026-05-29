@@ -28,71 +28,28 @@ def load_columns(conn: sqlite3.Connection, table_name: str, db_alias: str = "mai
     return [str(row[1]) for row in rows]
 
 
-def fetch_pending_rows(
+def count_table_rows(conn: sqlite3.Connection, table_name: str, db_alias: str = "main") -> int:
+    """统计 SQLite 表总行数。"""
+    row = conn.execute(f"SELECT COUNT(*) FROM {db_alias}.{table_name}").fetchone()
+    return int(row[0]) if row else 0
+
+
+def fetch_rows(
     conn: sqlite3.Connection,
     table_name: str,
     col_list: str,
-    start: int,
+    offset: int,
     limit: int,
     db_alias: str = "main",
 ) -> list[sqlite3.Row]:
-    """按分片读取 is_sync=0 的待处理行。"""
+    """按分片读取表行（按 id 升序分页）。"""
     return conn.execute(
         f"""
         SELECT {col_list}
         FROM {db_alias}.{table_name}
-        WHERE is_sync = 0
         ORDER BY id
         LIMIT ?
         OFFSET ?
         """,
-        (limit, start),
+        (limit, offset),
     ).fetchall()
-
-
-def mark_is_sync(
-    conn: sqlite3.Connection,
-    table_name: str,
-    row_id: Any,
-    db_alias: str = "main",
-) -> None:
-    """将指定行标记为 is_sync=1。"""
-    conn.execute(
-        f"UPDATE {db_alias}.{table_name} SET is_sync = 1 WHERE id = ?",
-        (row_id,),
-    )
-
-
-def mark_is_sync_batch(
-    conn: sqlite3.Connection,
-    table_name: str,
-    row_ids: list[Any],
-    db_alias: str = "main",
-    chunk_size: int = 900,
-) -> int:
-    """批量将多行标记为 is_sync=1（按 SQLite 参数数量分块）。
-
-    Args:
-        conn: SQLite 连接。
-        table_name: 表名。
-        row_ids: 待更新行 id 列表。
-        db_alias: 数据库别名（主库为 main；ATTACH 的库为 src 等）。
-        chunk_size: IN 子句每批 id 数量（避免超过 SQLite 参数限制）。
-
-    Returns:
-        受影响行数（尽力统计）。
-    """
-    if not row_ids:
-        return 0
-
-    affected = 0
-    for i in range(0, len(row_ids), chunk_size):
-        chunk = row_ids[i : i + chunk_size]
-        placeholders = ", ".join(["?"] * len(chunk))
-        cur = conn.execute(
-            f"UPDATE {db_alias}.{table_name} SET is_sync = 1 WHERE id IN ({placeholders})",
-            tuple(chunk),
-        )
-        # sqlite3 rowcount 在 UPDATE 时可用
-        affected += int(getattr(cur, "rowcount", 0) or 0)
-    return affected

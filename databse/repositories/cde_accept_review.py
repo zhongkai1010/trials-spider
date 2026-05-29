@@ -51,7 +51,6 @@ class CDEAcceptReviewRepository(BaseRepository[CDEAcceptReview]):
         """
         data = self._record_to_data(record)
         if data is None:
-        if data is None:
             return 0, 0
         written, _ = self.batch_upsert([data], unique_keys=["acceptid_code"])
 

@@ -311,29 +311,94 @@ def is_cn_and_parens_only(text: str) -> bool:
     return True
 
 
-def classify_name(name: str) -> str:
-    """根据名称内容分类。
+_CN_PURE_RE = re.compile(r"^[\u4e00-\u9fff]+$")
+_ENG_PURE_RE = re.compile(r"^[a-zA-Z]+$")
+
+
+def _is_cn_pure_text(text: str) -> bool:
+    """判断文本是否仅由 CJK 统一汉字组成（不含空白、符号、字母、数字等）。
+
+    Args:
+        text: 待判断的名称字符串
 
     Returns:
-        ``cn_pure`` | ``eng_pure`` | ``cn_eng_mixed`` | ``none_lang`` 之一。
+        去首尾空白后全部为汉字时返回 True，否则 False
+    """
+    stripped = text.strip()
+    if not stripped:
+        return False
+    return _CN_PURE_RE.fullmatch(stripped) is not None
+
+
+def _is_eng_pure_text(text: str) -> bool:
+    """判断文本是否仅由拉丁字母组成（不含空白、符号、数字等）。
+
+    Args:
+        text: 待判断的名称字符串
+
+    Returns:
+        去首尾空白后全部为字母时返回 True，否则 False
+    """
+    stripped = text.strip()
+    if not stripped:
+        return False
+    return _ENG_PURE_RE.fullmatch(stripped) is not None
+
+
+def classify_name(name: str) -> str:
+    """根据名称字符组成进行语言分类，供后续清洗 worker 路由使用。
+
+    分类结果写入 ``trials_*_name.category``（如 company / drug / ethic 等汇总表），
+    后续 ``4_cn_eng_mixed_cleansing`` ~ ``7_none_lang_cleansing`` 等 worker
+    按 ``category`` 选择不同的名称清洗策略。
+
+    判定依据（按优先级）：
+
+    1. **空名称** → ``none_lang``
+    2. **含中文**（CJK 统一汉字 ``\\u4e00-\\u9fff``）：
+       - 去首尾空白后 **仅** 含汉字 → ``cn_pure``
+       - 否则（含空白、标点、符号、字母、数字、括号等任意非汉字字符）→ ``cn_eng_mixed``
+    3. **无中文**：
+       - 去首尾空白后 **仅** 含拉丁字母 → ``eng_pure``
+       - 否则（含数字、符号、空白等任意非字母字符）→ ``cn_eng_mixed``
+    4. **其余**（空串或仅空白）→ ``none_lang``
+
+    注意：
+
+    - ``cn_pure`` / ``eng_pure`` 均要求去首尾空白后字符集严格单一；任一额外字符都归为 ``cn_eng_mixed``。
+    - 本函数不做繁简转换、大小写归一或首尾空白裁剪，调用方需先规范化再分类。
+
+    Args:
+        name: 待分类的名称字符串；空串或仅空白视为 ``none_lang``。
+
+    Returns:
+        以下四类之一：
+
+        - ``cn_pure``：纯中文名称（仅汉字）
+        - ``eng_pure``：纯英文名称（仅拉丁字母）
+        - ``cn_eng_mixed``：含非纯中文/非纯英文成分，或中英混排
+        - ``none_lang``：空名称或仅空白
 
     Example:
         - ``"北京协和医院"`` -> ``"cn_pure"``
-        - ``"北京协和医院（分院）"`` -> ``"cn_eng_mixed"``
-        - ``"Beijing Hospital"`` -> ``"eng_pure"``
-        - ``"---"`` -> ``"none_lang"``
+        - ``"Pfizer"`` -> ``"eng_pure"``
+        - ``"Pfizer Inc."`` -> ``"cn_eng_mixed"``（含空白与符号）
+        - ``"ABC123"`` -> ``"cn_eng_mixed"``（含数字）
+        - ``"北京协和（分院）"`` -> ``"cn_eng_mixed"``（含括号）
+        - ``"Company A 北京"`` -> ``"cn_eng_mixed"``（中英混排）
+        - ``"3号车间"`` -> ``"cn_eng_mixed"``（中文 + 数字）
+        - ``"---"`` -> ``"cn_eng_mixed"``（仅符号）
+        - ``""`` -> ``"none_lang"``
     """
-    if not name:
+    if not name or not name.strip():
         return "none_lang"
 
     has_chinese = bool(re.search(r"[\u4e00-\u9fff]", name))
-    has_alpha_or_digit = bool(re.search(r"[a-zA-Z0-9]", name))
-    has_parens = bool(re.search(r"[()\uff08\uff09]", name))
 
     if has_chinese:
-        if has_alpha_or_digit or has_parens:
-            return "cn_eng_mixed"
-        return "cn_pure"
-    if has_alpha_or_digit:
+        if _is_cn_pure_text(name):
+            return "cn_pure"
+        return "cn_eng_mixed"
+    if _is_eng_pure_text(name):
         return "eng_pure"
-    return "none_lang"
+    return "cn_eng_mixed"

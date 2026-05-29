@@ -6,7 +6,7 @@
   "reportImportCycles": false,
   "pythonVersion": "3.14",
   "typeCheckingMode": "basic",
-  "stubPath": "",
+  "stubPath": "typings",
   "venvPath": ".",
   "venv": ".venv",
   "pythonPlatform": "All",
@@ -14,6 +14,7 @@
     {
       "root": ".",
       "extraPaths": [
+        "typings",
         ".venv/Lib/site-packages",
         ".venv/lib/python3.14/site-packages",
         ".venv/lib/python3.13/site-packages",
