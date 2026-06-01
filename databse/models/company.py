@@ -55,6 +55,8 @@ class TrialStandardCompany(BaseModel):
         Index("idx_tsc_clean_name", "clean_name"),
         Index("idx_tsc_category", "category"),
         Index("idx_tsc_is_manual", "is_manual"),
+        Index("idx_tsc_match_status", "match_status"),
+        Index("idx_tsc_cn_match_pending", "category", "is_manual", "match_status"),
         Index("idx_tsc_region", "country", "province", "city", "district"),
         Index(
             "uq_trial_standard_company_name_clean_name",
@@ -88,4 +90,5 @@ class TrialStandardCompany(BaseModel):
     issue_date = Column(String, comment="发证日期")
     remarks = Column(Text, comment="备注")
     license_status = Column(String, comment="许可证状态")
+    match_status = Column(Integer, nullable=False, default=0, comment="NMPA匹配状态（0未匹配/1已匹配）")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")

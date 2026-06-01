@@ -11,6 +11,8 @@ from common.json_utils import merge_aliases_cn_json
 from databse.models import TrialStandardCompany
 from databse.repositories.base import BaseRepository
 
+CN_MATCH_CATEGORIES: tuple[str, ...] = ("cn_pure", "cn_eng_mixed")
+
 
 class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
     """标准企业表 Repository."""
@@ -71,6 +73,103 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
                 )
             )
             self.session.commit()
+        return True
+
+    def count_cn_match_candidates(
+        self,
+        *,
+        is_manual: int = 0,
+        match_status: int = 0,
+        categories: tuple[str, ...] = CN_MATCH_CATEGORIES,
+    ) -> int:
+        """统计 cn_match 候选记录总数.
+
+        Args:
+            is_manual: 是否手动录入（0/1），默认 0
+            match_status: NMPA 匹配状态（0 未匹配 / 1 已匹配），默认 0
+            categories: 语言分类列表，默认 cn_pure / cn_eng_mixed
+
+        Returns:
+            符合条件的记录总数
+        """
+        return (
+            self.session.query(self.model)
+            .filter(
+                self.model.is_manual == is_manual,
+                self.model.match_status == match_status,
+                self.model.category.in_(categories),
+            )
+            .count()
+        )
+
+    def fetch_cn_match_candidates_range(
+        self,
+        offset: int,
+        limit: int,
+        *,
+        is_manual: int = 0,
+        match_status: int = 0,
+        categories: tuple[str, ...] = CN_MATCH_CATEGORIES,
+    ) -> List[Dict[str, Any]]:
+        """分页查询 cn_match 候选记录.
+
+        Args:
+            offset: 偏移量（从 0 开始）
+            limit: 每页条数
+            is_manual: 是否手动录入（0/1），默认 0
+            match_status: NMPA 匹配状态（0 未匹配 / 1 已匹配），默认 0
+            categories: 语言分类列表，默认 cn_pure / cn_eng_mixed
+
+        Returns:
+            字典列表，每条包含 id、name、clean_name、category 字段
+        """
+        rows = (
+            self.session.query(self.model)
+            .filter(
+                self.model.is_manual == is_manual,
+                self.model.match_status == match_status,
+                self.model.category.in_(categories),
+            )
+            .order_by(self.model.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": int(getattr(r, "id") or 0),
+                "name": str(getattr(r, "name") or ""),
+                "clean_name": str(getattr(r, "clean_name") or ""),
+                "category": str(getattr(r, "category") or ""),
+            }
+            for r in rows
+        ]
+
+    def finish_cn_match_attempt(
+        self,
+        record_id: int,
+        *,
+        matched_f0: str | None = None,
+    ) -> bool:
+        """完成一次 cn_match 尝试：将 match_status 置 1，匹配成功时回写 clean_name.
+
+        Args:
+            record_id: 记录主键 id
+            matched_f0: NMPA 匹配到的 f0；为空表示未匹配到
+
+        Returns:
+            更新成功返回 True，记录不存在返回 False
+        """
+        row = self.session.query(self.model).filter(self.model.id == record_id).first()
+        if not row:
+            return False
+
+        setattr(row, "match_status", 1)
+        matched = (matched_f0 or "").strip()
+        if matched:
+            setattr(row, "clean_name", matched)
+            setattr(row, "is_manual", 1)
+        self.session.commit()
         return True
 
     @staticmethod

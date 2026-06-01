@@ -1,0 +1,232 @@
+<!DOCTYPE html><html><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <title>国家药品监督管理局数据查询</title>
+  <link rel="shortcut icon" href="https://www.nmpa.gov.cn/wbppimages/favicon.ico">
+  <link rel="stylesheet" href="css/element-ui.css">
+  <link rel="stylesheet" href="css/print.min.css">
+  <link rel="stylesheet" href="css/display.css">
+  <link rel="stylesheet" href="css/index.css">
+  <style>
+      .el-loading-spinner .el-loading-text{
+          font-size: 20px;
+      }
+      *[v-cloak] {
+          display: none;
+      }
+    .el-dialog__headerbtn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 0;
+      background: 0 0;
+      border: none;
+      outline: 0;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    .bg {
+      text-align: center;
+    }
+
+    .info-title {
+      text-align: center;
+      padding: 20px 0;
+    }
+
+    .scroll-right.pc-max {
+      position: fixed;
+      right: 0px;
+      top: 280px;
+      width: 100px;
+      border: 1px solid #EBEEF5;
+      border-bottom: none;
+      border-right: none;
+      box-shadow: 0 2px 12px 0 rgba(0, 0, 0, .1);
+    }
+
+    .scroll-right.phone-max{
+        position: fixed;
+        right: 0px;
+        top: 50%;
+        border: 1px solid #EBEEF5;
+        border-bottom: none;
+        border-right: none;
+        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, .1);
+    }
+    .el-icon-menu.detail_phone{
+        position: fixed;
+        right: 0px;
+        top: 50%;
+    }
+
+    .scroll-right li {
+      background: #fff;
+      cursor: pointer;
+      height: 48px;
+      text-align: left;
+      padding-left: 5px;
+      padding-right: 5px;
+      color: #0061c3;
+      line-height: 48px;
+      border-bottom: 1px solid #EBEEF5;
+    }
+
+    .scroll-right li:hover {
+      background: #fafafa;
+    }
+
+    .scroll-right li i {
+      font-size: 20px;
+      margin-right: 5px;
+    }
+
+    .scroll-right li div {
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .el-table--mini,
+    .el-table--small,
+    .el-table__expand-icon {
+      font-size: 14px;
+    }
+
+    .jiucuo-submit {
+      text-align: right;
+    }
+
+    .header-line {
+      border-top: 1px solid #0061c3;
+    }
+
+    .info-con {
+      padding-bottom: 30px;
+      padding-top: 12px;
+    }
+
+    .aboutlink .el-tag {
+      margin-right: 20px;
+      cursor: pointer;
+    }
+
+    .myinfo-table.el-table--striped .el-table__body tr.el-table__row--striped td {
+      background: #f8f8f8;
+    }
+
+    .myinfo-table.el-table--medium td,
+    .myinfo-table.el-table--medium th {
+      padding: 5px 0;
+    }
+
+    .el-table--border td,
+    .el-table--border th,
+    .el-table__body-wrapper .el-table--border.is-scrolling-left~.el-table__fixed {
+      border-right: 1px solid #d0cece;
+    }
+
+    .el-table td,
+    .el-table th.is-leaf {
+      border-bottom: 1px solid #d0cece;
+    }
+
+    .el-table--border,
+    .el-table--group {
+      border: 1px solid #d0cece;
+    }
+
+    .box-card.el-card {
+      border-color: #eaeaea;
+    }
+
+    .box-card .el-card__header {
+      background: #eaeaea;
+    }
+
+    .el-dialog__header {
+      padding: 20px 20px -1px;
+    }
+
+    .gaoji-box {
+      padding: 20px;
+    }
+
+    .demo-drawer__footer {
+      display: flex;
+    }
+
+    .demo-drawer__footer button {
+      flex: 1;
+    }
+  </style>
+  <style media="print">
+    @page {
+      size: auto;
+      /* auto is the initial value */
+      margin: 0mm;
+      /* this affects the margin in the printer settings */
+    }
+  </style>
+<script src="https://zfwzgl.www.gov.cn/exposure/jiucuo.js"></script><style media="print">
+@page {
+  size: auto;  /* auto is the initial value */
+  margin: 0mm; /* this affects the margin in the printer settings */
+}
+</style><style>
+.gaoji-box {
+  padding: 20px;
+  overflow: auto;
+}
+
+.demo-drawer__footer {
+  display: flex;
+}
+
+.demo-drawer__footer button {
+  flex: 1;
+}
+
+.gaoji-drawer .el-drawer {
+  overflow: auto;
+}
+</style></head>
+
+<body class="root">
+  <!-- vue对象 -->
+  <div id="home"><header><div class="header-main"><div class="el-row"><div class="el-col el-col-24"><div class="header clearfix"><div class="pc-max"><div class="logo f-fl"><a href="#"><img src="./images/logo.png" alt=""></a></div> <h1 class="logo-text f-fl"><a href="javascript:;"><img src="./images/sublogo.png" alt=""></a></h1></div> <div class="phone-sm"><div class="logo f-fl"><a href="javascript:;" style="float: left; width: 320px;"><img src="./images/logo.png" alt=""></a> <div class="el-icon-menu" style="float: right; color: rgb(0, 97, 195); padding-right: 4px; line-height: 120px; font-size: 28px;"></div></div></div> <div class="header-nav f-fr hidden-xs-only"><a href="javascript:;"><i class="el-icon-s-home"></i><br> <span><a class="el-link el-link--default is-underline" style="margin-right: 0px;"><!----><span class="el-link--inner">首页</span><!----></a></span></a> <a href="javascript:;"><i class="el-icon-s-custom"></i><br> <span><a class="el-link el-link--default is-underline" style="margin-right: 0px;"><!----><span class="el-link--inner">政务服务门户</span><!----></a></span></a> <!----> <!----> <!----> <!----> <!----></div> <div class="xs-header-nav f-fr hidden-sm-and-up" style="padding-top: 100px;"><div class="xs-header-navbox" style="height: 135px; display: none;"><ul><li><a href="#" class="clearfix"><i class="el-icon-s-home"></i> <span style="color: rgb(51, 51, 51);">首页</span></a></li> <li><a href="javascript:;" class="clearfix"><i class="el-icon-s-custom"></i> <span style="color: rgb(51, 51, 51);">政务服务门户</span></a></li> <!----> <!----> <!----> <!----></ul></div></div></div></div></div></div></header> <main><div class="header-bottom-line"></div> <div id="container" class="container info-con" style="min-height: 400px;"><div data-s-0=""><div class="el-card box-card is-hover-shadow" id="printTable"><div class="el-card__header"><div class="clearfix"><span><i class="el-icon-document"></i>药品生产企业 ——“沪20220245”基本信息</span></div></div><div class="el-card__body"> <div class="text item"><div class="el-table myinfo-table el-table--fit el-table--striped el-table--border el-table--enable-row-hover el-table--enable-row-transition el-table--medium" id="dataTable" style="width: 100%;"><div class="hidden-columns"><div></div> <div></div></div><!----><div class="el-table__body-wrapper is-scrolling-none"><table cellspacing="0" cellpadding="0" border="0" class="el-table__body" style="width: 1166px;"><colgroup><col name="el-table_1_column_1" width="318"><col name="el-table_1_column_2" width="848"></colgroup><tbody><tr class="el-table__row"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>企业名称</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">辉瑞投资有限公司</div></div></div></td></tr><tr class="el-table__row el-table__row--striped"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>许可证编号</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">沪20220245</div></div></div></td></tr><tr class="el-table__row"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>省份</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">上海市</div></div></div></td></tr><tr class="el-table__row el-table__row--striped"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>统一社会信用代码</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">91310000710920127H</div></div></div></td></tr><tr class="el-table__row"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>分类码  </div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">Bs</div></div></div></td></tr><tr class="el-table__row el-table__row--striped"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>住所（经营场所）</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">上海市南京西路1168号中信泰富广场36层</div></div></div></td></tr><tr class="el-table__row"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>法定代表人</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">Jean-Christophe,Michel Pointeau</div></div></div></td></tr><tr class="el-table__row el-table__row--striped"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>企业负责人</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">张立媛</div></div></div></td></tr><tr class="el-table__row"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>质量负责人</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">周劲炜</div></div></div></td></tr><tr class="el-table__row el-table__row--striped"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>生产负责人</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">仲小燕</div></div></div></td></tr><tr class="el-table__row"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>质量受权人</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">周劲炜</div></div></div></td></tr><tr class="el-table__row el-table__row--striped"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>生产地址和生产范围</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">治疗用生物制品（舒格利单抗注射液）（受托方：无锡药明生物技术股份有限公司，生产地址：无锡市滨湖区马山梅梁路108号）***</div></div></div></td></tr><tr class="el-table__row"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>发证机关</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">上海市药品监督管理局</div></div></div></td></tr><tr class="el-table__row el-table__row--striped"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>有效期至</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">2027-05-25</div></div></div></td></tr><tr class="el-table__row"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>发证日期</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">2025-05-16</div></div></div></td></tr><tr class="el-table__row el-table__row--striped"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>备注</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;"></div></div></div></td></tr><tr class="el-table__row"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div>许可证状态</div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div style="white-space: pre-line;">有效</div></div></div></td></tr><tr class="el-table__row el-table__row--striped"><td rowspan="1" colspan="1" class="el-table_1_column_1 is-right "><div class="cell"><div><div><i class="el-icon-s-opportunity"></i>注</div></div></div></td><td rowspan="1" colspan="1" class="el-table_1_column_2 is-left "><div class="cell"><div><div><a class="el-link el-link--primary is-underline"><!----><span class="el-link--inner">详情</span><!----></a></div></div></div></td></tr><!----></tbody></table><!----><!----></div><!----><!----><!----><!----><div class="el-table__column-resize-proxy" style="display: none;"></div></div></div></div></div> <div class="el-card box-card is-hover-shadow" id="printTable" style="margin-top: 15px;"><div class="el-card__header"><div class="clearfix"><span><i class="el-icon-link"></i>相关数据库查询</span></div></div><div class="el-card__body"> <div class="text item aboutlink"><a class="el-link el-link--primary is-underline" style="margin-right: 25px;"><!----><span class="el-link--inner"><div class="el-divider el-divider--vertical"><!----></div>
+          国产药品
+        </span><!----></a><a class="el-link el-link--primary is-underline" style="margin-right: 25px;"><!----><span class="el-link--inner"><div class="el-divider el-divider--vertical"><!----></div>
+          中药保护品种
+        </span><!----></a><a class="el-link el-link--primary is-underline" style="margin-right: 25px;"><!----><span class="el-link--inner"><div class="el-divider el-divider--vertical"><!----></div>
+          GMP认证
+        </span><!----></a></div></div></div> <div class="el-dialog__wrapper" style="display: none;"><div role="dialog" aria-modal="true" aria-label="dialog" class="el-dialog" style="margin-top: 5vh; width: 50%;"><div class="el-dialog__header"><span class="el-dialog__title"></span><button type="button" aria-label="Close" class="el-dialog__headerbtn"><i class="el-dialog__close el-icon el-icon-close"></i></button></div><!----><!----></div></div> <div class="el-dialog__wrapper" style="display: none;"><div role="dialog" aria-modal="true" aria-label="内容查看" class="el-dialog" style="margin-top: 5vh; width: 70%;"><div class="el-dialog__header"><span class="el-dialog__title">内容查看</span><button type="button" aria-label="Close" class="el-dialog__headerbtn"><i class="el-dialog__close el-icon el-icon-close"></i></button></div><!----><!----></div></div></div></div> <div data-s-1=""><div class="scroll-right pc-max"><ul><!----> <li><i class="el-icon-edit-outline"></i>数据反馈
+        </li> <li><i class="el-icon-question"></i>常见问题
+        </li> <!----> <li><i class="el-icon-printer"></i>打印页面
+        </li> <li><i class="el-icon-close"></i>关闭页面
+        </li></ul></div> <!----> <div tabindex="-1" class="el-drawer__wrapper phone-drawer" style="display: none;"><div role="document" tabindex="-1" class="el-drawer__container"><div aria-modal="true" aria-labelledby="el-drawer__title" aria-label="" role="dialog" tabindex="-1" class="el-drawer rtl" style="width: 0%;"><header id="el-drawer__title" class="el-drawer__header"><span role="heading" title=""></span><button aria-label="close drawer" type="button" class="el-drawer__close-btn"><i class="el-dialog__close el-icon el-icon-close"></i></button></header><!----></div></div></div> <div class="el-dialog__wrapper" style="display: none;"><div role="dialog" aria-modal="true" aria-label="备注" class="el-dialog" style="margin-top: 30vh; width: 50%;"><div class="el-dialog__header"><span class="el-dialog__title">备注</span><button type="button" aria-label="Close" class="el-dialog__headerbtn"><i class="el-dialog__close el-icon el-icon-close"></i></button></div><!----><!----></div></div> <div tabindex="-1" class="el-drawer__wrapper gaoji-drawer" style="display: none;"><div role="document" tabindex="-1" class="el-drawer__container"><div aria-modal="true" aria-labelledby="el-drawer__title" aria-label="反馈内容" role="dialog" tabindex="-1" class="el-drawer rtl my-drawer" style="width: 30%;"><header id="el-drawer__title" class="el-drawer__header"><span role="heading" title="反馈内容">反馈内容</span><button aria-label="close 反馈内容" type="button" class="el-drawer__close-btn"><i class="el-dialog__close el-icon el-icon-close"></i></button></header><!----></div></div></div></div></main> <footer><div class="footer"><div class="footer-container hidden-xs-only clearfix"><div class="about f-fl"><div>本站由国家药品监督管理局主办  版权所有：国家药品监督管理局</div> <div>Copyright © NMPA All Rights Reserved</div> <div><span class="p8">网站标识码bm35000001</span> <a href="http://www.beian.miit.gov.cn/" target="_blank" class="p8">备案序号:京ICP备13027807号</a> <a href="http://www.beian.gov.cn/portal/registerSystemInfo?recordcode=11010202008311" target="_blank" class="beian">京公网安备11010202008311号</a></div> <div>
+                    地址：北京市西城区展览路北露园1号 | 邮编：100037 </div></div> <div style="float: left;"><a href="http://bszs.conac.cn/sitename?method=show&amp;id=7A8439F78D616CC8E05310291AACA486" target="_blank"><img src="https://www.nmpa.gov.cn/wbppimages/red.png" alt=""></a></div> <div id="footer-jiucuo" style="float: left; margin-top: 10px; margin-left: 10px;"><span id="_span_jiucuo"><img onclick="Link('bm35000001')" style="margin:0;border:0;cursor: pointer;" src="https://zfwzgl.www.gov.cn/exposure/images/jiucuo.png?v=bm35000001"></span> <div id="_jiucuo_" sitecode="bm35000001" style="display: none;"></div></div> <div class="footer_wuzhangai" style="float: left; margin-top: 10px; margin-left: 20px;"><img src="https://www.nmpa.gov.cn/wbppimages/wuzhangailogo.png"></div></div> <div class="footer-info hidden-sm-and-up"><div class="footer-text" style="margin: 0px auto; display: table;">
+            本站由国家药品监督管理局主办<br>
+            版权所有：国家药品监督管理局<br>
+            网站标识码bm35000001<br> <a href="http://www.beian.miit.gov.cn/" target="_blank" style="color: rgb(102, 102, 102);">备案序号:京ICP备13027807号</a> <br></div> <div id="app-logo"><div class="footer-redimg" style="float: left;"><a href="http://bszs.conac.cn/sitename?method=show&amp;id=7A8439F78D616CC8E05310291AACA486" target="_blank"><img src="https://www.nmpa.gov.cn/wbppimages/red.png" alt=""></a></div> <div class="footer_jiucuo" style="float: left; margin-top: 20px;"><span id="_span_jiucuo"></span> <div id="_jiucuo_" sitecode="bm35000001" style="display: none;"></div></div> <div class="footer_wuzhangai" style="float: left; margin-top: 20px; margin-left: 10px;"><img src="https://www.nmpa.gov.cn/wbppimages/wuzhangailogo.png"></div></div></div></div></footer></div>
+
+  <script src="js/httpVueLoader.js"></script>
+  <script src="js/polyfill.min.js"></script>
+  <script src="js/vue-2.6.0.js"></script>
+  <script src="js/element-ui.js"></script>
+
+  <script src="js/base64.js"></script>
+  <script src="js/md5.js"></script>
+  <script src="js/axios.min.js"></script>
+
+  <script src="js/ajax.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/util.js"></script>
+
+  <script src="js/print.min.js"></script>
+
+  <script src="js/index/search-info.js"></script>
+
+
+</body></html>

@@ -150,7 +150,7 @@ class CdeCompanyWorker(BaseWorker):
             build_kwargs: Dict[str, Any] = {}
             if table_name == "cde_default":
                 with self.step(step_no, f"同步 {table_name}（预计算默示许可事件日期）"):
-                    default_event_dates = _build_default_event_date_map(cde_db_path)
+                    default_event_dates = CdeCompanyWorker._build_default_event_date_map(cde_db_path)
                     build_kwargs["default_event_date_map"] = default_event_dates
                     step_stats = self._sync_source_table(
                         cfg,
@@ -686,6 +686,41 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
+    def _build_default_event_date_map(cde_db_path: str) -> Dict[str, str]:
+        """查询 cde_accept，为 cde_default 的 accept_id 计算 acceptance_date + 60 天.
+
+        Args:
+            cde_db_path: CDE 源库路径
+
+        Returns:
+            accept_id -> 默示许可事件日期 的映射
+        """
+        init_db(DatabaseConfig(database_path=cde_db_path))
+        with get_session_local()() as session:
+            default_rows = session.query(CDEDefault).all()
+            accept_ids = {(getattr(r, "accept_id", "") or "").strip() for r in default_rows}
+            accept_ids = {aid for aid in accept_ids if aid}
+            if not accept_ids:
+                return {}
+
+            accept_rows = session.query(CDEAccept).all()
+            accept_date_map: Dict[str, str] = {}
+            for row in accept_rows:
+                aid = (getattr(row, "accept_id", "") or "").strip()
+                date_val = (getattr(row, "acceptance_date", "") or "").strip()
+                if aid and date_val and aid in accept_ids:
+                    accept_date_map[aid] = date_val
+
+        result: Dict[str, str] = {}
+        for aid, date_str in accept_date_map.items():
+            try:
+                dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
+                result[aid] = (dt + timedelta(days=60)).strftime("%Y-%m-%d")
+            except (ValueError, IndexError):
+                pass
+        return result
+
+    @staticmethod
     def _build_default_records(
         row: CDEDefault,
         default_event_date_map: Optional[Dict[str, str]] = None,
@@ -850,38 +885,3 @@ class CdeCompanyWorker(BaseWorker):
                 }
             )
         return records
-
-
-def _build_default_event_date_map(cde_db_path: str) -> Dict[str, str]:
-    """查询 cde_accept，为 cde_default 的 accept_id 计算 acceptance_date + 60 天.
-
-    Args:
-        cde_db_path: CDE 源库路径
-
-    Returns:
-        accept_id -> 默示许可事件日期 的映射
-    """
-    init_db(DatabaseConfig(database_path=cde_db_path))
-    with get_session_local()() as session:
-        default_rows = session.query(CDEDefault).all()
-        accept_ids = {(getattr(r, "accept_id", "") or "").strip() for r in default_rows}
-        accept_ids = {aid for aid in accept_ids if aid}
-        if not accept_ids:
-            return {}
-
-        accept_rows = session.query(CDEAccept).all()
-        accept_date_map: Dict[str, str] = {}
-        for row in accept_rows:
-            aid = (getattr(row, "accept_id", "") or "").strip()
-            date_val = (getattr(row, "acceptance_date", "") or "").strip()
-            if aid and date_val and aid in accept_ids:
-                accept_date_map[aid] = date_val
-
-    result: Dict[str, str] = {}
-    for aid, date_str in accept_date_map.items():
-        try:
-            dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
-            result[aid] = (dt + timedelta(days=60)).strftime("%Y-%m-%d")
-        except (ValueError, IndexError):
-            pass
-    return result
