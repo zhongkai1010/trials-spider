@@ -91,7 +91,7 @@ class CdeDrugWorker(BaseWorker):
     }
 
     def load_config(self) -> Any:
-        """加载 [cde] 和 [drug] 配置节点.
+        """加载 [cde] 配置节点.
 
         Returns:
             CdeDrugConfig 实例，含 thread_count / cde_db_path 等字段
@@ -102,7 +102,7 @@ class CdeDrugWorker(BaseWorker):
         filename = self.config.get(sec, "log_filename", fallback="drug.cde.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
-        cde_db_path = self.config.get("drug", "cde_db_path", fallback="")
+        cde_db_path = self.config.get(sec, "cde_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: %s", name)
             self.logger.info("  CDE 数据库路径: %s", cde_db_path)
@@ -332,13 +332,7 @@ class CdeDrugWorker(BaseWorker):
         try:
             with session_scope(cde_db_path) as read_session, session_scope(cfg.database_path) as write_session:
                 repo = TrialsDrugNameRepository(write_session)
-                rows = (
-                    read_session.query(model_cls)
-                    .order_by(model_cls.id)
-                    .offset(start_idx)
-                    .limit(limit)
-                    .all()
-                )
+                rows = read_session.query(model_cls).order_by(model_cls.id).offset(start_idx).limit(limit).all()
                 pbar = create_tqdm(
                     total=len(rows),
                     desc=f"{worker_name}-{table_name}-线程{thread_id}[{start_idx}-{end_idx}]",

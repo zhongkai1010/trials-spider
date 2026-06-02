@@ -13,46 +13,20 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass, field
-from typing import Any, ClassVar, Dict, List, Literal, Mapping, Tuple
+from typing import Any, ClassVar, Dict, List, Literal, Tuple
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from databse import get_session_local, init_db, session_scope
+from databse.models import TrialDrugName
 from databse.repositories.trials_drug_name import TrialsDrugNameRepository
 from databse.types import DatabaseConfig
 from databse.utils import load_database_config
 from utils.name_noise import remove_drug_name_noise
 
 _RecordOutcome = Literal["inserted", "skipped", "error"]
-
-
-def _parse_noise_keywords(raw: str) -> List[str]:
-    """解析 config.ini 中的噪声词配置.
-
-    支持换行、英文逗号、中文逗号、竖线、分号分隔；去重保序。
-
-    Args:
-        raw: ``[name_noise] noise_keywords`` 原始字符串
-
-    Returns:
-        噪声词列表；未配置或解析后为空时返回空列表
-    """
-    if not raw or not str(raw).strip():
-        return []
-
-    text = str(raw).replace("，", ",").replace("|", ",").replace(";", ",")
-    seen: set[str] = set()
-    result: List[str] = []
-    for line in text.splitlines():
-        for part in line.split(","):
-            word = part.strip()
-            if not word or word in seen:
-                continue
-            seen.add(word)
-            result.append(word)
-    return result
 
 
 @dataclass
@@ -62,48 +36,15 @@ class NameNoiseConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 20
+    thread_count: int = 8
     noise_keywords: List[str] = field(default_factory=list)
 
 
-def _denoise_one_record(
-    row: Mapping[str, Any],
-    *,
-    cfg: NameNoiseConfig,
-    repo: TrialsDrugNameRepository,
-    logger: logging.Logger,
-) -> _RecordOutcome:
-    """处理单条 trials_drug_name 记录：去噪声并按需回写."""
-    record_id = int(row.get("id") or 0)
-    old_clean_name = str(row.get("clean_name") or "")
-
-    if not old_clean_name.strip():
-        return "skipped"
-
-    try:
-        new_clean_name = remove_drug_name_noise(
-            old_clean_name,
-            keywords=cfg.noise_keywords,
-        )
-        if new_clean_name == old_clean_name:
-            return "skipped"
-
-        new_category = classify_name(new_clean_name)
-        repo.update_clean_name_and_category(record_id, new_clean_name, new_category)
-        return "inserted"
-    except Exception as exc:
-        logger.error(
-            "NAME_NOISE 处理失败: id=%s, clean_name=%s, error=%s",
-            row.get("id"),
-            row.get("clean_name"),
-            exc,
-            exc_info=True,
-        )
-        return "error"
-
-
 class NameNoiseWorker(BaseWorker):
-    """药品名称去噪声 Worker。"""
+    """药品名称去噪声 Worker。
+
+    多线程按 id 区间拉取 is_manual=0 记录，对 clean_name 按 noise_keywords 去噪并回写。
+    """
 
     SECTION: ClassVar[str] = "name_noise"
 
@@ -113,11 +54,12 @@ class NameNoiseWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="药品名称去噪声")
         log_filename = self.config.get(sec, "log_filename", fallback="drug.name_noise.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
-        noise_keywords = _parse_noise_keywords(self.config.get(sec, "noise_keywords", fallback=""))
+        thread_count = self.config.getint(sec, "thread_count", fallback=8)
+        noise_keywords = self._parse_noise_keywords(self.config.get(sec, "noise_keywords", fallback=""))
         if self.logger:
             self.logger.info("  任务名称: %s", name)
             self.logger.info("  噪声词数量: %d", len(noise_keywords))
+            self.logger.info("  并发线程数: %d", max(1, thread_count))
         return NameNoiseConfig(
             **asdict(db_cfg),
             name=name,
@@ -189,6 +131,68 @@ class NameNoiseWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _parse_noise_keywords(raw: str) -> List[str]:
+        """解析 config.ini 中的噪声词配置.
+
+        支持换行、英文逗号、中文逗号、竖线、分号分隔；去重保序。
+
+        Args:
+            raw: ``[name_noise] noise_keywords`` 原始字符串
+
+        Returns:
+            噪声词列表；未配置或解析后为空时返回空列表
+        """
+        if not raw or not str(raw).strip():
+            return []
+
+        text = str(raw).replace("，", ",").replace("|", ",").replace(";", ",")
+        seen: set[str] = set()
+        result: List[str] = []
+        for line in text.splitlines():
+            for part in line.split(","):
+                word = part.strip()
+                if not word or word in seen:
+                    continue
+                seen.add(word)
+                result.append(word)
+        return result
+
+    @staticmethod
+    def _denoise_one_entity(
+        row: TrialDrugName,
+        *,
+        cfg: NameNoiseConfig,
+        logger: logging.Logger,
+    ) -> _RecordOutcome:
+        """处理单条 ORM 记录：去噪声并按需改实体属性（不立即 commit）."""
+        record_id = int(getattr(row, "id") or 0)
+        old_clean_name = str(getattr(row, "clean_name") or "")
+
+        if not old_clean_name.strip():
+            return "skipped"
+
+        try:
+            new_clean_name = remove_drug_name_noise(
+                old_clean_name,
+                keywords=cfg.noise_keywords,
+            )
+            if new_clean_name == old_clean_name:
+                return "skipped"
+
+            setattr(row, "clean_name", new_clean_name)
+            setattr(row, "category", classify_name(new_clean_name))
+            return "inserted"
+        except Exception as exc:
+            logger.error(
+                "NAME_NOISE 处理失败: id=%s, clean_name=%s, error=%s",
+                record_id,
+                old_clean_name,
+                exc,
+                exc_info=True,
+            )
+            return "error"
+
+    @staticmethod
     def _process_range(
         start_idx: int,
         end_idx: int,
@@ -213,12 +217,12 @@ class NameNoiseWorker(BaseWorker):
         try:
             with session_scope(cfg.database_path) as session:
                 repo = TrialsDrugNameRepository(session)
-                rows = repo.fetch_all_non_manual_range(start_idx, total)
-                for row in rows:
-                    outcome = _denoise_one_record(
+                entities = repo.fetch_non_manual_entities_range(start_idx, total)
+
+                for row in entities:
+                    outcome = NameNoiseWorker._denoise_one_entity(
                         row,
                         cfg=cfg,
-                        repo=repo,
                         logger=logger,
                     )
                     stats[outcome] += 1

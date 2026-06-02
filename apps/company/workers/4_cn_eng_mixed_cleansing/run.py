@@ -173,9 +173,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
             with session_scope(cfg.database_path) as session:
                 repo = TrialsCompanyNameRepository(session)
                 # 一次查询拿到 ORM 实体，避免 update 时再 SELECT
-                entities = repo.fetch_candidate_entities_range(
-                    start_idx, total, category=_CATEGORY, is_manual=0
-                )
+                entities = repo.fetch_candidate_entities_range(start_idx, total, category=_CATEGORY, is_manual=0)
 
                 for row in entities:
                     outcome = CnEngMixedCleansingWorker._clean_one_entity(row, logger)

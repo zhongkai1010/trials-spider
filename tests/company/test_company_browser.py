@@ -394,6 +394,7 @@ def step11_process_search_result(
 def step3_switch_drug_manufacturer(page: Page, *, wait_ms: int) -> None:
     """步骤 3：点击坐标切换药品生产企业（调试可改 click_x / click_y）."""
     click_x, click_y = 862, 509
+
     def _click() -> None:
         page.mouse.click(click_x, click_y)
 
@@ -506,11 +507,17 @@ def main() -> None:
         log_step(7, "点击屏幕偏下空白处关闭浮层（结果页）")
         step7_dismiss_overlay_on_result_page(page)
 
-        search_keywords = ["天晴", "天刀合一","北京医科大学药学院生源药物化学中德联合实验室", "恒瑞", "不适用(药品临床试验申请,尚未确定本品生产)", ]
+        search_keywords = [
+            "天晴",
+            "天刀合一",
+            "北京医科大学药学院生源药物化学中德联合实验室",
+            "恒瑞",
+            "不适用(药品临床试验申请,尚未确定本品生产)",
+        ]
         for idx, keyword in enumerate(search_keywords, start=1):
             print(f"  >>> 关键词 {idx}/{len(search_keywords)}: {keyword}")
 
-            log_step(8, f"清空结果页搜索框")
+            log_step(8, "清空结果页搜索框")
             step8_clear_result_search_input(page, wait_ms=wait_ms)
 
             log_step(9, f"键盘输入「{keyword}」")

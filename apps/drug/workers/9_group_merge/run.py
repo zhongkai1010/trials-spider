@@ -72,6 +72,7 @@ class GroupMergeWorker(BaseWorker):
             return self.empty_result(ok=True)
 
         with self.step(3, "按 clean_name 分组聚合"):
+            # key = 标准名（clean_name）；value.aliases_json = 同组内原始 name 去重 JSON 数组
             groups: Dict[str, Dict[str, Any]] = defaultdict(
                 lambda: {
                     "aliases_json": "",

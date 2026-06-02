@@ -42,6 +42,73 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
         """
         return self.session.query(self.model).filter(self.model.is_manual == 0).count()
 
+    def count_candidates(self, *, category: str, is_manual: int = 0) -> int:
+        """按 category 和 is_manual 统计候选记录总数.
+
+        Args:
+            category: 语言分类（cn_pure/eng_pure/cn_eng_mixed 等）
+            is_manual: 是否手动录入（0/1），默认 0
+
+        Returns:
+            符合条件的记录总数
+        """
+        return (
+            self.session.query(self.model)
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .count()
+        )
+
+    def fetch_non_manual_entities_range(
+        self,
+        offset: int,
+        limit: int,
+    ) -> List[TrialDrugName]:
+        """分页查询 is_manual=0 的 ORM 实体（内存中修改后批量提交）.
+
+        Args:
+            offset: 偏移量（从 0 开始）
+            limit: 每页条数
+
+        Returns:
+            ``TrialDrugName`` 实体列表，按 id 升序
+        """
+        return (
+            self.session.query(self.model)
+            .filter(self.model.is_manual == 0)
+            .order_by(self.model.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+
+    def fetch_candidate_entities_range(
+        self,
+        offset: int,
+        limit: int,
+        *,
+        category: str,
+        is_manual: int = 0,
+    ) -> List[TrialDrugName]:
+        """按 category 分页查询 ORM 实体（内存中修改后批量提交）.
+
+        Args:
+            offset: 偏移量（从 0 开始）
+            limit: 每页条数
+            category: 语言分类
+            is_manual: 是否手动录入（0/1），默认 0
+
+        Returns:
+            ``TrialDrugName`` 实体列表，按 id 升序
+        """
+        return (
+            self.session.query(self.model)
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .order_by(self.model.id)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+
     def fetch_all_non_manual_range(
         self,
         offset: int,

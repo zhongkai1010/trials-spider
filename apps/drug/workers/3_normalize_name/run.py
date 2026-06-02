@@ -228,9 +228,14 @@ class NormalizeNameWorker(BaseWorker):
         Returns:
             规范化后的 clean_name
         """
+        # 繁体 → 简体
         result = traditional_to_simplified(text)
+        # 标点符号 → 空格
         result = replace_symbols_with_space(result)
+        # 全角 → 半角（字母、数字、符号）
         result = fullwidth_to_halfwidth(result)
+        # 合并连续空白
         result = collapse_whitespace(result)
+        # 英文 → 小写
         result = to_lowercase(result)
         return result.strip()

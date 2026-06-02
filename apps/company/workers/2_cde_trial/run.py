@@ -170,11 +170,7 @@ class CdeTrialCompanyWorker(BaseWorker):
             ``(CDETrialSponsor, first_public_info_date, drug_name, professional_title)`` 元组列表
         """
         start_id = (
-            read_session.query(CDETrialSponsor.id)
-            .order_by(CDETrialSponsor.id)
-            .offset(start_idx)
-            .limit(1)
-            .scalar()
+            read_session.query(CDETrialSponsor.id).order_by(CDETrialSponsor.id).offset(start_idx).limit(1).scalar()
         )
         if start_id is None:
             return []

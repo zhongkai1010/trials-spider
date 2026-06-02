@@ -383,6 +383,7 @@ class CnMatchWorker(BaseWorker):
                 return
             with _lock:
                 pbar.update(1)
+
         # endregion
 
         # region 2. 定义浏览器开关与失败重试闭包
@@ -431,6 +432,7 @@ class CnMatchWorker(BaseWorker):
                     stats["skipped"] += 1
                 row_index += 1
                 restart_count = 0
+
         # endregion
 
         # region 3. 逐条处理：失败重启浏览器，从当前记录续跑

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
-from typing import Any
 
 
 def open_sqlite(db_path: str | Path, busy_timeout_ms: int = 60000, use_wal: bool = True) -> sqlite3.Connection:

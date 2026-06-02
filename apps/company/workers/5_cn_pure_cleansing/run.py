@@ -167,9 +167,7 @@ class CnPureCleansingWorker(BaseWorker):
             # session_scope 退出时统一 commit
             with session_scope(cfg.database_path) as session:
                 repo = TrialsCompanyNameRepository(session)
-                entities = repo.fetch_candidate_entities_range(
-                    start_idx, total, category=_CATEGORY, is_manual=0
-                )
+                entities = repo.fetch_candidate_entities_range(start_idx, total, category=_CATEGORY, is_manual=0)
 
                 for row in entities:
                     outcome = CnPureCleansingWorker._clean_one_entity(row, logger)

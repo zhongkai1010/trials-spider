@@ -17,7 +17,6 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
-from common.tqdm import create_tqdm
 from playwright.sync_api import Page, sync_playwright
 
 from apps.cde.utils.browser import close_browser, restart_browser
@@ -32,6 +31,7 @@ from apps.cde.utils.page_chemical_drug import (
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.exceptions import DatabaseError
+from common.tqdm import create_tqdm
 from databse import get_session_local, init_db
 from databse.repositories.cde_chemical_drug import CDEChemicalDrugRepository
 from databse.types import DatabaseConfig

@@ -13,7 +13,10 @@ from __future__ import annotations
 from typing import Sequence
 
 # ``clean_cn_pure_name`` 默认按以下标记截取（取最先出现者之前一段，含该标记）
-_CN_PURE_SPLIT_MARKERS: tuple[str, ...] = ("公司","株式会",)
+_CN_PURE_SPLIT_MARKERS: tuple[str, ...] = (
+    "公司",
+    "株式会",
+)
 
 
 def _find_earliest_marker(text: str, markers: Sequence[str]) -> tuple[int, str] | None:

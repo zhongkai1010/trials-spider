@@ -319,22 +319,10 @@ class CdeCompanyWorker(BaseWorker):
         Returns:
             本段 ORM 实体列表
         """
-        start_id = (
-            read_session.query(model_cls.id)
-            .order_by(model_cls.id)
-            .offset(start_idx)
-            .limit(1)
-            .scalar()
-        )
+        start_id = read_session.query(model_cls.id).order_by(model_cls.id).offset(start_idx).limit(1).scalar()
         if start_id is None:
             return []
-        return (
-            read_session.query(model_cls)
-            .filter(model_cls.id >= start_id)
-            .order_by(model_cls.id)
-            .limit(limit)
-            .all()
-        )
+        return read_session.query(model_cls).filter(model_cls.id >= start_id).order_by(model_cls.id).limit(limit).all()
 
     @staticmethod
     def _flush_upsert_batch(
@@ -913,9 +901,7 @@ class CdeCompanyWorker(BaseWorker):
                     "source": "cde_chemical_drug",
                     "category": classify_name(name),
                     "event_date": event_date,
-                    "event_summary": CdeCompanyWorker._join_summary(
-                        [*base_summary, "上市许可持有人", "生产企业"]
-                    ),
+                    "event_summary": CdeCompanyWorker._join_summary([*base_summary, "上市许可持有人", "生产企业"]),
                 }
             )
 

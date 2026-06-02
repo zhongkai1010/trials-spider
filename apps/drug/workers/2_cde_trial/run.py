@@ -1,11 +1,11 @@
 """CDE 临床试验药品名称收集 run 模块.
 
-将 spider-cde-trial.db 的 cde_trial 表按药品维度写入
+将 spider-cde-trial.db 的 cde_trial_drug 表按药品维度写入
 trials-spider.db 的 trials_drug_name 表。
 
 流程：
 1. 加载配置和初始化
-2. 获取 cde_trial 有效记录总数（delete_status=0）
+2. 获取 cde_trial_drug 记录总数（关联 cde_trial 主表）
 3. 按序号区间划分任务
 4. 多线程 OFFSET 分页读取 → 组装字段 → upsert
 5. 汇总结果
@@ -25,12 +25,20 @@ from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from databse import get_session_local, init_db, session_scope
-from databse.models import CDETrial
+from databse.models import CDETrial, CDETrialDrug
 from databse.repositories.trials_drug_name import TrialsDrugNameRepository
 from databse.types import DatabaseConfig
 from databse.utils import load_database_config
 
 UpsertRecord = Dict[str, Any]
+
+# cde_trial_drug 行内可写入 trials_drug_name 的名称字段
+_DRUG_NAME_FIELDS: Tuple[Tuple[str, str], ...] = (
+    ("drug_name", "药物名称"),
+    ("generic_name_cn", "中文通用名"),
+    ("generic_name_en", "英文通用名"),
+    ("product_name", "商品名称"),
+)
 
 
 @dataclass
@@ -47,8 +55,8 @@ class CdeTrialDrugConfig(DatabaseConfig):
 class CdeTrialDrugWorker(BaseWorker):
     """CDE 临床试验药品名称收集 Worker。
 
-    从 cde_trial 按序号区间多线程分片读取，
-    将 drug_name（及可选 former_name）写入 trials_drug_name。
+    从 cde_trial_drug 按序号区间多线程分片读取（关联 cde_trial 主表），
+    将各名称字段写入 trials_drug_name。
     """
 
     SECTION: ClassVar[str] = "cde_trial"
@@ -56,7 +64,7 @@ class CdeTrialDrugWorker(BaseWorker):
     _EVENT_LABEL: ClassVar[str] = "临床试验"
 
     def load_config(self) -> Any:
-        """加载 [cde_trial] 和 [drug] 配置节点.
+        """加载 [cde_trial] 配置节点.
 
         Returns:
             CdeTrialDrugConfig 实例，含 thread_count / cde_trial_db_path 等字段
@@ -67,7 +75,7 @@ class CdeTrialDrugWorker(BaseWorker):
         filename = self.config.get(sec, "log_filename", fallback="drug.cde_trial.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
-        cde_trial_db_path = self.config.get("drug", "cde_trial_db_path", fallback="")
+        cde_trial_db_path = self.config.get(sec, "cde_trial_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: %s", name)
             self.logger.info("  CDE临床试验数据库路径: %s", cde_trial_db_path)
@@ -90,25 +98,28 @@ class CdeTrialDrugWorker(BaseWorker):
             cfg = self.load_config_safe()
             cde_trial_db_path = self.require_str(cfg.cde_trial_db_path, "cde_trial_db_path")
 
-        with self.step(2, "获取 cde_trial 有效记录总数"):
+        with self.step(2, "获取 cde_trial_drug 记录总数"):
             try:
                 init_db(DatabaseConfig(database_path=cde_trial_db_path))
                 with get_session_local()() as session:
                     total_rows = (
                         session.execute(
                             select(func.count())
-                            .select_from(CDETrial)
-                            .where(CDETrial.delete_status == 0)
+                            .select_from(CDETrialDrug)
+                            .join(
+                                CDETrial,
+                                CDETrialDrug.registration_number == CDETrial.registration_number,
+                            )
                         ).scalar()
                         or 0
                     )
             except Exception as exc:
                 raise DatabaseError(
-                    "查询 cde_trial 失败",
+                    "查询 cde_trial_drug 失败",
                     context={"cde_trial_db_path": cde_trial_db_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  有效记录总数: %d", total_rows)
+            self.logger.info("  记录总数: %d", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
@@ -116,7 +127,7 @@ class CdeTrialDrugWorker(BaseWorker):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
             self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
 
-        with self.step(4, "多线程读取 cde_trial 并写入 trials_drug_name"):
+        with self.step(4, "多线程读取 cde_trial_drug 并写入 trials_drug_name"):
             results = self._run_thread_collect(cfg, task_ranges, cde_trial_db_path)
 
         with self.step(5, "汇总结果", end_division=False):
@@ -180,10 +191,10 @@ class CdeTrialDrugWorker(BaseWorker):
         worker_name: str = "CDE临床试验药品收集",
         pbar_lock: threading.Lock | None = None,
     ) -> Dict[str, int]:
-        """处理单个序号区间：读 cde_trial → 组装药品记录 → upsert.
+        """处理单个序号区间：读 cde_trial_drug → 组装药品记录 → upsert.
 
         Args:
-            start_idx: 区间起始序号（含，基于 delete_status=0 过滤后的排序结果）
+            start_idx: 区间起始序号（含，按 cde_trial_drug.id 排序后的结果）
             end_idx: 区间结束序号（含）
             thread_id: 线程编号
             cfg: worker 配置
@@ -204,9 +215,12 @@ class CdeTrialDrugWorker(BaseWorker):
             with session_scope(cde_trial_db_path) as read_session, session_scope(cfg.database_path) as write_session:
                 repo = TrialsDrugNameRepository(write_session)
                 rows = (
-                    read_session.query(CDETrial)
-                    .filter(CDETrial.delete_status == 0)
-                    .order_by(CDETrial.id)
+                    read_session.query(CDETrialDrug, CDETrial)
+                    .join(
+                        CDETrial,
+                        CDETrialDrug.registration_number == CDETrial.registration_number,
+                    )
+                    .order_by(CDETrialDrug.id)
                     .offset(start_idx)
                     .limit(limit)
                     .all()
@@ -218,8 +232,8 @@ class CdeTrialDrugWorker(BaseWorker):
                     position=position,
                     leave=False,
                 )
-                for row in rows:
-                    upsert_records = CdeTrialDrugWorker._build_trial_records(row)
+                for drug_row, trial_row in rows:
+                    upsert_records = CdeTrialDrugWorker._build_drug_records(drug_row, trial_row)
                     if not upsert_records:
                         stats["skipped"] += 1
                         with _lock:
@@ -324,25 +338,27 @@ class CdeTrialDrugWorker(BaseWorker):
         return (raw or "").strip().strip("'").strip("/").strip()
 
     @staticmethod
-    def _make_trial_record(
-        row: CDETrial,
+    def _make_drug_record(
+        drug_row: CDETrialDrug,
+        trial_row: CDETrial,
         *,
         name: str,
         name_role: str,
     ) -> Optional[UpsertRecord]:
-        """将 cde_trial 一行组装为单条 upsert 记录.
+        """将 cde_trial_drug 一行组装为单条 upsert 记录.
 
         Args:
-            row: cde_trial ORM 行
+            drug_row: cde_trial_drug ORM 行
+            trial_row: 关联的 cde_trial 主表行
             name: 写入 trials_drug_name.name 的药品名
-            name_role: 名称角色说明（药物名称/曾用名），写入 event_summary
+            name_role: 名称角色说明，写入 event_summary
 
         Returns:
             upsert 记录字典，或 None（名称/登记号无效时）
         """
         if not CdeTrialDrugWorker._is_valid_drug_name(name):
             return None
-        registration_number = CdeTrialDrugWorker._str_or_none(getattr(row, "registration_number", None))
+        registration_number = CdeTrialDrugWorker._str_or_none(getattr(drug_row, "registration_number", None))
         if not registration_number:
             return None
 
@@ -351,54 +367,64 @@ class CdeTrialDrugWorker(BaseWorker):
             CdeTrialDrugWorker._EVENT_LABEL,
             name_role,
             registration_number,
-            getattr(row, "acceptance_number", None),
-            getattr(row, "former_name", None),
-            getattr(row, "professional_title", None),
-            getattr(row, "popular_title", None),
-            getattr(row, "trial_phase", None),
-            getattr(row, "trial_status", None),
-            getattr(row, "indication", None),
-            getattr(row, "combined_medication", None),
-            getattr(row, "first_public_info_date", None),
+            getattr(trial_row, "acceptance_number", None),
+            getattr(drug_row, "drug_name", None),
+            getattr(drug_row, "generic_name_cn", None),
+            getattr(drug_row, "generic_name_en", None),
+            getattr(drug_row, "product_name", None),
+            getattr(drug_row, "drug_type", None),
+            getattr(drug_row, "indication", None),
+            getattr(drug_row, "dosage_form", None),
+            getattr(drug_row, "specification", None),
+            getattr(drug_row, "dosage_usage", None),
+            getattr(drug_row, "treatment_duration", None),
+            getattr(trial_row, "professional_title", None),
+            getattr(trial_row, "popular_title", None),
+            getattr(trial_row, "trial_status", None),
+            getattr(trial_row, "combined_medication", None),
+            getattr(trial_row, "first_public_info_date", None),
         ]
         return {
             "name": clean_name,
             "third_party_id": registration_number,
             "source": "cde_trial",
             "category": classify_name(clean_name),
-            "drug_type": CdeTrialDrugWorker._str_or_none(getattr(row, "drug_type", None)),
-            "dosage_form": None,
-            "specification": None,
+            "drug_type": CdeTrialDrugWorker._str_or_none(getattr(drug_row, "drug_type", None)),
+            "dosage_form": CdeTrialDrugWorker._str_or_none(getattr(drug_row, "dosage_form", None)),
+            "specification": CdeTrialDrugWorker._str_or_none(getattr(drug_row, "specification", None)),
             "registration_class": None,
-            "company_name": CdeTrialDrugWorker._str_or_none(getattr(row, "applicant_name", None)),
-            "event_date": CdeTrialDrugWorker._str_or_none(getattr(row, "first_public_info_date", None)),
+            "company_name": CdeTrialDrugWorker._str_or_none(getattr(trial_row, "applicant_name", None)),
+            "event_date": CdeTrialDrugWorker._str_or_none(getattr(trial_row, "first_public_info_date", None)),
             "event_summary": CdeTrialDrugWorker._join_summary(base_summary),
         }
 
     @staticmethod
-    def _build_trial_records(row: CDETrial) -> List[UpsertRecord]:
-        """cde_trial 行转 upsert 记录（drug_name + 可选 former_name）.
+    def _build_drug_records(drug_row: CDETrialDrug, trial_row: CDETrial) -> List[UpsertRecord]:
+        """cde_trial_drug 行转 upsert 记录（多名称字段去重）.
 
         Args:
-            row: cde_trial ORM 行
+            drug_row: cde_trial_drug ORM 行
+            trial_row: 关联的 cde_trial 主表行
 
         Returns:
-            1~2 条 upsert 记录；均无效时返回空列表
+            0~4 条 upsert 记录；均无效时返回空列表
         """
         records: List[UpsertRecord] = []
+        seen_keys: set[str] = set()
 
-        drug_name = getattr(row, "drug_name", "") or ""
-        primary = CdeTrialDrugWorker._make_trial_record(row, name=drug_name, name_role="药物名称")
-        if primary:
-            records.append(primary)
-
-        former_name = getattr(row, "former_name", "") or ""
-        primary_key = CdeTrialDrugWorker._normalize_name_key(drug_name)
-        former_key = CdeTrialDrugWorker._normalize_name_key(former_name)
-        # 曾用名与现用名不同才另写一条，避免 (name, third_party_id, source) 语义重复
-        if former_key and former_key != primary_key:
-            former_rec = CdeTrialDrugWorker._make_trial_record(row, name=former_name, name_role="曾用名")
-            if former_rec:
-                records.append(former_rec)
+        for attr, name_role in _DRUG_NAME_FIELDS:
+            raw = getattr(drug_row, attr, "") or ""
+            name_key = CdeTrialDrugWorker._normalize_name_key(raw)
+            if not name_key or name_key in seen_keys:
+                continue
+            rec = CdeTrialDrugWorker._make_drug_record(
+                drug_row,
+                trial_row,
+                name=raw,
+                name_role=name_role,
+            )
+            if rec:
+                seen_keys.add(name_key)
+                records.append(rec)
 
         return records
