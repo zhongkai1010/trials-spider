@@ -4,9 +4,14 @@
 执行流程：依次执行各 sync worker。
 1. syn_region - 区域数据
 2. syn_cfdi - CFDI
-3. syn_trials - trials-spider 核心
-4. syn_cde_trial - CDE Trial
+3. syn_cde - CDE 受理
+4. syn_cde_trial - CDE 临床试验
 5. syn_chictr - ChiCTR
+6. syn_institution - 机构数据
+7. syn_investigator - 研究者数据
+8. syn_ethic - 伦理委员会数据
+9. syn_company - 企业标准数据
+10. syn_drug - 药品标准数据
 
 使用方式：在 apps/synchronize 目录下执行 python main.py
 """
@@ -19,11 +24,16 @@ from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import load_log_config, setup_logger_from_config
 from workers import (
+    SynCDEWorker,
     SynCDETrialWorker,
     SynCFDIWorker,
     SynChictrWorker,
+    SynCompanyWorker,
+    SynDrugWorker,
+    SynEthicWorker,
+    SynInstitutionWorker,
+    SynInvestigatorWorker,
     SynRegionWorker,
-    SynTrialsWorker,
 )
 
 
@@ -43,9 +53,14 @@ def main() -> None:
     workers = [
         (SynRegionWorker, "syn_region"),
         (SynCFDIWorker, "syn_cfdi"),
-        (SynTrialsWorker, "syn_trials"),
+        (SynCDEWorker, "syn_cde"),
         (SynCDETrialWorker, "syn_cde_trial"),
         (SynChictrWorker, "syn_chictr"),
+        (SynInstitutionWorker, "syn_institution"),
+        (SynInvestigatorWorker, "syn_investigator"),
+        (SynEthicWorker, "syn_ethic"),
+        (SynCompanyWorker, "syn_company"),
+        (SynDrugWorker, "syn_drug"),
     ]
 
     for worker_cls, section in workers:

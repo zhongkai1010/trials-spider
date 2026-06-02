@@ -1,18 +1,28 @@
 """ChiCTR 数据同步 Worker。
 
-从 ChiCTR SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
+从 spider-ctr SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
+同步表与 ``databse/models/chictr.py`` 中 ORM 定义一致。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar, Dict, List
 
 from common.base_worker import BaseWorker
-from utils.sync import count_source_rows, sync_one_table
+from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_sqlite_mysql_table_sync
 
-TABLE_NAME = Tuple[str, str, str]
+_CHICTR_TABLE_NAMES: tuple[str, ...] = (
+    "ctr_trial",
+    "ctr_trial_ethic",
+    "ctr_trial_disease",
+    "ctr_trial_detail",
+    "ctr_trial_institution",
+    "ctr_trial_investigator",
+    "ctr_trial_change_detail",
+    "ctr_trial_change",
+)
 
 
 @dataclass
@@ -42,14 +52,7 @@ class SynChictrWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "syn_chictr"
 
-    _TABLES: ClassVar[List[TABLE_NAME]] = [
-        ("步骤2", "ctr_trial", "ctr_trial"),
-        ("步骤3", "ctr_trial_detail", "ctr_trial_detail"),
-        ("步骤4", "ctr_trial_institution", "ctr_trial_institution"),
-        ("步骤5", "ctr_trial_investigator", "ctr_trial_investigator"),
-        ("步骤6", "ctr_trial_change_detail", "ctr_trial_change_detail"),
-        ("步骤7", "ctr_trial_change", "ctr_trial_change"),
-    ]
+    _TABLES: ClassVar[List[TABLE_MAPPING]] = build_same_name_mappings(_CHICTR_TABLE_NAMES)
 
     def load_config(self) -> Any:
         sec = self.SECTION
@@ -78,6 +81,7 @@ class SynChictrWorker(BaseWorker):
             self.logger.info("  任务名称: %s", name)
             self.logger.info("  ctr 数据库: %s", ctr_database_path)
             self.logger.info("  同步目标: Web MySQL (%s:%d/%s)", web_db_host, web_db_port, web_db_database)
+            self.logger.info("  同步表数量: %d", len(self._TABLES))
 
         return SynChictrConfig(
             section=sec,
@@ -106,35 +110,4 @@ class SynChictrWorker(BaseWorker):
                 self.logger.error("  ctr 数据库不存在: %s", source_db)
                 return self.make_result(0, 0, 0, 1)
 
-        total_all = 0
-        inserted_all = 0
-        skipped_all = 0
-        error_all = 0
-
-        for step_label, source_table, target_table in self._TABLES:
-            with self.step(0, step_label):
-                pending = count_source_rows(str(source_db), source_table, cfg, self.logger)
-                self.logger.info("  表 %s 源行总数: %d", source_table, pending)
-                total_all += pending
-                if pending <= 0:
-                    self.logger.info("  无需处理，跳过执行")
-                    continue
-
-                stats = sync_one_table(
-                    cfg,
-                    str(source_db),
-                    source_table,
-                    target_table,
-                    self.logger,
-                    f"{step_label} {source_table}",
-                )
-                inserted_all += int(stats.get("inserted", 0) or 0)
-                skipped_all += int(stats.get("skipped", 0) or 0)
-                error_all += int(stats.get("error", 0) or 0)
-
-        with self.step(99, "结果统计", end_division=False):
-            self.logger.info(
-                "  总待处理: %d, 插入: %d, 跳过: %d, 失败: %d", total_all, inserted_all, skipped_all, error_all
-            )
-
-        return self.make_result(total_all, inserted_all, skipped_all, error_all)
+        return run_sqlite_mysql_table_sync(self, cfg, source_db, self._TABLES)

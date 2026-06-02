@@ -10,9 +10,21 @@ from pathlib import Path
 from typing import Any, ClassVar, Dict, List, Tuple
 
 from common.base_worker import BaseWorker
+from utils.mysql import connect_web_mysql, table_exists as mysql_table_exists
+from utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
 from utils.sync import count_source_rows, sync_one_table
 
-TABLE_NAME = Tuple[str, str, str]
+TABLE_MAPPING = Tuple[str, str]
+
+
+@dataclass
+class _TableCheckResult:
+    """单张表的源/目标存在性检查结果."""
+
+    source_table: str
+    target_table: str
+    source_exists: bool
+    target_exists: bool
 
 
 @dataclass
@@ -42,11 +54,11 @@ class SynRegionWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "syn_region"
 
-    _TABLES: ClassVar[List[TABLE_NAME]] = [
-        ("步骤2", "region_country_code", "region_country_code"),
-        ("步骤3", "region_dmfw_mca", "region_dmfw_mca"),
-        ("步骤4", "region_standard_flat", "region_standard_flat"),
-        ("步骤5", "region_xzqh_mca", "region_xzqh_mca"),
+    _TABLES: ClassVar[List[TABLE_MAPPING]] = [
+        ("region_country_code", "region_country_code"),
+        ("region_dmfw_mca", "region_dmfw_mca"),
+        ("region_standard_flat", "region_standard_flat"),
+        ("region_xzqh_mca", "region_xzqh_mca"),
     ]
 
     def load_config(self) -> Any:
@@ -93,6 +105,51 @@ class SynRegionWorker(BaseWorker):
             use_wal_mode=use_wal_mode,
         )
 
+    @staticmethod
+    def _check_table_mappings(
+        cfg: SynRegionConfig,
+        source_db: Path,
+        tables: List[TABLE_MAPPING],
+    ) -> List[_TableCheckResult]:
+        """检查各映射的源表与目标表是否存在.
+
+        Args:
+            cfg: worker 配置
+            source_db: 源 SQLite 库路径
+            tables: (source_table, target_table) 列表
+
+        Returns:
+            每张表的检查结果
+        """
+        src_conn = open_sqlite(source_db, cfg.busy_timeout_ms, cfg.use_wal_mode)
+        mysql_conn = connect_web_mysql(cfg)
+        try:
+            results: List[_TableCheckResult] = []
+            for source_table, target_table in tables:
+                results.append(
+                    _TableCheckResult(
+                        source_table=source_table,
+                        target_table=target_table,
+                        source_exists=sqlite_table_exists(src_conn, source_table),
+                        target_exists=mysql_table_exists(mysql_conn, target_table),
+                    )
+                )
+            return results
+        finally:
+            mysql_conn.close()
+            src_conn.close()
+
+    @staticmethod
+    def _log_table_check(item: _TableCheckResult, logger: Any) -> None:
+        """输出单张表的源/目标对比日志."""
+        if not item.source_exists:
+            logger.info("  源表：不存在，目标：%s", item.target_table if item.target_exists else "不存在")
+            return
+        if item.target_exists:
+            logger.info("  源表：%s，目标：%s", item.source_table, item.target_table)
+        else:
+            logger.info("  源表：%s，目标：不存在", item.source_table)
+
     def _execute_steps(self) -> Dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: SynRegionConfig = self.load_config_safe()
@@ -104,15 +161,28 @@ class SynRegionWorker(BaseWorker):
                 self.logger.error("  region 数据库不存在: %s", source_db)
                 return self.make_result(0, 0, 0, 1)
 
+        with self.step(2, "检查目标表是否存在"):
+            check_results = self._check_table_mappings(cfg, source_db, self._TABLES)
+            for item in check_results:
+                self._log_table_check(item, self.logger)
+
         total_all = 0
         inserted_all = 0
         skipped_all = 0
         error_all = 0
 
-        for step_label, source_table, target_table in self._TABLES:
-            with self.step(0, step_label):
-                pending = count_source_rows(str(source_db), source_table, cfg, self.logger)
-                self.logger.info("  表 %s 源行总数: %d", source_table, pending)
+        for step_idx, item in enumerate(check_results, start=3):
+            step_desc = f"同步 {item.source_table} -> {item.target_table}"
+            with self.step(step_idx, step_desc):
+                if not item.target_exists:
+                    self.logger.info("  目标表不存在，跳过同步")
+                    continue
+                if not item.source_exists:
+                    self.logger.info("  源表不存在，跳过同步")
+                    continue
+
+                pending = count_source_rows(str(source_db), item.source_table, cfg, self.logger)
+                self.logger.info("  表 %s 源行总数: %d", item.source_table, pending)
                 total_all += pending
                 if pending <= 0:
                     self.logger.info("  无需处理，跳过执行")
@@ -121,16 +191,17 @@ class SynRegionWorker(BaseWorker):
                 stats = sync_one_table(
                     cfg,
                     str(source_db),
-                    source_table,
-                    target_table,
+                    item.source_table,
+                    item.target_table,
                     self.logger,
-                    f"{step_label} {source_table}",
+                    f"{item.source_table} -> {item.target_table}",
                 )
                 inserted_all += int(stats.get("inserted", 0) or 0)
                 skipped_all += int(stats.get("skipped", 0) or 0)
                 error_all += int(stats.get("error", 0) or 0)
 
-        with self.step(99, "结果统计", end_division=False):
+        summary_step = len(self._TABLES) + 3
+        with self.step(summary_step, "汇总结果", end_division=False):
             self.logger.info(
                 "  总待处理: %d, 插入: %d, 跳过: %d, 失败: %d", total_all, inserted_all, skipped_all, error_all
             )

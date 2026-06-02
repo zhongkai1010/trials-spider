@@ -33,6 +33,24 @@ def count_table_rows(conn: sqlite3.Connection, table_name: str, db_alias: str = 
     return int(row[0]) if row else 0
 
 
+def table_exists(conn: sqlite3.Connection, table_name: str, db_alias: str = "main") -> bool:
+    """判断 SQLite 表是否存在.
+
+    Args:
+        conn: SQLite 连接
+        table_name: 表名
+        db_alias: 库别名, 默认 main
+
+    Returns:
+        表存在返回 True
+    """
+    row = conn.execute(
+        f"SELECT 1 FROM {db_alias}.sqlite_master WHERE type='table' AND name=? LIMIT 1",
+        (table_name,),
+    ).fetchone()
+    return row is not None
+
+
 def fetch_rows(
     conn: sqlite3.Connection,
     table_name: str,

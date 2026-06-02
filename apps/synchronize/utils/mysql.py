@@ -23,6 +23,25 @@ def load_columns(conn: Any, table_name: str) -> list[str]:
     return load_mysql_column_names(conn, table_name)
 
 
+def table_exists(conn: Any, table_name: str) -> bool:
+    """判断 MySQL 当前库中表是否存在.
+
+    Args:
+        conn: MySQL 连接
+        table_name: 表名
+
+    Returns:
+        表存在返回 True
+    """
+    sql = (
+        "SELECT 1 FROM information_schema.TABLES "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s LIMIT 1"
+    )
+    with conn.cursor() as cur:
+        cur.execute(sql, (table_name,))
+        return cur.fetchone() is not None
+
+
 def build_common_columns(target_cols: list[str], source_cols: list[str]) -> list[str]:
     """按目标表顺序构建公共列。"""
     return build_common_columns_ordered(target_cols, source_cols)

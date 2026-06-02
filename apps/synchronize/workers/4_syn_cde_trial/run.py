@@ -1,18 +1,28 @@
-"""CDE Trial 数据同步 Worker。
+"""CDE 临床试验数据同步 Worker。
 
-从 CDE Trial SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
+从 spider-cde-trial SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
+同步表与 ``databse/models/cde_trial.py`` 中 ORM 定义一致。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar, Dict, List
 
 from common.base_worker import BaseWorker
-from utils.sync import count_source_rows, sync_one_table
+from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_sqlite_mysql_table_sync
 
-TABLE_NAME = Tuple[str, str, str]
+_CDE_TRIAL_TABLE_NAMES: tuple[str, ...] = (
+    "cde_trial",
+    "cde_trial_change_log",
+    "cde_trial_institution",
+    "cde_trial_investigator",
+    "cde_trial_sponsor",
+    "cde_trial_drug",
+    "cde_trial_ethic",
+    "cde_trial_statistic",
+)
 
 
 @dataclass
@@ -38,17 +48,11 @@ class SynCDETrialConfig:
 
 
 class SynCDETrialWorker(BaseWorker):
-    """CDE Trial 数据同步 Worker。"""
+    """CDE 临床试验数据同步 Worker。"""
 
     SECTION: ClassVar[str] = "syn_cde_trial"
 
-    _TABLES: ClassVar[List[TABLE_NAME]] = [
-        ("步骤2", "cde_trial", "cde_trial"),
-        ("步骤3", "cde_trial_change_log", "cde_trial_change_log"),
-        ("步骤4", "cde_trial_institution", "cde_trial_institution"),
-        ("步骤5", "cde_trial_investigator", "cde_trial_investigator"),
-        ("步骤6", "cde_trial_sponsor", "cde_trial_sponsor"),
-    ]
+    _TABLES: ClassVar[List[TABLE_MAPPING]] = build_same_name_mappings(_CDE_TRIAL_TABLE_NAMES)
 
     def load_config(self) -> Any:
         sec = self.SECTION
@@ -57,7 +61,7 @@ class SynCDETrialWorker(BaseWorker):
         def _g(key: str, fallback: str = "") -> str:
             return self.config.get(db_sec, key, fallback=fallback).strip()
 
-        name = self.config.get(sec, "name", fallback="同步 CDE Trial 数据").strip() or "同步 CDE Trial 数据"
+        name = self.config.get(sec, "name", fallback="同步 CDE 临床试验数据").strip() or "同步 CDE 临床试验数据"
         log_filename = self.config.get(sec, "log_filename", fallback="").strip() or ""
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = max(1, self.config.getint(sec, "thread_count", fallback=1))
@@ -75,8 +79,9 @@ class SynCDETrialWorker(BaseWorker):
 
         if self.logger:
             self.logger.info("  任务名称: %s", name)
-            self.logger.info("  cde 数据库: %s", cde_trial_database_path)
+            self.logger.info("  cde_trial 数据库: %s", cde_trial_database_path)
             self.logger.info("  同步目标: Web MySQL (%s:%d/%s)", web_db_host, web_db_port, web_db_database)
+            self.logger.info("  同步表数量: %d", len(self._TABLES))
 
         return SynCDETrialConfig(
             section=sec,
@@ -102,38 +107,7 @@ class SynCDETrialWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 0)
             source_db = Path(cfg.cde_trial_database_path)
             if not source_db.is_file():
-                self.logger.error("  cde trial 数据库不存在: %s", source_db)
+                self.logger.error("  cde_trial 数据库不存在: %s", source_db)
                 return self.make_result(0, 0, 0, 1)
 
-        total_all = 0
-        inserted_all = 0
-        skipped_all = 0
-        error_all = 0
-
-        for step_label, source_table, target_table in self._TABLES:
-            with self.step(0, step_label):
-                pending = count_source_rows(str(source_db), source_table, cfg, self.logger)
-                self.logger.info("  表 %s 源行总数: %d", source_table, pending)
-                total_all += pending
-                if pending <= 0:
-                    self.logger.info("  无需处理，跳过执行")
-                    continue
-
-                stats = sync_one_table(
-                    cfg,
-                    str(source_db),
-                    source_table,
-                    target_table,
-                    self.logger,
-                    f"{step_label} {source_table}",
-                )
-                inserted_all += int(stats.get("inserted", 0) or 0)
-                skipped_all += int(stats.get("skipped", 0) or 0)
-                error_all += int(stats.get("error", 0) or 0)
-
-        with self.step(99, "结果统计", end_division=False):
-            self.logger.info(
-                "  总待处理: %d, 插入: %d, 跳过: %d, 失败: %d", total_all, inserted_all, skipped_all, error_all
-            )
-
-        return self.make_result(total_all, inserted_all, skipped_all, error_all)
+        return run_sqlite_mysql_table_sync(self, cfg, source_db, self._TABLES)
