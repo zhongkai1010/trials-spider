@@ -10,72 +10,66 @@
 
 from __future__ import annotations
 
-import re
+from typing import Sequence
+
+# ``clean_cn_pure_name`` 默认按以下标记截取（取最先出现者之前一段，含该标记）
+_CN_PURE_SPLIT_MARKERS: tuple[str, ...] = ("公司","株式会",)
 
 
-def rule_strip_whitespace(text: str) -> str:
-    """规则：去除首尾空白.
+def _find_earliest_marker(text: str, markers: Sequence[str]) -> tuple[int, str] | None:
+    """在文本中查找最先出现的标记，返回其起始下标与标记字符串。"""
+    earliest_index: int | None = None
+    matched_marker: str | None = None
+
+    for marker in markers:
+        if not marker:
+            continue
+        index = text.find(marker)
+        if index < 0:
+            continue
+        if earliest_index is None or index < earliest_index:
+            earliest_index = index
+            matched_marker = marker
+
+    if earliest_index is None or matched_marker is None:
+        return None
+    return earliest_index, matched_marker
+
+
+def rule_take_first_company(
+    text: str,
+    markers: Sequence[str] = _CN_PURE_SPLIT_MARKERS,
+) -> str:
+    """规则：按指定标记中最早出现者拆分，保留前半段（含该标记）.
+
+    在文本中查找 ``markers`` 里最先出现的片段，截断并保留其之前的内容及该标记本身；
+    若无任何标记或截断后与原串相同则原样返回。
 
     Args:
         text: 当前名称文本
+        markers: 用于拆分的标记字符串序列（如 ``("公司", "集团")``）
 
     Returns:
-        去除首尾空白后的文本
-    """
-    return text.strip()
-
-
-def rule_remove_all_whitespace(text: str) -> str:
-    """规则：删除文本中全部空白（首尾及中间）.
-
-    Args:
-        text: 当前名称文本
-
-    Returns:
-        去除全部空白后的文本
+        截取后的文本
 
     Example:
-        - ``" 北京 协和 医院 "`` -> ``"北京协和医院"``
-        - ``"某某公司 北京"`` -> ``"某某公司北京"``
+        - ``"成都百利多特生物药业有限责任公司四川百利药业有限责任公司"``,
+          ``("公司",)`` -> ``"成都百利多特生物药业有限责任公司"``
+        - ``"北京同仁堂集团北京中药二厂"``, ``("集团", "公司")`` -> ``"北京同仁堂集团"``
+        - ``"北京协和医院"``, ``("公司",)`` -> 不变（无标记）
     """
-    if not text:
-        return ""
-    return re.sub(r"\s+", "", text)
-
-
-def rule_take_first_company(text: str) -> str:
-    """规则：按首个「公司」一刀切拆分，保留前半段（含该「公司」）.
-
-    在文本中定位第一个「公司」，截断并保留其之前的内容及该「公司」二字；
-    若无后续内容则原样返回。
-
-    Args:
-        text: 当前名称文本
-
-    Returns:
-        截取后的文本；不含「公司」或无截断点时原样返回
-
-    Example:
-        - ``"成都百利多特生物药业有限责任公司四川百利药业有限责任公司"``
-          -> ``"成都百利多特生物药业有限责任公司"``
-        - ``"成都迈科康生物科技有限公司上海迈科康生物科技有限公司"``
-          -> ``"成都迈科康生物科技有限公司"``
-        - ``"北京某某公司"`` -> ``"北京某某公司"``（仅一家企业，不变）
-        - ``"北京协和医院"`` -> ``"北京协和医院"``（无「公司」，不变）
-    """
-    if not text or "公司" not in text:
+    if not text or not markers:
         return text
 
-    idx = text.find("公司")
-    first = text[: idx + len("公司")]
+    found = _find_earliest_marker(text, markers)
+    if found is None:
+        return text
+
+    index, marker = found
+    first = text[: index + len(marker)]
     if first == text:
         return text
     return first
-
-
-# ---------------------------------------------------------------------------
-# 后续在此文件追加 rule_* 函数，并在 clean_cn_pure_name 中按序调用
-# ---------------------------------------------------------------------------
 
 
 def clean_cn_pure_name(text: str | None) -> str:
@@ -98,15 +92,8 @@ def clean_cn_pure_name(text: str | None) -> str:
     # endregion
 
     # region 2. 按序执行清洗规则（新增规则时在此追加调用与注释）
-    # 规则 1：去除首尾空白
-    result = rule_strip_whitespace(result)
-
-    # 规则 2：去掉全部空白并合并（如「北京 协和 医院」→「北京协和医院」）
-    result = rule_remove_all_whitespace(result)
-
-    # 规则 3：按首个「公司」一刀切，保留前半段
-    result = rule_take_first_company(result)
-
+    # 规则 1：按指定标记（默认「公司」）最先出现者截取前半段
+    result = rule_take_first_company(result, markers=_CN_PURE_SPLIT_MARKERS)
     # endregion
 
     return result

@@ -36,6 +36,42 @@ NMPA_RESULT_TABLE_BODY_SELECTOR = ".table-box .el-table__body tbody tr.el-table_
 NMPA_DETAIL_PAGE_INDEX = 2
 # endregion
 
+# region cn_match 候选 clean_name 阈值
+_CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+
+MIN_CLEAN_NAME_CJK_CHARS = 4
+# endregion
+
+
+def count_cjk_chars(text: str | None) -> int:
+    """统计文本中 CJK 统一汉字（\\u4e00-\\u9fff）个数。
+
+    Args:
+        text: 待统计文本；为 None 时按空字符串处理
+
+    Returns:
+        汉字个数
+    """
+    s = text or ""
+    return len(_CJK_CHAR_RE.findall(s))
+
+
+def clean_name_meets_cn_match_threshold(
+    clean_name: str,
+    *,
+    min_cjk: int = MIN_CLEAN_NAME_CJK_CHARS,
+) -> bool:
+    """判断 clean_name 是否达到 cn_match 最低汉字数要求。
+
+    Args:
+        clean_name: 清洗后企业名
+        min_cjk: 最少汉字个数，默认 4
+
+    Returns:
+        汉字数不少于 ``min_cjk`` 时返回 True
+    """
+    return count_cjk_chars(clean_name) >= min_cjk
+
 
 @dataclass
 class NmpaSearchOutcome:

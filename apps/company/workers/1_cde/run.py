@@ -64,7 +64,8 @@ class CdeCompanyConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 20
+    thread_count: int = 8
+    upsert_batch_size: int = 1000
     cde_db_path: str = ""
 
 
@@ -72,7 +73,8 @@ class CdeCompanyWorker(BaseWorker):
     """CDE 公司名称收集 Worker。
 
     从 CDE 各业务表按序号区间多线程分片读取，
-    拆分企业名称后批量 upsert 到 trials_company_name。
+    拆分企业名称后批量 upsert 到 trials_company_name；
+    按 (third_party_id, source) 判重，``is_manual=0`` 时更新名称与分类/事件字段。
     """
 
     SECTION: ClassVar[str] = "cde"
@@ -103,17 +105,21 @@ class CdeCompanyWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="CDE公司名称收集")
         filename = self.config.get(sec, "log_filename", fallback="company.cde.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        thread_count = self.config.getint(sec, "thread_count", fallback=8)
+        upsert_batch_size = self.config.getint(sec, "upsert_batch_size", fallback=1000)
         cde_db_path = self.config.get("company", "cde_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: %s", name)
             self.logger.info("  CDE 数据库路径: %s", cde_db_path)
+            self.logger.info("  并发线程数: %d", max(1, thread_count))
+            self.logger.info("  upsert 批量大小: %d", max(1, upsert_batch_size))
         return CdeCompanyConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=filename,
             enabled=enabled,
             thread_count=max(1, thread_count),
+            upsert_batch_size=max(1, upsert_batch_size),
             cde_db_path=cde_db_path,
         )
 
@@ -294,6 +300,70 @@ class CdeCompanyWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _fetch_source_rows_by_index(
+        read_session: Any,
+        model_cls: Type[Any],
+        start_idx: int,
+        limit: int,
+    ) -> List[Any]:
+        """按 id 排序后的行序号区间读取源表（避免大 OFFSET 全表扫描）.
+
+        先用 ``OFFSET start_idx LIMIT 1`` 定位起始 id，再 ``id >= start_id LIMIT limit`` 拉取本段数据。
+
+        Args:
+            read_session: 源库只读会话
+            model_cls: ORM 模型类
+            start_idx: 区间起始行序号（从 0 起，按 id 升序）
+            limit: 本段行数上限
+
+        Returns:
+            本段 ORM 实体列表
+        """
+        start_id = (
+            read_session.query(model_cls.id)
+            .order_by(model_cls.id)
+            .offset(start_idx)
+            .limit(1)
+            .scalar()
+        )
+        if start_id is None:
+            return []
+        return (
+            read_session.query(model_cls)
+            .filter(model_cls.id >= start_id)
+            .order_by(model_cls.id)
+            .limit(limit)
+            .all()
+        )
+
+    @staticmethod
+    def _flush_upsert_batch(
+        repo: TrialsCompanyNameRepository,
+        pending: List[UpsertRecord],
+        stats: Dict[str, int],
+        cfg: CdeCompanyConfig,
+    ) -> None:
+        """将待写入批次提交到目标库并累加统计.
+
+        经 ``TrialsCompanyNameRepository.batch_upsert`` 按 (third_party_id, source)
+        插入或更新；已存在且 ``is_manual=1`` 的记录不覆盖。
+
+        Args:
+            repo: 目标库 Repository
+            pending: 待 upsert 记录列表（调用后清空）
+            stats: 线程统计 dict，就地更新 inserted
+            cfg: 数据库配置（含锁重试参数）
+        """
+        if not pending:
+            return
+        stats["inserted"] += repo.batch_upsert(
+            pending,
+            max_retries=max(1, cfg.db_max_retries),
+            retry_delay=max(0.0, cfg.db_retry_delay),
+        )
+        pending.clear()
+
+    @staticmethod
     def _process_range(
         start_idx: int,
         end_idx: int,
@@ -332,16 +402,17 @@ class CdeCompanyWorker(BaseWorker):
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         limit = end_idx - start_idx + 1
+        pending: List[UpsertRecord] = []
+        batch_size = max(1, cfg.upsert_batch_size)
 
         try:
             with session_scope(cde_db_path) as read_session, session_scope(cfg.database_path) as write_session:
                 repo = TrialsCompanyNameRepository(write_session)
-                rows = (
-                    read_session.query(model_cls)
-                    .order_by(model_cls.id)
-                    .offset(start_idx)
-                    .limit(limit)
-                    .all()
+                rows = CdeCompanyWorker._fetch_source_rows_by_index(
+                    read_session,
+                    model_cls,
+                    start_idx,
+                    limit,
                 )
                 pbar = create_tqdm(
                     total=len(rows),
@@ -358,21 +429,12 @@ class CdeCompanyWorker(BaseWorker):
                             pbar.update(1)
                         continue
 
-                    for rec in upsert_records:
-                        ok = repo.upsert(
-                            name=rec["name"],
-                            third_party_id=rec["third_party_id"],
-                            source=rec["source"],
-                            category=rec.get("category"),
-                            event_date=rec.get("event_date"),
-                            event_summary=rec.get("event_summary"),
-                        )
-                        if ok:
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
+                    pending.extend(upsert_records)
+                    if len(pending) >= batch_size:
+                        CdeCompanyWorker._flush_upsert_batch(repo, pending, stats, cfg)
                     with _lock:
                         pbar.update(1)
+                CdeCompanyWorker._flush_upsert_batch(repo, pending, stats, cfg)
                 with _lock:
                     pbar.close()
             logger.info(
@@ -697,19 +759,27 @@ class CdeCompanyWorker(BaseWorker):
         """
         init_db(DatabaseConfig(database_path=cde_db_path))
         with get_session_local()() as session:
-            default_rows = session.query(CDEDefault).all()
-            accept_ids = {(getattr(r, "accept_id", "") or "").strip() for r in default_rows}
+            default_rows = session.query(CDEDefault.accept_id).all()
+            accept_ids = {(row[0] or "").strip() for row in default_rows}
             accept_ids = {aid for aid in accept_ids if aid}
             if not accept_ids:
                 return {}
 
-            accept_rows = session.query(CDEAccept).all()
             accept_date_map: Dict[str, str] = {}
-            for row in accept_rows:
-                aid = (getattr(row, "accept_id", "") or "").strip()
-                date_val = (getattr(row, "acceptance_date", "") or "").strip()
-                if aid and date_val and aid in accept_ids:
-                    accept_date_map[aid] = date_val
+            accept_ids_list = sorted(accept_ids)
+            chunk_size = 500
+            for i in range(0, len(accept_ids_list), chunk_size):
+                chunk = accept_ids_list[i : i + chunk_size]
+                rows = (
+                    session.query(CDEAccept.accept_id, CDEAccept.acceptance_date)
+                    .filter(CDEAccept.accept_id.in_(chunk))
+                    .all()
+                )
+                for aid, date_val in rows:
+                    aid_str = (aid or "").strip()
+                    date_str = (date_val or "").strip()
+                    if aid_str and date_str:
+                        accept_date_map[aid_str] = date_str
 
         result: Dict[str, str] = {}
         for aid, date_str in accept_date_map.items():

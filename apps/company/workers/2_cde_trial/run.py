@@ -6,7 +6,7 @@ trials-spider.db 的 trials_company_name 表。
 流程：
 1. 查源表记录总数
 2. 按 split_tasks 划分序号区间
-3. 多线程：OFFSET 分页读 cde_trial_sponsor LEFT JOIN cde_trial → 逐行组装并 upsert
+3. 多线程：keyset 分页读 cde_trial_sponsor LEFT JOIN cde_trial → 批量 upsert
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, select
 
@@ -36,7 +36,8 @@ class CdeTrialCompanyConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 20
+    thread_count: int = 8
+    upsert_batch_size: int = 1000
     cde_trial_db_path: str = ""
 
 
@@ -44,7 +45,8 @@ class CdeTrialCompanyWorker(BaseWorker):
     """CDE临床试验申办方名称收集 Worker。
 
     从 cde_trial_sponsor 按序号区间多线程分片读取，
-    LEFT JOIN cde_trial 后逐行组装字段并 upsert 到 trials_company_name。
+    LEFT JOIN cde_trial 后逐行组装字段并 upsert 到 trials_company_name；
+    按 (third_party_id, source) 判重，``is_manual=0`` 时更新名称与分类/事件字段。
     """
 
     SECTION: ClassVar[str] = "cde_trial"
@@ -60,17 +62,21 @@ class CdeTrialCompanyWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="CDE临床试验申办方名称收集")
         filename = self.config.get(sec, "log_filename", fallback="company.cde_trial.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        thread_count = self.config.getint(sec, "thread_count", fallback=8)
+        upsert_batch_size = self.config.getint(sec, "upsert_batch_size", fallback=1000)
         cde_trial_db_path = self.config.get("company", "cde_trial_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: %s", name)
             self.logger.info("  CDE临床试验数据库路径: %s", cde_trial_db_path)
+            self.logger.info("  并发线程数: %d", max(1, thread_count))
+            self.logger.info("  upsert 批量大小: %d", max(1, upsert_batch_size))
         return CdeTrialCompanyConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=filename,
             enabled=enabled,
             thread_count=max(1, thread_count),
+            upsert_batch_size=max(1, upsert_batch_size),
             cde_trial_db_path=cde_trial_db_path,
         )
 
@@ -148,6 +154,124 @@ class CdeTrialCompanyWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _fetch_sponsor_join_rows_by_index(
+        read_session: Any,
+        start_idx: int,
+        limit: int,
+    ) -> List[Any]:
+        """按 sponsor.id 排序后的行序号区间读取 JOIN 结果（避免大 OFFSET 全表扫描）.
+
+        Args:
+            read_session: 源库只读会话
+            start_idx: 区间起始行序号（从 0 起，按 CDETrialSponsor.id 升序）
+            limit: 本段行数上限
+
+        Returns:
+            ``(CDETrialSponsor, first_public_info_date, drug_name, professional_title)`` 元组列表
+        """
+        start_id = (
+            read_session.query(CDETrialSponsor.id)
+            .order_by(CDETrialSponsor.id)
+            .offset(start_idx)
+            .limit(1)
+            .scalar()
+        )
+        if start_id is None:
+            return []
+        return (
+            read_session.query(
+                CDETrialSponsor,
+                CDETrial.first_public_info_date,
+                CDETrial.drug_name,
+                CDETrial.professional_title,
+            )
+            .outerjoin(
+                CDETrial,
+                CDETrialSponsor.registration_number == CDETrial.registration_number,
+            )
+            .filter(CDETrialSponsor.id >= start_id)
+            .order_by(CDETrialSponsor.id)
+            .limit(limit)
+            .all()
+        )
+
+    @staticmethod
+    def _build_upsert_record(
+        sponsor: CDETrialSponsor,
+        first_public_info_date: Any,
+        drug_name: Any,
+        professional_title: Any,
+    ) -> Optional[Dict[str, Any]]:
+        """将 sponsor JOIN 行组装为 upsert 记录.
+
+        Args:
+            sponsor: 申办方 ORM 实体
+            first_public_info_date: 首次公示日期（来自 cde_trial）
+            drug_name: 药品名称
+            professional_title: 专业题目
+
+        Returns:
+            upsert 记录字典；机构名为空时返回 None
+        """
+        institution_name = (sponsor.institution_name or "").strip()
+        if not institution_name:
+            return None
+
+        event_summary_parts: List[str] = []
+        for val in (
+            sponsor.contact_name,
+            sponsor.contact_landline,
+            sponsor.contact_mobile,
+            sponsor.contact_email,
+            sponsor.contact_postal_address,
+            sponsor.contact_postal_code,
+            sponsor.registration_number,
+            first_public_info_date,
+            drug_name,
+            professional_title,
+        ):
+            s = (val or "").strip()
+            if s:
+                event_summary_parts.append(s)
+
+        event_date_val = str(first_public_info_date) if first_public_info_date is not None else None
+        return {
+            "name": institution_name,
+            "third_party_id": str(sponsor.registration_number),
+            "source": "cde_trial_sponsor",
+            "category": classify_name(institution_name),
+            "event_date": event_date_val,
+            "event_summary": " | ".join(event_summary_parts),
+        }
+
+    @staticmethod
+    def _flush_upsert_batch(
+        repo: TrialsCompanyNameRepository,
+        pending: List[Dict[str, Any]],
+        stats: Dict[str, int],
+        cfg: CdeTrialCompanyConfig,
+    ) -> None:
+        """将待写入批次提交到目标库并累加统计.
+
+        经 ``TrialsCompanyNameRepository.batch_upsert`` 按 (third_party_id, source)
+        插入或更新；已存在且 ``is_manual=1`` 的记录不覆盖。
+
+        Args:
+            repo: 目标库 Repository
+            pending: 待 upsert 记录列表（调用后清空）
+            stats: 线程统计 dict，就地更新 inserted
+            cfg: 数据库配置（含锁重试参数）
+        """
+        if not pending:
+            return
+        stats["inserted"] += repo.batch_upsert(
+            pending,
+            max_retries=max(1, cfg.db_max_retries),
+            retry_delay=max(0.0, cfg.db_retry_delay),
+        )
+        pending.clear()
+
+    @staticmethod
     def _process_range(
         start_idx: int,
         end_idx: int,
@@ -159,7 +283,7 @@ class CdeTrialCompanyWorker(BaseWorker):
         worker_name: str = "CDE公司收集",
         pbar_lock: threading.Lock | None = None,
     ) -> Dict[str, int]:
-        """处理单个序号区间：OFFSET 分页读 cde_trial_sponsor LEFT JOIN cde_trial → 逐行 upsert.
+        """处理单个序号区间：keyset 分页读 sponsor JOIN trial → 批量 upsert.
 
         Args:
             start_idx: 区间起始序号（含）
@@ -178,25 +302,16 @@ class CdeTrialCompanyWorker(BaseWorker):
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         limit = end_idx - start_idx + 1
+        pending: List[Dict[str, Any]] = []
+        batch_size = max(1, cfg.upsert_batch_size)
 
         try:
             with session_scope(cde_trial_db_path) as read_session, session_scope(cfg.database_path) as write_session:
                 repo = TrialsCompanyNameRepository(write_session)
-                rows = (
-                    read_session.query(
-                        CDETrialSponsor,
-                        CDETrial.first_public_info_date,
-                        CDETrial.drug_name,
-                        CDETrial.professional_title,
-                    )
-                    .outerjoin(
-                        CDETrial,
-                        CDETrialSponsor.registration_number == CDETrial.registration_number,
-                    )
-                    .order_by(CDETrialSponsor.id)
-                    .offset(start_idx)
-                    .limit(limit)
-                    .all()
+                rows = CdeTrialCompanyWorker._fetch_sponsor_join_rows_by_index(
+                    read_session,
+                    start_idx,
+                    limit,
                 )
                 pbar = create_tqdm(
                     total=len(rows),
@@ -207,48 +322,24 @@ class CdeTrialCompanyWorker(BaseWorker):
                 )
                 for row_tuple in rows:
                     sponsor: CDETrialSponsor = row_tuple[0]
-                    first_public_info_date = row_tuple[1]
-                    drug_name = row_tuple[2]
-                    professional_title = row_tuple[3]
-
-                    institution_name = (sponsor.institution_name or "").strip()
-                    if not institution_name:
+                    record = CdeTrialCompanyWorker._build_upsert_record(
+                        sponsor,
+                        row_tuple[1],
+                        row_tuple[2],
+                        row_tuple[3],
+                    )
+                    if record is None:
                         stats["skipped"] += 1
                         with _lock:
                             pbar.update(1)
                         continue
 
-                    event_summary_parts: List[str] = []
-                    for val in (
-                        sponsor.contact_name,
-                        sponsor.contact_landline,
-                        sponsor.contact_mobile,
-                        sponsor.contact_email,
-                        sponsor.contact_postal_address,
-                        sponsor.contact_postal_code,
-                        sponsor.registration_number,
-                        first_public_info_date,
-                        drug_name,
-                        professional_title,
-                    ):
-                        s = (val or "").strip()
-                        if s:
-                            event_summary_parts.append(s)
-                    event_summary = " | ".join(event_summary_parts)
-
-                    event_date_val = str(first_public_info_date) if first_public_info_date is not None else None
-
-                    repo.upsert(
-                        name=institution_name,
-                        third_party_id=str(sponsor.registration_number),
-                        source="cde_trial_sponsor",
-                        category=classify_name(institution_name),
-                        event_date=event_date_val,
-                        event_summary=event_summary,
-                    )
-                    stats["inserted"] += 1
+                    pending.append(record)
+                    if len(pending) >= batch_size:
+                        CdeTrialCompanyWorker._flush_upsert_batch(repo, pending, stats, cfg)
                     with _lock:
                         pbar.update(1)
+                CdeTrialCompanyWorker._flush_upsert_batch(repo, pending, stats, cfg)
                 with _lock:
                     pbar.close()
             logger.info(

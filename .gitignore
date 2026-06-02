@@ -137,3 +137,4 @@ data/
 spiders/cde/data/
 spiders/ctr/data/
 logs/
+tests/company/download/

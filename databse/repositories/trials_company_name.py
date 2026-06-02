@@ -1,14 +1,21 @@
 """trials_company_name -- Repository
 
-企业名称汇总表按 (name, third_party_id, source) upsert
+企业名称汇总表按 (third_party_id, source) 判断存在；``is_manual=0`` 时更新名称与事件字段，否则插入。
 """
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Dict, List, Optional
+
+from sqlalchemy.exc import IntegrityError
 
 from databse.models import TrialCompanyName
 from databse.repositories.base import BaseRepository
+from databse.utils import retry_on_database_lock
+
+# 多线程 worker 共写同一 SQLite 文件时串行化 commit，减轻 database is locked / 并发 INSERT 竞态
+_BATCH_COMMIT_LOCK = threading.RLock()
 
 
 class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
@@ -16,13 +23,33 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
 
     model = TrialCompanyName
 
+    def get_or_none_by_source_key(
+        self,
+        third_party_id: str,
+        source: str,
+    ) -> Optional[TrialCompanyName]:
+        """按 (third_party_id, source) 查询记录.
+
+        Args:
+            third_party_id: 第三方数据源 ID
+            source: 来源标识
+
+        Returns:
+            匹配的模型实例，或 None
+        """
+        tpid = (third_party_id or "").strip()
+        src = (source or "").strip()
+        if not tpid or not src:
+            return None
+        return self.get_or_none(third_party_id=tpid, source=src)
+
     def get_or_none_by_key(
         self,
         name: str,
         third_party_id: str,
         source: str,
     ) -> Optional[TrialCompanyName]:
-        """按业务唯一键查询记录.
+        """按 (name, third_party_id, source) 查询记录（历史兼容，写入请用 ``get_or_none_by_source_key``）.
 
         Args:
             name: 企业名称
@@ -301,6 +328,86 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         self.session.commit()
         return True
 
+    def _apply_auto_fields(
+        self,
+        row: TrialCompanyName,
+        *,
+        name: str,
+        category: Optional[str],
+        event_date: Optional[str],
+        event_summary: Optional[str],
+        is_manual: int,
+    ) -> None:
+        """将爬虫写入字段应用到已有行（``is_manual=0`` 时由 upsert 调用）。"""
+        setattr(row, "name", name)
+        setattr(row, "clean_name", name)
+        setattr(row, "category", category)
+        setattr(row, "event_date", event_date)
+        setattr(row, "event_summary", event_summary)
+        setattr(row, "is_manual", is_manual)
+
+    @staticmethod
+    def _dedupe_records_by_source_key(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """按 (third_party_id, source) 去重，同键保留列表中最后一条。"""
+        by_key: Dict[tuple[str, str], Dict[str, Any]] = {}
+        for rec in records:
+            tpid = (rec.get("third_party_id") or "").strip()
+            src = (rec.get("source") or "").strip()
+            if not tpid or not src:
+                continue
+            by_key[(tpid, src)] = rec
+        return list(by_key.values())
+
+    def _upsert_record_in_session(
+        self,
+        rec: Dict[str, Any],
+        *,
+        is_manual: int,
+    ) -> bool:
+        """在当前 session 内 upsert 单条（不 commit）。返回是否计入成功条数。"""
+        n = (rec.get("name") or "").strip()
+        tpid = (rec.get("third_party_id") or "").strip()
+        src = (rec.get("source") or "").strip()
+        if not n or not tpid or not src:
+            return False
+
+        existing = self.get_or_none_by_source_key(tpid, src)
+        if existing:
+            if int(getattr(existing, "is_manual") or 0):
+                return True
+            self._apply_auto_fields(
+                existing,
+                name=n,
+                category=rec.get("category"),
+                event_date=rec.get("event_date"),
+                event_summary=rec.get("event_summary"),
+                is_manual=is_manual,
+            )
+            return True
+
+        self.session.add(
+            self.model(
+                name=n,
+                clean_name=n,
+                third_party_id=tpid,
+                category=rec.get("category"),
+                event_date=rec.get("event_date"),
+                event_summary=rec.get("event_summary"),
+                source=src,
+                is_manual=is_manual,
+            )
+        )
+        return True
+
+    def _commit_with_retry(self, desc: str) -> None:
+        """带锁与 database locked 重试的 commit。"""
+        with _BATCH_COMMIT_LOCK:
+
+            def _do_commit() -> None:
+                self.session.commit()
+
+            retry_on_database_lock(_do_commit, desc=desc)
+
     def upsert(
         self,
         name: str,
@@ -312,10 +419,11 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         event_summary: Optional[str] = None,
         is_manual: int = 0,
     ) -> bool:
-        """按 (name, third_party_id, source) upsert 企业名称.
+        """按 (third_party_id, source) upsert 企业名称.
 
-        存在且 is_manual=1 则跳过，不覆盖手动数据。
-        存在时更新 event 相关字段，否则新增。
+        - 已存在且 ``is_manual=1``：跳过，不覆盖
+        - 已存在且 ``is_manual=0``：更新 name、clean_name、category、event_date、event_summary
+        - 不存在：插入新行（clean_name 初始等于 name）
 
         Args:
             name: 企业名称
@@ -327,41 +435,35 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             is_manual: 是否手动录入
 
         Returns:
-            True 表示 upsert 成功
+            True 表示 upsert 成功，False 表示 name/source/third_party_id 无效
         """
         n = (name or "").strip()
         tpid = (third_party_id or "").strip()
         src = (source or "").strip()
-        if not n or not src:
+        if not n or not tpid or not src:
             return False
 
-        existing = self.get_or_none(name=n, third_party_id=tpid, source=src)
+        rec = {
+            "name": n,
+            "third_party_id": tpid,
+            "source": src,
+            "category": category,
+            "event_date": event_date,
+            "event_summary": event_summary,
+        }
 
-        if existing:
-            if int(getattr(existing, "is_manual") or 0):
-                return True
-            if category is not None:
-                setattr(existing, "category", category)
-            if event_date is not None:
-                setattr(existing, "event_date", event_date)
-            if event_summary is not None:
-                setattr(existing, "event_summary", event_summary)
-            setattr(existing, "is_manual", is_manual)
-            self.session.commit()
-        else:
-            self.session.add(
-                self.model(
-                    name=n,
-                    clean_name=n,
-                    third_party_id=tpid,
-                    category=category,
-                    event_date=event_date,
-                    event_summary=event_summary,
-                    source=src,
-                    is_manual=is_manual,
-                )
-            )
-            self.session.commit()
+        def _write() -> None:
+            if not self._upsert_record_in_session(rec, is_manual=is_manual):
+                return
+            self._commit_with_retry("trials_company_name.upsert")
+
+        try:
+            with _BATCH_COMMIT_LOCK:
+                retry_on_database_lock(_write, desc="trials_company_name.upsert")
+        except IntegrityError:
+            self.session.rollback()
+            with _BATCH_COMMIT_LOCK:
+                retry_on_database_lock(_write, desc="trials_company_name.upsert-retry")
         return True
 
     def batch_upsert(
@@ -369,60 +471,107 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         records: List[Dict[str, Any]],
         *,
         is_manual: int = 0,
+        max_retries: int = 5,
+        retry_delay: float = 0.3,
     ) -> int:
         """批量 upsert 企业名称，所有记录在单个事务中提交.
 
-        按 (name, third_party_id, source) 逐条判断：
-        - 存在且 is_manual=1 则跳过
-        - 存在则更新 event 字段
+        按 (third_party_id, source) 去重后逐条判断：
+        - 存在且 is_manual=1 则跳过（仍计入返回条数）
+        - 存在且 is_manual=0 则更新 name、clean_name、category、event_date、event_summary
         - 不存在则新增
-        循环结束后统一 commit 一次。
+        commit 使用进程内写锁 + database locked 重试；遇唯一约束冲突时 rollback 后逐条重试。
 
         Args:
             records: 记录字典列表，每项含 name/third_party_id/source/category/event_date/event_summary
             is_manual: 是否手动录入
+            max_retries: database locked 时最大重试次数
+            retry_delay: 重试间隔（秒）
 
         Returns:
             成功 upsert 的记录数
         """
         if not records:
             return 0
-        count = 0
-        for rec in records:
-            n = (rec.get("name") or "").strip()
-            tpid = (rec.get("third_party_id") or "").strip()
-            src = (rec.get("source") or "").strip()
-            if not n or not src:
-                continue
 
-            existing = self.get_or_none(name=n, third_party_id=tpid, source=src)
-            if existing:
-                if int(getattr(existing, "is_manual") or 0):
-                    count += 1
-                    continue
-                category = rec.get("category")
-                if category is not None:
-                    setattr(existing, "category", category)
-                event_date = rec.get("event_date")
-                if event_date is not None:
-                    setattr(existing, "event_date", event_date)
-                event_summary = rec.get("event_summary")
-                if event_summary is not None:
-                    setattr(existing, "event_summary", event_summary)
-                setattr(existing, "is_manual", is_manual)
-            else:
-                self.session.add(
-                    self.model(
-                        name=n,
-                        clean_name=n,
-                        third_party_id=tpid,
-                        category=rec.get("category"),
-                        event_date=rec.get("event_date"),
-                        event_summary=rec.get("event_summary"),
-                        source=src,
-                        is_manual=is_manual,
-                    )
+        deduped = self._dedupe_records_by_source_key(records)
+        if not deduped:
+            return 0
+
+        count = self._batch_upsert_try_commit(
+            deduped,
+            is_manual=is_manual,
+            max_retries=max_retries,
+            retry_delay=retry_delay,
+        )
+        return count
+
+    def _batch_upsert_try_commit(
+        self,
+        deduped: List[Dict[str, Any]],
+        *,
+        is_manual: int,
+        max_retries: int,
+        retry_delay: float,
+    ) -> int:
+        """尝试批量写入；失败时 rollback 后逐条写入。"""
+
+        def _batch_write() -> int:
+            n_ok = 0
+            for rec in deduped:
+                if self._upsert_record_in_session(rec, is_manual=is_manual):
+                    n_ok += 1
+            self._commit_with_retry("trials_company_name.batch_upsert")
+            return n_ok
+
+        written: List[int] = [0]
+
+        def _batch_with_count() -> None:
+            written[0] = _batch_write()
+
+        try:
+            with _BATCH_COMMIT_LOCK:
+                retry_on_database_lock(
+                    _batch_with_count,
+                    desc="trials_company_name.batch_upsert",
+                    max_retries=max_retries,
+                    retry_delay=retry_delay,
                 )
-            count += 1
-        self.session.commit()
+            return written[0]
+        except IntegrityError:
+            self.session.rollback()
+            with _BATCH_COMMIT_LOCK:
+                return self._batch_upsert_one_by_one(
+                    deduped,
+                    is_manual=is_manual,
+                    max_retries=max_retries,
+                    retry_delay=retry_delay,
+                )
+
+    def _batch_upsert_one_by_one(
+        self,
+        deduped: List[Dict[str, Any]],
+        *,
+        is_manual: int,
+        max_retries: int,
+        retry_delay: float,
+    ) -> int:
+        """逐条 upsert 并各自 commit（用于批量提交唯一约束冲突后的回退）。"""
+        count = 0
+        for rec in deduped:
+
+            def _one() -> None:
+                if not self._upsert_record_in_session(rec, is_manual=is_manual):
+                    return
+                self._commit_with_retry("trials_company_name.batch_upsert-fallback")
+
+            with _BATCH_COMMIT_LOCK:
+                retry_on_database_lock(
+                    _one,
+                    desc="trials_company_name.batch_upsert-fallback",
+                    max_retries=max_retries,
+                    retry_delay=retry_delay,
+                )
+            if (rec.get("name") or "").strip() and (rec.get("third_party_id") or "").strip():
+                count += 1
         return count

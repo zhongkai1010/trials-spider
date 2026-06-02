@@ -11,8 +11,11 @@
 
 统计口径:
     - inserted: NMPA 匹配成功并已回写
-    - skipped:  无 clean_name / NMPA 无数据 / 回写未生效
+    - skipped:  无 clean_name / clean_name 汉字不足 4 个 / NMPA 无数据 / 回写未生效
     - error:    DB 或浏览器/NMPA 步骤异常
+
+仅对 ``clean_name`` 含至少 4 个汉字（CJK ``\\u4e00-\\u9fff``）的记录发起 NMPA 查询；
+不足 4 字者与空名一样置 ``match_status=1`` 并计入 skipped。
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ from databse.utils import load_database_config
 from utils.cn_match import (
     NmpaDatasearchBrowser,
     apply_nmpa_company_match_result,
+    clean_name_meets_cn_match_threshold,
     close_nmpa_datasearch_session,
     open_nmpa_datasearch_session,
 )
@@ -230,7 +234,7 @@ class CnMatchWorker(BaseWorker):
                 )
             # endregion
 
-            # region 3. 过滤空 clean_name / 非目标 category，收集待 NMPA 匹配行
+            # region 3. 过滤空/汉字不足 clean_name，收集待 NMPA 匹配行
             nmpa_rows: list[Dict[str, Any]] = []
             for row in chunk:
                 category = str(row.get("category") or "").strip()
@@ -238,11 +242,11 @@ class CnMatchWorker(BaseWorker):
                     continue
                 clean_name = str(row.get("clean_name") or "").strip()
                 record_id = int(row.get("id") or 0)
-                if not clean_name:
+                if not clean_name or not clean_name_meets_cn_match_threshold(clean_name):
                     db_result = CnMatchWorker._finish_cn_match_row(
                         cfg,
                         record_id=record_id,
-                        clean_name="",
+                        clean_name=clean_name,
                         matched_f0=None,
                         logger=logger,
                         thread_id=thread_id,

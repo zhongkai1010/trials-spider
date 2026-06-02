@@ -172,13 +172,16 @@ class NormalizeNameWorker(BaseWorker):
 
         try:
             new_clean_name = NormalizeNameWorker._normalize_name(old_clean_name)
-            # 无变更则跳过，避免产生无意义的脏数据
-            if new_clean_name == old_clean_name:
+            new_category = classify_name(new_clean_name)
+            old_category = str(getattr(row, "category") or "")
+
+            # clean_name 与 category 均未变则跳过；category 规则变更后需能仅靠重跑刷新分类
+            if new_clean_name == old_clean_name and new_category == old_category:
                 return "skipped"
 
             # 直接改 session 内实体，等区间结束后统一 commit
             setattr(row, "clean_name", new_clean_name)
-            setattr(row, "category", classify_name(new_clean_name))
+            setattr(row, "category", new_category)
             return "inserted"
         except Exception as exc:
             logger.error(
@@ -235,7 +238,9 @@ class NormalizeNameWorker(BaseWorker):
                 entities = repo.fetch_non_manual_entities_range(start_idx, total)
 
                 for row in entities:
+                    # 1. 规范化名称
                     outcome = NormalizeNameWorker._normalize_one_entity(row, logger)
+                    # 2. 分类名称
                     stats[outcome] += 1
                     with _lock:
                         pbar.update(1)

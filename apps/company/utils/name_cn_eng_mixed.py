@@ -12,7 +12,15 @@ from __future__ import annotations
 
 import re
 
-# 阿拉伯数字 → 中文数字单字符（0 使用「〇」，与 ethic 侧一致）
+_HAS_CHINESE_RE = re.compile(r"[\u4e00-\u9fff]")
+_HAS_ENGLISH_RE = re.compile(r"[a-zA-Z]")
+_HAS_WHITESPACE_RE = re.compile(r"\s")
+_HAS_DIGIT_RE = re.compile(r"\d")
+_FIRST_LATIN_LETTER_RE = re.compile(r"[a-zA-Z]")
+_FIRST_CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+_LEADING_NUMBERED_LIST_RE = re.compile(r"^\d+(.+?)\d")
+
+# 阿拉伯数字 → 中文数字单字符（0 使用「〇」，与项目其它模块一致）
 _DIGIT_TO_CN: dict[str, str] = {
     "0": "〇",
     "1": "一",
@@ -39,16 +47,184 @@ def rule_strip_whitespace(text: str) -> str:
     return text.strip()
 
 
-def rule_normalize_digits_to_chinese(text: str) -> str:
-    """规则：将阿拉伯数字逐位转换为中文数字.
+def _first_latin_letter_index(text: str) -> int | None:
+    """返回文本中首个拉丁字母的下标；无字母时返回 None。"""
+    match = _FIRST_LATIN_LETTER_RE.search(text)
+    if match is None:
+        return None
+    return match.start()
 
-    满足以下任一条件时，对连续数字段内每一位做替换（0→〇，1→一，…，9→九）：
 
-    1. 连续段长度 ≥ 2（如 ``81`` → ``八一``，``307`` → ``三〇七``）
-    2. 全文中仅出现 1 个阿拉伯数字、无其他数字（如 ``4 广东省人民医院`` → ``四 广东省人民医院``，
-       单独 ``1`` → ``一``）
+def _first_cjk_char_index(text: str) -> int | None:
+    """返回文本中首个 CJK 统一汉字的下标；无汉字时返回 None。"""
+    match = _FIRST_CJK_CHAR_RE.search(text)
+    if match is None:
+        return None
+    return match.start()
 
-    不满足上述条件的多段单数字（如 ``1a2`` 中的两个 ``1`` 与 ``2``）保持阿拉伯数字不变。
+
+def rule_take_prefix_through_last_chinese_when_mixed(text: str) -> str:
+    """规则：中英混排且以中文开头时，取首个拉丁字母之前的片段。
+
+    仅当文本同时含 CJK 汉字与拉丁字母，且首字符为汉字时生效：
+    在**第一个英文字母**出现之前截断（保留该位置前的中文及符号），
+    丢弃其后英文段及再出现的中文（如 ``ab公司(瑞典`` 等）。
+
+    纯中文、纯英文、以英文/数字/符号开头等情形不处理。
+
+    Args:
+        text: 当前名称文本
+
+    Returns:
+        截断并去除尾部空白后的文本；不满足条件时原样返回
+
+    Example:
+        - ``"奥克特珐玛ab公司(瑞典"`` -> ``"奥克特珐玛"``
+        - ``"北京协和医院 Beijing"`` -> ``"北京协和医院"``
+        - ``"赛诺菲winthrop公司"`` -> ``"赛诺菲"``
+        - ``"Pfizer 北京"`` -> ``"Pfizer 北京"``（首字符非中文，不变）
+    """
+    if not text:
+        return ""
+
+    if _HAS_CHINESE_RE.search(text) is None or _HAS_ENGLISH_RE.search(text) is None:
+        return text
+
+    first_char = text[0]
+    if not ("\u4e00" <= first_char <= "\u9fff"):
+        return text
+
+    first_latin_index = _first_latin_letter_index(text)
+    if first_latin_index is None:
+        return text
+
+    result = text[:first_latin_index].rstrip()
+    return result
+
+
+def rule_take_prefix_through_last_letter_when_mixed(text: str) -> str:
+    """规则：中英混排且以拉丁字母开头时，取首个汉字之前的片段。
+
+    仅当文本同时含 CJK 汉字与拉丁字母，且首字符为拉丁字母时生效：
+    在**第一个汉字**出现之前截断（保留英文段及其后的括号、空格等符号），
+    丢弃其后中文段及再出现的英文。
+
+    纯中文、纯英文、以汉字/数字/符号开头等情形不处理。
+
+    Args:
+        text: 当前名称文本
+
+    Returns:
+        截断后的文本；不满足条件时原样返回
+
+    Example:
+        - ``"ferring gmbh(粉剂) wulfing pharma gmbh"`` -> ``"ferring gmbh("``
+        - ``"Pfizer 北京协和医院"`` -> ``"Pfizer "``
+        - ``"patheon inc (负责片剂生产及hdpe"`` -> ``"patheon inc ("``
+        - ``"北京协和医院 Beijing"`` -> ``"北京协和医院 Beijing"``（首字符非字母，不变）
+    """
+    if not text:
+        return ""
+
+    if _HAS_CHINESE_RE.search(text) is None or _HAS_ENGLISH_RE.search(text) is None:
+        return text
+
+    first_char = text[0]
+    if not ("a" <= first_char <= "z" or "A" <= first_char <= "Z"):
+        return text
+
+    first_cjk_index = _first_cjk_char_index(text)
+    if first_cjk_index is None:
+        return text
+
+    result = text[:first_cjk_index]
+    return result
+
+
+def rule_pick_space_segment_with_company_or_join(text: str) -> str:
+    """规则：含汉字与空白时，按空格拆段，优先取含「公司」的片段，否则全部拼接。
+
+    仅当文本同时含 CJK 汉字与空白字符时生效：
+
+    1. 按空白拆成片段（连续空白视为一个分隔符）
+    2. 按顺序遍历，若某片段含「公司」则返回该片段（取首个匹配）
+    3. 若均不含「公司」，将所有片段直接拼接（不加空格）
+
+    无汉字、无空白时原样返回。
+
+    Args:
+        text: 当前名称文本
+
+    Returns:
+        选取或拼接后的文本
+
+    Example:
+        - ``"东莞宏远逸士生物技术药业有限公司 加拿大yes生物技术研究有限公司"``
+          -> ``"东莞宏远逸士生物技术药业有限公司"``
+        - ``"法 国 r p 谢 雷 制 药 厂"`` -> ``"法国r p谢雷制药厂"``（无「公司」，拼接）
+        - ``"北京协和医院"`` -> ``"北京协和医院"``（无空白，不变）
+    """
+    if not text:
+        return ""
+
+    if _HAS_CHINESE_RE.search(text) is None:
+        return text
+    if _HAS_WHITESPACE_RE.search(text) is None:
+        return text
+
+    parts = text.split()
+    if not parts:
+        return text
+
+    for part in parts:
+        if "公司" in part:
+            return part
+
+    result = "".join(parts)
+    return result
+
+
+def rule_take_first_segment_between_leading_digits(text: str) -> str:
+    """规则：首部为数字编号列表时，取第一个数字与第二个数字之间的片段。
+
+    仅当文本同时含 CJK 汉字与阿拉伯数字，且以数字开头、并在其后再次出现数字时生效：
+    形如 ``1中国科学技术大学2安徽医科大学3…``，取 ``1`` 与 ``2`` 之间的
+    ``中国科学技术大学``（首个被数字夹住的片段）。
+
+    不以数字开头、仅有一段数字、或夹住片段中无汉字时原样返回。
+
+    Args:
+        text: 当前名称文本
+
+    Returns:
+        截取后的文本
+
+    Example:
+        - ``"1中国科学技术大学2安徽医科大学3安徽省计划生育科学技术研究所"``
+          -> ``"中国科学技术大学"``
+        - ``"中国科学技术大学"`` -> ``"中国科学技术大学"``（非编号列表，不变）
+    """
+    if not text:
+        return ""
+
+    if _HAS_CHINESE_RE.search(text) is None or _HAS_DIGIT_RE.search(text) is None:
+        return text
+
+    match = _LEADING_NUMBERED_LIST_RE.match(text)
+    if match is None:
+        return text
+
+    segment = match.group(1)
+    if _HAS_CHINESE_RE.search(segment) is None:
+        return text
+
+    return segment
+
+
+def rule_convert_digits_to_upper_chinese_when_no_hao(text: str) -> str:
+    """规则：含汉字与数字且全文不含「号」时，将阿拉伯数字逐位转为中文数字。
+
+    0→〇，1→一，…，9→九。文本中含「号」字（如「门牌号」「第5号」）时不处理。
 
     Args:
         text: 当前名称文本
@@ -57,207 +233,119 @@ def rule_normalize_digits_to_chinese(text: str) -> str:
         转换后的文本
 
     Example:
-        - ``"中国人民解放军第81医院"`` -> ``"中国人民解放军第八一医院"``
-        - ``"中国人民解放军第307医院"`` -> ``"中国人民解放军第三〇七医院"``
         - ``"4 广东省人民医院"`` -> ``"四 广东省人民医院"``
-        - ``"1"`` -> ``"一"``
-        - ``"1a2"`` -> ``"1a2"``（全文 2 个数字且不相邻，不转换）
+        - ``"江苏707天然制药有限公司"`` -> ``"江苏七〇七天然制药有限公司"``
+        - ``"门牌号12"`` -> 不变（含「号」）
     """
     if not text:
         return ""
 
-    digit_count = sum(1 for ch in text if ch.isdigit())
-    chars = list(text)
-    i = 0
-    while i < len(chars):
-        if not chars[i].isdigit():
-            i += 1
-            continue
-        j = i
-        while j < len(chars) and chars[j].isdigit():
-            j += 1
-        run_len = j - i
-        if run_len >= 2 or digit_count == 1:
-            for k in range(i, j):
-                chars[k] = _DIGIT_TO_CN.get(chars[k], chars[k])
-        i = j
-    return "".join(chars)
-
-
-def rule_remove_english_when_mixed(text: str) -> str:
-    """规则：中英混排时去掉英文字母，并删除全部空白.
-
-    仅当文本同时含 CJK 汉字与拉丁字母（a-zA-Z）时生效：
-    1. 将每个英文字母替换为空格
-    2. 删除首尾及中间所有空白（含因替换产生的空格）
-
-    纯中文、纯英文、仅数字等情形不处理。
-
-    Args:
-        text: 当前名称文本
-
-    Returns:
-        处理后的文本
-
-    Example:
-        - ``"北京协和医院 Beijing"`` -> ``"北京协和医院"``
-        - ``"Pfizer 北京"`` -> ``"北京"``
-        - ``"北京协和医院"`` -> ``"北京协和医院"``（无英文，不变）
-        - ``"Pfizer Inc."`` -> ``"Pfizer Inc."``（无中文，不变）
-    """
-    if not text:
-        return ""
-
-    has_chinese = bool(re.search(r"[\u4e00-\u9fff]", text))
-    has_english = bool(re.search(r"[a-zA-Z]", text))
-    if not (has_chinese and has_english):
+    if _HAS_CHINESE_RE.search(text) is None or _HAS_DIGIT_RE.search(text) is None:
+        return text
+    if "号" in text:
         return text
 
-    result = re.sub(r"[a-zA-Z]", " ", text)
-    result = re.sub(r"\s+", "", result)
+    result_chars: list[str] = []
+    for ch in text:
+        if ch.isdigit():
+            result_chars.append(_DIGIT_TO_CN.get(ch, ch))
+        else:
+            result_chars.append(ch)
+    result = "".join(result_chars)
     return result
 
 
-def rule_replace_lenticular_close_and_question_to_space(text: str) -> str:
-    """规则：全角右方头括号与问号替换.
+def rule_take_longest_segment_by_ideographic_period(text: str) -> str:
+    """规则：含中文句号 ``。`` 时，按 ``。`` 拆段并取字符数最长的一段。
 
-    - ``〕`` → 半角右括号 ``)``
-    - ``?`` → 空格
-
-    Args:
-        text: 当前名称文本
-
-    Returns:
-        替换后的文本
-
-    Example:
-        - ``"某某公司（分公司〕"`` -> ``"某某公司（分公司)"``
-        - ``"某某公司?北京"`` -> ``"某某公司 北京"``
-    """
-    if not text:
-        return ""
-    result = text.replace("〕", ")")
-    result = result.replace("?", " ")
-    return result
-
-
-def rule_remove_all_whitespace(text: str) -> str:
-    """规则：删除文本中全部空白（首尾及中间）.
+    按 ``。`` 拆分后去除各段首尾空白，忽略空段；若有效段不足 2 段则原样返回。
+    多段等长时取最先出现的最长段。
 
     Args:
         text: 当前名称文本
 
     Returns:
-        去除全部空白后的文本
+        最长片段；不满足条件时原样返回
 
     Example:
-        - ``" 北京 协和 医院 "`` -> ``"北京协和医院"``
-        - ``"某某公司 北京"`` -> ``"某某公司北京"``
+        - ``"短名。北京协和医院药物临床试验机构"`` -> ``"北京协和医院药物临床试验机构"``
+        - ``"成都迈科康生物科技有限公司。上海迈科康生物科技有限公司"``
+          -> ``"成都迈科康生物科技有限公司"``（等长时取第一段）
+        - ``"北京协和医院"`` -> 不变（无 ``。``）
     """
     if not text:
         return ""
-    return re.sub(r"\s+", "", text)
-
-
-def rule_pick_segment_with_company(text: str) -> str:
-    """规则：按 ``;``、``,`` 或 ``:`` 拆分后选取含「公司」的片段，否则取第一段.
-
-    1. 使用 ``;``、``,``、``:`` 将文本拆成片段数组
-    2. 遍历片段，若某段含「公司」则取该段（取首个匹配）
-    3. 若均不含「公司」，则取第一个非空片段
-    4. 无上述分隔符时原样返回
-
-    Args:
-        text: 当前名称文本
-
-    Returns:
-        选取后的单段文本
-
-    Example:
-        - ``"Pfizer,北京某某公司"`` -> ``"北京某某公司"``
-        - ``"申办方:北京某某公司"`` -> ``"北京某某公司"``
-        - ``"北京协和;上海复旦"`` -> ``"北京协和"``（均无「公司」，取第一段）
-        - ``"北京协和医院"`` -> ``"北京协和医院"``（无分隔符，不变）
-    """
-    if not text:
-        return ""
-    if ";" not in text and "," not in text and ":" not in text:
+    if "。" not in text:
         return text
 
-    parts = [part.strip() for part in re.split(r"[;,:]", text) if part.strip()]
-    if not parts:
-        return text.strip()
-
-    for part in parts:
-        if "公司" in part:
-            return part
-    return parts[0]
-
-
-def rule_take_first_company(text: str) -> str:
-    """规则：多个企业名称连写时，按分隔符截取第一家.
-
-    1. 按空白及 ``;``、``,``、``:``、``。``、``、`` 等分隔符拆成片段
-    2. 若存在 2 段及以上且其中至少 2 段含「公司」，取第一段
-    3. 无上述分隔符时不处理
-
-    适用于 normalize 后 ``、`` 已变为空格、或仍保留顿号的并列企业名称。
-
-    Args:
-        text: 当前名称文本
-
-    Returns:
-        截取后的文本；单个企业或无分隔符时原样返回
-
-    Example:
-        - ``"成都百利多特生物药业有限责任公司 四川百利药业有限责任公司"``
-          -> ``"成都百利多特生物药业有限责任公司"``
-        - ``"中国北京同仁堂(集团)有限责任公司北京中药二厂、吉林亚泰(集团)股份有限公司药物研发中心"``
-          -> ``"中国北京同仁堂(集团)有限责任公司北京中药二厂"``
-        - ``"成都迈科康生物科技有限公司;上海迈科康生物科技有限公司"``
-          -> ``"成都迈科康生物科技有限公司"``
-        - ``"北京某某公司(分公司)"`` -> ``"北京某某公司(分公司)"``（无分隔符，不变）
-        - ``"北京协和医院"`` -> ``"北京协和医院"``（无「公司」，不变）
-    """
-    if not text or "公司" not in text:
-        return text
-
-    parts = [part.strip() for part in re.split(r"[\s;,:：。、]+", text) if part.strip()]
+    parts = [part.strip() for part in text.split("。") if part.strip()]
     if len(parts) < 2:
         return text
 
-    company_part_count = sum(1 for part in parts if "公司" in part)
-    if company_part_count < 2:
-        return text
-
-    return parts[0]
+    result = max(parts, key=len)
+    return result
 
 
-def rule_strip_outer_parentheses(text: str) -> str:
-    """规则：去除首尾半角圆括号 ``()``.
+_COMPANY_MARKER = "公司"
 
-    从字符串两端反复剥除 ``(``、``)``，直至首尾不再出现上述字符。
+
+def rule_take_prefix_through_first_company(text: str) -> str:
+    """规则：文本含「公司」时，截取至第一个「公司」（含）为止。
+
+    丢弃第一个「公司」之后的全部内容（常用于多家机构连写、括号说明等）。
 
     Args:
         text: 当前名称文本
 
     Returns:
-        去除首尾括号后的文本
+        截取后的文本；无「公司」时原样返回
 
     Example:
-        - ``"(北京某某公司)"`` -> ``"北京某某公司"``
-        - ``"((北京某某公司))"`` -> ``"北京某某公司"``
-        - ``"(北京(分)公司)"`` -> ``"北京(分)公司"``（仅去最外层）
-        - ``"北京某某公司"`` -> ``"北京某某公司"``（无括号，不变）
+        - ``"苏州盛迪亚生物医药有限公司(小分子 江苏恒瑞医药股份有限公司"``
+          -> ``"苏州盛迪亚生物医药有限公司"``
+        - ``"北京某某公司全资子公司"`` -> ``"北京某某公司"``
+        - ``"Pfizer Inc"`` -> 不变（无「公司」）
     """
     if not text:
         return ""
-    return text.strip("()")
+    if _COMPANY_MARKER not in text:
+        return text
+
+    end_index = text.find(_COMPANY_MARKER) + len(_COMPANY_MARKER)
+    result = text[:end_index]
+    return result
 
 
-# ---------------------------------------------------------------------------
-# 后续在此文件追加 rule_* 函数，并在 clean_cn_eng_mixed_name 中按序调用
-# ---------------------------------------------------------------------------
+_LLC_MARKER = "llc"
+
+
+def rule_take_prefix_before_llc(text: str) -> str:
+    """规则：文本含 ``llc``（不区分大小写）时，取首个 ``llc`` 之前的片段。
+
+    不含 ``llc`` 时原样返回；截取后去除尾部空白。
+
+    Args:
+        text: 当前名称文本
+
+    Returns:
+        截取后的文本
+
+    Example:
+        - ``"msd international gmbh (puerto rico branch) llc(singapore)"``
+          -> ``"msd international gmbh (puerto rico branch)"``
+        - ``"MSD International GmbH LLC"`` -> ``"MSD International GmbH"``
+        - ``"Pfizer Inc"`` -> 不变（无 ``llc``）
+    """
+    if not text:
+        return ""
+
+    lower_text = text.lower()
+    llc_index = lower_text.find(_LLC_MARKER)
+    if llc_index < 0:
+        return text
+
+    result = text[:llc_index].rstrip()
+    return result
 
 
 def clean_cn_eng_mixed_name(text: str | None) -> str:
@@ -283,28 +371,29 @@ def clean_cn_eng_mixed_name(text: str | None) -> str:
     # 规则 1：去除首尾空白
     result = rule_strip_whitespace(result)
 
-    # 规则 2：连续 2 位及以上数字、或全文仅 1 个数字 → 逐位转中文数字
-    result = rule_normalize_digits_to_chinese(result)
+    # 规则 2：中英混排且以中文开头 → 取首个英文字母之前
+    result = rule_take_prefix_through_last_chinese_when_mixed(result)
 
-    # 规则 3：同时含中文与英文 → 英文替为空格后去掉全部空白
-    result = rule_remove_english_when_mixed(result)
+    # 规则 3：中英混排且以字母开头 → 取首个汉字之前
+    result = rule_take_prefix_through_last_letter_when_mixed(result)
 
-    # 规则 4：〕 → )，? → 空格
-    result = rule_replace_lenticular_close_and_question_to_space(result)
+    # 规则 4：含中文与空格 → 按空格拆段，有「公司」取该段，否则全部拼接
+    result = rule_pick_space_segment_with_company_or_join(result)
 
-    # 规则 5：按 ; 或 , 或 : 拆分，优先取含「公司」的片段，否则取第一段
-    result = rule_pick_segment_with_company(result)
+    # 规则 5：数字编号列表（1…2…）→ 取第一个数字与第二个数字之间的片段
+    result = rule_take_first_segment_between_leading_digits(result)
 
-    # 规则 6：多个企业连写（空格/顿号等分隔）时，取第一家
-    result = rule_take_first_company(result)
+    # 规则 6：含中文与数字且不含「号」→ 阿拉伯数字逐位转中文数字（一、二…）
+    result = rule_convert_digits_to_upper_chinese_when_no_hao(result)
 
-    # 规则 7：去除首尾半角圆括号 ()
-    result = rule_strip_outer_parentheses(result)
+    # 规则 7：含 ``。`` → 按句号拆段，取字符数最长的一段
+    result = rule_take_longest_segment_by_ideographic_period(result)
 
-    # endregion
+    # 规则 8：含「公司」→ 截取至第一个「公司」（含）
+    result = rule_take_prefix_through_first_company(result)
 
-    # region 3. 收尾：去掉全部空白（首尾及中间）
-    result = rule_remove_all_whitespace(result)
+    # 规则 9：含 llc（不区分大小写）→ 取首个 llc 之前
+    result = rule_take_prefix_before_llc(result)
     # endregion
 
     return result

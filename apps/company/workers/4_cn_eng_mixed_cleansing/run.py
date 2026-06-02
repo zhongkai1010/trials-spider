@@ -127,13 +127,15 @@ class CnEngMixedCleansingWorker(BaseWorker):
 
         try:
             new_clean_name = clean_cn_eng_mixed_name(old_clean_name)
-            # 无变更则跳过，避免产生无意义的脏数据
-            if new_clean_name == old_clean_name:
+            new_category = classify_name(new_clean_name)
+            old_category = str(getattr(row, "category") or "")
+
+            if new_clean_name == old_clean_name and new_category == old_category:
                 return "skipped"
 
             # 直接改 session 内实体，等区间结束后统一 commit
             setattr(row, "clean_name", new_clean_name)
-            setattr(row, "category", classify_name(new_clean_name))
+            setattr(row, "category", new_category)
             return "inserted"
         except Exception as exc:
             logger.error(

@@ -312,7 +312,9 @@ def is_cn_and_parens_only(text: str) -> bool:
 
 
 _CN_PURE_RE = re.compile(r"^[\u4e00-\u9fff]+$")
-_ENG_PURE_RE = re.compile(r"^[a-zA-Z]+$")
+_ENG_PURE_RE = re.compile(r"^[a-zA-Z\s.]+$")
+_HAS_CHINESE_RE = re.compile(r"[\u4e00-\u9fff]")
+_HAS_ENGLISH_RE = re.compile(r"[a-zA-Z]")
 
 
 def _is_cn_pure_text(text: str) -> bool:
@@ -331,18 +333,20 @@ def _is_cn_pure_text(text: str) -> bool:
 
 
 def _is_eng_pure_text(text: str) -> bool:
-    """判断文本是否仅由拉丁字母组成（不含空白、符号、数字等）。
+    """判断文本是否仅由拉丁字母、空白与英文句点组成（不含其他符号、数字等）。
 
     Args:
         text: 待判断的名称字符串
 
     Returns:
-        去首尾空白后全部为字母时返回 True，否则 False
+        去首尾空白后全部为字母、空白或 ``.``，且至少含一个字母时返回 True，否则 False
     """
     stripped = text.strip()
     if not stripped:
         return False
-    return _ENG_PURE_RE.fullmatch(stripped) is not None
+    if not _ENG_PURE_RE.fullmatch(stripped):
+        return False
+    return bool(re.search(r"[a-zA-Z]", stripped))
 
 
 def classify_name(name: str) -> str:
@@ -355,17 +359,19 @@ def classify_name(name: str) -> str:
     判定依据（按优先级）：
 
     1. **空名称** → ``none_lang``
-    2. **含中文**（CJK 统一汉字 ``\\u4e00-\\u9fff``）：
+    2. **同时含中文与英文** → ``cn_eng_mixed``
+    3. **仅含中文**（CJK 统一汉字 ``\\u4e00-\\u9fff``，无拉丁字母）：
        - 去首尾空白后 **仅** 含汉字 → ``cn_pure``
-       - 否则（含空白、标点、符号、字母、数字、括号等任意非汉字字符）→ ``cn_eng_mixed``
-    3. **无中文**：
-       - 去首尾空白后 **仅** 含拉丁字母 → ``eng_pure``
-       - 否则（含数字、符号、空白等任意非字母字符）→ ``cn_eng_mixed``
-    4. **其余**（空串或仅空白）→ ``none_lang``
+       - 否则（含数字、标点、括号等非汉字字符）→ ``cn_eng_mixed``
+    4. **仅含英文**（无中文）：
+       - 去首尾空白后 **仅** 含拉丁字母、空白与 ``.`` → ``eng_pure``
+       - 否则（含数字、其他标点等）→ ``cn_eng_mixed``
+    5. **既无中文也无英文** → ``none_lang``
 
     注意：
 
-    - ``cn_pure`` / ``eng_pure`` 均要求去首尾空白后字符集严格单一；任一额外字符都归为 ``cn_eng_mixed``。
+    - ``cn_pure`` 要求去首尾空白后 **仅** 汉字；任一额外字符都归为 ``cn_eng_mixed``。
+    - ``eng_pure`` 允许字母之间的空白与句点（如 ``Pfizer Inc.``）；含数字、其他标点仍归为 ``cn_eng_mixed``。
     - 本函数不做繁简转换、大小写归一或首尾空白裁剪，调用方需先规范化再分类。
 
     Args:
@@ -375,30 +381,37 @@ def classify_name(name: str) -> str:
         以下四类之一：
 
         - ``cn_pure``：纯中文名称（仅汉字）
-        - ``eng_pure``：纯英文名称（仅拉丁字母）
-        - ``cn_eng_mixed``：含非纯中文/非纯英文成分，或中英混排
-        - ``none_lang``：空名称或仅空白
+        - ``eng_pure``：纯英文名称（拉丁字母，可含空白与 ``.``）
+        - ``cn_eng_mixed``：中英混排，或非纯中文/非纯英文成分
+        - ``none_lang``：空名称、仅空白，或既无中文也无英文
 
     Example:
         - ``"北京协和医院"`` -> ``"cn_pure"``
         - ``"Pfizer"`` -> ``"eng_pure"``
-        - ``"Pfizer Inc."`` -> ``"cn_eng_mixed"``（含空白与符号）
-        - ``"ABC123"`` -> ``"cn_eng_mixed"``（含数字）
+        - ``"Globe Biomedical LLC"`` -> ``"eng_pure"``（字母 + 空白）
+        - ``"Pfizer Inc."`` -> ``"eng_pure"``（字母 + 空白 + 句点）
+        - ``"ABC123"`` -> ``"cn_eng_mixed"``（英文 + 数字）
         - ``"北京协和（分院）"`` -> ``"cn_eng_mixed"``（含括号）
         - ``"Company A 北京"`` -> ``"cn_eng_mixed"``（中英混排）
         - ``"3号车间"`` -> ``"cn_eng_mixed"``（中文 + 数字）
-        - ``"---"`` -> ``"cn_eng_mixed"``（仅符号）
+        - ``"---"`` -> ``"none_lang"``（无中英文字符）
+        - ``"123"`` -> ``"none_lang"``
         - ``""`` -> ``"none_lang"``
     """
     if not name or not name.strip():
         return "none_lang"
 
-    has_chinese = bool(re.search(r"[\u4e00-\u9fff]", name))
+    has_chinese = _HAS_CHINESE_RE.search(name) is not None
+    has_english = _HAS_ENGLISH_RE.search(name) is not None
 
+    if has_chinese and has_english:
+        return "cn_eng_mixed"
     if has_chinese:
         if _is_cn_pure_text(name):
             return "cn_pure"
         return "cn_eng_mixed"
-    if _is_eng_pure_text(name):
-        return "eng_pure"
-    return "cn_eng_mixed"
+    if has_english:
+        if _is_eng_pure_text(name):
+            return "eng_pure"
+        return "cn_eng_mixed"
+    return "none_lang"

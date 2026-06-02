@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+import time
 from typing import Any
 
 from playwright.sync_api import BrowserContext, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
@@ -59,6 +60,13 @@ DOWNLOAD_DIR = Path(__file__).resolve().parent / "download"
 
 # 待查询企业名称列表（步骤 9 遍历）
 COMPANY_NAMES: list[str] = ["天晴", "辉瑞", "恒瑞", "海正", "天刀合一"]
+
+# 点击「药品生产企业」后 config 返回 HTTP 400 时，main 重新开启浏览器的最大尝试次数
+MAX_DRUG_MANUFACTURER_CLICK_RETRIES = 5
+
+
+class NmpaConfigBadStatusError(RuntimeError):
+    """NMPA datasearch/config 接口返回 HTTP 400 等需重启浏览器重试的错误."""
 
 
 def log_step(step: int, desc: str) -> None:
@@ -147,27 +155,41 @@ def dismiss_introjs_overlay_if_present(page: Page, *, wait_ms: int = 5000) -> No
 
 
 def click_drug_manufacturer_link(page: Page, *, wait_ms: int = 30_000) -> None:
-    """点击 title=药品生产企业 的 a 标签，并等待 datasearch/config/*.json 返回 HTTP 200.
+    """点击 title=药品生产企业 的 a 标签，并等待 datasearch/config/*.json 响应.
+
+    HTTP 400 时打印日志并抛出 ``NmpaConfigBadStatusError``，供 main 重启浏览器重试。
 
     Raises:
-        RuntimeError: 点击后未在超时内同步捕获 config 响应 HTTP 200
+        NmpaConfigBadStatusError: config 接口返回 HTTP 400
+        RuntimeError: 点击后未捕获 config 响应，或非 200/400 的其他状态码
     """
     link = page.locator('a[title="药品生产企业"]')
     link.first.wait_for(state="visible", timeout=wait_ms)
     print(f"  已开始监听 config 接口: {NMPA_CONFIG_API_GLOB}")
     try:
         with page.expect_response(
-            lambda r: _is_nmpa_config_json_url(r.url) and r.status == 200,
+            lambda r: _is_nmpa_config_json_url(r.url),
             timeout=wait_ms,
         ) as response_info:
             link.first.click(timeout=wait_ms)
         response = response_info.value
+        status = response.status
         print('  已点击 a[title="药品生产企业"]')
-        print(f"  已收到 config 响应, HTTP 状态: {response.status}")
+        print(f"  已收到 config 响应, HTTP 状态: {status}")
         print(f"  接口 URL: {response.url}")
+        if status == 400:
+            print("  config 接口返回 HTTP 400，将关闭浏览器并重新开启后重试")
+            time.sleep(10000)
+            raise NmpaConfigBadStatusError(
+                f"点击「药品生产企业」后 config 接口返回 HTTP 400: {response.url}"
+            )
+        if status != 200:
+            raise RuntimeError(
+                f"点击后 config 响应非 HTTP 200（实际 {status}），中止后续步骤: {response.url}"
+            )
     except PlaywrightTimeoutError as exc:
         print('  已点击 a[title="药品生产企业"]')
-        raise RuntimeError("点击后未同步捕获 config 响应 HTTP 200，中止后续步骤") from exc
+        raise RuntimeError("点击后未同步捕获 config 响应，中止后续步骤") from exc
 
 
 def fill_company_search_input(page: Page, *, keyword: str, wait_ms: int = 30_000) -> None:
@@ -420,114 +442,170 @@ def pick_shortest_f0(records: list[dict[str, Any]]) -> str | None:
     return f0.strip()
 
 
+def _run_nmpa_test_flow(
+    context: BrowserContext,
+    page: Page,
+    browser_config: BrowserConfig,
+) -> Page:
+    """按步骤 1–9 执行 NMPA 调试流程.
+
+    Args:
+        context: Playwright 浏览器上下文
+        page: 首页标签页
+        browser_config: 浏览器配置
+
+    Returns:
+        步骤 6 切换后的结果页 Page
+
+    Raises:
+        NmpaConfigBadStatusError: 步骤 3 config 返回 HTTP 400
+        RuntimeError: 其他步骤失败
+    """
+    log_step(1, "打开目标页、监听 config/*.json 并等待加载完成")
+    open_target_page(page, browser_config)
+    print(f"  页面标题: {page.title()}")
+    print(f"  当前 URL: {page.url}")
+
+    log_step(2, "关闭 intro.js 新手引导遮罩（若有）")
+    dismiss_introjs_overlay_if_present(page)
+
+    log_step(3, "点击「药品生产企业」入口、监听 config/*.json 并等待 HTTP 200")
+    click_drug_manufacturer_link(page)
+
+    log_step(4, "首页 search-input 填入关键词")
+    fill_company_search_input(page, keyword="恒瑞")
+
+    log_step(5, "点击首页 search-input 搜索按钮、监听 countNums 并等待 HTTP 200")
+    click_search_input_button(page)
+
+    log_step(6, "等待所有标签页加载并切换到最后一个")
+    result_page = wait_all_tabs_loaded_and_switch_to_last(context)
+    print(f"  结果页标题: {result_page.title()}")
+    print(f"  结果页 URL: {result_page.url}")
+
+    log_step(7, "关闭 intro.js 新手引导遮罩（若有）")
+    dismiss_introjs_overlay_if_present(result_page)
+
+    log_step(8, "清空结果页普通搜索输入框")
+    clear_result_search_input(result_page)
+
+    log_step(9, "遍历 COMPANY_NAMES：搜索、匹配 f0、点击详情并保存 HTML")
+    search_wait_ms = 30_000
+    search_input = result_page.locator(RESULT_SEARCH_INPUT_SELECTOR)
+    search_button = result_page.locator(RESULT_SEARCH_BUTTON_SELECTOR)
+    for company_name in COMPANY_NAMES:
+        search_input.wait_for(state="visible", timeout=search_wait_ms)
+        search_input.fill(company_name, timeout=search_wait_ms)
+        search_button.wait_for(state="visible", timeout=search_wait_ms)
+        try:
+            with result_page.expect_response(NMPA_SEARCH_API_PATTERN, timeout=search_wait_ms) as response_info:
+                search_button.click(timeout=search_wait_ms)
+            response = response_info.value
+            if response.status != 200:
+                print(f"  {company_name}: 请求失败")
+                continue
+
+            try:
+                search_data = response.json()
+            except Exception:
+                print(f"  {company_name}: 请求失败")
+                continue
+        except PlaywrightTimeoutError:
+            print(f"  {company_name}: 请求失败")
+            continue
+
+        records = extract_search_list(search_data)
+        if not records:
+            print(f"  {company_name}: 请求成功, 无数据")
+            continue
+
+        f0 = pick_shortest_f0(records)
+        if f0 is None:
+            print(f"  {company_name}: 请求成功, 无数据")
+            continue
+
+        try:
+            save_path = download_matched_detail_page(context, result_page, f0, wait_ms=search_wait_ms)
+        except (PlaywrightTimeoutError, RuntimeError) as exc:
+            print(f"  {company_name}: 请求成功, {f0}, 详情失败: {exc}")
+            continue
+
+        print(f"  {company_name}: 请求成功, {f0}, 已保存 {save_path.name}")
+
+    return result_page
+
+
 def main() -> None:
-    """打开 NMPA 药品数据查询页，按步骤编号执行，按 Enter 后关闭浏览器."""
+    """打开 NMPA 药品数据查询页；config 400 时重启浏览器重试，结束后按 Enter 关闭."""
     browser_config = load_test_browser_config()
 
     print(f"  目标 URL: {TARGET_URL}")
     print("  无头模式: %s" % browser_config.headless)
     print("-" * 60)
 
-    with sync_playwright() as playwright:
-        browser = create_browser(playwright, browser_config)
-        print("  浏览器实例已创建")
-        context = create_browser_context(browser, browser_config)
-        print("  浏览器上下文已创建")
-        page = create_browser_page(context)
-        print("  页面已初始化")
+    aborted = False
+    completed = False
+    prompted_enter = False
 
-        aborted = False
-        try:
-            log_step(1, "打开目标页、监听 config/*.json 并等待加载完成")
-            open_target_page(page, browser_config)
-            print(f"  页面标题: {page.title()}")
-            print(f"  当前 URL: {page.url}")
+    for attempt in range(1, MAX_DRUG_MANUFACTURER_CLICK_RETRIES + 1):
+        if attempt > 1:
+            print("-" * 60)
+            print(f"  第 {attempt}/{MAX_DRUG_MANUFACTURER_CLICK_RETRIES} 次：重新开启浏览器并重试")
 
-            log_step(2, "关闭 intro.js 新手引导遮罩（若有）")
-            dismiss_introjs_overlay_if_present(page)
+        retry_after_400 = False
+        wait_enter_before_close = False
 
-            log_step(3, "点击「药品生产企业」入口、监听 config/*.json 并等待 HTTP 200")
-            click_drug_manufacturer_link(page)
+        with sync_playwright() as playwright:
+            browser = create_browser(playwright, browser_config)
+            print("  浏览器实例已创建")
+            context = create_browser_context(browser, browser_config)
+            print("  浏览器上下文已创建")
+            page = create_browser_page(context)
+            print("  页面已初始化")
 
-            log_step(4, "首页 search-input 填入关键词")
-            fill_company_search_input(page, keyword="恒瑞")
+            try:
+                _run_nmpa_test_flow(context, page, browser_config)
+                completed = True
+                wait_enter_before_close = True
+            except NmpaConfigBadStatusError as exc:
+                print(f"  步骤 3 失败: {exc}")
+                retry_after_400 = attempt < MAX_DRUG_MANUFACTURER_CLICK_RETRIES
+                if not retry_after_400:
+                    aborted = True
+                    print(
+                        f"  已达最大重试次数 ({MAX_DRUG_MANUFACTURER_CLICK_RETRIES})，放弃重试"
+                    )
+            except RuntimeError as exc:
+                aborted = True
+                wait_enter_before_close = True
+                print(f"  步骤失败: {exc}")
 
-            log_step(5, "点击首页 search-input 搜索按钮、监听 countNums 并等待 HTTP 200")
-            click_search_input_button(page)
+            if wait_enter_before_close:
+                print("-" * 60)
+                if aborted:
+                    print("  后续步骤已跳过")
+                print("  按 Enter 关闭浏览器...")
+                input()
+                prompted_enter = True
 
-            log_step(6, "等待所有标签页加载并切换到最后一个")
-            page = wait_all_tabs_loaded_and_switch_to_last(context)
-            print(f"  结果页标题: {page.title()}")
-            print(f"  结果页 URL: {page.url}")
+            context.close()
+            browser.close()
+            print("  浏览器已关闭")
 
-            log_step(7, "关闭 intro.js 新手引导遮罩（若有）")
-            dismiss_introjs_overlay_if_present(page)
+        if completed or aborted:
+            break
+        if retry_after_400:
+            continue
 
-            log_step(8, "清空结果页普通搜索输入框")
-            clear_result_search_input(page)
+    print("-" * 60)
+    if aborted and not completed:
+        print("  流程未完整执行")
+    elif completed:
+        print("  流程执行完成")
 
-            log_step(9, "遍历 COMPANY_NAMES：搜索、匹配 f0、点击详情并保存 HTML")
-            search_wait_ms = 30_000
-            search_input = page.locator(RESULT_SEARCH_INPUT_SELECTOR)
-            search_button = page.locator(RESULT_SEARCH_BUTTON_SELECTOR)
-            for company_name in COMPANY_NAMES:
-                # 等待搜索输入框可见
-                search_input.wait_for(state="visible", timeout=search_wait_ms)
-                # 填充搜索输入框
-                search_input.fill(company_name, timeout=search_wait_ms)
-                # 等待搜索按钮可见
-                search_button.wait_for(state="visible", timeout=search_wait_ms)
-                # 点击搜索按钮
-                try:
-                    with page.expect_response(NMPA_SEARCH_API_PATTERN, timeout=search_wait_ms) as response_info:
-                        search_button.click(timeout=search_wait_ms)
-                    response = response_info.value
-                    if response.status != 200:
-                        print(f"  {company_name}: 请求失败")
-                        continue
-
-                    try:
-                        search_data = response.json()
-                    except Exception:
-                        print(f"  {company_name}: 请求失败")
-                        continue
-                except PlaywrightTimeoutError:
-                    print(f"  {company_name}: 请求失败")
-                    continue
-
-                # 提取搜索结果列表
-                records = extract_search_list(search_data)
-                if not records:
-                    print(f"  {company_name}: 请求成功, 无数据")
-                    continue
-
-                # 匹配最短 f0
-                f0 = pick_shortest_f0(records)
-                if f0 is None:
-                    print(f"  {company_name}: 请求成功, 无数据")
-                    continue
-
-                # 下载详情页
-                try:
-                    save_path = download_matched_detail_page(context, page, f0, wait_ms=search_wait_ms)
-                except (PlaywrightTimeoutError, RuntimeError) as exc:
-                    print(f"  {company_name}: 请求成功, {f0}, 详情失败: {exc}")
-                    continue
-
-                print(f"  {company_name}: 请求成功, {f0}, 已保存 {save_path.name}")
-        except RuntimeError as exc:
-            aborted = True
-            print(f"  步骤失败: {exc}")
-
-        print("-" * 60)
-        if aborted:
-            print("  后续步骤已跳过")
-        print("  按 Enter 关闭浏览器...")
+    if not prompted_enter:
+        print("  按 Enter 退出...")
         input()
-
-        context.close()
-        browser.close()
-        print("  浏览器已关闭")
 
 
 if __name__ == "__main__":
