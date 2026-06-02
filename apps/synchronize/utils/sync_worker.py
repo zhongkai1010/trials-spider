@@ -112,9 +112,9 @@ def run_sqlite_mysql_table_sync(
                 continue
 
             pending = count_source_rows(str(source_db), item.source_table, cfg, worker.logger)
-            worker.logger.info("  表 %s 源行总数: %d", item.source_table, pending)
             total_all += pending
             if pending <= 0:
+                worker.logger.info("  源表总数: %d, 新增: 0, 跳过: 0", pending)
                 worker.logger.info("  无需处理，跳过执行")
                 continue
 
@@ -126,9 +126,17 @@ def run_sqlite_mysql_table_sync(
                 worker.logger,
                 f"{item.source_table} -> {item.target_table}",
             )
-            inserted_all += int(stats.get("inserted", 0) or 0)
-            skipped_all += int(stats.get("skipped", 0) or 0)
+            inserted = int(stats.get("inserted", 0) or 0)
+            skipped = int(stats.get("skipped", 0) or 0)
+            inserted_all += inserted
+            skipped_all += skipped
             error_all += int(stats.get("error", 0) or 0)
+            worker.logger.info(
+                "  源表总数: %d, 新增: %d, 跳过: %d",
+                pending,
+                inserted,
+                skipped,
+            )
 
     summary_step = len(tables) + 3
     with worker.step(summary_step, "汇总结果", end_division=False):
