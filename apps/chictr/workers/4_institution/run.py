@@ -6,16 +6,16 @@ import json
 import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
-from databse.repositories.ctr_trial_institution import CTRTrialInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from database.repositories.ctr_trial_institution import CTRTrialInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -72,7 +72,7 @@ class InstitutionWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 统计 → 分片 → 多线程写入 → 汇总。
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
@@ -124,8 +124,8 @@ class InstitutionWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: InstitutionConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的机构解析任务。
         Args:
             cfg: 含 thread_count、database_path 等的配置。
@@ -149,7 +149,7 @@ class InstitutionWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
-    def _parse_recruitment_locations_chinese(recruitment_locations_raw: str) -> List[Dict[str, str]]:
+    def _parse_recruitment_locations_chinese(recruitment_locations_raw: str) -> list[dict[str, str]]:
         """解析 recruitment_locations JSON，返回仅含中文字段的列表。
         Args:
             recruitment_locations_raw: 详情表 recruitment_locations 原始 JSON 字符串。
@@ -168,7 +168,7 @@ class InstitutionWorker(BaseWorker):
         if not isinstance(data, list):
             return []
 
-        result: List[Dict[str, str]] = []
+        result: list[dict[str, str]] = []
         for item in data:
             if not isinstance(item, dict):
                 continue
@@ -192,7 +192,7 @@ class InstitutionWorker(BaseWorker):
         thread_id: int,
         cfg: InstitutionConfig,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理详情行闭区间 ``[start_index, end_index]``，写入 ctr_trial_institution。
         Args:
             start_index: 起始行索引（含），0-based。

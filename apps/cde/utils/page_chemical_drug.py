@@ -5,7 +5,7 @@
 
 import logging
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
 from playwright.sync_api import BrowserContext, Page, sync_playwright
 
@@ -16,7 +16,7 @@ GET_LIST_URL_GLOB = "**/hymlj/getList*"
 PAGE_TIMEOUT_MS_DEFAULT = 60000
 
 # 与 details.html / text_open_drug_details 一致
-DRUG_DETAIL_CELL_IDS: List[Tuple[str, str]] = [
+DRUG_DETAIL_CELL_IDS: list[tuple[str, str]] = [
     ("hxcf", "活性成分"),
     ("hxcfen", "活性成分（英文）"),
     ("ypmc", "药品名称"),
@@ -39,7 +39,7 @@ DRUG_DETAIL_CELL_IDS: List[Tuple[str, str]] = [
 ]
 
 
-def pages_total_size_from_getlist(payload: Any) -> Tuple[Optional[Any], Optional[Any], Optional[Any]]:
+def pages_total_size_from_getlist(payload: Any) -> tuple[Optional[Any], Optional[Any], Optional[Any]]:
     """从 getList JSON 中解析 ``pages`` / ``total`` / ``size``。"""
     cur: Any = payload
     for _ in range(4):
@@ -51,7 +51,7 @@ def pages_total_size_from_getlist(payload: Any) -> Tuple[Optional[Any], Optional
     return None, None, None
 
 
-def records_from_getlist_json(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+def records_from_getlist_json(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """取出 ``records`` 列表。"""
     inner = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(inner, dict):
@@ -67,7 +67,7 @@ def fill_laypage_skip_input(page: Page, value: str, timeout_ms: int = PAGE_TIMEO
     skip_input.fill(value)
 
 
-def click_laypage_confirm_and_get_list(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS_DEFAULT) -> Dict[str, Any]:
+def click_laypage_confirm_and_get_list(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS_DEFAULT) -> dict[str, Any]:
     """点击分页「确定」并返回 getList JSON。"""
     btn_el = page.locator(".layui-laypage-skip button.layui-laypage-btn").first
     btn_el.wait_for(state="attached", timeout=timeout_ms)
@@ -80,7 +80,7 @@ def goto_list_first_getlist(
     page: Page,
     target_url: str,
     timeout_ms: int,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """打开列表页并等待首包 getList，返回 JSON。"""
     with page.expect_response(GET_LIST_URL_GLOB, timeout=timeout_ms) as resp_info:
         page.goto(target_url, timeout=timeout_ms)
@@ -93,7 +93,7 @@ def fetch_list_page_json(
     page: Page,
     page_num: int,
     timeout_ms: int,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """拉取指定页码的 getList JSON（1 基）。当前页已是目标时可仍发一次请求。"""
     fill_laypage_skip_input(page, str(page_num), timeout_ms=timeout_ms)
     return click_laypage_confirm_and_get_list(page, timeout_ms=timeout_ms)
@@ -128,9 +128,9 @@ def get_drug_list_total_pages(
         return 0
 
 
-def extract_drug_detail_fields_from_html(html: str) -> Dict[str, str]:
+def extract_drug_detail_fields_from_html(html: str) -> dict[str, str]:
     """从已保存的详情页 HTML 中解析 ``td[id]`` 文本，键为中文标签（与 ``extract_drug_detail_fields`` 一致）。"""
-    out: Dict[str, str] = {}
+    out: dict[str, str] = {}
     for elem_id, label in DRUG_DETAIL_CELL_IDS:
         pat = rf'<td[^>]*\bid\s*=\s*["\']{re.escape(elem_id)}["\'][^>]*>(.*?)</td>'
         m = re.search(pat, html, flags=re.DOTALL | re.IGNORECASE)
@@ -146,11 +146,11 @@ def extract_drug_detail_fields_from_html(html: str) -> Dict[str, str]:
     return out
 
 
-def extract_drug_detail_fields(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS_DEFAULT) -> Dict[str, str]:
+def extract_drug_detail_fields(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS_DEFAULT) -> dict[str, str]:
     """读取 ``table.drug-lists`` 各 ``td[id]``，返回中文标签 -> 文本。"""
     table = page.locator("table.drug-lists").first
     table.wait_for(state="attached", timeout=timeout_ms)
-    out: Dict[str, str] = {}
+    out: dict[str, str] = {}
     for elem_id, label in DRUG_DETAIL_CELL_IDS:
         cell = page.locator(f"#{elem_id}").first
         cell.wait_for(state="attached", timeout=min(15000, timeout_ms))
@@ -171,7 +171,7 @@ def detail_page_url(id_code: str) -> str:
     return f"https://www.cde.org.cn/hymlj/detailPage/{id_code.strip()}"
 
 
-def close_pages_safely(pages: List[Page]) -> None:
+def close_pages_safely(pages: list[Page]) -> None:
     """逐个关闭 ``Page``，忽略关闭时的异常。"""
     for p in pages:
         try:
@@ -182,10 +182,10 @@ def close_pages_safely(pages: List[Page]) -> None:
 
 def open_detail_batch(
     context: BrowserContext,
-    chunk: List[str],
+    chunk: list[str],
     timeout_ms: int,
     reuse_page: Optional[Page] = None,
-) -> List[Page]:
+) -> list[Page]:
     """为 ``chunk`` 中每个 ``id_code`` 准备一页：可选复用已有页作第一个 tab，其余 ``new_page``。
 
     导航策略：先各页 ``commit``，再依次 ``domcontentloaded``、``networkidle``。

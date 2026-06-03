@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict
+from typing import Any
 
 from common.tqdm import create_tqdm
 
@@ -19,7 +19,7 @@ from .sqlite import count_table_rows, fetch_rows, load_columns as load_sqlite_co
 CHUNK_SIZE = 1000
 
 
-def _empty_result() -> Dict[str, int]:
+def _empty_result() -> dict[str, int]:
     return {"processed": 0, "inserted": 0, "skipped": 0, "error": 0}
 
 
@@ -31,7 +31,7 @@ def sync_one_table(
     logger: logging.Logger,
     pbar_desc: str,
     chunk_size: int = CHUNK_SIZE,
-) -> Dict[str, int]:
+) -> dict[str, int]:
     """通用同步：源 SQLite → 目标 MySQL（按 sync_guid 去重）。
 
     从 ``source_db_path`` 的 ``source_table`` 分页读取全量行，

@@ -13,7 +13,7 @@ import asyncio
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME, FILE_ENCODING, LAST_UPDATED_COUNT_KEY
 from apps.cde_trial.utils.page import parse_from_html
@@ -21,10 +21,10 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.file import get_html_files, read_files_batch_async, read_status_value
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.cde_trial import CDETrialRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_trial import CDETrialRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -77,7 +77,7 @@ class ParserWorker(BaseWorker):
             status_file=status_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: ParserConfig = self.load_config_safe()
 
@@ -102,7 +102,7 @@ class ParserWorker(BaseWorker):
                 self.logger.info("  无待处理文件，跳过")
                 return self.make_result(0, 0, 0, 0)
             file_list_str = [str(f) for f in html_files]
-            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
+            task_ranges: list[tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
             self.logger.info("  线程数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
             for i, (start, end) in enumerate(task_ranges, 1):
                 self.logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
@@ -120,8 +120,8 @@ class ParserWorker(BaseWorker):
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
     def _run_thread_parse(
-        self, cfg: ParserConfig, file_list_str: List[str], task_ranges: List[Tuple[int, int]]
-    ) -> List[Dict[str, int]]:
+        self, cfg: ParserConfig, file_list_str: list[str], task_ranges: list[tuple[int, int]]
+    ) -> list[dict[str, int]]:
         """在线程池中提交并收集各线程的 HTML 解析结果。
 
         Args:
@@ -150,14 +150,14 @@ class ParserWorker(BaseWorker):
 
     @staticmethod
     def _process_range(
-        file_list: List[str],
+        file_list: list[str],
         start_index: int,
         end_index: int,
         process_id: int,
         config: ParserConfig,
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         file_list_paths = [Path(f) for f in file_list]
         total_files = end_index - start_index + 1
         pbar = create_tqdm(
@@ -168,7 +168,7 @@ class ParserWorker(BaseWorker):
         )
         success_count = 0
         error_count = 0
-        batch_buffer: List[Dict] = []
+        batch_buffer: list[dict] = []
         init_db(config)
         try:
             with get_session_local()() as session:

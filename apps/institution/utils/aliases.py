@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 
 
 def parse_aliases_json(raw: object) -> list[str]:

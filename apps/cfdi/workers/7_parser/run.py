@@ -13,16 +13,16 @@ import logging
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.file import get_file_content
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.page import parse_from_html
 
 _ALLOWED_FIELDS = [
@@ -97,7 +97,7 @@ class ParserWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 前置检查 → 分片 → 多线程解析 → 汇总.
 
         Returns:
@@ -162,9 +162,9 @@ class ParserWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: ParserConfig,
-        task_ranges: List[Tuple[int, int]],
-        registration_numbers: List[str],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+        registration_numbers: list[str],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各备案号区间的解析任务.
 
         Args:
@@ -197,7 +197,7 @@ class ParserWorker(BaseWorker):
         html_dir: Path,
         repo: CFDIInstitutionRepository,
         logger: logging.Logger,
-    ) -> Tuple[bool, bool]:
+    ) -> tuple[bool, bool]:
         """处理单个机构：读取 HTML、解析并更新数据库.
 
         Args:
@@ -219,7 +219,7 @@ class ParserWorker(BaseWorker):
         if not parsed_data:
             return True, False
 
-        update_data: Dict[str, Any] = {
+        update_data: dict[str, Any] = {
             **{field: parsed_data[field] for field in _ALLOWED_FIELDS if field in parsed_data},
             "is_parsed": 1,
         }
@@ -232,9 +232,9 @@ class ParserWorker(BaseWorker):
         end_index: int,
         thread_id: int,
         cfg: ParserConfig,
-        registration_numbers: List[str],
+        registration_numbers: list[str],
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """按半开区间 [start_index, end_index) 解析备案号对应 HTML.
 
         Args:

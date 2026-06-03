@@ -2,14 +2,14 @@
 cde_trial_sponsor 的待 upsert 数据。
 """
 
-from typing import Any, Dict, List
+from typing import Any
 
 import orjson
 
 from common.str_utils import prefer, val
 
 
-def extract_institutions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+def extract_institutions(row: dict[str, Any]) -> list[dict[str, Any]]:
     """从 cde_trial 单条记录解析出 cde_trial_institution 待 upsert 列表。
 
     从 principal_investigator_info（组长单位，is_lead_unit=1）、participating_institutions_info
@@ -21,7 +21,7 @@ def extract_institutions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     if not reg:
         return []
 
-    collected: Dict[str, Dict[str, Any]] = {}
+    collected: dict[str, dict[str, Any]] = {}
 
     # 先处理组长单位：is_lead_unit=1，postal_address 来自 principal
     raw_principal = row.get("principal_investigator_info")
@@ -82,7 +82,7 @@ def extract_institutions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
         }
 
     # 为每条附加 registration_number，便于 upsert(db, **d)
-    out: List[Dict[str, Any]] = []
+    out: list[dict[str, Any]] = []
     for v in collected.values():
         d = dict(v)
         d["registration_number"] = reg
@@ -90,7 +90,7 @@ def extract_institutions(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
-def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+def extract_investigators(row: dict[str, Any]) -> list[dict[str, Any]]:
     """从 cde_trial 单条记录解析出 cde_trial_investigator 待 upsert 列表。
 
     合并 principal_investigator_info（主要研究者，is_principal_investigator=1）与
@@ -103,7 +103,7 @@ def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     if not reg:
         return []
 
-    out: List[Dict[str, Any]] = []
+    out: list[dict[str, Any]] = []
 
     # 主要研究者：principal_investigator_info
     raw = row.get("principal_investigator_info")
@@ -195,7 +195,7 @@ def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
                 )
 
     # 同一试验内 (机构, 姓名) 去重；主要研究者标记优先保留
-    deduped: Dict[tuple[str, str, str], Dict[str, Any]] = {}
+    deduped: dict[tuple[str, str, str], dict[str, Any]] = {}
     for item in out:
         key = (item["registration_number"], item["institution_name"], item["name"])
         prev = deduped.get(key)
@@ -204,7 +204,7 @@ def extract_investigators(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     return list(deduped.values())
 
 
-def extract_sponsors(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+def extract_sponsors(row: dict[str, Any]) -> list[dict[str, Any]]:
     """从 cde_trial 单条记录解析出 cde_trial_sponsor 待 upsert 列表。
 
     从 applicant_name（JSON 字符串数组）与 contact_* 得到申办方及联系信息。每条含
@@ -223,7 +223,7 @@ def extract_sponsors(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     contact_address = row.get("contact_address") or ""
     contact_zip_code = row.get("contact_zip_code") or ""
 
-    out: List[Dict[str, Any]] = []
+    out: list[dict[str, Any]] = []
     try:
         raw = orjson.loads(row.get("applicant_name") or "[]")
         if not isinstance(raw, list):

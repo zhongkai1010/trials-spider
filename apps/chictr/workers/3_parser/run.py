@@ -6,16 +6,16 @@ import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.file import get_html_files
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.parser_details import parse_from_html
 
 
@@ -74,7 +74,7 @@ class ParserWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 枚举文件 → 分片 → 多线程解析 → 汇总。
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
@@ -99,7 +99,7 @@ class ParserWorker(BaseWorker):
             if not raw_files:
                 return self.empty_result(ok=True)
 
-            file_list: List[Path] = sorted(raw_files, key=lambda p: p.name)
+            file_list: list[Path] = sorted(raw_files, key=lambda p: p.name)
             total_files = len(file_list)
             self.logger.info("  文件总数: %d", total_files)
 
@@ -129,9 +129,9 @@ class ParserWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: ParserConfig,
-        task_ranges: List[Tuple[int, int]],
-        file_list: List[Path],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+        file_list: list[Path],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各文件索引区间的解析任务。
         Args:
             cfg: 含 thread_count、database_path 等的配置。
@@ -163,8 +163,8 @@ class ParserWorker(BaseWorker):
         thread_id: int,
         cfg: ParserConfig,
         logger: logging.Logger,
-        file_list: List[Path],
-    ) -> Dict[str, int]:
+        file_list: list[Path],
+    ) -> dict[str, int]:
         """处理文件列表闭区间 ``[start_index, end_index]``。
         Args:
             start_index: 起始文件下标（含）。

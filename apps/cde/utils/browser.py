@@ -5,7 +5,7 @@ restart_browser 仅负责创建浏览器并打开 target_url，set_year_dropdown
 fill_page_input、click_laypage_confirm 由调用方在 task 中执行。
 """
 
-from typing import Optional, Tuple
+from typing import Optional
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright
 
@@ -35,7 +35,7 @@ def restart_browser(
     browser_config: BrowserConfig,
     target_url: str,
     timeout_ms: int = 60000,
-) -> Tuple[Browser, BrowserContext, Page]:
+) -> tuple[Browser, BrowserContext, Page]:
     """创建新浏览器并打开 target_url，等待加载完成。仅负责重启，不执行 set_year_dropdown、search 等。
 
     Returns:

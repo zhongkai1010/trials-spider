@@ -51,7 +51,7 @@ def main():
 
     # 读取HTML文件
     try:
-        with open(html_file, "r", encoding="utf-8") as f:
+        with open(html_file, encoding="utf-8") as f:
             html_content = f.read()
         print(f"文件大小: {len(html_content)} 字符")
     except Exception as e:

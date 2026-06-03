@@ -8,7 +8,7 @@
 
 # region 导入与依赖
 import asyncio
-from typing import Any, Dict, Tuple
+from typing import Any
 
 from playwright.async_api import Browser, BrowserContext, Page, Playwright, Response
 
@@ -112,7 +112,7 @@ async def create_browser_context(
     align_browser_config_to_chromium_engine(browser, browser_config)
     # 原地修正 hardwareConcurrency / deviceMemory 等，与 init 脚本占位一致
     normalize_browser_hardware_fields(browser_config)
-    context_options: Dict[str, Any] = {
+    context_options: dict[str, Any] = {
         "viewport": {"width": browser_config.viewport_width, "height": browser_config.viewport_height},
         "device_scale_factor": 1,
         "user_agent": browser_config.user_agent,
@@ -130,7 +130,7 @@ async def create_browser_context(
         lat, lon = geo.get("latitude"), geo.get("longitude")
         if lat is not None and lon is not None:
             try:
-                opts: Dict[str, Any] = {"latitude": float(lat), "longitude": float(lon)}
+                opts: dict[str, Any] = {"latitude": float(lat), "longitude": float(lon)}
                 acc = geo.get("accuracy")
                 if acc is not None:
                     opts["accuracy"] = float(acc)
@@ -174,7 +174,7 @@ async def create_context_and_goto(
     browser: Any,
     browser_config: BrowserConfig,
     url: str,
-) -> Tuple[BrowserContext, Page, Response | None]:
+) -> tuple[BrowserContext, Page, Response | None]:
     """从已有浏览器创建 Context 与 Page，打开 URL（异步）。返回 (context, page)。
     与参考文件一致：先 new_page 再 goto，使用 load 等待避免空白页。
     """
@@ -198,7 +198,7 @@ __all__ = (
     "create_context_and_goto",
 )
 # 与 __all__ 内容一致的单核主键元组（独立字面量，避免 __all__ = __PRIMARY_API__ 等反向引用触发告警）
-__PRIMARY_API__: Tuple[str, ...] = (
+__PRIMARY_API__: tuple[str, ...] = (
     "create_browser",
     "create_browser_context",
     "create_browser_page",

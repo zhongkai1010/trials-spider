@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, Tuple
+from typing import Any, ClassVar
 
 from playwright.sync_api import sync_playwright
 
@@ -12,10 +12,10 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.ctr_trial import CTRTrialRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.ctr_trial import CTRTrialRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.browser import LIST_BASE_URL, fetch_chictr_total_pages, get_table_rows_from_page
 
 BASE_URL = "https://www.chictr.org.cn/searchproj.html"
@@ -71,7 +71,7 @@ class ScraperWorker(BaseWorker):
             exists_cumulative_count=exists_cumulative_count,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 总页数 → 顺序翻页 → 汇总。
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
@@ -125,7 +125,7 @@ class ScraperWorker(BaseWorker):
         total_pages: int,
         page_timeout: int,
         sleep_after_load: float,
-    ) -> Tuple[int, int, int]:
+    ) -> tuple[int, int, int]:
         """顺序翻页抓取列表并写入数据库。
         Args:
             cfg: 含 exists_cumulative_count、database_path 等的配置。
@@ -211,7 +211,7 @@ class ScraperWorker(BaseWorker):
         cfg: ScraperConfig,
         timeout_table_ms: int,
         logger: logging.Logger,
-    ) -> Tuple[int, int, int, int]:
+    ) -> tuple[int, int, int, int]:
         """处理单页列表：解析表格并按登记号写入或更新 ctr_trial。
         Args:
             page: Playwright 当前页。

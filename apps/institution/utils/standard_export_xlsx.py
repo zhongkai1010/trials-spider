@@ -12,8 +12,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from databse import session_scope
-from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database import session_scope
+from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
 
 
 def _normalize_sheet_title(raw_title: str, used_titles: set[str]) -> str:

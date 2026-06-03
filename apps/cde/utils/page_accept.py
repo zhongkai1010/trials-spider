@@ -4,7 +4,6 @@
 """
 
 import logging
-from typing import Dict, List
 from urllib.parse import urlparse
 
 from playwright.sync_api import Locator, Page, sync_playwright
@@ -23,7 +22,7 @@ def content_id_from_url(target_url: str) -> str:
     return f"content_{segment}" if segment else ""
 
 
-def get_year_dropdown_options(content: Locator) -> List[Dict[str, str]]:
+def get_year_dropdown_options(content: Locator) -> list[dict[str, str]]:
     """读取 content 下年份下拉框的原生 option 列表。
 
     Args:

@@ -16,7 +16,7 @@ import zipfile
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar
 
 from apps.cde_trial.constants import CDE_CONFIG_SECTION, LAST_UPDATED_COUNT_KEY
 from apps.cde_trial.utils.file import stem_to_reg_no
@@ -24,9 +24,9 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -66,7 +66,7 @@ class ArchiveWorker(BaseWorker):
             status_file=status_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: ArchiveConfig = self.load_config_safe()
             download_path = Path(cfg.download_dir)
@@ -76,7 +76,7 @@ class ArchiveWorker(BaseWorker):
             init_db(cfg)
             try:
                 with get_session_local()() as session:
-                    from databse.repositories.cde_trial import CDETrialRepository
+                    from database.repositories.cde_trial import CDETrialRepository
 
                     reset_count = CDETrialRepository(session).reset_all_is_parsed()
                 self.logger.info("  重置解析状态完成，重置记录数=%d", reset_count)

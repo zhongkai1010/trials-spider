@@ -9,17 +9,17 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Literal, Tuple
+from typing import Any, ClassVar, Literal
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.models import TrialCompanyName
-from databse.repositories.trials_company_name import TrialsCompanyNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.models import TrialCompanyName
+from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.name_cn_pure import clean_cn_pure_name
 
 _CATEGORY = "cn_pure"
@@ -59,7 +59,7 @@ class CnPureCleansingWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
@@ -95,8 +95,8 @@ class CnPureCleansingWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CnPureCleansingConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         pbar_lock = threading.Lock()
 
         def _submit(executor, idx, rng):
@@ -152,7 +152,7 @@ class CnPureCleansingWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "纯中文清洗",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         total = end_idx - start_idx + 1

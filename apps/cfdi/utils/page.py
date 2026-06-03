@@ -5,7 +5,7 @@
 
 import json
 import re
-from typing import Dict, List, Union
+from typing import Union
 
 from selectolax.parser import HTMLParser, Node
 
@@ -55,7 +55,7 @@ def _get_field_value_by_label(tree: Union[HTMLParser, Node], label_text: str) ->
     return ""
 
 
-def parse_drug_from_html(html_content: str) -> Dict[str, str]:
+def parse_drug_from_html(html_content: str) -> dict[str, str]:
     """从 HTML 内容中解析药物临床试验机构备案数据
 
     Args:
@@ -71,7 +71,7 @@ def parse_drug_from_html(html_content: str) -> Dict[str, str]:
     if not tab_content1:
         return {}
 
-    parsed_data: Dict[str, str] = {}
+    parsed_data: dict[str, str] = {}
 
     # 提取各个字段
     parsed_data["institution_name"] = _get_field_value_by_label(tab_content1, "机构名称：")
@@ -86,7 +86,7 @@ def parse_drug_from_html(html_content: str) -> Dict[str, str]:
 
     # 解析备案专业和主要研究者信息（在 tabContent2 中）
     tab_content2 = tree.css_first("#tabContent2")
-    specialty_list: List[Dict[str, str]] = []
+    specialty_list: list[dict[str, str]] = []
     if tab_content2:
         table = tab_content2.css_first("table")
         if table:
@@ -109,7 +109,7 @@ def parse_drug_from_html(html_content: str) -> Dict[str, str]:
 
     # 解析监督检查信息（在 tabContent3 中）
     tab_content3 = tree.css_first("#tabContent3")
-    inspection_list: List[Dict[str, str]] = []
+    inspection_list: list[dict[str, str]] = []
     if tab_content3:
         table = tab_content3.css_first("table")
         if table:
@@ -133,7 +133,7 @@ def parse_drug_from_html(html_content: str) -> Dict[str, str]:
     return parsed_data
 
 
-def parse_medical_device_from_html(html_content: str) -> Dict[str, str]:
+def parse_medical_device_from_html(html_content: str) -> dict[str, str]:
     """从 HTML 内容中解析医疗器械临床试验机构备案数据
 
     Args:
@@ -155,7 +155,7 @@ def parse_medical_device_from_html(html_content: str) -> Dict[str, str]:
     if not item_content:
         return {}
 
-    parsed_data: Dict[str, str] = {}
+    parsed_data: dict[str, str] = {}
 
     # 提取各个字段
     parsed_data["institution_name"] = _get_field_value_by_label(item_content, "机构名称：")
@@ -184,7 +184,7 @@ def parse_medical_device_from_html(html_content: str) -> Dict[str, str]:
     parsed_data["registration_status"] = _get_field_value_by_label(item_content, "备案状态：")
 
     # 解析备案专业和主要研究者信息（在第二个 item 中，如果有的话）
-    specialty_list: List[Dict[str, str]] = []
+    specialty_list: list[dict[str, str]] = []
     if len(items) >= 2:
         second_item = items[1]
         item_content_specialty = second_item.css_first(".item-content")
@@ -243,7 +243,7 @@ def get_registration_number_from_html(html_content: str) -> str:
     return ""
 
 
-def parse_from_html(html_content: str, registration_number: str) -> Dict[str, str]:
+def parse_from_html(html_content: str, registration_number: str) -> dict[str, str]:
     """从 HTML 内容中解析结构化数据（根据备案号前缀自动选择解析函数）
 
     Args:

@@ -14,7 +14,7 @@ import logging
 import re
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
-from typing import Any, ClassVar, Dict, List, Optional, Tuple, cast
+from typing import Any, ClassVar, cast
 from urllib.parse import urljoin
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
@@ -25,11 +25,11 @@ from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.ctr_trial import CTRTrialRepository
-from databse.repositories.ctr_trial_change import CTRTrialChangeRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.ctr_trial import CTRTrialRepository
+from database.repositories.ctr_trial_change import CTRTrialChangeRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 NO_DATA_TEXT = "没有查询到任何符合条件的历史版本。"
 VERSION_DATE_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2})")
@@ -45,7 +45,7 @@ class ChangeScraperConfig(BrowserConfig, DatabaseConfig):
     download_dir: str = ""
     archive_dir: str = ""
     history_download_dir: str = ""
-    thread_count: Optional[int] = None
+    thread_count: int | None = None
     max_count: int = -1
 
 
@@ -72,7 +72,7 @@ class ChangeScraperWorker(BaseWorker):
         max_count = self.config.getint(sec, "max_count", fallback=-1)
         raw_tc = self.config.get(sec, "thread_count", fallback="None")
         if raw_tc is None or str(raw_tc).strip().lower() == "none":
-            thread_count: Optional[int] = None
+            thread_count: int | None = None
         else:
             thread_count = max(1, int(raw_tc))
         if self.logger:
@@ -108,7 +108,7 @@ class ChangeScraperWorker(BaseWorker):
             return max(1, cpu_count() or 1)
         return max(1, int(cfg.thread_count))
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：统计待处理 → 分片 → 多线程抓取 → 重置 is_update → 汇总。
 
         Returns:
@@ -192,8 +192,8 @@ class ChangeScraperWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: ChangeScraperConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各行索引区间的历史版本列表解析任务。
 
         Args:
@@ -235,7 +235,7 @@ class ChangeScraperWorker(BaseWorker):
         return m.group(1) if m else raw.strip()[:10]
 
     @staticmethod
-    def _parse_history_table(html: str, base_url: str) -> List[Tuple[str, str, str]]:
+    def _parse_history_table(html: str, base_url: str) -> list[tuple[str, str, str]]:
         """解析历史版本列表页 table.table1，提取登记号、版本时间与详情链接。
 
         Args:
@@ -257,7 +257,7 @@ class ChangeScraperWorker(BaseWorker):
         # endregion
 
         # region 2. 逐行提取登记号、版本时间与 file_url
-        result: List[Tuple[str, str, str]] = []
+        result: list[tuple[str, str, str]] = []
         for tr in data_rows[1:]:
             tds = tr.css("td")
             if len(tds) < 4:
@@ -282,7 +282,7 @@ class ChangeScraperWorker(BaseWorker):
         cfg: ChangeScraperConfig,
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """按行索引闭区间处理 is_update=0 的试验历史版本列表。
 
         Args:
@@ -337,7 +337,7 @@ class ChangeScraperWorker(BaseWorker):
                             for row in rows:
                                 total_processed += 1
                                 _rid = row.get("id")
-                                row_id: Optional[int] = int(cast(int, _rid)) if _rid is not None else None
+                                row_id: int | None = int(cast(int, _rid)) if _rid is not None else None
                                 reg_num = (str(row.get("registration_number") or "")).strip()
                                 history_url = (str(row.get("history_url") or "")).strip()
 

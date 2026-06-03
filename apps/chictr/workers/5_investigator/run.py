@@ -6,7 +6,7 @@ import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.address import load_region_json
 from common.address_region import parse_address_with_region_json
@@ -14,11 +14,11 @@ from common.address_types import RegionJson
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
-from databse.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from database.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 DEFAULT_COUNTRY = "中国"
 
@@ -81,7 +81,7 @@ class InvestigatorWorker(BaseWorker):
             address_json_path=address_json_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 统计 → 分片 → 区域 JSON → 多线程写入 → 汇总。
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
@@ -151,9 +151,9 @@ class InvestigatorWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: InvestigatorConfig,
-        task_ranges: List[Tuple[int, int]],
+        task_ranges: list[tuple[int, int]],
         region_data: RegionJson,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的研究者解析任务。
         Args:
             cfg: 含 thread_count、database_path 等的配置。
@@ -186,7 +186,7 @@ class InvestigatorWorker(BaseWorker):
         cfg: InvestigatorConfig,
         region_data: RegionJson,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理详情行闭区间 ``[start_index, end_index]``，写入 ctr_trial_investigator。
         Args:
             start_index: 起始行索引（含），0-based。

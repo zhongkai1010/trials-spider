@@ -6,16 +6,16 @@
 """
 
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from apps.cde.utils.page_review_new import scrape_review_new_list_batches
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.exceptions import ScrapeError
-from databse import get_session_local, init_db
-from databse.repositories.cde_review_new import CDEReviewNewRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_review_new import CDEReviewNewRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -58,7 +58,7 @@ class ReviewNewWorker(BaseWorker):
             target_url=target_url,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 批次遍历抓取写库 → 汇总。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -82,7 +82,7 @@ class ReviewNewWorker(BaseWorker):
         self,
         cfg: ReviewNewConfig,
         target_url: str,
-    ) -> Tuple[int, int, int]:
+    ) -> tuple[int, int, int]:
         """遍历 scrape_review_new_list_batches 批次，每批写入数据库。
 
         Args:
@@ -133,7 +133,7 @@ class ReviewNewWorker(BaseWorker):
     @staticmethod
     def _upsert_batch(
         cfg: ReviewNewConfig,
-        records: List[Dict[str, Any]],
+        records: list[dict[str, Any]],
         *,
         publicity_type: str,
         review_task_class: str,

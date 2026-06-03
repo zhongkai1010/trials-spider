@@ -6,15 +6,15 @@ import json
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import ValidationError
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.aliases import normalize_aliases
 from utils.name_cfdi import clean_name as clean_cfdi_name
 from utils.name_cfdi_aliases import split_name_to_aliases
@@ -73,7 +73,7 @@ class StandardWorker(BaseWorker):
             standard_file=standard_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤读取、合并并写入标准机构数据。
 
         Returns:
@@ -175,7 +175,7 @@ class StandardWorker(BaseWorker):
     def _task_read_cfdi(
         standard_config: StandardConfig,
         logger: logging.Logger,
-    ) -> Tuple[List[dict], int]:
+    ) -> tuple[list[dict], int]:
         """从 cfdi_institution 读取数据并输出 standard_rows 扩展条目列表。
 
         Args:
@@ -185,7 +185,7 @@ class StandardWorker(BaseWorker):
         Returns:
             (standard_rows 列表, CFDI 解析错误计数)。
         """
-        by_key: Dict[tuple[str, str], dict] = {}
+        by_key: dict[tuple[str, str], dict] = {}
         skipped_cfdi_empty_name = 0
         error_cfdi = 0
 
@@ -251,10 +251,10 @@ class StandardWorker(BaseWorker):
     @staticmethod
     def _task_merge_standard_rows_by_xlsx_priority(
         *,
-        cfdi_rows: List[dict],
-        xlsx_rows: List[dict],
+        cfdi_rows: list[dict],
+        xlsx_rows: list[dict],
         logger: logging.Logger,
-    ) -> Tuple[List[dict], int]:
+    ) -> tuple[list[dict], int]:
         """合并 CFDI 与 xlsx 的 standard_rows（同 name+raw_clean_name 以 xlsx 为准）。
 
         Args:
@@ -266,7 +266,7 @@ class StandardWorker(BaseWorker):
             (去重合并后的 standard_rows 列表, 错误标志 0/1)。
         """
         try:
-            by_name_raw: Dict[str, Dict[str, dict]] = {}
+            by_name_raw: dict[str, dict[str, dict]] = {}
 
             # region 1. 先写入 CFDI 条目
             for it in cfdi_rows:
@@ -295,7 +295,7 @@ class StandardWorker(BaseWorker):
             # endregion
 
             # region 3. 扁平化为去重列表
-            merged_by_key: Dict[tuple[str, str], dict] = {}
+            merged_by_key: dict[tuple[str, str], dict] = {}
             for name, raw_map in by_name_raw.items():
                 for raw, row in raw_map.items():
                     merged_by_key[_entry_key(name, raw)] = row
@@ -309,9 +309,9 @@ class StandardWorker(BaseWorker):
     @staticmethod
     def _task_write_db(
         standard_config: StandardConfig,
-        standard_rows: List[dict],
+        standard_rows: list[dict],
         logger: logging.Logger,
-    ) -> Tuple[int, int, int, int, int]:
+    ) -> tuple[int, int, int, int, int]:
         """按 standard_rows 聚合后写入 trials_standard_institution。
 
         Args:
@@ -327,7 +327,7 @@ class StandardWorker(BaseWorker):
         skipped = 0
         error = 0
 
-        grouped_by_clean: Dict[str, dict] = {}
+        grouped_by_clean: dict[str, dict] = {}
         init_db(standard_config)
         with get_session_local()() as session:
             standard_repo = TrialsStandardInstitutionRepository(session)

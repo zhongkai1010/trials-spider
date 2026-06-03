@@ -6,7 +6,7 @@
 
 import logging
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 import requests
 
@@ -16,9 +16,9 @@ def _request(
     url: str,
     logger: logging.Logger,
     *,
-    data: Optional[Dict[str, Any]] = None,
-    params: Optional[Dict[str, Any]] = None,
-    headers: Optional[Dict[str, str]] = None,
+    data: Optional[dict[str, Any]] = None,
+    params: Optional[dict[str, Any]] = None,
+    headers: Optional[dict[str, str]] = None,
     timeout: float = 30.0,
     retry_count: int = 3,
     request_delay: float = 1.0,
@@ -135,7 +135,7 @@ def _request(
     raise requests.RequestException(error_msg)
 
 
-def _parse_response_json(response: requests.Response, url: str, logger: logging.Logger) -> Dict[str, Any]:
+def _parse_response_json(response: requests.Response, url: str, logger: logging.Logger) -> dict[str, Any]:
     """解析 Response 为 JSON 字典。"""
     content_type = response.headers.get("Content-Type", "")
 
@@ -151,7 +151,7 @@ def _parse_response_json(response: requests.Response, url: str, logger: logging.
         logger.debug("解析为 JSON 数据: url=%s", url)
         return json_data
     except ValueError as e:
-        error_msg = "响应解析为 JSON 失败: url=%s, error=%s" % (url, e)
+        error_msg = f"响应解析为 JSON 失败: url={url}, error={e}"
         logger.error(error_msg)
         raise ValueError(error_msg) from e
 
@@ -159,13 +159,13 @@ def _parse_response_json(response: requests.Response, url: str, logger: logging.
 def post_request(
     url: str,
     logger: logging.Logger,
-    data: Optional[Dict[str, Any]] = None,
-    params: Optional[Dict[str, Any]] = None,
-    headers: Optional[Dict[str, str]] = None,
+    data: Optional[dict[str, Any]] = None,
+    params: Optional[dict[str, Any]] = None,
+    headers: Optional[dict[str, str]] = None,
     timeout: float = 30.0,
     retry_count: int = 3,
     request_delay: float = 1.0,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """POST 请求（当前 requests 封装中唯一实现的请求方法），响应按 JSON 解析返回。
 
     Args:
@@ -202,12 +202,12 @@ def post_request(
 def get_request(
     url: str,
     logger: logging.Logger,
-    params: Optional[Dict[str, Any]] = None,
-    headers: Optional[Dict[str, str]] = None,
+    params: Optional[dict[str, Any]] = None,
+    headers: Optional[dict[str, str]] = None,
     timeout: float = 30.0,
     retry_count: int = 3,
     request_delay: float = 1.0,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """GET 请求，响应按 JSON 解析返回。
 
     Args:
@@ -242,8 +242,8 @@ def get_request(
 def get_request_text(
     url: str,
     logger: logging.Logger,
-    params: Optional[Dict[str, Any]] = None,
-    headers: Optional[Dict[str, str]] = None,
+    params: Optional[dict[str, Any]] = None,
+    headers: Optional[dict[str, str]] = None,
     timeout: float = 30.0,
     retry_count: int = 3,
     request_delay: float = 1.0,

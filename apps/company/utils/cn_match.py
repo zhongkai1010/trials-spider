@@ -18,7 +18,7 @@ from playwright.sync_api import BrowserContext, Page, Playwright, TimeoutError a
 
 from common.browser import BrowserConfig
 from common.browser_sync import close_browser, create_browser, create_browser_context, create_browser_page
-from databse.repositories.trials_standard_company import TrialStandardCompanyRepository
+from database.repositories.trials_standard_company import TrialStandardCompanyRepository
 
 # region NMPA 页面常量与选择器
 NMPA_TARGET_URL = "https://www.nmpa.gov.cn/datasearch/home-index.html#category=yp"

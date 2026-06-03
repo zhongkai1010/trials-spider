@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from openai import OpenAI
 
-from databse.repositories.trials_drug_name import TrialsDrugNameRepository
+from database.repositories.trials_drug_name import TrialsDrugNameRepository
 
 
 def create_cn_match_api_client(*, api_key: str, api_url: str) -> OpenAI:
@@ -81,8 +82,8 @@ def call_drug_cn_match_api(
 
 
 def build_standard_index_for_cn_match(
-    standard_list: list[Dict[str, Any]],
-) -> Dict[str, Dict[str, Any]]:
+    standard_list: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
     """由 raw_clean_name 构建去重索引（同键保留首条），供线程只读查找.
 
     Args:
@@ -91,7 +92,7 @@ def build_standard_index_for_cn_match(
     Returns:
         raw_clean_name -> 标准药品字段字典
     """
-    standard_index: Dict[str, Dict[str, Any]] = {}
+    standard_index: dict[str, dict[str, Any]] = {}
     for item in standard_list:
         raw = str(item.get("raw_clean_name") or "").strip()
         if not raw or raw in standard_index:
@@ -106,7 +107,7 @@ def apply_drug_cn_match_result(
     record_id: int,
     clean_name: str,
     api_data: Mapping[str, Any],
-    standard_index: Mapping[str, Dict[str, Any]],
+    standard_index: Mapping[str, dict[str, Any]],
 ) -> bool:
     """将 API 匹配结果回写到 trials_drug_name.
 

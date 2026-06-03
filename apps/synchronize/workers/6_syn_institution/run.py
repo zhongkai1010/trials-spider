@@ -1,14 +1,14 @@
 """机构数据同步 Worker。
 
 从 trials-spider SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
-同步表与 ``databse/models/institution.py`` 中 ORM 定义一致。
+同步表与 ``database/models/institution.py`` 中 ORM 定义一致。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_sqlite_mysql_table_sync
@@ -47,7 +47,7 @@ class SynInstitutionWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "syn_institution"
 
-    _TABLES: ClassVar[List[TABLE_MAPPING]] = build_same_name_mappings(_INSTITUTION_TABLE_NAMES)
+    _TABLES: ClassVar[list[TABLE_MAPPING]] = build_same_name_mappings(_INSTITUTION_TABLE_NAMES)
 
     def load_config(self) -> Any:
         sec = self.SECTION
@@ -94,7 +94,7 @@ class SynInstitutionWorker(BaseWorker):
             use_wal_mode=use_wal_mode,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: SynInstitutionConfig = self.load_config_safe()
             if not cfg.enabled:

@@ -9,7 +9,7 @@
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from playwright.sync_api import sync_playwright
 
@@ -27,10 +27,10 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.cde_market_drug import CDEMarketDrugRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_market_drug import CDEMarketDrugRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -82,7 +82,7 @@ class MarketWorker(BaseWorker):
             max_pages=max_pages,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 获取总页数 → 划分任务 → 多线程抓取 → 汇总。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -130,8 +130,8 @@ class MarketWorker(BaseWorker):
         self,
         cfg: MarketConfig,
         target_url: str,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交并收集各线程的分页抓取结果。
 
         Args:
@@ -160,11 +160,11 @@ class MarketWorker(BaseWorker):
     @staticmethod
     def _enrich_records_with_details(
         context,
-        records: List[Dict[str, Any]],
+        records: list[dict[str, Any]],
         thread_id: int,
         timeout_ms: int,
         logger: logging.Logger,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """逐条打开详情页，抓取字段并与列表 record 合并。
 
         根据 ``acceptidCODE`` 拼装详情页 URL，在 context 中打开新标签，
@@ -181,7 +181,7 @@ class MarketWorker(BaseWorker):
         Returns:
             合并详情后富化的 record 列表。
         """
-        enriched: List[Dict[str, Any]] = []
+        enriched: list[dict[str, Any]] = []
         max_detail_retries = 5
         for i, record in enumerate(records, 1):
             accept_id_code = str(record.get("acceptidCODE", "") or "").strip()
@@ -241,7 +241,7 @@ class MarketWorker(BaseWorker):
         cfg: MarketConfig,
         target_url: str,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定页码范围 ``[start_page, end_page)`` 的上市后变更列表数据。
 
         先下载本线程分片的待下载详情，再进行列表分页抓取。
@@ -380,7 +380,7 @@ class MarketWorker(BaseWorker):
         cfg: MarketConfig,
         thread_id: int,
         logger: logging.Logger,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         """下载本线程分片的待下载详情。
 
         从数据库查询 is_downloaded=0 的 acceptid_code，按 thread_count 分片，
@@ -455,9 +455,9 @@ class MarketWorker(BaseWorker):
     @staticmethod
     def _upsert_list_batch(
         cfg: MarketConfig,
-        records: List[Dict[str, Any]],
+        records: list[dict[str, Any]],
         logger: logging.Logger,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         """将 API records 批量写入 cde_market_drug 表。
 
         Args:
@@ -479,7 +479,7 @@ class MarketWorker(BaseWorker):
             raise
 
 
-def _records_from_post_market_response(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _records_from_post_market_response(data: dict[str, Any]) -> list[dict[str, Any]]:
     """从 getPostMarketList 响应 JSON 中取出 records 列表。"""
     inner = data.get("data")
     if not isinstance(inner, dict):

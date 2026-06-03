@@ -13,17 +13,17 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass, field
-from typing import Any, ClassVar, Dict, List, Literal, Tuple
+from typing import Any, ClassVar, Literal
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.models import TrialCompanyName
-from databse.repositories.trials_company_name import TrialsCompanyNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.models import TrialCompanyName
+from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.name_noise import remove_company_name_noise
 
 # 单条记录处理结果：新增（有变更）、跳过（无变更或空名）、失败
@@ -46,7 +46,7 @@ class NameNoiseConfig(DatabaseConfig):
     log_filename: str = ""
     enabled: bool = True
     thread_count: int = 8
-    noise_keywords: List[str] = field(default_factory=list)
+    noise_keywords: list[str] = field(default_factory=list)
 
 
 class NameNoiseWorker(BaseWorker):
@@ -84,7 +84,7 @@ class NameNoiseWorker(BaseWorker):
             noise_keywords=noise_keywords,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行去噪声：校验配置 → 统计 → 多线程处理 → 汇总.
 
         Returns:
@@ -131,8 +131,8 @@ class NameNoiseWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: NameNoiseConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """将任务区间提交到线程池，每区间由 _process_range 处理.
 
         Args:
@@ -161,7 +161,7 @@ class NameNoiseWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
-    def _parse_noise_keywords(raw: str) -> List[str]:
+    def _parse_noise_keywords(raw: str) -> list[str]:
         """解析 config.ini 中的噪声词配置.
 
         支持换行、英文逗号、中文逗号、竖线、分号分隔；去重保序。
@@ -180,7 +180,7 @@ class NameNoiseWorker(BaseWorker):
         # region 2. 按行与逗号拆分并去重
         text = str(raw).replace("，", ",").replace("|", ",").replace(";", ",")
         seen: set[str] = set()
-        result: List[str] = []
+        result: list[str] = []
         for line in text.splitlines():
             for part in line.split(","):
                 word = part.strip()
@@ -248,7 +248,7 @@ class NameNoiseWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "名称去噪声",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """子线程：处理 [start_idx, end_idx] 区间的记录.
 
         Args:

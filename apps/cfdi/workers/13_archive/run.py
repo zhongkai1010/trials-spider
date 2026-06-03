@@ -15,15 +15,15 @@ import zipfile
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -68,7 +68,7 @@ class ArchiveWorker(BaseWorker):
             save_dir=save_dir,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行数据归档。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()

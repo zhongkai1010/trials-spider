@@ -3,7 +3,6 @@
 提供校验函数，检查 HTML 文本内容是否包含完整的信息部分。
 """
 
-from typing import Dict
 
 # 需要检查的信息部分标题
 REQUIRED_SECTIONS = [
@@ -17,7 +16,7 @@ REQUIRED_SECTIONS = [
 ]
 
 
-def check_html_completeness(html_content: str) -> Dict[str, bool]:
+def check_html_completeness(html_content: str) -> dict[str, bool]:
     """检查 HTML 内容是否包含完整的信息部分。
 
     检查 HTML 文本中是否包含以下必需部分：
@@ -42,7 +41,7 @@ def check_html_completeness(html_content: str) -> Dict[str, bool]:
             ...
         }
     """
-    result: Dict[str, bool] = {}
+    result: dict[str, bool] = {}
 
     for full_title, short_name in REQUIRED_SECTIONS:
         # 检查是否包含完整的标题文本

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 from apps.chictr.constants import FILE_EXT_HTML
 from common.file import sanitize_filename, validate_path_safety
 
 
-def extract_registration_number(filename: str) -> Optional[str]:
+def extract_registration_number(filename: str) -> str | None:
     """从文件名中按 _ 分割提取登记号：取最后一段并去掉 .html。
 
     如 2014_12_03_ChiCTR-TTRCC-14005007.html -> ChiCTR-TTRCC-14005007，
@@ -30,7 +29,7 @@ def extract_registration_number(filename: str) -> Optional[str]:
     return None
 
 
-def extract_history_version_date(filename: str) -> Optional[str]:
+def extract_history_version_date(filename: str) -> str | None:
     """从历史版本文件名 ``YYYY_MM_DD_登记号.html`` 提取版本日期。
 
     Args:
@@ -59,7 +58,7 @@ def extract_history_version_date(filename: str) -> Optional[str]:
 
 
 def _format_registration_time_for_filename(
-    registration_time: Optional[object],
+    registration_time: object | None,
 ) -> str:
     """将 registration_time 格式化为 YYYY_MM_DD，用于文件名。无效时返回 0000_00_00。"""
     if registration_time is None or registration_time == "":
@@ -88,7 +87,7 @@ def save_trial_detail_html(
     content: str,
     download_dir: Path,
     registration_number: str,
-    registration_time: Optional[object],
+    registration_time: object | None,
 ) -> None:
     """将详情页 HTML 保存为 YYYY_MM_DD_登记号.html。
 
@@ -121,7 +120,7 @@ def save_change_detail_html(
     content: str,
     download_dir: Path,
     registration_number: str,
-    version_time: Optional[object],
+    version_time: object | None,
 ) -> None:
     """将历史版本详情页 HTML 保存为 YYYY_MM_DD_登记号.html。
 

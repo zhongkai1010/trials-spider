@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Mapping, Optional, Tuple
+from typing import Any, ClassVar
 
 from common.address import RegionJson, load_region_json
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
-from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.cn_match import apply_standard_match, region_fallback_stats
 from utils.utils import build_standard_index_for_cn_match
 
@@ -77,7 +78,7 @@ class CnMatchWorker(BaseWorker):
             standard_file=standard_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行中文标准机构匹配主流程。
 
         Returns:
@@ -88,7 +89,7 @@ class CnMatchWorker(BaseWorker):
             self.require_str(cfg.database_path, "database_path")
 
         with self.step(2, "预加载标准机构列表（含 aliases 展开）"):
-            standard_index: Dict[str, Dict[str, object]] = {}
+            standard_index: dict[str, dict[str, object]] = {}
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
@@ -150,10 +151,10 @@ class CnMatchWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CNMatchConfig,
-        task_ranges: List[Tuple[int, int]],
-        standard_index: Mapping[str, Dict[str, object]],
+        task_ranges: list[tuple[int, int]],
+        standard_index: Mapping[str, dict[str, object]],
         standard_region_json: RegionJson | None,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """在线程池中按任务范围并发执行中文匹配。
 
         Args:
@@ -202,12 +203,12 @@ class CnMatchWorker(BaseWorker):
         thread_id: int,
         cfg: CNMatchConfig,
         logger: logging.Logger,
-        standard_index: Mapping[str, Dict[str, object]],
+        standard_index: Mapping[str, dict[str, object]],
         standard_region_json: RegionJson | None,
         position: int = 0,
         worker_name: str = "中文匹配",
-        pbar_lock: Optional[threading.Lock] = None,
-    ) -> Dict[str, int]:
+        pbar_lock: threading.Lock | None = None,
+    ) -> dict[str, int]:
         """处理指定区间的 cn_match 候选记录。
 
         Args:

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME
 from apps.cde_trial.utils.extract import extract_institutions
@@ -19,11 +19,11 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.str_utils import val
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.cde_trial import CDETrialRepository
-from databse.repositories.cde_trial_institution import CDETrialInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_trial import CDETrialRepository
+from database.repositories.cde_trial_institution import CDETrialInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -65,7 +65,7 @@ class InstitutionWorker(BaseWorker):
             batch_size=max(1, batch_size),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: InstitutionConfig = self.load_config_safe()
 
@@ -79,7 +79,7 @@ class InstitutionWorker(BaseWorker):
             self.logger.info("  记录总数: %d", total_count)
 
         with self.step(3, "任务分配"):
-            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
+            task_ranges: list[tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
             self.logger.info("  线程数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程提取机构数据"):
@@ -91,7 +91,7 @@ class InstitutionWorker(BaseWorker):
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
-    def _run_thread_fetch(self, cfg: InstitutionConfig, task_ranges: List[Tuple[int, int]]) -> List[Dict[str, int]]:
+    def _run_thread_fetch(self, cfg: InstitutionConfig, task_ranges: list[tuple[int, int]]) -> list[dict[str, int]]:
         """在线程池中提交并收集各线程的提取结果。
 
         Args:
@@ -124,7 +124,7 @@ class InstitutionWorker(BaseWorker):
         institution_config: InstitutionConfig,
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         total = end_index - start_index + 1
         pbar = create_tqdm(
             total=total,

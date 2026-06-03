@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cde_trial_ethic import CDETrialEthicRepository
-from databse.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cde_trial_ethic import CDETrialEthicRepository
+from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -53,7 +53,7 @@ class CdeEthicWorker(BaseWorker):
             cde_trial_db_path=cde_trial_db_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         # ── 数据流：cde_trial_ethic（CDE 试验库） → trials_ethic_committee_approval（汇总库） ──
         #  每条 CDE 记录含 name / registration_number / approval_date / review_conclusion，
         #  写入时 source 固定为 "cde_trial"。
@@ -92,8 +92,8 @@ class CdeEthicWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CdeEthicConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -118,7 +118,7 @@ class CdeEthicWorker(BaseWorker):
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "CDE伦理委员会",
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         # ── 单线程处理指定索引区间的记录 ──
         #  分两阶段：
         #   1. 读阶段：从 cde_trial_ethic 按区间拉取原始数据（外部 CDE 库）

@@ -19,8 +19,6 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Set, Tuple
-
 from common.address_types import RegionIndexes, RegionJson
 
 
@@ -28,9 +26,9 @@ def _recover_district_by_city_province_context(
     *,
     text: str,
     idx: RegionIndexes,
-    city_codes: List[str],
-    province_codes: List[str],
-) -> List[str]:
+    city_codes: list[str],
+    province_codes: list[str],
+) -> list[str]:
     """当 district 候选冲突被清空时，按 city/province 上下文反查 district 候选。"""
     if not city_codes:
         return []
@@ -43,8 +41,8 @@ def _recover_district_by_city_province_context(
         return []
 
     best_len = 0
-    best_codes: List[str] = []
-    seen: Set[str] = set()
+    best_codes: list[str] = []
+    seen: set[str] = set()
     scoped_city_set = set(scoped_city_codes)
 
     for code, parent in idx.parent_code.items():
@@ -71,12 +69,12 @@ def _recover_district_by_city_province_context(
     return best_codes
 
 
-def _find_best_matches(text: str, mapping: Dict[str, str]) -> List[str]:
+def _find_best_matches(text: str, mapping: dict[str, str]) -> list[str]:
     """在文本中查找映射表中最长匹配名称，返回所有并列 code（去重后）。"""
     # 1) 扫描所有候选别名，保留“最长命中”集合（并列保留）
-    best_codes: List[str] = []
+    best_codes: list[str] = []
     best_len = 0
-    seen: Set[str] = set()
+    seen: set[str] = set()
     for name, code in mapping.items():
         if not name or not code:
             continue
@@ -94,7 +92,7 @@ def _find_best_matches(text: str, mapping: Dict[str, str]) -> List[str]:
     return best_codes
 
 
-def _pick_one(codes: List[str]) -> Optional[str]:
+def _pick_one(codes: list[str]) -> str | None:
     """稳定选取一个 code：按字典序最小值。"""
     # 2) 当收敛后仍有多候选时，做稳定选择（可复现）
     if not codes:
@@ -103,11 +101,11 @@ def _pick_one(codes: List[str]) -> Optional[str]:
 
 
 def _decode_names_by_level(
-    code: Optional[str],
+    code: str | None,
     *,
     level: str,
     idx: RegionIndexes,
-) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+) -> tuple[str | None, str | None, str | None]:
     """按层级解码 full_path，返回 (province, city, district)。"""
     # 3) 将 code 反查为 full_path，再按 level 解码省/市/区
     if not code:
@@ -140,7 +138,7 @@ def _decode_names_by_level(
     return None, None, None
 
 
-def _extract_province_name(code: str, idx: RegionIndexes) -> Optional[str]:
+def _extract_province_name(code: str, idx: RegionIndexes) -> str | None:
     """从 code 的 full_path 中提取省名（兼容直辖市/多层级路径）。"""
     if not code:
         return None
@@ -161,8 +159,8 @@ def _extract_province_name(code: str, idx: RegionIndexes) -> Optional[str]:
 
 
 def _is_province_consistent(
-    single_province: Optional[str],
-    province_codes: List[str],
+    single_province: str | None,
+    province_codes: list[str],
     idx: RegionIndexes,
 ) -> bool:
     """校验省级一致性：先按 code，一致失败时再按省名集合交集兜底。"""
@@ -182,7 +180,7 @@ def _is_province_consistent(
 
 def parse_address_with_region_json(
     address: str, data: RegionJson
-) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+) -> tuple[str | None, str | None, str | None]:
     """使用 address.json 的索引解析地址文本，返回 (省名, 市名, 区名)。"""
     # 0) 输入校验：空地址直接返回空三元组
     if not address or not address.strip():

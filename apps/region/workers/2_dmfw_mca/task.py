@@ -11,19 +11,19 @@ import asyncio
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
 import aiohttp
 
 from common.tqdm import create_tqdm
 
-PathTuple = Tuple[str, str, str, str]
+PathTuple = tuple[str, str, str, str]
 ROOT_PATH: PathTuple = ("", "", "", "")
 
 _REQUEST_TIMEOUT = 30.0
 
 
-def _node_to_row(node: Dict[str, Any], parent_path: PathTuple) -> Optional[Dict[str, Any]]:
+def _node_to_row(node: dict[str, Any], parent_path: PathTuple) -> Optional[dict[str, Any]]:
     p, c, d, s = parent_path
     name = str((node or {}).get("name") or "")
     code = str((node or {}).get("code") or "")
@@ -58,7 +58,7 @@ def _node_to_row(node: Dict[str, Any], parent_path: PathTuple) -> Optional[Dict[
     }
 
 
-def _children_to_rows(children: List[Dict[str, Any]], parent_path: PathTuple) -> List[Dict[str, Any]]:
+def _children_to_rows(children: list[dict[str, Any]], parent_path: PathTuple) -> list[dict[str, Any]]:
     rows = []
     for node in children:
         r = _node_to_row(node, parent_path)
@@ -97,7 +97,7 @@ async def _fetch_one(
     url: str,
     code: str,
     path: PathTuple,
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     params = {"maxLevel": 1, "code": code}
     try:
         timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT)
@@ -107,8 +107,8 @@ async def _fetch_one(
     except Exception:
         return [], []
 
-    children_rows: List[Dict[str, Any]] = []
-    children_raw: List[Dict[str, Any]] = []
+    children_rows: list[dict[str, Any]] = []
+    children_raw: list[dict[str, Any]] = []
 
     if not isinstance(data, dict):
         return children_rows, children_raw
@@ -132,7 +132,7 @@ async def _fetch_one(
 async def _fetch_batch_and_write(
     session: aiohttp.ClientSession,
     url: str,
-    batch: List[Dict[str, Any]],
+    batch: list[dict[str, Any]],
     repo,
     pbar: Any,
     logger: logging.Logger,
@@ -140,7 +140,7 @@ async def _fetch_batch_and_write(
     download_dir: Optional[Path],
 ) -> int:
     tasks = []
-    meta: List[Tuple[str, PathTuple]] = []
+    meta: list[tuple[str, PathTuple]] = []
     for row in batch:
         code = str(row.get("code") or "")
         if not code:
@@ -157,7 +157,7 @@ async def _fetch_batch_and_write(
     results = await asyncio.gather(*tasks, return_exceptions=True)
     pbar.update(len(batch))
 
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for i, r in enumerate(results):
         code, path = meta[i]
         if isinstance(r, BaseException):
@@ -186,7 +186,7 @@ async def _fetch_batch_and_write(
 
 
 def _fetch_level_children_async(
-    parents: List[Dict[str, Any]],
+    parents: list[dict[str, Any]],
     get_list_url: str,
     repo,
     logger: logging.Logger,
@@ -228,7 +228,7 @@ def _fetch_level_children_async(
 
 def task(
     *,
-    children: Optional[List[Dict[str, Any]]] = None,
+    children: Optional[list[dict[str, Any]]] = None,
     parent_path: Optional[PathTuple] = None,
     level: Optional[int] = None,
     get_list_url: Optional[str] = None,

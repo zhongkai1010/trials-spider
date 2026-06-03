@@ -5,15 +5,15 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, ClassVar, NamedTuple
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.name import (
     collapse_whitespace,
     fullwidth_to_halfwidth,
@@ -86,7 +86,7 @@ class CnPureCleansingWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤统计、规范化、拆分并清除 cn_pure 的 clean_name。
 
         Returns:
@@ -203,13 +203,13 @@ class CnPureCleansingWorker(BaseWorker):
     def _run_thread_on_rows(
         self,
         cfg: CnPureCleansingConfig,
-        rows: List[Dict[str, Any]],
-        task_ranges: List[Tuple[int, int]],
+        rows: list[dict[str, Any]],
+        task_ranges: list[tuple[int, int]],
         task_fn: Any,
         step_label: str,
         *,
-        spec: Optional[CleanNameSplitSpec] = None,
-    ) -> List[Dict[str, int]]:
+        spec: CleanNameSplitSpec | None = None,
+    ) -> list[dict[str, int]]:
         """对内存行列表按索引区间多线程调用指定任务函数。
 
         Args:
@@ -247,7 +247,7 @@ class CnPureCleansingWorker(BaseWorker):
 
     @staticmethod
     def _slice_stats(
-        rows: List[Dict[str, Any]],
+        rows: list[dict[str, Any]],
         start: int,
         end: int,
     ) -> tuple[int, int]:
@@ -267,7 +267,7 @@ class CnPureCleansingWorker(BaseWorker):
 
     @staticmethod
     def _task_clean_name(
-        rows: List[Dict[str, Any]],
+        rows: list[dict[str, Any]],
         start: int,
         end: int,
         thread_id: int,
@@ -277,8 +277,8 @@ class CnPureCleansingWorker(BaseWorker):
         worker_name: str,
         step_label: str,
         pbar_lock: threading.Lock | None,
-        _spec: Optional[CleanNameSplitSpec],
-    ) -> Dict[str, int]:
+        _spec: CleanNameSplitSpec | None,
+    ) -> dict[str, int]:
         """按切片对 clean_name 规范化（全半角、空白、试验机构词等）并写回数据库。
 
         Args:
@@ -370,7 +370,7 @@ class CnPureCleansingWorker(BaseWorker):
 
     @staticmethod
     def _task_strip_clean_name_special_symbols(
-        rows: List[Dict[str, Any]],
+        rows: list[dict[str, Any]],
         start: int,
         end: int,
         thread_id: int,
@@ -380,8 +380,8 @@ class CnPureCleansingWorker(BaseWorker):
         worker_name: str,
         step_label: str,
         pbar_lock: threading.Lock | None,
-        _spec: Optional[CleanNameSplitSpec],
-    ) -> Dict[str, int]:
+        _spec: CleanNameSplitSpec | None,
+    ) -> dict[str, int]:
         """去掉 clean_name 中问号、冒号、引号、带圈数字等杂符号并写回数据库。
 
         Args:
@@ -474,7 +474,7 @@ class CnPureCleansingWorker(BaseWorker):
 
     @staticmethod
     def _task_split_clean_name(
-        rows: List[Dict[str, Any]],
+        rows: list[dict[str, Any]],
         start: int,
         end: int,
         thread_id: int,
@@ -484,8 +484,8 @@ class CnPureCleansingWorker(BaseWorker):
         worker_name: str,
         step_label: str,
         pbar_lock: threading.Lock | None,
-        spec: Optional[CleanNameSplitSpec],
-    ) -> Dict[str, int]:
+        spec: CleanNameSplitSpec | None,
+    ) -> dict[str, int]:
         """按指定分隔符拆分 clean_name，upsert 新记录并删除原记录。
 
         Args:

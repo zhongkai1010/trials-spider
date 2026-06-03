@@ -5,17 +5,17 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cfdi_investigator import CFDIInvestigatorRepository
-from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
-from databse.repositories.trials_standard_investigator import TrialsStandardInvestigatorRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
+from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.repositories.trials_standard_investigator import TrialsStandardInvestigatorRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.standard_institutions import find_sync_payload_for_institution_name
 
 
@@ -60,7 +60,7 @@ class StandardWorker(BaseWorker):
             cfdi_db_path=cfdi_db_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤加载机构基准、分片并多线程写入标准研究者表。
 
         Returns:
@@ -129,9 +129,9 @@ class StandardWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: StandardConfig,
-        standard_institution_rows: List[Dict[str, Any]],
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        standard_institution_rows: list[dict[str, Any]],
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各 CFDI 分组区间的处理任务。
 
         Args:
@@ -166,11 +166,11 @@ class StandardWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: StandardConfig,
-        standard_institution_rows: List[Dict[str, Any]],
+        standard_institution_rows: list[dict[str, Any]],
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "标准研究者",
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定偏移闭区间 [start_idx, end_idx] 的 CFDI 研究者分组。
 
         Args:

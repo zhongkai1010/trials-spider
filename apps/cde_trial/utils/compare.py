@@ -9,19 +9,19 @@ import re
 import shutil
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Optional
 
 from common.file import append_status_pair_to_list_key, read_status_pairs
-from databse import get_session_local, init_db
-from databse.repositories.cde_trial_change_log import CDETrialChangeLogRepository
-from databse.types import DatabaseConfig
+from database import get_session_local, init_db
+from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
+from database.types import DatabaseConfig
 from utils.file import list_html_paths_recursive_sorted, parse_dir_html, stem_to_reg_no
 
 # 按日期命名的 zip 文件名 stem（YYYYMMDD）
 COMPARE_ZIP_DATE_STEM_PATTERN = re.compile(r"^\d{8}$")
 
 
-def load_done_compare_pairs_from_status(status_path: Path, logger: logging.Logger) -> Tuple[bool, Set[Tuple[str, str]]]:
+def load_done_compare_pairs_from_status(status_path: Path, logger: logging.Logger) -> tuple[bool, set[tuple[str, str]]]:
     """读取 status.json 中 `compare` 字段，得到已完成的 (较新日期, 较旧日期) 对集合。
 
     复用 common.file.read_status_pairs 读取列表，再校验 8 位日期格式。
@@ -43,7 +43,7 @@ def load_done_compare_pairs_from_status(status_path: Path, logger: logging.Logge
         logger.error("  读取状态文件 compare 失败: %s", e)
         return False, set()
 
-    done: Set[Tuple[str, str]] = set()
+    done: set[tuple[str, str]] = set()
     for a, b in raw_set:
         sa = str(a).strip()
         sb = str(b).strip()
@@ -56,7 +56,7 @@ def load_done_compare_pairs_from_status(status_path: Path, logger: logging.Logge
     return True, done
 
 
-def list_date_zip_stems_descending(save_dir: Path, logger: logging.Logger) -> List[str]:
+def list_date_zip_stems_descending(save_dir: Path, logger: logging.Logger) -> list[str]:
     """列出 save_dir 下文件名 stem 为 YYYYMMDD 的 zip，按日期降序（新→旧）。
 
     Args:
@@ -70,7 +70,7 @@ def list_date_zip_stems_descending(save_dir: Path, logger: logging.Logger) -> Li
         logger.error("  save_dir 不是有效目录: %s", save_dir)
         return []
 
-    stems: List[str] = []
+    stems: list[str] = []
     for path in save_dir.glob("*.zip"):
         if not path.is_file():
             continue
@@ -84,7 +84,7 @@ def list_date_zip_stems_descending(save_dir: Path, logger: logging.Logger) -> Li
     return stems
 
 
-def adjacent_date_pairs_newer_first(dates_desc: List[str]) -> List[Tuple[str, str]]:
+def adjacent_date_pairs_newer_first(dates_desc: list[str]) -> list[tuple[str, str]]:
     """由降序日期列表生成相邻对 (较新, 较旧)。
 
     Args:
@@ -93,7 +93,7 @@ def adjacent_date_pairs_newer_first(dates_desc: List[str]) -> List[Tuple[str, st
     Returns:
         例如 ['20260514','20260511','20260502'] -> [('20260514','20260511'),('20260511','20260502')]。
     """
-    pairs: List[Tuple[str, str]] = []
+    pairs: list[tuple[str, str]] = []
     for i in range(len(dates_desc) - 1):
         pairs.append((dates_desc[i], dates_desc[i + 1]))
     return pairs
@@ -146,7 +146,7 @@ def remove_compare_extract_directories(main_dir: Path, compare_dir: Path, logger
             logger.info("  已删除%s: %s", label, path)
 
 
-def list_compare_main_html_files(main_dir: Path) -> List[Path]:
+def list_compare_main_html_files(main_dir: Path) -> list[Path]:
     """列出比较主目录下全部 HTML 文件路径（委托 utils.file.list_html_paths_recursive_sorted）。"""
     return list_html_paths_recursive_sorted(main_dir)
 
@@ -247,7 +247,7 @@ def _clean_newlines_in_value(value: Any) -> Any:
         return value
 
 
-def has_diff(old_data: Dict[str, Any], new_data: Dict[str, Any]) -> bool:
+def has_diff(old_data: dict[str, Any], new_data: dict[str, Any]) -> bool:
     """检查两个数据字典是否有差异。
 
     Args:
@@ -271,11 +271,11 @@ def build_change_log_row(
     compare_dir: Path,
     source_time: str,
     compare_time: str,
-    old_data: Dict[str, Any],
-    new_data: Dict[str, Any],
+    old_data: dict[str, Any],
+    new_data: dict[str, Any],
     source_stem: str | None = None,
     compare_stem: str | None = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """构建变更日志行数据。
 
     注意：
@@ -297,7 +297,7 @@ def build_change_log_row(
     Returns:
         变更日志行数据字典
     """
-    row: Dict[str, Any] = {
+    row: dict[str, Any] = {
         "registration_number": registration_number,
         "source_date": source_time,  # 原日期（较早的日期，例如 20260121）
         "compare_date": compare_time,  # 比较日期（较晚的日期，例如 20260123）
@@ -360,14 +360,14 @@ def build_change_log_row_db_compare(
     registration_number: str,
     source_date: str,
     compare_date: str,
-    old_data: Dict[str, Any],
-    new_data: Dict[str, Any],
-) -> Dict[str, Any]:
+    old_data: dict[str, Any],
+    new_data: dict[str, Any],
+) -> dict[str, Any]:
     """构建变更日志行（HTML 与 DB 比对用）。
 
     source_date 一般为 cde_trial.updated_at，compare_date 为当前比较时间。
     """
-    row: Dict[str, Any] = {
+    row: dict[str, Any] = {
         "registration_number": registration_number,
         "source_date": source_date,
         "compare_date": compare_date,
@@ -416,9 +416,9 @@ def _registration_number_text(value: Any) -> str:
 
 def _page_registration_numbers_align_with_expected(
     expected_reg_no: str,
-    old_data: Dict[str, Any],
-    new_data: Dict[str, Any],
-) -> Tuple[bool, str]:
+    old_data: dict[str, Any],
+    new_data: dict[str, Any],
+) -> tuple[bool, str]:
     """校验两侧页面中的登记号非空、彼此一致，且与预期注册号一致（大小写不敏感）。
 
     Returns:
@@ -453,7 +453,7 @@ def compare_single_file_to_row(
     source_time: str,
     compare_time: str,
     logger: logging.Logger,
-) -> Tuple[bool, Optional[Dict[str, Any]], str]:
+) -> tuple[bool, Optional[dict[str, Any]], str]:
     """比较单个文件，仅返回有差异时的行数据，不写入数据库。
 
      若页面解析出的登记号与预期注册号不一致，或两侧页面登记号互不一致，则视为无效比对并跳过
@@ -517,10 +517,10 @@ def compare_single_file_to_row(
 
 
 def match_main_paths_batch(
-    batch_paths: List[Path],
-    compare_by_reg: Dict[str, Path],
+    batch_paths: list[Path],
+    compare_by_reg: dict[str, Path],
     logger: logging.Logger,
-) -> Tuple[List[Tuple[str, str, str]], int]:
+) -> tuple[list[tuple[str, str, str]], int]:
     """将本批主目录 HTML 路径与对比目录索引按注册号对齐。
 
     Args:
@@ -531,7 +531,7 @@ def match_main_paths_batch(
     Returns:
         (匹配成功的 (注册号, 对比侧 stem, 主侧 stem) 列表, 本批中对比侧缺失的个数)。
     """
-    matched: List[Tuple[str, str, str]] = []
+    matched: list[tuple[str, str, str]] = []
     unmatched = 0
     for main_path in batch_paths:
         main_stem = main_path.stem
@@ -555,7 +555,7 @@ def compare_one_registration_pair(
     older: str,
     newer: str,
     logger: logging.Logger,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """对单对注册号执行打开、解析与字段比对，不写库（供 compare worker 线程池调用）。
 
     Args:
@@ -594,7 +594,7 @@ def compare_single_file(
     compare_time: str,
     database_config: DatabaseConfig,
     logger: logging.Logger,
-) -> Tuple[bool, bool, str]:
+) -> tuple[bool, bool, str]:
     """比较单个文件，返回 (是否成功, 是否写入, 错误信息)。
 
     本函数内直接写库。若需自定义提交节奏（例如 worker 中逐条或按批调度），请使用

@@ -16,24 +16,24 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, ClassVar, Dict, List
+from typing import Any, ClassVar
 
 import sqlalchemy as sa
 
 from common.base_worker import BaseWorker
-from databse import get_session_local, init_db
-from databse.models import CDETimelineCompany
-from databse.repositories.cde_accept import CDEAcceptRepository
-from databse.repositories.cde_accept_review import CDEAcceptReviewRepository
-from databse.repositories.cde_breakthrough import CDEBreakthroughRepository
-from databse.repositories.cde_chemical_drug import CDEChemicalDrugRepository
-from databse.repositories.cde_communication import CDECommunicationRepository
-from databse.repositories.cde_consultation import CDEConsultationRepository
-from databse.repositories.cde_default import CDEDefaultRepository
-from databse.repositories.cde_market_drug import CDEMarketDrugRepository
-from databse.repositories.cde_priority import CDEPriorityRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.models import CDETimelineCompany
+from database.repositories.cde_accept import CDEAcceptRepository
+from database.repositories.cde_accept_review import CDEAcceptReviewRepository
+from database.repositories.cde_breakthrough import CDEBreakthroughRepository
+from database.repositories.cde_chemical_drug import CDEChemicalDrugRepository
+from database.repositories.cde_communication import CDECommunicationRepository
+from database.repositories.cde_consultation import CDEConsultationRepository
+from database.repositories.cde_default import CDEDefaultRepository
+from database.repositories.cde_market_drug import CDEMarketDrugRepository
+from database.repositories.cde_priority import CDEPriorityRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -50,7 +50,7 @@ class CompanyTimelineWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "company_timeline"
 
-    _SOURCE_META: ClassVar[Dict[str, tuple]] = {
+    _SOURCE_META: ClassVar[dict[str, tuple]] = {
         "cde_accept": ("受理", "申请企业"),
         "cde_accept_review": ("审评进度", "申请企业"),
         "cde_communication": ("沟通交流", "申请单位"),
@@ -78,7 +78,7 @@ class CompanyTimelineWorker(BaseWorker):
             enabled=enabled,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             self.require_str(cfg.database_path, "database_path")
@@ -178,7 +178,7 @@ class CompanyTimelineWorker(BaseWorker):
             return 0, 1
 
     @staticmethod
-    def _split_companies(raw: str) -> List[str]:
+    def _split_companies(raw: str) -> list[str]:
         """按 ``;`` 拆分企业名称，过滤无效值。
 
         清洗规则：
@@ -335,7 +335,7 @@ class CompanyTimelineWorker(BaseWorker):
         return records
 
     @staticmethod
-    def _process_default(row, default_event_date: Dict[str, str] | None = None) -> list:
+    def _process_default(row, default_event_date: dict[str, str] | None = None) -> list:
         raw = getattr(row, "applicant_name", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_default"]
         companies = CompanyTimelineWorker._split_companies(raw)
@@ -425,7 +425,7 @@ class CompanyTimelineWorker(BaseWorker):
         return records
 
 
-def _build_default_event_date_map(cfg) -> Dict[str, str]:
+def _build_default_event_date_map(cfg) -> dict[str, str]:
     """查询 cde_accept 表，为每个 accept_id 计算 acceptance_date + 60 天."""
     init_db(cfg)
     with get_session_local()() as session:
@@ -438,14 +438,14 @@ def _build_default_event_date_map(cfg) -> Dict[str, str]:
 
         accept_repo = CDEAcceptRepository(session)
         accept_rows = accept_repo.list_by(limit=-1)
-        accept_date_map: Dict[str, str] = {}
+        accept_date_map: dict[str, str] = {}
         for row in accept_rows:
             aid = (getattr(row, "accept_id", "") or "").strip()
             date_val = (getattr(row, "acceptance_date", "") or "").strip()
             if aid and date_val and aid in accept_ids:
                 accept_date_map[aid] = date_val
 
-    result: Dict[str, str] = {}
+    result: dict[str, str] = {}
     for aid, date_str in accept_date_map.items():
         try:
             dt = datetime.strptime(date_str[:10], "%Y-%m-%d")

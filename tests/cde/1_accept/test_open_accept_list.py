@@ -7,7 +7,7 @@ URL: https://www.cde.org.cn/main/xxgk/listpage/9f9c74c73e0f8f56a8bfbc646055026d
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
 
@@ -27,7 +27,7 @@ PAGE_TIMEOUT_MS = 60000
 STEP_DELAY_SEC = 5
 
 
-def get_year_dropdown_options(content: Locator) -> List[dict]:
+def get_year_dropdown_options(content: Locator) -> list[dict]:
     """在 content 下获取 id=year 下拉选项，返回 [{value, text}, ...]。"""
     year_select = content.locator("#year")
     year_select.wait_for(state="attached", timeout=10000)
@@ -53,7 +53,7 @@ def set_laypage_limits_per_page(
     page: Page,
     per_page: str,
     timeout_ms: int = PAGE_TIMEOUT_MS,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """在 acceptVarietyInfoPage 内将「条/页」下拉改为指定 value，并等待 getMenuListHc 响应。
 
     Args:
@@ -86,7 +86,7 @@ def fill_page_input(content: Locator, value: str = "10") -> None:
     print(f"  已填写页码输入框: {value}")
 
 
-def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
+def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> dict[str, Any]:
     """在 id=acceptVarietyInfoPage 内点击分页确定, 监听 getMenuListHc 响应并返回 JSON。"""
     info_page = content.locator(f"#{ACCEPT_VARIETY_INFO_PAGE_ID}")
     btn_el = info_page.locator(".layui-laypage-skip .layui-laypage-btn")
@@ -122,7 +122,7 @@ def main() -> None:
         print("  使用默认浏览器配置")
 
     print(f"  目标 URL: {TARGET_URL}")
-    print("  无头模式: %s" % browser_config.headless)
+    print(f"  无头模式: {browser_config.headless}")
     print("-" * 60)
 
     with sync_playwright() as playwright:

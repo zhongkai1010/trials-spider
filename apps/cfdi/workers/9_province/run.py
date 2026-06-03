@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.address import load_region_json
 from common.address_region import parse_address_with_region_json
@@ -21,10 +21,10 @@ from common.address_types import RegionJson
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -69,7 +69,7 @@ class ProvinceWorker(BaseWorker):
             json_path=json_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行省份补全。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -103,7 +103,7 @@ class ProvinceWorker(BaseWorker):
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
-    def _load_pending_rows(self, cfg: ProvinceConfig) -> List[Dict[str, Any]]:
+    def _load_pending_rows(self, cfg: ProvinceConfig) -> list[dict[str, Any]]:
         """读取待补全省份的机构记录。
 
         Args:
@@ -154,10 +154,10 @@ class ProvinceWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: ProvinceConfig,
-        task_ranges: List[Tuple[int, int]],
-        rows: List[Dict[str, Any]],
+        task_ranges: list[tuple[int, int]],
+        rows: list[dict[str, Any]],
         region_data: RegionJson,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的补全任务。
 
         Args:
@@ -191,10 +191,10 @@ class ProvinceWorker(BaseWorker):
         end_index: int,
         thread_id: int,
         cfg: ProvinceConfig,
-        rows: List[Dict[str, Any]],
+        rows: list[dict[str, Any]],
         region_data: RegionJson,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定索引闭区间内的省份补全记录。
 
         Args:
@@ -243,7 +243,7 @@ class ProvinceWorker(BaseWorker):
     @staticmethod
     def _fill_province_for_row(
         repo: CFDIInstitutionRepository,
-        row: Dict[str, Any],
+        row: dict[str, Any],
         region_data: RegionJson,
         logger: logging.Logger,
     ) -> None:

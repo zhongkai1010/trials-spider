@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import logging
 import threading
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Optional, Sequence, Tuple
+from typing import Any, ClassVar
 from urllib.parse import quote
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
@@ -17,11 +18,11 @@ from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
-from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.aliases import parse_aliases_json
 from utils.page_baidu_baike import get_matched_name_from_page
 
@@ -86,7 +87,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             standard_file=standard_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤采集百度百科匹配结果并回写标准机构与名称表。
 
         Returns:
@@ -232,7 +233,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                 self.logger.info("  无需追加忽略文件（ignore_file 未配置或本次无浏览器检索组名）")
 
         with self.step(8, "获取最新标准机构列表（含 aliases 展开）"):
-            latest_standard_list: List[Dict[str, object]] = []
+            latest_standard_list: list[dict[str, object]] = []
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
@@ -245,7 +246,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             updated_groups = 0
             affected_rows_total = 0
             if latest_standard_list:
-                standard_index: Dict[str, Dict[str, object]] = {}
+                standard_index: dict[str, dict[str, object]] = {}
                 for item in latest_standard_list:
                     raw_clean_name = str(item.get("raw_clean_name") or "").strip()
                     if not raw_clean_name or raw_clean_name in standard_index:
@@ -294,9 +295,9 @@ class CnBaiduBaikeWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CNBaiduBaikeConfig,
-        task_ranges: List[Tuple[int, int]],
-        grouped_rows: List[Dict[str, object]],
-    ) -> Dict[str, Any]:
+        task_ranges: list[tuple[int, int]],
+        grouped_rows: list[dict[str, object]],
+    ) -> dict[str, Any]:
         """在线程池中并发采集百度百科匹配结果并汇总。
 
         Args:
@@ -311,7 +312,7 @@ class CnBaiduBaikeWorker(BaseWorker):
         processed = 0
         opened = 0
         error = 0
-        updates: List[Dict[str, Any]] = []
+        updates: list[dict[str, Any]] = []
         visited: set[str] = set()
 
         def _submit(executor, idx, rng):
@@ -373,11 +374,11 @@ class CnBaiduBaikeWorker(BaseWorker):
         thread_id: int,
         cfg: CNBaiduBaikeConfig,
         logger: logging.Logger,
-        groups: Sequence[Dict[str, object]],
+        groups: Sequence[dict[str, object]],
         position: int = 0,
         worker_name: str = "百度百科机构名称解析",
-        pbar_lock: Optional[threading.Lock] = None,
-    ) -> Dict[str, object]:
+        pbar_lock: threading.Lock | None = None,
+    ) -> dict[str, object]:
         """处理指定分组区间的百度百科解析（仅采集，不写库）。
 
         Args:
@@ -399,8 +400,8 @@ class CnBaiduBaikeWorker(BaseWorker):
         processed = 0
         opened = 0
         error = 0
-        updates: List[Dict[str, object]] = []
-        visited: List[str] = []
+        updates: list[dict[str, object]] = []
+        visited: list[str] = []
 
         if not groups:
             logger.warning("  线程%d: 分组列表为空，直接返回", thread_id)

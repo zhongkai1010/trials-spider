@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Literal, Tuple
+from typing import Any, ClassVar, Literal
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
@@ -22,11 +22,11 @@ from common.str_utils import (
     traditional_to_simplified,
 )
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.models import TrialCompanyName
-from databse.repositories.trials_company_name import TrialsCompanyNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.models import TrialCompanyName
+from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 # 单条记录处理结果
 _RecordOutcome = Literal["inserted", "skipped", "error"]
@@ -68,7 +68,7 @@ class NormalizeNameWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行名称规范化并汇总统计."""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -105,8 +105,8 @@ class NormalizeNameWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: NormalizeNameConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """将任务区间提交到线程池并行处理."""
         pbar_lock = threading.Lock()
 
@@ -203,7 +203,7 @@ class NormalizeNameWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "名称规范化",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """子线程：拉取区间内 ORM 实体，内存中规范化，区间末统一提交.
 
         Args:

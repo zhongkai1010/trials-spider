@@ -15,22 +15,22 @@ import re
 import threading
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.str_utils import val
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, retry_on_database_lock
-from databse.repositories.cde_trial import CDETrialRepository
-from databse.repositories.cde_trial_drug import CDETrialDrugRepository
-from databse.repositories.cde_trial_ethic import CDETrialEthicRepository
-from databse.repositories.cde_trial_institution import CDETrialInstitutionRepository
-from databse.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
-from databse.repositories.cde_trial_statistic import CDETrialStatisticRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, retry_on_database_lock
+from database.repositories.cde_trial import CDETrialRepository
+from database.repositories.cde_trial_drug import CDETrialDrugRepository
+from database.repositories.cde_trial_ethic import CDETrialEthicRepository
+from database.repositories.cde_trial_institution import CDETrialInstitutionRepository
+from database.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
+from database.repositories.cde_trial_statistic import CDETrialStatisticRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 # 多线程写入 cde_trial_statistic 时串行化 commit，避免 SQLite database is locked
 _STATISTICS_DB_WRITE_LOCK = threading.Lock()  # 多线程写 cde_trial_statistic 串行化 commit
@@ -78,7 +78,7 @@ class StatisticsWorker(BaseWorker):
             batch_size=max(1, batch_size),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         # 步骤1：加载配置，解析 StatisticsConfig
         with self.step(1, "加载配置和初始化"):
             cfg: StatisticsConfig = self.load_config_safe()
@@ -95,7 +95,7 @@ class StatisticsWorker(BaseWorker):
 
         # 步骤3：将 total_count 条记录按线程数均匀切分为多个任务区间
         with self.step(3, "任务分配"):
-            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
+            task_ranges: list[tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
             self.logger.info("  线程数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
 
         # 步骤4：并发执行各任务区间的统计计算
@@ -115,7 +115,7 @@ class StatisticsWorker(BaseWorker):
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
-    def _run_thread_fetch(self, cfg: StatisticsConfig, task_ranges: List[Tuple[int, int]]) -> List[Dict[str, int]]:
+    def _run_thread_fetch(self, cfg: StatisticsConfig, task_ranges: list[tuple[int, int]]) -> list[dict[str, int]]:
         """在线程池中提交并收集各线程的计算结果。
 
         Args:
@@ -147,7 +147,7 @@ class StatisticsWorker(BaseWorker):
     # ============================================================
 
     @staticmethod
-    def _parse_date(val_str: Optional[str]) -> Optional[date]:
+    def _parse_date(val_str: str | None) -> date | None:
         """将字符串解析为 date 对象，支持多种常见日期格式；解析失败返回 None。"""
         if not val_str:
             return None
@@ -163,21 +163,21 @@ class StatisticsWorker(BaseWorker):
         return None
 
     @staticmethod
-    def _days_between(start: Optional[date], end: Optional[date]) -> Optional[int]:
+    def _days_between(start: date | None, end: date | None) -> int | None:
         """计算两个日期之间的天数差，任一为 None 时返回 None，结果不小于 0。"""
         if start is None or end is None:
             return None
         return max(0, (end - start).days)
 
     @staticmethod
-    def _safe_ratio(numerator: Optional[float], denominator: Optional[float]) -> Optional[float]:
+    def _safe_ratio(numerator: float | None, denominator: float | None) -> float | None:
         """安全计算百分比，除数为 0 或任一为 None 时返回 None。"""
         if numerator is None or denominator is None or denominator == 0:
             return None
         return round(numerator / denominator * 100, 2)
 
     @staticmethod
-    def _count_lines(text: Optional[str]) -> int:
+    def _count_lines(text: str | None) -> int:
         """按换行符拆分文本，统计非空行数。"""
         if not text:
             return 0
@@ -185,7 +185,7 @@ class StatisticsWorker(BaseWorker):
         return sum(1 for line in lines if line)
 
     @staticmethod
-    def _count_items(text: Optional[str]) -> int:
+    def _count_items(text: str | None) -> int:
         """统计条数：优先尝试 JSON 数组解析，否则按中文分号/英文分号分隔统计。"""
         if not text:
             return 0
@@ -202,7 +202,7 @@ class StatisticsWorker(BaseWorker):
         return sum(1 for p in parts if p.strip())
 
     @staticmethod
-    def _has_content(val_str: Optional[str]) -> int:
+    def _has_content(val_str: str | None) -> int:
         """判断字段是否有实际内容，空值或占位文本返回 0，有内容返回 1。"""
         if not val_str:
             return 0
@@ -212,7 +212,7 @@ class StatisticsWorker(BaseWorker):
         return 1
 
     @staticmethod
-    def _is_yes(value: Optional[str]) -> int:
+    def _is_yes(value: str | None) -> int:
         """判断字段值是否为肯定的语义值（是/有），是返回 1，否则返回 0。"""
         if not value:
             return 0
@@ -415,7 +415,7 @@ class StatisticsWorker(BaseWorker):
         cfg: StatisticsConfig,
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """单个线程处理指定范围的试验记录，逐条计算统计指标并写入数据库。
 
         Args:

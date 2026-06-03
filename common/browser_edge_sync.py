@@ -7,7 +7,7 @@ CreepJS 回归与指纹维度说明见 ``tests/common/browser/creepjs.md``.
 """
 
 # region 导入与依赖
-from typing import Any, Dict, Tuple
+from typing import Any
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright
 
@@ -109,7 +109,7 @@ def create_browser_context(
     align_browser_config_to_chromium_engine(browser, browser_config)
     # 原地修正 hardwareConcurrency / deviceMemory 等，与 init 脚本占位一致
     normalize_browser_hardware_fields(browser_config)
-    context_options: Dict[str, Any] = {
+    context_options: dict[str, Any] = {
         "viewport": {"width": browser_config.viewport_width, "height": browser_config.viewport_height},
         "device_scale_factor": 1,
         "user_agent": browser_config.user_agent,
@@ -161,5 +161,5 @@ def create_browser_page(context: BrowserContext) -> Page:
 # region 模块导出（单核主键）
 # __all__ 须为元组字面量且勿再经其它名间接赋值，basedpyright 才能解析导出名
 __all__ = ("create_browser", "create_browser_context", "create_browser_page")
-__PRIMARY_API__: Tuple[str, ...] = ("create_browser", "create_browser_context", "create_browser_page")
+__PRIMARY_API__: tuple[str, ...] = ("create_browser", "create_browser_context", "create_browser_page")
 # endregion

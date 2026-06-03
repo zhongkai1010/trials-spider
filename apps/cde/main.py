@@ -9,7 +9,7 @@ from pathlib import Path
 from common.config import load_config, load_database_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import get_logger_from_config, load_log_config
-from databse import create_tables, init_db
+from database import create_tables, init_db
 from workers import (
     AcceptReviewWorker,
     AcceptTimelineWorker,
@@ -62,7 +62,7 @@ def main() -> None:
     create_tables()
 
     app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
-    log_config = load_log_config(config)
+    load_log_config(config)
     logger = get_logger_from_config(config, "cde")
 
     logger.info("=" * 60)

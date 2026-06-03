@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar
 
 from sqlalchemy import func, select
 
@@ -22,11 +22,11 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.models import CDETrial, CDETrialSponsor
-from databse.repositories.trials_company_name import TrialsCompanyNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.models import CDETrial, CDETrialSponsor
+from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -80,7 +80,7 @@ class CdeTrialCompanyWorker(BaseWorker):
             cde_trial_db_path=cde_trial_db_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """Worker 主流程（5 步）.
 
         Returns:
@@ -121,9 +121,9 @@ class CdeTrialCompanyWorker(BaseWorker):
     def _run_thread_collect(
         self,
         cfg: CdeTrialCompanyConfig,
-        task_ranges: List[Tuple[int, int]],
+        task_ranges: list[tuple[int, int]],
         cde_trial_db_path: str,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """在线程池中提交各序号区间的 _process_range 任务.
 
         Args:
@@ -158,7 +158,7 @@ class CdeTrialCompanyWorker(BaseWorker):
         read_session: Any,
         start_idx: int,
         limit: int,
-    ) -> List[Any]:
+    ) -> list[Any]:
         """按 sponsor.id 排序后的行序号区间读取 JOIN 结果（避免大 OFFSET 全表扫描）.
 
         Args:
@@ -197,7 +197,7 @@ class CdeTrialCompanyWorker(BaseWorker):
         first_public_info_date: Any,
         drug_name: Any,
         professional_title: Any,
-    ) -> Optional[Dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """将 sponsor JOIN 行组装为 upsert 记录.
 
         Args:
@@ -213,7 +213,7 @@ class CdeTrialCompanyWorker(BaseWorker):
         if not institution_name:
             return None
 
-        event_summary_parts: List[str] = []
+        event_summary_parts: list[str] = []
         for val in (
             sponsor.contact_name,
             sponsor.contact_landline,
@@ -243,8 +243,8 @@ class CdeTrialCompanyWorker(BaseWorker):
     @staticmethod
     def _flush_upsert_batch(
         repo: TrialsCompanyNameRepository,
-        pending: List[Dict[str, Any]],
-        stats: Dict[str, int],
+        pending: list[dict[str, Any]],
+        stats: dict[str, int],
         cfg: CdeTrialCompanyConfig,
     ) -> None:
         """将待写入批次提交到目标库并累加统计.
@@ -278,7 +278,7 @@ class CdeTrialCompanyWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "CDE公司收集",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理单个序号区间：keyset 分页读 sponsor JOIN trial → 批量 upsert.
 
         Args:
@@ -298,7 +298,7 @@ class CdeTrialCompanyWorker(BaseWorker):
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         limit = end_idx - start_idx + 1
-        pending: List[Dict[str, Any]] = []
+        pending: list[dict[str, Any]] = []
         batch_size = max(1, cfg.upsert_batch_size)
 
         try:

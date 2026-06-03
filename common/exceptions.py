@@ -3,7 +3,7 @@
 提供结构化的错误信息，便于定位问题和日志分析。
 """
 
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 
 class WorkerError(Exception):
@@ -16,7 +16,7 @@ class WorkerError(Exception):
         self,
         code: str,
         message: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: Optional[dict[str, Any]] = None,
         cause: Optional[Exception] = None,
     ):
         """
@@ -56,7 +56,7 @@ class ConfigError(WorkerError):
     def __init__(
         self,
         message: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: Optional[dict[str, Any]] = None,
         cause: Optional[Exception] = None,
     ):
         super().__init__("CONFIG_ERROR", message, context, cause)
@@ -68,7 +68,7 @@ class BrowserError(WorkerError):
     def __init__(
         self,
         message: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: Optional[dict[str, Any]] = None,
         cause: Optional[Exception] = None,
     ):
         super().__init__("BROWSER_ERROR", message, context, cause)
@@ -80,7 +80,7 @@ class ScrapeError(WorkerError):
     def __init__(
         self,
         message: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: Optional[dict[str, Any]] = None,
         cause: Optional[Exception] = None,
     ):
         super().__init__("SCRAPE_ERROR", message, context, cause)
@@ -92,7 +92,7 @@ class DatabaseError(WorkerError):
     def __init__(
         self,
         message: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: Optional[dict[str, Any]] = None,
         cause: Optional[Exception] = None,
     ):
         super().__init__("DATABASE_ERROR", message, context, cause)
@@ -104,7 +104,7 @@ class ValidationError(WorkerError):
     def __init__(
         self,
         message: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: Optional[dict[str, Any]] = None,
         cause: Optional[Exception] = None,
     ):
         super().__init__("VALIDATION_ERROR", message, context, cause)

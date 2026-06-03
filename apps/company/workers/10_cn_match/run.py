@@ -24,22 +24,22 @@ import logging
 import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from playwright.sync_api import sync_playwright
 
-from common.paths import data_dir
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.exceptions import DatabaseError
+from common.paths import data_dir
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_standard_company import (
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_standard_company import (
     CN_MATCH_CATEGORIES,
     TrialStandardCompanyRepository,
 )
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.cn_match import (
     NmpaDatasearchBrowser,
     apply_nmpa_company_match_result,
@@ -114,7 +114,7 @@ class CnMatchWorker(BaseWorker):
             bootstrap_keyword=bootstrap_keyword,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """执行 cn_match 全流程.
 
         Returns:
@@ -162,8 +162,8 @@ class CnMatchWorker(BaseWorker):
         cfg: CnMatchConfig,
         save_path: Path,
         bootstrap_keyword: str,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """提交线程池任务，每个区间调用 ``_process_range``."""
         # region 1. 构造 submit 闭包并提交线程池
         pbar_lock = threading.Lock()
@@ -199,7 +199,7 @@ class CnMatchWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "中文匹配",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理单个 ID 区间：取数后全部由 NMPA 浏览器匹配.
 
         Args:
@@ -236,7 +236,7 @@ class CnMatchWorker(BaseWorker):
             # endregion
 
             # region 3. 过滤空/汉字不足 clean_name，收集待 NMPA 匹配行
-            nmpa_rows: list[Dict[str, Any]] = []
+            nmpa_rows: list[dict[str, Any]] = []
             for row in chunk:
                 category = str(row.get("category") or "").strip()
                 if category not in CN_MATCH_CATEGORIES:
@@ -356,14 +356,14 @@ class CnMatchWorker(BaseWorker):
     def _process_nmpa_rows(
         cfg: CnMatchConfig,
         save_path: Path,
-        rows: List[Dict[str, Any]],
+        rows: list[dict[str, Any]],
         bootstrap_keyword: str,
         logger: logging.Logger,
         thread_id: int,
         *,
         pbar: Any = None,
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """单线程内共用 Playwright 会话，逐条 NMPA 搜索、保存详情并回写 f0.
 
         每个线程默认只开启一次浏览器；单条失败时可重启浏览器并从当前记录重试，不重头开始。

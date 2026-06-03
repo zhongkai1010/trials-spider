@@ -6,7 +6,7 @@
 """
 
 import logging
-from typing import Any, Dict, List
+from typing import Any
 from urllib.parse import urlparse
 
 from playwright.sync_api import Locator, Page, sync_playwright
@@ -69,7 +69,7 @@ def click_laypage_confirm(
     page: Page,
     logger: logging.Logger,
     timeout_ms: int = 60000,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """在 layui-show 面板内点击分页「确定」, 监听 getMenuListHc。
 
     选择器与 test_open_review_list.click_laypage_confirm 一致,
@@ -100,7 +100,7 @@ def set_laypage_limits_per_page(
     timeout_ms: int = 600000,
     *,
     logger: logging.Logger,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """在分页区内将「条/页」下拉改为指定 value，并等待 getMenuListHc 响应。
 
     Args:
@@ -152,7 +152,7 @@ def switch_to_review(
     logger.info("  已切换到在审品种目录浏览选项卡")
 
 
-def get_year_dropdown_options(content: Locator) -> List[Dict[str, str]]:
+def get_year_dropdown_options(content: Locator) -> list[dict[str, str]]:
     """在 content 下获取 id=year 下拉选项，返回 [{value, text}, ...]。
 
     Args:

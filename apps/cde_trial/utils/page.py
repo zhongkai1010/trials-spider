@@ -6,13 +6,13 @@
 
 import re
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Optional
 
 import orjson
 from selectolax.parser import HTMLParser
 
 
-def _get_domestic_and_foreign(value: str) -> Tuple[str, str]:
+def _get_domestic_and_foreign(value: str) -> tuple[str, str]:
     """
     解析国内和国际信息
 
@@ -118,7 +118,7 @@ def _get_try_datetime(value: str) -> Optional[datetime]:
     return None
 
 
-def parse_from_html(html: str) -> Dict:
+def parse_from_html(html: str) -> dict:
     """
     从 HTML 字符串解析数据
 
@@ -394,7 +394,7 @@ def get_is_the_protocol_for_combination_therapy(tree: HTMLParser) -> str:
     return elements[0].text(strip=True) if elements else ""
 
 
-def get_applicant_contact(tree: HTMLParser) -> List[str]:
+def get_applicant_contact(tree: HTMLParser) -> list[str]:
     """
     申请联系人
 
@@ -706,7 +706,7 @@ def get_healthy_volunteers(tree: HTMLParser) -> str:
     return elements[0].text(strip=True) if elements else ""
 
 
-def get_inclusion_criteria(tree: HTMLParser) -> List[str]:
+def get_inclusion_criteria(tree: HTMLParser) -> list[str]:
     """
     入选标准
 
@@ -731,7 +731,7 @@ def get_inclusion_criteria(tree: HTMLParser) -> List[str]:
     return items
 
 
-def get_exclusion_criteria(tree: HTMLParser) -> List[str]:
+def get_exclusion_criteria(tree: HTMLParser) -> list[str]:
     """
     排除标准
 
@@ -756,7 +756,7 @@ def get_exclusion_criteria(tree: HTMLParser) -> List[str]:
     return items
 
 
-def get_trial_medication(tree: HTMLParser) -> List[Dict[str, str]]:
+def get_trial_medication(tree: HTMLParser) -> list[dict[str, str]]:
     """
     试验药
 
@@ -790,7 +790,7 @@ def get_trial_medication(tree: HTMLParser) -> List[Dict[str, str]]:
     return medicines
 
 
-def get_control_medication(tree: HTMLParser) -> List[Dict[str, str]]:
+def get_control_medication(tree: HTMLParser) -> list[dict[str, str]]:
     """
     对照药
 
@@ -826,7 +826,7 @@ def get_control_medication(tree: HTMLParser) -> List[Dict[str, str]]:
 
 def get_primary_endpoint_and_timing_of_assessment(
     tree: HTMLParser,
-) -> List[Dict[str, str]]:
+) -> list[dict[str, str]]:
     """
     主要终点指标及评价时间
 
@@ -864,7 +864,7 @@ def get_primary_endpoint_and_timing_of_assessment(
 
 def get_secondary_endpoint_and_timing_of_assessment(
     tree: HTMLParser,
-) -> List[Dict[str, str]]:
+) -> list[dict[str, str]]:
     """
     次要终点指标及评价时间
 
@@ -941,7 +941,7 @@ def get_insurance_purchased(tree: HTMLParser) -> str:
 
 def get_principal_investigator_information(
     tree: HTMLParser,
-) -> List[Dict[str, str]]:
+) -> list[dict[str, str]]:
     """
     主要研究者信息
 
@@ -1008,7 +1008,7 @@ def get_principal_investigator_information(
 
 def get_information_on_participating_institutions(
     tree: HTMLParser,
-) -> List[Dict[str, str]]:
+) -> list[dict[str, str]]:
     """
     各参加机构信息
 
@@ -1063,7 +1063,7 @@ def get_information_on_participating_institutions(
     return []
 
 
-def get_ethics_committee_information(tree: HTMLParser) -> List[Dict[str, str]]:
+def get_ethics_committee_information(tree: HTMLParser) -> list[dict[str, str]]:
     """
     伦理委员会信息
 
@@ -1110,7 +1110,7 @@ def get_ethics_committee_information(tree: HTMLParser) -> List[Dict[str, str]]:
     return []
 
 
-def get_trial_status(tree: HTMLParser) -> Dict[str, str]:
+def get_trial_status(tree: HTMLParser) -> dict[str, str]:
     """
     试验状态
 
@@ -1152,7 +1152,7 @@ def get_trial_status(tree: HTMLParser) -> Dict[str, str]:
     return result
 
 
-def get_number_of_participants(tree: HTMLParser) -> Dict[str, str]:
+def get_number_of_participants(tree: HTMLParser) -> dict[str, str]:
     """
     试验人数
 
@@ -1224,7 +1224,7 @@ def get_number_of_participants(tree: HTMLParser) -> Dict[str, str]:
 
 def get_subject_recruitment_and_trial_completion_date(
     tree: HTMLParser,
-) -> Dict[str, str]:
+) -> dict[str, str]:
     """
     受试者招募及试验完成日期
 
@@ -1288,7 +1288,7 @@ def get_subject_recruitment_and_trial_completion_date(
     }
 
 
-def get_trial_results_summary(tree: HTMLParser) -> List[Dict[str, str]]:
+def get_trial_results_summary(tree: HTMLParser) -> list[dict[str, str]]:
     """
     临床试验结果摘要
 
@@ -1331,7 +1331,7 @@ def get_trial_results_summary(tree: HTMLParser) -> List[Dict[str, str]]:
     return []
 
 
-def create_project(tree: HTMLParser) -> Dict:
+def create_project(tree: HTMLParser) -> dict:
     """
     解析文件，创建 CDE 项目数据字典
 

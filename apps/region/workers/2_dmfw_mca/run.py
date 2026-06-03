@@ -5,15 +5,15 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ScrapeError
 from common.http import get_request
-from databse import get_session_local, init_db
-from databse.repositories.region_dmfw_mca import RegionDmfwMcaRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.region_dmfw_mca import RegionDmfwMcaRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 from .task import ROOT_PATH, save_root_response, task
 
@@ -65,7 +65,7 @@ class DmfwMcaWorker(BaseWorker):
             download_dir=download_dir,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：配置校验 → 一级数据 → 二/三/四级分级采集 → 汇总。
 
         Returns:

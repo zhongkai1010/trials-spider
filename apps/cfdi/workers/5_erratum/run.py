@@ -13,16 +13,16 @@ import logging
 import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.file import get_file_content
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.page import get_registration_number_from_html
 
 
@@ -73,7 +73,7 @@ class ErratumWorker(BaseWorker):
             status_file=status_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 前置检查 → 统计文件 → 勘误 → 汇总.
 
         Returns:
@@ -131,9 +131,9 @@ class ErratumWorker(BaseWorker):
     @staticmethod
     def _process_files(
         cfg: ErratumConfig,
-        html_files: List[Path],
+        html_files: list[Path],
         logger: logging.Logger,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         """遍历 HTML 文件，按备案号重命名不一致的文件.
 
         Args:

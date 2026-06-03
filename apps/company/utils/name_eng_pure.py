@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 # ``clean_eng_pure_name`` 默认按以下标记截取（取最先出现者之前，不含标记；长标记优先）
 _ENG_PURE_SPLIT_MARKERS: tuple[str, ...] = (

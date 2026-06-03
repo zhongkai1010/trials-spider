@@ -5,7 +5,7 @@ import shutil
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from apps.cde_trial.constants import get_target_url
 from apps.cde_trial.utils.compare import (
@@ -24,10 +24,10 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.file import append_status_pair_to_list_key
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.cde_trial_change_log import CDETrialChangeLogRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -78,7 +78,7 @@ class CompareWorker(BaseWorker):
             status_file=status_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: CompareConfig = self.load_config_safe()
             save_dir = Path(cfg.save_dir) if cfg.save_dir else None
@@ -106,7 +106,7 @@ class CompareWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 0)
             all_pairs = adjacent_date_pairs_newer_first(zip_dates)
             done_set = done_pairs or set()
-            pending: List[Tuple[str, str]] = [(n, o) for n, o in all_pairs if (n, o) not in done_set]
+            pending: list[tuple[str, str]] = [(n, o) for n, o in all_pairs if (n, o) not in done_set]
             skipped = len(all_pairs) - len(pending)
             self.logger.info(
                 "  相邻日期对总数: %d（已过滤已记录 %d 对，待处理 %d 对）", len(all_pairs), skipped, len(pending)
@@ -192,13 +192,13 @@ class CompareWorker(BaseWorker):
         cfg: CompareConfig,
         main_dir: Path,
         compare_dir: Path,
-        main_html_files: List[Path],
-        compare_by_reg: Dict[str, Path],
+        main_html_files: list[Path],
+        compare_by_reg: dict[str, Path],
         newer: str,
         older: str,
         logger: logging.Logger,
         pair_index: int,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         pair_label = format_compare_zip_pair_label(newer, older)
         main_file_count = len(main_html_files)
         written_total = 0

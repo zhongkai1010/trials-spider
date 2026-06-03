@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar
 from urllib.parse import urlencode, urlparse
 
 from playwright.async_api import Browser, BrowserContext, Page, async_playwright
@@ -13,10 +13,10 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_browser_context
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.cde_trial import CDETrialRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_trial import CDETrialRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -57,21 +57,21 @@ class UnregisterWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def execute(self) -> Dict[str, Any]:
+    def execute(self) -> dict[str, Any]:
         self.logger.info("=" * 60)
         try:
             return asyncio.run(self._execute_async())
         finally:
             self.logger.info("=" * 60)
 
-    async def _execute_async(self) -> Dict[str, Any]:
+    async def _execute_async(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: UnregisterConfig = self.load_config_safe()
             init_db(cfg)
 
         with self.step(2, "获取 delete_status=0 的总数"):
             total_unconfirmed = 0
-            reg_numbers: List[str] = []
+            reg_numbers: list[str] = []
             try:
                 with get_session_local()() as session:
                     repo = CDETrialRepository(session)
@@ -87,7 +87,7 @@ class UnregisterWorker(BaseWorker):
 
         with self.step(3, "根据总数和 thread_count 计算任务范围"):
             thread_count = cfg.thread_count
-            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(len(reg_numbers), thread_count, start_index=0)
+            task_ranges: list[tuple[int, int]] = self.split_task_ranges(len(reg_numbers), thread_count, start_index=0)
             self.logger.info("  待处理数量: %d，线程数: %d", len(reg_numbers), len(task_ranges))
 
         with self.step(4, "async_playwright 并发执行 task"):
@@ -151,7 +151,7 @@ class UnregisterWorker(BaseWorker):
         page: Page,
         registration_number: str,
         logger: logging.Logger,
-    ) -> Optional[int]:
+    ) -> int | None:
         reg_no = (registration_number or "").strip()
         if not reg_no:
             return None
@@ -172,8 +172,8 @@ class UnregisterWorker(BaseWorker):
         *,
         timeout_ms: int,
         logger: logging.Logger,
-    ) -> Tuple[str, Optional[int]]:
-        page: Optional[Page] = None
+    ) -> tuple[str, int | None]:
+        page: Page | None = None
         try:
             page = await context.new_page()
             await page.goto(url, wait_until="networkidle", timeout=timeout_ms)
@@ -214,7 +214,7 @@ class UnregisterWorker(BaseWorker):
     async def _task(
         start: int,
         end: int,
-        reg_numbers: List[str],
+        reg_numbers: list[str],
         unregister_config: UnregisterConfig,
         logger: logging.Logger,
         *,
@@ -253,8 +253,8 @@ class UnregisterWorker(BaseWorker):
             leave=False,
         )
         status_label = {1: "存在", 2: "已删除/不存在"}
-        browser: Optional[Browser] = None
-        context: Optional[BrowserContext] = None
+        browser: Browser | None = None
+        context: BrowserContext | None = None
         try:
             browser = await create_browser(playwright, unregister_config)
             context = await create_browser_context(browser, unregister_config)

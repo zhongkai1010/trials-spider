@@ -9,17 +9,17 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from apps.ethic.utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 _CATEGORY = "cn_eng_mixed"
 
@@ -56,7 +56,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         # ── 数据流：trials_ethic_committee_approval.category=cn_eng_mixed ──
         #  对每条记录的 clean_name 做清洗（去冗余空格/括号等），
         #  仅当 clean_name 有变化时写回。
@@ -97,8 +97,8 @@ class CnEngMixedCleansingWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CnEngMixedCleansingConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         pbar_lock = threading.Lock()
 
         def _submit(executor, idx, rng):
@@ -127,7 +127,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "中英混合清洗",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         # ── 单线程清洗指定索引区间的 cn_eng_mixed 记录 ──
         #  从汇总表按区间读取候选记录，调用 clean_cn_eng_mixed_name 清洗，
         #  仅当 clean_name 有变化时写回。

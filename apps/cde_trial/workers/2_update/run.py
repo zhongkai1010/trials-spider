@@ -4,7 +4,7 @@ import asyncio
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar
 
 from playwright.async_api import Browser, BrowserContext, Page, async_playwright
 
@@ -16,11 +16,11 @@ from common.browser_asyn import create_browser, create_context_and_goto
 from common.exceptions import ScrapeError
 from common.file import flush_file_buffer, read_status_value, write_status_value
 from common.tqdm import create_tqdm
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
-async def _close_browser(context: Optional[BrowserContext], browser: Optional[Browser]) -> None:
+async def _close_browser(context: BrowserContext | None, browser: Browser | None) -> None:
     try:
         if context is not None:
             await context.close()
@@ -34,9 +34,9 @@ async def _close_browser(context: Optional[BrowserContext], browser: Optional[Br
 
 
 async def _open_browser(
-    playwright: Any, config: "UpdateConfig", url: str, logger: logging.Logger, range_id: str
-) -> Optional[Tuple[Browser, BrowserContext, Page]]:
-    browser: Optional[Browser] = None
+    playwright: Any, config: UpdateConfig, url: str, logger: logging.Logger, range_id: str
+) -> tuple[Browser, BrowserContext, Page] | None:
+    browser: Browser | None = None
     try:
         browser = await create_browser(playwright, config)
         context, page, _ = await create_context_and_goto(browser, config, url)
@@ -115,14 +115,14 @@ class UpdateWorker(BaseWorker):
             status_file=status_file,
         )
 
-    def execute(self) -> Dict[str, Any]:
+    def execute(self) -> dict[str, Any]:
         self.logger.info("=" * 60)
         try:
             return asyncio.run(self._execute_async())
         finally:
             self.logger.info("=" * 60)
 
-    async def _execute_async(self) -> Dict[str, Any]:
+    async def _execute_async(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: UpdateConfig = self.load_config_safe()
             self.require_str(cfg.target_url, "target_url")
@@ -179,7 +179,7 @@ class UpdateWorker(BaseWorker):
             self.logger.info("  记录范围: %d -> %d", start_page, end_page)
 
         with self.step(6, "任务分配"):
-            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(
+            task_ranges: list[tuple[int, int]] = self.split_task_ranges(
                 need_download, cfg.thread_count, start_index=start_page
             )
             self.logger.info("  并发数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
@@ -255,7 +255,7 @@ class UpdateWorker(BaseWorker):
         playwright: Any,
         position: int,
         total_items: int,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """异步下载单页区间 HTML 并保存文件。
 
         Args:
@@ -270,7 +270,7 @@ class UpdateWorker(BaseWorker):
         Returns:
             ``{"processed": n, "success": n, "error": n}``。
         """
-        result: Dict[str, int] = {"processed": 0, "success": 0, "error": 0}
+        result: dict[str, int] = {"processed": 0, "success": 0, "error": 0}
         range_id = f"{start_page}-{end_page}"
         total_pages = end_page - start_page + 1
         download_dir = Path(config.download_dir)
@@ -282,10 +282,10 @@ class UpdateWorker(BaseWorker):
         max_browser_restarts = config.max_browser_restarts
         error_count = 0
         browser_restarts = 0
-        file_buffer: List[Tuple[str, str]] = []
-        browser: Optional[Browser] = None
-        context: Optional[BrowserContext] = None
-        page: Optional[Page] = None
+        file_buffer: list[tuple[str, str]] = []
+        browser: Browser | None = None
+        context: BrowserContext | None = None
+        page: Page | None = None
         pbar = create_tqdm(
             total=total_pages,
             desc=f"{config.name}[{start_page}-{end_page}]",

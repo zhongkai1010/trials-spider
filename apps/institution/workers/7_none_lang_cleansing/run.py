@@ -5,15 +5,15 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.name_none_lang import clean_none_lang_name
 
 _CATEGORY = "none_lang"
@@ -56,7 +56,7 @@ class NoneLangCleansingWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行无语言名称清洗主流程。
 
         Returns:
@@ -99,8 +99,8 @@ class NoneLangCleansingWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CleansingConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中按任务范围并发清洗无语言名称。
 
         Args:
@@ -148,7 +148,7 @@ class NoneLangCleansingWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "无语言清洗",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定行索引闭区间 ``[start_idx, end_idx]`` 的 NONE_LANG 记录。
 
         Args:

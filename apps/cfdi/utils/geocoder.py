@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Any
 
 import requests
 
@@ -15,7 +15,7 @@ TENCENT_MAP_API_KEY = "2E3BZ-7KDWX-NZ34R-7GXUH-AFPT7-XEBBZ"
 TENCENT_MAP_API_URL = "https://apis.map.qq.com/ws/geocoder/v1/"
 
 
-def call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10) -> Optional[dict[str, Any]]:
+def call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10) -> dict[str, Any] | None:
     """调用腾讯地图地理编码 API.
 
     Args:

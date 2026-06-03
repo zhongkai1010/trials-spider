@@ -12,12 +12,12 @@ import json
 import logging
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from common.address_types import RegionIndexes, RegionJson, RegionMeta, RegionNode
 
 
-def _ensure_list(val: Any) -> List[str]:
+def _ensure_list(val: Any) -> list[str]:
     """将 search_keywords 字段统一转换为字符串列表。"""
     if not val:
         return []
@@ -34,22 +34,22 @@ def _ensure_list(val: Any) -> List[str]:
 
 
 def build_region_json_structure(
-    rows: List[Dict[str, Any]], total: int, logger: Optional[logging.Logger] = None
+    rows: list[dict[str, Any]], total: int, logger: logging.Logger | None = None
 ) -> RegionJson:
     """根据 region_standard_flat 原始行构建 RegionJson 结构（provinces + indexes）。"""
     if logger:
         logger.info("步骤3: 构建层级 JSON 结构")
 
-    provinces_map: Dict[str, Dict[str, Any]] = {}
-    cities_map: Dict[str, Dict[str, Any]] = {}
+    provinces_map: dict[str, dict[str, Any]] = {}
+    cities_map: dict[str, dict[str, Any]] = {}
 
-    province_names: Dict[str, str] = {}
-    city_names: Dict[str, str] = {}
-    district_names: Dict[str, str] = {}
-    full_path_by_code: Dict[str, str] = {}
-    parent_code: Dict[str, str] = {}
+    province_names: dict[str, str] = {}
+    city_names: dict[str, str] = {}
+    district_names: dict[str, str] = {}
+    full_path_by_code: dict[str, str] = {}
+    parent_code: dict[str, str] = {}
 
-    def _build_node_key(row: Dict[str, Any]) -> str:
+    def _build_node_key(row: dict[str, Any]) -> str:
         """构建结点唯一键：仅使用 id。"""
         row_id = row.get("id")
         if row_id is None:
@@ -115,7 +115,7 @@ def build_region_json_structure(
         elif target_level == "district":
             if not node_key or not district_name:
                 continue
-            node: Dict[str, Any] = {
+            node: dict[str, Any] = {
                 "code": node_key,
                 "name": district_name,
                 "aliases": sorted(list({district_name, *aliases})),
@@ -228,7 +228,7 @@ def build_region_json_structure(
     return RegionJson(meta=meta, provinces=provinces, indexes=indexes)
 
 
-def region_json_to_dict(data: RegionJson, generated_at: str) -> Dict[str, Any]:
+def region_json_to_dict(data: RegionJson, generated_at: str) -> dict[str, Any]:
     """将 RegionJson 转换为可写入 JSON 的 dict，并填充 generated_at。"""
     data.meta.generated_at = generated_at
     return asdict(data)
@@ -248,7 +248,7 @@ def load_region_json(path: str | Path) -> RegionJson:
         total_rows=int(meta_raw.get("total_rows", 0)),
     )
 
-    def _build_node(node: Dict[str, Any]) -> RegionNode:
+    def _build_node(node: dict[str, Any]) -> RegionNode:
         return RegionNode(
             code=str(node.get("code", "")),
             name=str(node.get("name", "")),
@@ -272,7 +272,7 @@ def load_region_json(path: str | Path) -> RegionJson:
     return RegionJson(meta=meta, provinces=provinces, indexes=indexes)
 
 
-def find_best_match(text: str, mapping: Dict[str, str]) -> Optional[str]:
+def find_best_match(text: str, mapping: dict[str, str]) -> str | None:
     """返回最长匹配中的单个 code。"""
     from common.address_region import _find_best_matches
 

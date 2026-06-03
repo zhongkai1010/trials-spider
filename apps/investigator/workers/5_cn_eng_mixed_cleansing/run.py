@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
-from databse import get_session_local, init_db
-from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.name import normalize_name, remove_ascii_digits, remove_ascii_letters
 
 _CATEGORY_CN_ENG_MIXED = "cn_eng_mixed"
@@ -52,7 +52,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
             enabled=enabled,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤读取 cn_eng_mixed 记录并批量清洗 clean_name。
 
         Returns:
@@ -114,7 +114,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         )
 
     @staticmethod
-    def _normalize_rows_clean_name(rows: List[dict]) -> List[dict]:
+    def _normalize_rows_clean_name(rows: list[dict]) -> list[dict]:
         """统一清理 rows 中的 clean_name 字段。
 
         clean_name 为空时回退使用 name，再做 normalize_name。
@@ -126,7 +126,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
             clean_name 已规范化的行字典列表。
         """
         # region 1. 逐行规范化 clean_name
-        normalized: List[dict] = []
+        normalized: list[dict] = []
         for row in rows or []:
             item = dict(row)
             raw_clean = str(item.get("clean_name") or "").strip()
@@ -140,9 +140,9 @@ class CnEngMixedCleansingWorker(BaseWorker):
     @staticmethod
     def _process_rows(
         cfg: CnEngMixedCleansingConfig,
-        rows: List[Dict[str, Any]],
+        rows: list[dict[str, Any]],
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理 trials_investigator_name 多行（中英混合 category），并同步 clean_name 到数据库。
 
         Args:

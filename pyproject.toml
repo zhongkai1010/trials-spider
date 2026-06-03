@@ -33,7 +33,7 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["common*", "apps*", "databse*", "playwright*"]
+include = ["common*", "apps*", "database*", "playwright*"]
 exclude = ["tests*", "docs*", "scripts*"]
 
 [tool.ruff]
@@ -42,6 +42,14 @@ target-version = "py39"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]  # pycodestyle errors, pyflakes, isort, pyupgrade
+ignore = [
+    "E501",  # 爬虫/配置中长 URL、SQL、日志模板较多，行宽不做硬性限制
+    "UP031",  # 日志沿用 logging 风格 logger.info("… %s", x) 与 LoggingCompatibleLogger 配合
+]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/**" = ["E402"]  # 脚本需先调整 sys.path 再导入项目模块
+"tests/**" = ["E402"]  # 测试入口需先调整 sys.path
 
 [tool.ruff.lint.isort]
 known-first-party = ["apps", "common", "constants", "database", "utils", "workers"]

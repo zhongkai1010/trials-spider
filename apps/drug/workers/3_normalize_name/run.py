@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
@@ -22,10 +22,10 @@ from common.str_utils import (
     traditional_to_simplified,
 )
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_drug_name import TrialsDrugNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_drug_name import TrialsDrugNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -65,7 +65,7 @@ class NormalizeNameWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """Worker 主流程（5 步）.
 
         Returns:
@@ -106,8 +106,8 @@ class NormalizeNameWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: NormalizeNameConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各序号区间的 _process_range 任务.
 
         Args:
@@ -145,7 +145,7 @@ class NormalizeNameWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "名称规范化",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理单个序号区间：读取 clean_name → 规范化 → 回写.
 
         Args:

@@ -6,7 +6,7 @@
 """
 
 import logging
-from typing import Any, Dict, List
+from typing import Any
 
 from playwright.sync_api import Page
 from selectolax.parser import HTMLParser
@@ -37,7 +37,7 @@ def _text(node: Any) -> str:
     return (str(getattr(node, "text", "") or "")).strip()
 
 
-def parse_html_to_list(html: str, logger: logging.Logger) -> List[Dict[str, Any]]:
+def parse_html_to_list(html: str, logger: logging.Logger) -> list[dict[str, Any]]:
     """解析 HTML 中 table.info_table，跳过前 2 个 tr，返回与 region_xzqh_mca 字段对应的字典列表。"""
     if not (html or "").strip():
         logger.info("  HTML 为空，返回空列表")
@@ -53,9 +53,9 @@ def parse_html_to_list(html: str, logger: logging.Logger) -> List[Dict[str, Any]
     # 前 2 个 tr：统计行 + 表头，跳过
     data_trs = all_tr[2:] if len(all_tr) > 2 else []
 
-    result: List[Dict[str, Any]] = []
+    result: list[dict[str, Any]] = []
     for tr in data_trs:
-        row_dict: Dict[str, Any] = {}
+        row_dict: dict[str, Any] = {}
         for name, field in _TD_NAME_TO_FIELD.items():
             td = tr.css_first(f"td[name={name}]")
             if td is None:
@@ -67,7 +67,7 @@ def parse_html_to_list(html: str, logger: logging.Logger) -> List[Dict[str, Any]
     return result
 
 
-def parse_page_to_list(page: Page, logger: logging.Logger) -> List[Dict[str, Any]]:
+def parse_page_to_list(page: Page, logger: logging.Logger) -> list[dict[str, Any]]:
     """解析当前页面中的表格，返回与 region_xzqh_mca 字段对应的字典列表。"""
     try:
         html = page.content()

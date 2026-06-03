@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
-from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -55,7 +55,7 @@ class InstitutionNameWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤统计、分片并多线程同步 trials_investigator_name 机构字段。
 
         Returns:
@@ -107,8 +107,8 @@ class InstitutionNameWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: InstitutionNameConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各研究者名称区间的机构同步任务。
 
         Args:
@@ -144,7 +144,7 @@ class InstitutionNameWorker(BaseWorker):
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "机构名称规范化",
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理 trials_investigator_name 指定 id 区间并同步机构规范化字段。
 
         Args:

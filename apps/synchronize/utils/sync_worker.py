@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 from common.base_worker import BaseWorker
 from utils.mysql import connect_web_mysql, table_exists as mysql_table_exists
 from utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
 from utils.sync import count_source_rows, sync_one_table
 
-TABLE_MAPPING = Tuple[str, str]
+TABLE_MAPPING = tuple[str, str]
 
 
 @dataclass
@@ -24,7 +24,7 @@ class TableCheckResult:
     target_exists: bool
 
 
-def build_same_name_mappings(table_names: Tuple[str, ...] | List[str]) -> List[TABLE_MAPPING]:
+def build_same_name_mappings(table_names: tuple[str, ...] | list[str]) -> list[TABLE_MAPPING]:
     """将表名列表转为 (source, target) 同名映射列表."""
     return [(name, name) for name in table_names]
 
@@ -32,8 +32,8 @@ def build_same_name_mappings(table_names: Tuple[str, ...] | List[str]) -> List[T
 def check_table_mappings(
     cfg: Any,
     source_db: Path,
-    tables: List[TABLE_MAPPING],
-) -> List[TableCheckResult]:
+    tables: list[TABLE_MAPPING],
+) -> list[TableCheckResult]:
     """检查各映射的源表与目标表是否存在.
 
     Args:
@@ -47,7 +47,7 @@ def check_table_mappings(
     src_conn = open_sqlite(source_db, cfg.busy_timeout_ms, cfg.use_wal_mode)
     mysql_conn = connect_web_mysql(cfg)
     try:
-        results: List[TableCheckResult] = []
+        results: list[TableCheckResult] = []
         for source_table, target_table in tables:
             results.append(
                 TableCheckResult(
@@ -78,8 +78,8 @@ def run_sqlite_mysql_table_sync(
     worker: BaseWorker,
     cfg: Any,
     source_db: Path,
-    tables: List[TABLE_MAPPING],
-) -> Dict[str, Any]:
+    tables: list[TABLE_MAPPING],
+) -> dict[str, Any]:
     """执行步骤2~N: 检查表映射并按表同步.
 
     Args:

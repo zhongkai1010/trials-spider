@@ -5,10 +5,8 @@
 
 from __future__ import annotations
 
-from typing import List, Tuple
 
-
-def build_province_keywords(province_raw: str) -> Tuple[str, List[str]]:
+def build_province_keywords(province_raw: str) -> tuple[str, list[str]]:
     """拆分省份标准名和检索关键词列表.
 
     处理规则示例:
@@ -42,7 +40,7 @@ def build_province_keywords(province_raw: str) -> Tuple[str, List[str]]:
         main = text
 
     # 步骤 2: 拆解括号内容为多个别名 (滇、云 -> ["滇", "云"])
-    alias_tokens: List[str] = []
+    alias_tokens: list[str] = []
     if inside:
         normalized_inside = inside.replace("、", ",").replace("，", ",").replace("／", ",").replace("/", ",")
         for part in normalized_inside.split(","):
@@ -73,7 +71,7 @@ def build_province_keywords(province_raw: str) -> Tuple[str, List[str]]:
     else:
         core = main
 
-    keywords: List[str] = []
+    keywords: list[str] = []
     if core and core not in keywords:
         keywords.append(core)
     if main and main not in keywords:
@@ -88,7 +86,7 @@ def build_province_keywords(province_raw: str) -> Tuple[str, List[str]]:
 
 def build_prefecture_keywords(
     prefecture_raw: str,
-) -> Tuple[str, List[str]]:
+) -> tuple[str, list[str]]:
     """拆分地市（prefecture）标准名和检索关键词列表.
 
     规则:
@@ -113,7 +111,7 @@ def build_prefecture_keywords(
         return "", []
 
     main = text
-    keywords: List[str] = []
+    keywords: list[str] = []
     core = ""
     base_before_suffix = ""
 
@@ -144,7 +142,7 @@ def build_prefecture_keywords(
 def build_district_keywords(
     district_raw: str,
     city_name: str = "",
-) -> Tuple[str, List[str]]:
+) -> tuple[str, list[str]]:
     """拆分区/县级名称和检索关键词列表.
 
     规则优先级:
@@ -169,7 +167,7 @@ def build_district_keywords(
         return "", []
 
     main = text
-    keywords: List[str] = []
+    keywords: list[str] = []
     core = ""
     base_before_suffix = ""
 
@@ -216,7 +214,7 @@ def build_district_keywords(
 
 def build_street_keywords(
     street_raw: str,
-) -> Tuple[str, List[str]]:
+) -> tuple[str, list[str]]:
     """拆分乡镇/街道（street）级名称和检索关键词列表.
 
     规则优先级（按出现顺序匹配第一个后缀）:
@@ -237,7 +235,7 @@ def build_street_keywords(
         return "", []
 
     main = text
-    keywords: List[str] = []
+    keywords: list[str] = []
     core = ""
 
     # 按优先级依次判断后缀

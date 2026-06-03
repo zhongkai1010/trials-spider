@@ -6,8 +6,8 @@ import configparser
 from pathlib import Path
 
 from common.constants import WORKER_NAME
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 __all__ = ["DatabaseConfig", "get_config_worker_name", "load_config", "load_database_config"]
 

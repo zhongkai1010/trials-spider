@@ -15,7 +15,7 @@
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar, Optional
 
 from playwright.sync_api import Page, sync_playwright
 
@@ -32,10 +32,10 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.cde_chemical_drug import CDEChemicalDrugRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_chemical_drug import CDEChemicalDrugRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 DETAIL_PAGE_BATCH_SIZE = 10
 LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD = 10
@@ -93,7 +93,7 @@ class ChemicalDrugWorker(BaseWorker):
             save_dir=save_dir,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行 10 个步骤。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -124,8 +124,8 @@ class ChemicalDrugWorker(BaseWorker):
             self.logger.info("  待抓详情条数: %d", pending_detail)
 
         with self.step(6, "划分详情任务范围"):
-            detail_results: List[Dict[str, int]] = []
-            detail_ranges: List[Tuple[int, int]] = []
+            detail_results: list[dict[str, int]] = []
+            detail_ranges: list[tuple[int, int]] = []
             if pending_detail <= 0:
                 self.logger.info("  无待抓详情，跳过步骤7")
             else:
@@ -156,7 +156,7 @@ class ChemicalDrugWorker(BaseWorker):
             self.logger.info("  HTML 文件总数: %d (save_dir=%s)", html_total, save_dir_s or "(未配置)")
 
         with self.step(9, "解析 HTML 写入数据库"):
-            import_result: Dict[str, int] = {"inserted": 0, "skipped": 0, "error": 0}
+            import_result: dict[str, int] = {"inserted": 0, "skipped": 0, "error": 0}
             if save_dir_s and Path(save_dir_s).is_dir():
                 import_result = self._parse_details_from_dir(cfg)
             else:
@@ -191,8 +191,8 @@ class ChemicalDrugWorker(BaseWorker):
         self,
         cfg: ChemicalDrugConfig,
         target_url: str,
-        list_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        list_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交并收集各线程的列表分页抓取结果。"""
 
         def _submit(executor, idx, rng):
@@ -214,9 +214,9 @@ class ChemicalDrugWorker(BaseWorker):
         self,
         cfg: ChemicalDrugConfig,
         target_url: str,
-        detail_ranges: List[Tuple[int, int]],
+        detail_ranges: list[tuple[int, int]],
         save_dir_s: str,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """在线程池中提交并收集各线程的详情 HTML 下载结果。"""
 
         def _submit(executor, idx, rng):
@@ -251,7 +251,7 @@ class ChemicalDrugWorker(BaseWorker):
         except Exception:
             raise
 
-    def _parse_details_from_dir(self, cfg: ChemicalDrugConfig) -> Dict[str, int]:
+    def _parse_details_from_dir(self, cfg: ChemicalDrugConfig) -> dict[str, int]:
         """扫描 ``save_dir`` 下 ``*.html``，解析后写入 ``cde_chemical_drug``。
 
         Args:
@@ -307,7 +307,7 @@ class ChemicalDrugWorker(BaseWorker):
         target_url: str,
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理列表页码区间 ``[start_page, end_page)``（右开），降序处理。
 
         Args:
@@ -403,9 +403,9 @@ class ChemicalDrugWorker(BaseWorker):
     @staticmethod
     def _upsert_list_batch(
         cfg: ChemicalDrugConfig,
-        records: List[Dict[str, Any]],
+        records: list[dict[str, Any]],
         logger: logging.Logger,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         """将列表 API records 批量写入 cde_chemical_drug。
 
         Args:
@@ -435,7 +435,7 @@ class ChemicalDrugWorker(BaseWorker):
         target_url: str,
         save_dir_s: str,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理待详情行下标闭区间 ``[start_rank, end_rank]``（含端点）。
 
         Args:
@@ -560,7 +560,7 @@ class ChemicalDrugWorker(BaseWorker):
         cfg: ChemicalDrugConfig,
         id_code: str,
         logger: logging.Logger,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         """将指定 id_code 的 is_downloaded 标记为 1。
 
         Args:

@@ -18,7 +18,7 @@ def main() -> None:
         print(f"文件不存在: {json_path}", file=sys.stderr)
         sys.exit(1)
 
-    with open(json_path, "r", encoding="utf-8") as f:
+    with open(json_path, encoding="utf-8") as f:
         data = json.load(f)
 
     if not isinstance(data, list):

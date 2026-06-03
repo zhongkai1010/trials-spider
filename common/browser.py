@@ -8,7 +8,7 @@ import logging
 import re
 from configparser import ConfigParser
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from common.constants import (
     BROWSER_HEADLESS,
@@ -241,11 +241,11 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
 # region Chromium 启动参数与默认 HTTP 请求头
 # Playwright 默认会带 ``--enable-automation``, 促使 ``navigator.webdriver === true`` 等自动化标记;
 # 从默认启动参数中排除后, 再结合 init/CDP 脚本, 更易使 CreepJS ``webDriverIsOn`` 等为 false (仍受 CDP 管道等影响).
-CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS: Tuple[str, ...] = ("--enable-automation",)
+CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS: tuple[str, ...] = ("--enable-automation",)
 
 # rebrowser-patches 下宜保持启动参数极简 (与 ``tests/common/browser/rebrowser-patches.md`` 示例一致);
 # 各模块仍传 ``--disable-blink-features=AutomationControlled`` 等; 若需 WebGPU/站点隔离请自行扩展.
-CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT: Tuple[str, ...] = ()
+CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT: tuple[str, ...] = ()
 
 # Client Hints GREASE 第三项 (与 ``tests/common/browser/rebrowser-patches.md`` 中 ``userAgentData.brands`` 一致)
 UA_CH_GREASE_BRAND = "Not-A.Brand"
@@ -304,7 +304,7 @@ class BrowserConfig:
     timezone: str = "Asia/Shanghai"
 
     """权限"""
-    permissions: List[str] = field(default_factory=lambda: ["geolocation"])
+    permissions: list[str] = field(default_factory=lambda: ["geolocation"])
 
     """操作系统平台"""
     os_platform: str = "Windows NT 10.0; Win64; x64"
@@ -325,7 +325,7 @@ class BrowserConfig:
     device_memory_gb: int = 8
 
     """地理位置信息"""
-    geolocation: Optional[Dict[str, Any]] = None
+    geolocation: dict[str, Any] | None = None
 
     """是否忽略 HTTPS 证书错误（如证书过期、日期无效），仅在对端证书不可信时使用"""
     ignore_https_errors: bool = False
@@ -905,14 +905,14 @@ def align_browser_config_to_chromium_engine(browser: Any, cfg: BrowserConfig) ->
     )
 
 
-def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> Dict[str, Any]:
+def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> dict[str, Any]:
     """供 CDP ``Network.setUserAgentOverride`` 的参数 (camelCase 与 CDP JSON 一致)."""
     ua = _effective_user_agent(cfg)
     major = _chrome_major_from_config(cfg)
     full_ver = _chrome_ua_ch_full_version_from_config(cfg)
     grease_full = UA_CH_GREASE_VERSION_FULL
     plat = _ua_ch_platform_from_config(cfg)
-    meta: Dict[str, Any] = {
+    meta: dict[str, Any] = {
         "brands": [
             {"brand": "Google Chrome", "version": major},
             {"brand": "Chromium", "version": major},
@@ -935,7 +935,7 @@ def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> Dict[str,
     return {"userAgent": ua, "userAgentMetadata": meta}
 
 
-def chromium_client_hint_headers(cfg: BrowserConfig) -> Dict[str, str]:
+def chromium_client_hint_headers(cfg: BrowserConfig) -> dict[str, str]:
     """与 UA / CDP 元数据一致的 Sec-CH-UA* 请求头 (顺序与 ``rebrowser-patches.md`` 中 ``userAgentData.brands`` 一致).
 
     若上下文已通过 ``Network.setUserAgentOverride`` 注入元数据, 可不再传本字典, 以免与 CDP 双轨漂移.
@@ -1629,7 +1629,7 @@ ANTIDETECT_INIT_SCRIPT = build_antidetect_init_script_from_config(BrowserConfig(
 
 
 # region config.ini 加载 BrowserConfig
-def load_browser_config(config: ConfigParser, logger: Optional[logging.Logger] = None) -> BrowserConfig:
+def load_browser_config(config: ConfigParser, logger: logging.Logger | None = None) -> BrowserConfig:
     """从 ConfigParser 构建 BrowserConfig，用于兼容传入 ConfigParser 的调用方。"""
     browser_config = BrowserConfig()
     browser_config.headless = config.getboolean(BROWSER_SECTION, BROWSER_HEADLESS, fallback=True)

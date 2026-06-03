@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from databse.types import DatabaseConfig
+from database.types import DatabaseConfig
 
 
 @dataclass

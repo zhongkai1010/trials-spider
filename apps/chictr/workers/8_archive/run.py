@@ -14,17 +14,17 @@ import shutil
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar
 
 from apps.chictr.utils.file import extract_registration_number
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
 from common.file import get_html_files
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -37,7 +37,7 @@ class ArchiveConfig(DatabaseConfig):
     download_dir: str = ""
     archive_dir: str = ""
     history_download_dir: str = ""
-    thread_count: Optional[int] = None
+    thread_count: int | None = None
 
 
 class ArchiveWorker(BaseWorker):
@@ -60,7 +60,7 @@ class ArchiveWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         raw_tc = self.config.get(sec, "thread_count", fallback="None")
         if raw_tc is None or str(raw_tc).strip().lower() == "none":
-            thread_count: Optional[int] = None
+            thread_count: int | None = None
         else:
             thread_count = max(1, int(raw_tc))
         if self.logger:
@@ -93,7 +93,7 @@ class ArchiveWorker(BaseWorker):
             return max(1, cpu_count() or 1)
         return max(1, int(cfg.thread_count))
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 枚举文件 → 分片归档 → 重置 is_parsed → 汇总。
         Returns:
             含 total、inserted、error 等键的统计字典。
@@ -112,8 +112,8 @@ class ArchiveWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 读取下载目录 html 文件
-        raw_files: Optional[List[Path]] = None
-        file_list: List[Path] = []
+        raw_files: list[Path] | None = None
+        file_list: list[Path] = []
         total_files = 0
         with self.step(2, "读取下载目录 html 文件"):
             raw_files = get_html_files(download_dir)
@@ -182,9 +182,9 @@ class ArchiveWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: ArchiveConfig,
-        task_ranges: List[Tuple[int, int]],
-        file_list: List[Path],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+        file_list: list[Path],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各文件索引区间的归档任务。
         Args:
             cfg: 归档配置。
@@ -216,10 +216,10 @@ class ArchiveWorker(BaseWorker):
         end_index: int,
         thread_id: int,
         cfg: ArchiveConfig,
-        file_list: List[Path],
+        file_list: list[Path],
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """按索引闭区间迁移 file_list 中的 html 到 archive_dir/登记号/。
         Args:
             start_index: 区间起始文件索引（含）。

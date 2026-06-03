@@ -15,7 +15,7 @@ import asyncio
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from playwright.async_api import async_playwright
 
@@ -27,13 +27,13 @@ from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.file import read_status_value
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.cde_trial import CDETrialRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_trial import CDETrialRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
-def _upsert_cde_trial_batch_sync(data_list: List[Dict]) -> None:
+def _upsert_cde_trial_batch_sync(data_list: list[dict]) -> None:
     """批量 upsert cde_trial（同步，须在 init_db 之后调用）.
 
     Args:
@@ -46,7 +46,7 @@ def _upsert_cde_trial_batch_sync(data_list: List[Dict]) -> None:
 
 
 async def _flush_cde_trial_batch(
-    data_list: List[Dict],
+    data_list: list[dict],
     write_lock: asyncio.Lock,
 ) -> None:
     """在 asyncio 锁保护下批量写库，避免多协程同时写同一 SQLite 文件。
@@ -118,14 +118,14 @@ class ScraperWorker(BaseWorker):
             status_file=status_file,
         )
 
-    def execute(self) -> Dict[str, Any]:
+    def execute(self) -> dict[str, Any]:
         self.logger.info("=" * 60)
         try:
             return asyncio.run(self._execute_async())
         finally:
             self.logger.info("=" * 60)
 
-    async def _execute_async(self) -> Dict[str, Any]:
+    async def _execute_async(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: ScraperConfig = self.load_config_safe()
             self.require_str(cfg.target_url, "target_url")
@@ -158,7 +158,7 @@ class ScraperWorker(BaseWorker):
             self.logger.info("  需要处理的页数: %d", handle_total_items)
 
         with self.step(5, "任务分配"):
-            task_ranges: List[Tuple[int, int]] = self.split_task_ranges(
+            task_ranges: list[tuple[int, int]] = self.split_task_ranges(
                 handle_total_items, cfg.thread_count, start_index=1
             )
             self.logger.info("  并发数: %d", cfg.thread_count)
@@ -234,8 +234,8 @@ class ScraperWorker(BaseWorker):
         playwright: Any,
         position: int,
         db_write_lock: asyncio.Lock,
-    ) -> Dict[str, int]:
-        result: Dict[str, int] = {"processed": 0, "success": 0, "error": 0}
+    ) -> dict[str, int]:
+        result: dict[str, int] = {"processed": 0, "success": 0, "error": 0}
         range_id = f"{start_page}-{end_page}"
         total_count = end_page - start_page + 1
         browser = None
@@ -260,7 +260,7 @@ class ScraperWorker(BaseWorker):
             page_timeout = config.page_timeout
             max_refresh_retries = config.max_refresh_retries
             db_batch_size = config.db_batch_size
-            data_buffer: List[Dict] = []
+            data_buffer: list[dict] = []
             try:
                 for page_num in range(start_page, end_page + 1):
                     try:

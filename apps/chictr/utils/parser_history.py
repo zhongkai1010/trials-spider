@@ -2,7 +2,7 @@
 
 import json
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Optional
 
 from selectolax.parser import HTMLParser
 
@@ -46,7 +46,7 @@ def _get_text_from_selector(tree: HTMLParser, selector: str) -> str:
         return ""
 
 
-def _get_text_list_from_selector(tree: HTMLParser, selector: str) -> List[str]:
+def _get_text_list_from_selector(tree: HTMLParser, selector: str) -> list[str]:
     """从 HTML 树中提取多个文本内容
 
     Args:
@@ -63,7 +63,7 @@ def _get_text_list_from_selector(tree: HTMLParser, selector: str) -> List[str]:
         return []
 
 
-def parse_history_detail_html(html: str) -> Dict[str, str]:
+def parse_history_detail_html(html: str) -> dict[str, str]:
     """解析历史版本详情页 HTML，提取字段并返回可写入 ctr_trial_change_detail 的字典。
 
     键为表字段名（含 registration_number 及与 ctr_trial_detail 相同的业务列），

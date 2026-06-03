@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
+from typing import Any
 
 from apps.region.constants import (
     COUNTRY_NAME_CHINA,
@@ -21,13 +21,13 @@ from apps.region.utils.search_keywords import (
     build_province_keywords,
     build_street_keywords,
 )
-from databse.repositories.region_dmfw_mca import RegionDmfwMcaRepository
+from database.repositories.region_dmfw_mca import RegionDmfwMcaRepository
 
 
 def build_dmfw_flat_rows(
     session,
     logger: logging.Logger,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """从 region_dmfw_mca 构建 province/city/district/street 等层级的统一表行.
 
     规则：
@@ -45,7 +45,7 @@ def build_dmfw_flat_rows(
     records = repo.get_all_rows()
     logger.info("  region_dmfw_mca 总记录数: %d", len(records))
 
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
 
     level_map = {
         "1": TARGET_LEVEL_PROVINCE,

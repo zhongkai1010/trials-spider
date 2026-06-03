@@ -8,17 +8,18 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Mapping, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_drug_name import TrialsDrugNameRepository
-from databse.repositories.trials_standard_drug import TrialStandardDrugRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_drug_name import TrialsDrugNameRepository
+from database.repositories.trials_standard_drug import TrialStandardDrugRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.cn_match import (
     apply_drug_cn_match_result,
     build_standard_index_for_cn_match,
@@ -76,7 +77,7 @@ class CnMatchWorker(BaseWorker):
             api_model=api_model,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
@@ -84,7 +85,7 @@ class CnMatchWorker(BaseWorker):
             api_url = self.require_str(cfg.api_url, "api_url")
 
         with self.step(2, "预加载标准药品列表（含 aliases 展开）"):
-            standard_index: Dict[str, Dict[str, Any]] = {}
+            standard_index: dict[str, dict[str, Any]] = {}
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
@@ -132,10 +133,10 @@ class CnMatchWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CnMatchConfig,
-        task_ranges: List[Tuple[int, int]],
+        task_ranges: list[tuple[int, int]],
         client: Any,
-        standard_index: Mapping[str, Dict[str, Any]],
-    ) -> List[Dict[str, int]]:
+        standard_index: Mapping[str, dict[str, Any]],
+    ) -> list[dict[str, int]]:
         pbar_lock = threading.Lock()
 
         def _submit(executor, idx, rng):
@@ -163,12 +164,12 @@ class CnMatchWorker(BaseWorker):
         thread_id: int,
         cfg: CnMatchConfig,
         client: Any,
-        standard_index: Mapping[str, Dict[str, Any]],
+        standard_index: Mapping[str, dict[str, Any]],
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "中文匹配",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         total = end_idx - start_idx + 1

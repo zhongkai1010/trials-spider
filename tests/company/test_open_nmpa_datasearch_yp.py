@@ -536,7 +536,7 @@ def main() -> None:
     browser_config = load_test_browser_config()
 
     print(f"  目标 URL: {TARGET_URL}")
-    print("  无头模式: %s" % browser_config.headless)
+    print(f"  无头模式: {browser_config.headless}")
     print("-" * 60)
 
     aborted = False

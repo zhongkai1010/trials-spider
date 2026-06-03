@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, Set
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.http import post_request
-from databse import get_session_local, init_db
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -94,7 +94,7 @@ class UnregisterWorker(BaseWorker):
             page_size=page_size,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 汇总 API 备案号 → 标记删除 → 汇总。
 
         Returns:
@@ -120,7 +120,7 @@ class UnregisterWorker(BaseWorker):
 
         return self.make_result(total, marked, 0, error)
 
-    def _fetch_all_registration_numbers(self, cfg: UnregisterConfig) -> Set[str]:
+    def _fetch_all_registration_numbers(self, cfg: UnregisterConfig) -> set[str]:
         """请求药物与医疗器械接口，合并全部备案号.
 
         Args:
@@ -130,7 +130,7 @@ class UnregisterWorker(BaseWorker):
             API 端备案号集合。
         """
         api_headers = UnregisterWorker._api_headers(cfg)
-        result_set: Set[str] = set()
+        result_set: set[str] = set()
         self.logger.info("  请求药物接口（handle06）...")
         result_set |= UnregisterWorker._fetch_registration_numbers_from_api(
             "handle06",
@@ -156,7 +156,7 @@ class UnregisterWorker(BaseWorker):
         return result_set
 
     @staticmethod
-    def _api_headers(cfg: UnregisterConfig) -> Dict[str, str]:
+    def _api_headers(cfg: UnregisterConfig) -> dict[str, str]:
         """从配置构建 API 请求头."""
         headers = {
             "Accept": "application/json, text/javascript, */*; q=0.01",
@@ -175,12 +175,12 @@ class UnregisterWorker(BaseWorker):
         method: str,
         page_size: int,
         url: str,
-        headers: Dict[str, str],
+        headers: dict[str, str],
         timeout: float,
         retry_count: int,
         request_delay: float,
         logger: logging.Logger,
-    ) -> Set[str]:
+    ) -> set[str]:
         """分页请求 API 并收集全部 recordNo.
 
         Args:
@@ -196,7 +196,7 @@ class UnregisterWorker(BaseWorker):
         Returns:
             备案号集合。
         """
-        result_set: Set[str] = set()
+        result_set: set[str] = set()
         cur_page = 1
         while True:
             result = post_request(
@@ -228,7 +228,7 @@ class UnregisterWorker(BaseWorker):
     @staticmethod
     def _mark_deleted(
         cfg: UnregisterConfig,
-        api_registration_numbers: Set[str],
+        api_registration_numbers: set[str],
         logger: logging.Logger,
     ) -> tuple[int, int]:
         """将不在 API 集合中的备案号标记为 is_deleted=1.

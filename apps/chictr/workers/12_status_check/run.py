@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
-from typing import Any, ClassVar, Dict, List, Optional, Tuple, cast
+from typing import Any, ClassVar, cast
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
@@ -20,10 +20,10 @@ from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.ctr_trial import CTRTrialRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.ctr_trial import CTRTrialRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 DELETE_STATUS_EXISTS = 1
 DELETE_STATUS_NOT_FOUND = 2
@@ -41,7 +41,7 @@ class StatusCheckConfig(BrowserConfig, DatabaseConfig):
     download_dir: str = ""
     archive_dir: str = ""
     history_download_dir: str = ""
-    thread_count: Optional[int] = None
+    thread_count: int | None = None
 
 
 class StatusCheckWorker(BaseWorker):
@@ -65,7 +65,7 @@ class StatusCheckWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         raw_tc = self.config.get(sec, "thread_count", fallback="None")
         if raw_tc is None or str(raw_tc).strip().lower() == "none":
-            thread_count: Optional[int] = None
+            thread_count: int | None = None
         else:
             thread_count = max(1, int(raw_tc))
         if self.logger:
@@ -97,7 +97,7 @@ class StatusCheckWorker(BaseWorker):
             return max(1, cpu_count() or 1)
         return max(1, int(cfg.thread_count))
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：统计待检查 → 分片 → 多线程检查 → 汇总。
         Returns:
             含 total、inserted（存在）、skipped（不存在）、error 的统计字典。
@@ -149,8 +149,8 @@ class StatusCheckWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: StatusCheckConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的状态检查任务。
         Args:
             cfg: 含 database_path、browser 参数的配置。
@@ -194,7 +194,7 @@ class StatusCheckWorker(BaseWorker):
         cfg: StatusCheckConfig,
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """按半开区间 [start_index, end_index) 检查试验在 ChiCTR 是否存在。
         Args:
             start_index: 起始偏移（含）。
@@ -240,7 +240,7 @@ class StatusCheckWorker(BaseWorker):
                                 for row in rows:
                                     total_processed += 1
                                     _rid = row.id
-                                    row_id: Optional[int] = int(cast(int, _rid)) if _rid is not None else None
+                                    row_id: int | None = int(cast(int, _rid)) if _rid is not None else None
                                     reg_num = (str(row.registration_number or "")).strip()
                                     if not reg_num:
                                         error_count += 1

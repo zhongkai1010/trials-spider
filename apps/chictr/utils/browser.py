@@ -8,7 +8,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Optional
 
 from playwright.sync_api import (
     BrowserContext,
@@ -67,10 +67,10 @@ def get_table_rows_from_page(
     page: Page,
     timeout_table_ms: int,
     logger: logging.Logger,
-) -> List[Dict[str, Optional[str]]]:
+) -> list[dict[str, Optional[str]]]:
     """从当前页表格解析数据. 列顺序: 历史版本, 注册号, 注册题目+机构, 研究类型, 注册时间."""
     timeout_ms = timeout_table_ms or 10000
-    rows_data: List[Dict[str, Optional[str]]] = []
+    rows_data: list[dict[str, Optional[str]]] = []
     try:
         page.wait_for_selector("table tbody tr", timeout=timeout_ms)
         trs = page.query_selector_all("table tbody tr")
@@ -175,12 +175,12 @@ def filter_script_tags(html: str) -> str:
 
 def open_batch_tabs(
     context: BrowserContext,
-    rows: List[Dict[str, object]],
+    rows: list[dict[str, object]],
     page_timeout_ms: int,
     logger: logging.Logger,
-) -> List[Tuple[Dict[str, object], Page]]:
+) -> list[tuple[dict[str, object], Page]]:
     """按 batch 一次性打开所有 tab，导航到详情页，等待 networkidle。返回 [(row, page), ...]。"""
-    pages_with_rows: List[Tuple[Dict[str, object], Page]] = []
+    pages_with_rows: list[tuple[dict[str, object], Page]] = []
     for row in rows:
         trial_id = (str(row.get("trial_id") or "")).strip()
         if not trial_id:
@@ -221,7 +221,7 @@ def open_batch_tabs(
 
 def save_page_and_mark(
     page: Page,
-    row: Dict[str, object],
+    row: dict[str, object],
     download_dir: Path,
     logger: logging.Logger,
     filter_script: bool = True,

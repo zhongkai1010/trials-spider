@@ -5,15 +5,15 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
 
 _CATEGORY = "cn_eng_mixed"
@@ -56,7 +56,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤统计、分片并多线程更新 cn_eng_mixed 的 clean_name。
 
         Returns:
@@ -110,8 +110,8 @@ class CnEngMixedCleansingWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CleansingConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的清洗任务。
 
         Args:
@@ -150,7 +150,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "中英混合清洗",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定行索引闭区间 ``[start_idx, end_idx]`` 的 cn_eng_mixed 记录。
 
         Args:

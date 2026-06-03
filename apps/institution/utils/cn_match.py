@@ -1,16 +1,17 @@
 """中文匹配（cn_match）业务辅助：标准机构行写回与行政区划回退解析。"""
 
-from typing import Dict, Literal, Mapping, Tuple
+from collections.abc import Mapping
+from typing import Literal
 
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
-from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 
 
 def apply_standard_match(
     repo: TrialsInstitutionNameRepository,
     record_id: int,
-    standard_row: Dict[str, object] | None,
+    standard_row: dict[str, object] | None,
 ) -> bool:
     """若标准行存在且至少有一个可写回字段，则更新库并返回 True。"""
     if standard_row is None:
@@ -71,7 +72,7 @@ def region_fallback_stats(
     record_id: int,
     row: Mapping[str, object],
     standard_region_json: RegionJson,
-) -> Tuple[bool, Literal["updated", "skipped"]]:
+) -> tuple[bool, Literal["updated", "skipped"]]:
     """未命中标准机构时，用 region JSON 从 address 或省市区字段解析并回写。"""
     record_address = str(row.get("address") or "").strip()
     if not record_address:

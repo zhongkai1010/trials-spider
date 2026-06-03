@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.address import load_region_json
 from common.address_region import parse_address_with_region_json
@@ -21,10 +21,10 @@ from common.address_types import RegionJson
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -101,7 +101,7 @@ class AddressWorker(BaseWorker):
             json_path = Path(__file__).resolve().parent.parent.parent / json_path
         return json_path
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 加载 JSON → 读取记录 → 分片 → 多线程解析 → 汇总.
 
         Returns:
@@ -171,10 +171,10 @@ class AddressWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: AddressConfig,
-        task_ranges: List[Tuple[int, int]],
-        rows: List[Dict[str, Any]],
+        task_ranges: list[tuple[int, int]],
+        rows: list[dict[str, Any]],
         region_data: RegionJson,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """在线程池中提交各记录区间的地址解析任务.
 
         Args:
@@ -209,10 +209,10 @@ class AddressWorker(BaseWorker):
         end_index: int,
         thread_id: int,
         cfg: AddressConfig,
-        rows: List[Dict[str, Any]],
+        rows: list[dict[str, Any]],
         region_data: RegionJson,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """按半开区间 [start_index, end_index) 解析地址并更新省市区.
 
         Args:

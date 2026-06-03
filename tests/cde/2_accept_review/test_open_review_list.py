@@ -7,7 +7,7 @@ URL: https://www.cde.org.cn/main/xxgk/listpage/9f9c74c73e0f8f56a8bfbc646055026d
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
 
@@ -42,7 +42,7 @@ def switch_to_review(
     print("  在审品种目录页面加载完成")
 
 
-def get_year_dropdown_options(content: Locator) -> List[dict]:
+def get_year_dropdown_options(content: Locator) -> list[dict]:
     """在 content 下获取 id=year 下拉选项，返回 [{value, text}, ...]。"""
     year_select = content.locator("#year")
     year_select.wait_for(state="attached", timeout=10000)
@@ -63,7 +63,7 @@ def set_year_dropdown(content: Locator, value: str) -> None:
     print(f"  已设置 year 为: {value}")
 
 
-def click_search_button(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
+def click_search_button(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> dict[str, Any]:
     """在当前在审面板内点击查询, 监听 getMenuListHc 响应并返回 JSON (与 page.click_laypage_confirm 同模式)。"""
 
     search_btn = content.locator('button.searchBtn[onclick*="getAcceptList"]')
@@ -86,7 +86,7 @@ def fill_page_input(content: Locator, value: str = "10") -> None:
     print(f"  已填写页码输入框: {value}")
 
 
-def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
+def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> dict[str, Any]:
     """在当前在审面板内点击分页确定, 监听 getMenuListHc 响应并返回 JSON (与 click_search_button 同模式)。"""
     btn_el = content.locator(".layui-laypage-skip .layui-laypage-btn")
     btn_el.wait_for(state="attached", timeout=50000)
@@ -121,7 +121,7 @@ def main() -> None:
         print("  使用默认浏览器配置")
 
     print(f"  目标 URL: {TARGET_URL}")
-    print("  无头模式: %s" % browser_config.headless)
+    print(f"  无头模式: {browser_config.headless}")
     print("-" * 60)
 
     with sync_playwright() as playwright:

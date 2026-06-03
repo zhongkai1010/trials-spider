@@ -7,7 +7,7 @@
 
 import json
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Optional
 
 from selectolax.parser import HTMLParser
 
@@ -51,7 +51,7 @@ def _get_text_from_selector(tree: HTMLParser, selector: str) -> str:
         return ""
 
 
-def _get_text_list_from_selector(tree: HTMLParser, selector: str) -> List[str]:
+def _get_text_list_from_selector(tree: HTMLParser, selector: str) -> list[str]:
     """从 HTML 树中提取多个文本内容
 
     Args:
@@ -68,7 +68,7 @@ def _get_text_list_from_selector(tree: HTMLParser, selector: str) -> List[str]:
         return []
 
 
-def parse_from_html(html_content: str) -> Dict:
+def parse_from_html(html_content: str) -> dict:
     """从 HTML 内容中解析临床试验详细信息
 
     Args:

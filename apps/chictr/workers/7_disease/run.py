@@ -5,16 +5,16 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
-from databse.repositories.ctr_trial_disease import CTRTrialDiseaseRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from database.repositories.ctr_trial_disease import CTRTrialDiseaseRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -58,7 +58,7 @@ class DiseaseWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             self.logger.info("  数据库路径: %s", cfg.database_path)
@@ -99,8 +99,8 @@ class DiseaseWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: DiseaseConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -121,7 +121,7 @@ class DiseaseWorker(BaseWorker):
         thread_id: int,
         cfg: DiseaseConfig,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         inserted = 0
         skipped = 0
         error = 0

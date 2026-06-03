@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
-from databse import session_scope
-from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 _CATEGORY_NONE_LANG = "none_lang"
 _NA_VALUE = "N/A"
@@ -53,7 +53,7 @@ class NoneLangCleansingWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """统计 none_lang 记录并批量将 clean_name 更新为 N/A。
 
         Returns:

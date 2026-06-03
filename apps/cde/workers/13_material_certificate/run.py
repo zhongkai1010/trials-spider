@@ -9,7 +9,7 @@
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from playwright.sync_api import sync_playwright
 
@@ -24,10 +24,10 @@ from apps.cde.utils.page_material_certificate import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from databse import get_session_local, init_db
-from databse.repositories.cde_material_certificate import CDEMaterialCertificateRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_material_certificate import CDEMaterialCertificateRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -79,7 +79,7 @@ class MaterialCertificateWorker(BaseWorker):
             max_pages=max_pages,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 获取总页数 → 划分任务 → 多线程抓取 → 汇总。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -124,8 +124,8 @@ class MaterialCertificateWorker(BaseWorker):
         self,
         cfg: MaterialCertificateConfig,
         target_url: str,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交并收集各线程的分页抓取结果。
 
         Args:
@@ -152,7 +152,7 @@ class MaterialCertificateWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
-    def _records_from_yfb_response(data: Dict[str, Any]) -> list:
+    def _records_from_yfb_response(data: dict[str, Any]) -> list:
         """从 getYfbListHc 响应 JSON 中取出 records 列表。"""
         inner = data.get("data")
         if not isinstance(inner, dict):
@@ -170,7 +170,7 @@ class MaterialCertificateWorker(BaseWorker):
         cfg: MaterialCertificateConfig,
         target_url: str,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定页码范围 ``[start_page, end_page)`` 的药用辅料登记数据。
 
         Args:
@@ -287,9 +287,9 @@ class MaterialCertificateWorker(BaseWorker):
     @staticmethod
     def _upsert_batch(
         cfg: MaterialCertificateConfig,
-        records: List[Dict[str, Any]],
+        records: list[dict[str, Any]],
         logger: logging.Logger,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         """将 API records 批量写入 cde_material_certificate 表。
 
         Args:

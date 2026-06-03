@@ -6,16 +6,16 @@ import json
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List
+from typing import Any, ClassVar
 
 from common.address import build_region_json_structure, region_json_to_dict
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ScrapeError
 from common.paths import data_dir
-from databse import get_session_local, init_db
-from databse.repositories.region_standard_flat import RegionStandardFlatRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.region_standard_flat import RegionStandardFlatRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -59,7 +59,7 @@ class GenerateWorker(BaseWorker):
             output_path=output_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：初始化 → 查询 → 构建结构 → 写文件。
 
         Returns:
@@ -85,7 +85,7 @@ class GenerateWorker(BaseWorker):
 
         total = 0
         error = 0
-        rows: List[Any] = []
+        rows: list[Any] = []
         region_data = None
 
         # region 步骤2: 查询 region_standard_flat 全量数据
@@ -118,7 +118,7 @@ class GenerateWorker(BaseWorker):
 
         return self.make_result(total, 0, 0, error)
 
-    def _step_query_rows(self) -> tuple[List[Any], int]:
+    def _step_query_rows(self) -> tuple[list[Any], int]:
         """查询 region_standard_flat 全量行。
 
         Returns:
@@ -172,7 +172,7 @@ class GenerateWorker(BaseWorker):
             # region 1. 序列化为 JSON 字典
             tz_utc_8 = timezone(timedelta(hours=8))
             generated_at = datetime.now(tz=tz_utc_8).isoformat(timespec="seconds")
-            json_dict: Dict[str, Any] = region_json_to_dict(region_data, generated_at)
+            json_dict: dict[str, Any] = region_json_to_dict(region_data, generated_at)
             # endregion
 
             # region 2. 写入 address.json 文件

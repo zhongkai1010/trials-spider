@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 def find_sync_payload_for_institution_name(
-    inst_rows: List[Dict[str, Any]],
+    inst_rows: list[dict[str, Any]],
     institution_name: str,
-) -> Optional[Dict[str, Optional[str]]]:
+) -> dict[str, str | None] | None:
     """在标准机构行中查找与 institution_name 完全相等的 name。
 
     Args:

@@ -11,15 +11,15 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cfdi_investigator import CFDIInvestigatorRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -60,7 +60,7 @@ class InvestigatorWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行研究者数据同步。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -91,7 +91,7 @@ class InvestigatorWorker(BaseWorker):
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
-    def _load_pending_rows(self, cfg: InvestigatorConfig) -> List[Tuple[str, str, str]]:
+    def _load_pending_rows(self, cfg: InvestigatorConfig) -> list[tuple[str, str, str]]:
         """读取含研究者 JSON 的机构记录。
 
         Args:
@@ -113,9 +113,9 @@ class InvestigatorWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: InvestigatorConfig,
-        task_ranges: List[Tuple[int, int]],
-        rows: List[Tuple[str, str, str]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+        rows: list[tuple[str, str, str]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的同步任务。"""
 
         def _submit(executor, idx, rng):
@@ -138,9 +138,9 @@ class InvestigatorWorker(BaseWorker):
         end_index: int,
         thread_id: int,
         cfg: InvestigatorConfig,
-        rows: List[Tuple[str, str, str]],
+        rows: list[tuple[str, str, str]],
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定索引闭区间内的研究者同步记录。"""
         success_count = 0
         error_count = 0

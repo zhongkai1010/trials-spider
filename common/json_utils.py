@@ -1,10 +1,10 @@
 import json
-from typing import Any, Dict, List
+from typing import Any
 
 import orjson
 
 
-def loads_json_array_dict_items(raw: str | bytes | None) -> List[Dict[str, Any]]:
+def loads_json_array_dict_items(raw: str | bytes | None) -> list[dict[str, Any]]:
     """将单元格中的 JSON 数组解析为 ``dict`` 列表（非 ``dict`` 元素丢弃）。
 
     适用于 SQLite TEXT 中存放的 ``[{...}, ...]``（如 ``ethics_committee_info``、``test_drug``）。

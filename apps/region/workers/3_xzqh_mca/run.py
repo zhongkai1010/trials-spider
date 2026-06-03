@@ -5,17 +5,17 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar
 
 from apps.region.utils.parser_xzqh import parse_html_to_list
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_manager import BrowserManager
 from common.exceptions import BrowserError, DatabaseError, ScrapeError
-from databse import get_session_local, init_db
-from databse.repositories.region_xzqh_mca import RegionXzqhMcaRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.region_xzqh_mca import RegionXzqhMcaRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -63,7 +63,7 @@ class XzqhMcaWorker(BaseWorker):
             download_dir=download_dir,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：配置校验 → 检查缓存 → 抓取 HTML → 解析 → 入库 → 汇总。
 
         Returns:

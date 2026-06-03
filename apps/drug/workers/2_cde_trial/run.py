@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar
 
 from sqlalchemy import func, select
 
@@ -24,16 +24,16 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.models import CDETrial, CDETrialDrug
-from databse.repositories.trials_drug_name import TrialsDrugNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.models import CDETrial, CDETrialDrug
+from database.repositories.trials_drug_name import TrialsDrugNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
-UpsertRecord = Dict[str, Any]
+UpsertRecord = dict[str, Any]
 
 # cde_trial_drug 行内可写入 trials_drug_name 的名称字段
-_DRUG_NAME_FIELDS: Tuple[Tuple[str, str], ...] = (
+_DRUG_NAME_FIELDS: tuple[tuple[str, str], ...] = (
     ("drug_name", "药物名称"),
     ("generic_name_cn", "中文通用名"),
     ("generic_name_en", "英文通用名"),
@@ -88,7 +88,7 @@ class CdeTrialDrugWorker(BaseWorker):
             cde_trial_db_path=cde_trial_db_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """Worker 主流程（5 步）.
 
         Returns:
@@ -147,9 +147,9 @@ class CdeTrialDrugWorker(BaseWorker):
     def _run_thread_collect(
         self,
         cfg: CdeTrialDrugConfig,
-        task_ranges: List[Tuple[int, int]],
+        task_ranges: list[tuple[int, int]],
         cde_trial_db_path: str,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """在线程池中提交各序号区间的 _process_range 任务.
 
         Args:
@@ -190,7 +190,7 @@ class CdeTrialDrugWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "CDE临床试验药品收集",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理单个序号区间：读 cde_trial_drug → 组装药品记录 → upsert.
 
         Args:
@@ -298,7 +298,7 @@ class CdeTrialDrugWorker(BaseWorker):
         return True
 
     @staticmethod
-    def _str_or_none(value: Any) -> Optional[str]:
+    def _str_or_none(value: Any) -> str | None:
         """将值转为非空字符串，否则返回 None.
 
         Args:
@@ -313,7 +313,7 @@ class CdeTrialDrugWorker(BaseWorker):
         return text or None
 
     @staticmethod
-    def _join_summary(parts: List[Any]) -> str:
+    def _join_summary(parts: list[Any]) -> str:
         """将非空字段拼接为事件摘要.
 
         Args:
@@ -344,7 +344,7 @@ class CdeTrialDrugWorker(BaseWorker):
         *,
         name: str,
         name_role: str,
-    ) -> Optional[UpsertRecord]:
+    ) -> UpsertRecord | None:
         """将 cde_trial_drug 一行组装为单条 upsert 记录.
 
         Args:
@@ -399,7 +399,7 @@ class CdeTrialDrugWorker(BaseWorker):
         }
 
     @staticmethod
-    def _build_drug_records(drug_row: CDETrialDrug, trial_row: CDETrial) -> List[UpsertRecord]:
+    def _build_drug_records(drug_row: CDETrialDrug, trial_row: CDETrial) -> list[UpsertRecord]:
         """cde_trial_drug 行转 upsert 记录（多名称字段去重）.
 
         Args:
@@ -409,7 +409,7 @@ class CdeTrialDrugWorker(BaseWorker):
         Returns:
             0~4 条 upsert 记录；均无效时返回空列表
         """
-        records: List[UpsertRecord] = []
+        records: list[UpsertRecord] = []
         seen_keys: set[str] = set()
 
         for attr, name_role in _DRUG_NAME_FIELDS:

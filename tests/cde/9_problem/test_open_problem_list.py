@@ -8,7 +8,7 @@ URL: https://www.cde.org.cn/main/xxgk/listpage/07edef25f1e7354bfd8490baa0ce056b
 
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
 
@@ -27,7 +27,7 @@ COMMON_QUESTION_PATTERN = "**/main/xxgk/getCommonQuestionList*"
 PAGE_TIMEOUT_MS = 60000
 
 
-def response_summary(data: Dict[str, Any]) -> str:
+def response_summary(data: dict[str, Any]) -> str:
     """生成共性问题列表接口响应概要文本。
 
     Args:
@@ -43,7 +43,7 @@ def response_summary(data: Dict[str, Any]) -> str:
     return f"records 条数: {len(records)}, 总页数 pages: {pages}, 总条数 total: {total}"
 
 
-def pages_from_response(data: Dict[str, Any]) -> int:
+def pages_from_response(data: dict[str, Any]) -> int:
     """从 getCommonQuestionList 响应中读取总页数。
 
     Args:
@@ -71,7 +71,7 @@ def active_panel(content: Locator) -> Locator:
     return panel
 
 
-def switch_tab(content: Locator, page: Page, tab_name: str, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
+def switch_tab(content: Locator, page: Page, tab_name: str, timeout_ms: int = PAGE_TIMEOUT_MS) -> dict[str, Any]:
     """点击指定共性问题 tab，监听 getCommonQuestionList 响应并返回 JSON。
 
     Args:
@@ -110,7 +110,7 @@ def fill_page_input(content: Locator, page_number: int) -> None:
     print(f"  已填写页码输入框: {page_number}")
 
 
-def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
+def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> dict[str, Any]:
     """点击分页确定按钮，监听 getCommonQuestionList 响应并返回 JSON。
 
     Args:
@@ -176,7 +176,7 @@ def main() -> None:
         print("  使用默认浏览器配置")
 
     print(f"  目标 URL: {TARGET_URL}")
-    print("  无头模式: %s" % browser_config.headless)
+    print(f"  无头模式: {browser_config.headless}")
     print("-" * 60)
 
     with sync_playwright() as playwright:

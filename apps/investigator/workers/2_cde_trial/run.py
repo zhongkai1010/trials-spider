@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
-from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
+from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.name import classify_name
 
 
@@ -58,7 +58,7 @@ class CdeTrialWorker(BaseWorker):
             cde_trial_db_path=cde_trial_db_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤统计、分片并多线程写入研究者名称表。
 
         Returns:
@@ -109,8 +109,8 @@ class CdeTrialWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CdeTrialConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的处理任务。
 
         Args:
@@ -146,7 +146,7 @@ class CdeTrialWorker(BaseWorker):
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "CDE研究者清理",
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定行索引闭区间 ``[start_idx, end_idx]`` 的 CDE 研究者记录。
 
         Args:

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import sqlite3
-from pathlib import Path
 
-from common.paths import data_dir
 from common.address import load_region_json
 from common.address_region import parse_address_with_region_json
+from common.paths import data_dir
 
 
 def main() -> None:

@@ -15,13 +15,12 @@ import logging
 import os
 import sys
 from abc import ABC, abstractmethod
+from collections.abc import Callable, Generator
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from configparser import ConfigParser
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, ClassVar, Dict, Generator, List, Optional, Tuple, TypeVar
-
-T = TypeVar("T", bound="BaseWorker")
+from typing import Any, ClassVar, TypeVar
 
 from common.config import get_config_worker_name, load_config
 from common.constants import (
@@ -46,7 +45,9 @@ from common.log import (
 )
 from common.thread import split_tasks
 
-ThreadResult = Dict[str, int]
+T = TypeVar("T", bound="BaseWorker")
+
+ThreadResult = dict[str, int]
 
 
 class BaseWorker(ABC):
@@ -84,7 +85,7 @@ class BaseWorker(ABC):
         self.section = section
         self.config = config
         self.logger = logger
-        self._worker_name: Optional[str] = None
+        self._worker_name: str | None = None
 
     @property
     def worker_name(self) -> str:
@@ -101,7 +102,7 @@ class BaseWorker(ABC):
     @classmethod
     def load_runtime(
         cls,
-        config_path: Optional[Path] = None,
+        config_path: Path | None = None,
     ) -> tuple[ConfigParser, logging.Logger]:
         """加载配置文件与日志对象。
 
@@ -132,7 +133,7 @@ class BaseWorker(ABC):
         return config, logger
 
     @classmethod
-    def main(cls: type[T], config_path: Optional[Path] = None) -> None:
+    def main(cls: type[T], config_path: Path | None = None) -> None:
         """Worker 单独运行入口：``load_runtime`` 构造配置与日志，创建实例并调用 ``run``。
 
         Args:
@@ -142,7 +143,7 @@ class BaseWorker(ABC):
         config, logger = cls.load_runtime(path)
         cls(config, logger).run(path)
 
-    def run(self, config_path: Optional[Path] = None) -> Dict[str, Any]:
+    def run(self, config_path: Path | None = None) -> dict[str, Any]:
         """Worker 单独运行入口。
 
         执行流程：
@@ -208,7 +209,7 @@ class BaseWorker(ABC):
     def load_config(self) -> Any:
         """加载 worker 专用配置（子类实现）。"""
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """步骤化的业务编排入口。
 
         子类在此方法中使用 ``with self.step(n, desc):`` 编排步骤，
@@ -221,7 +222,7 @@ class BaseWorker(ABC):
             f"{self.__class__.__name__} 须实现 execute() 或 _execute_steps()",
         )
 
-    def execute(self) -> Dict[str, Any]:
+    def execute(self) -> dict[str, Any]:
         """执行 Worker 业务逻辑，前后包裹统一的分隔线。
 
         当子类覆写了 ``_execute_steps`` 时，自动委托给该方法；
@@ -282,7 +283,7 @@ class BaseWorker(ABC):
         """
         self.logger.error("  [%s] %s", exc.code, exc.message, exc_info=exc.cause is not None)
 
-    def on_step_error(self, exc: WorkerError) -> Dict[str, Any]:
+    def on_step_error(self, exc: WorkerError) -> dict[str, Any]:
         """记录步骤级 ``WorkerError`` 并返回带 error=1 的空结果。
 
         Args:
@@ -339,7 +340,7 @@ class BaseWorker(ABC):
             ) from exc
 
     @staticmethod
-    def empty_result(*, ok: bool = False, error: int = 0) -> Dict[str, Any]:
+    def empty_result(*, ok: bool = False, error: int = 0) -> dict[str, Any]:
         """构造空结果模板。
 
         Args:
@@ -357,7 +358,7 @@ class BaseWorker(ABC):
         inserted: int,
         skipped: int,
         error: int,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """构造标准结果 dict。
 
         Args:
@@ -378,7 +379,7 @@ class BaseWorker(ABC):
         }
 
     @staticmethod
-    def aggregate_thread_results(results: List[ThreadResult]) -> ThreadResult:
+    def aggregate_thread_results(results: list[ThreadResult]) -> ThreadResult:
         """汇总多线程返回的统计结果。
 
         Args:
@@ -398,7 +399,7 @@ class BaseWorker(ABC):
         total_count: int,
         thread_count: int,
         start_index: int = 0,
-    ) -> List[Tuple[int, int]]:
+    ) -> list[tuple[int, int]]:
         """按总量与线程数划分任务区间。
 
         Args:
@@ -419,12 +420,12 @@ class BaseWorker(ABC):
 
     def run_thread_pool(
         self,
-        task_ranges: List[Tuple[int, int]],
-        submit: Callable[[ThreadPoolExecutor, int, Tuple[int, int]], Future],
-        thread_count: Optional[int] = None,
+        task_ranges: list[tuple[int, int]],
+        submit: Callable[[ThreadPoolExecutor, int, tuple[int, int]], Future],
+        thread_count: int | None = None,
         *,
         use_section_handlers: bool = True,
-    ) -> List[ThreadResult]:
+    ) -> list[ThreadResult]:
         """在线程池中提交任务并收集各线程结果。
 
         为每个任务区间调用 ``submit(executor, task_index, task_range)``，
@@ -444,7 +445,7 @@ class BaseWorker(ABC):
             return []
 
         workers = thread_count or len(task_ranges)
-        results: List[ThreadResult] = []
+        results: list[ThreadResult] = []
         log_config = load_log_config(self.config, self.section)
 
         with (
@@ -453,7 +454,7 @@ class BaseWorker(ABC):
             else _tqdm_console_guard(self.logger, log_config=log_config)
         ):
             with ThreadPoolExecutor(max_workers=workers) as executor:
-                futures: List[Future] = []
+                futures: list[Future] = []
                 for i, task_range in enumerate(task_ranges, 1):
                     futures.append(submit(executor, i, task_range))
 

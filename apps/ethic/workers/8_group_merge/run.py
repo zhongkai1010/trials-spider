@@ -9,17 +9,17 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.json_utils import merge_aliases_cn_json
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
-from databse.repositories.trials_standard_ethic_committee import TrialStandardEthicCommitteeRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
+from database.repositories.trials_standard_ethic_committee import TrialStandardEthicCommitteeRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -51,7 +51,7 @@ class GroupMergeWorker(BaseWorker):
             enabled=enabled,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
@@ -73,7 +73,7 @@ class GroupMergeWorker(BaseWorker):
             return self.empty_result(ok=True)
 
         with self.step(3, "按 clean_name 分组聚合"):
-            groups: Dict[str, Dict[str, Any]] = defaultdict(
+            groups: dict[str, dict[str, Any]] = defaultdict(
                 lambda: {
                     "aliases_json": "",
                     "contacts_map": {},

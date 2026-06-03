@@ -11,15 +11,15 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.geocoder import call_geocoder_api, extract_address_components
 
 
@@ -61,7 +61,7 @@ class GeocoderWorker(BaseWorker):
             request_delay=request_delay,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行地理编码补全。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -86,7 +86,7 @@ class GeocoderWorker(BaseWorker):
 
         return self.make_result(success + error, success, 0, error)
 
-    def _load_pending_rows(self, cfg: GeocoderConfig) -> List[Dict[str, Any]]:
+    def _load_pending_rows(self, cfg: GeocoderConfig) -> list[dict[str, Any]]:
         """读取待地理编码的机构记录。
 
         Args:
@@ -108,7 +108,7 @@ class GeocoderWorker(BaseWorker):
     def _run_geocoding(
         self,
         cfg: GeocoderConfig,
-        rows: List[Dict[str, Any]],
+        rows: list[dict[str, Any]],
     ) -> tuple[int, int]:
         """逐条调用地理编码 API 并更新数据库。
 

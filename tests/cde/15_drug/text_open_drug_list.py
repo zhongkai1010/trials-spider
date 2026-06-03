@@ -9,7 +9,7 @@ URL: https://www.cde.org.cn/hymlj/listpage/9cd8db3b7530c6fa0c86485e563f93c7
 
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Optional
 
 from playwright.sync_api import Page, sync_playwright
 
@@ -26,7 +26,7 @@ PAGE_TIMEOUT_MS = 60000
 GET_LIST_URL_GLOB = "**/hymlj/getList*"
 
 
-def pages_total_size_from_getlist(payload: Any) -> Tuple[Optional[Any], Optional[Any], Optional[Any]]:
+def pages_total_size_from_getlist(payload: Any) -> tuple[Optional[Any], Optional[Any], Optional[Any]]:
     """从 getList JSON 中解析 ``pages`` / ``total`` / ``size``（兼容 ``data`` 嵌套一层）。"""
     cur: Any = payload
     for _ in range(4):
@@ -38,7 +38,7 @@ def pages_total_size_from_getlist(payload: Any) -> Tuple[Optional[Any], Optional
     return None, None, None
 
 
-def print_getlist_pages_total_size(label: str, payload: Dict[str, Any]) -> None:
+def print_getlist_pages_total_size(label: str, payload: dict[str, Any]) -> None:
     """打印 getList 响应中的 ``pages``、``total``、``size``。"""
     pages, total, size = pages_total_size_from_getlist(payload)
     print(f"  {label}: pages={pages!r}, total={total!r}, size={size!r}")
@@ -52,7 +52,7 @@ def fill_laypage_skip_input(page: Page, value: str = "10") -> None:
     print(f"  已填写跳页页码: {value}")
 
 
-def click_laypage_confirm_drug(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
+def click_laypage_confirm_drug(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> dict[str, Any]:
     """在整个页面下点击分页条内「确定」，监听 ``/hymlj/getList`` 响应并返回 JSON。"""
     btn_el = page.locator(".layui-laypage-skip button.layui-laypage-btn").first
     btn_el.wait_for(state="attached", timeout=50000)
@@ -87,7 +87,7 @@ def main() -> None:
         print("  使用默认浏览器配置")
 
     print(f"  目标 URL: {TARGET_URL}")
-    print("  无头模式: %s" % browser_config.headless)
+    print(f"  无头模式: {browser_config.headless}")
     print("-" * 60)
 
     with sync_playwright() as playwright:

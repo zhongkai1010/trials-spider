@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
-from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
+from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.name import classify_name
 
 
@@ -59,7 +59,7 @@ class CtrWorker(BaseWorker):
             ctr_db_path=ctr_db_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤统计、分片并多线程写入研究者名称表。
 
         Returns:
@@ -111,8 +111,8 @@ class CtrWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CtrConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各 CTR 记录区间的处理任务。
 
         Args:
@@ -148,7 +148,7 @@ class CtrWorker(BaseWorker):
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "CTR研究者清理",
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定行索引闭区间 [start_idx, end_idx] 的 CTR 研究者记录。
 
         Args:

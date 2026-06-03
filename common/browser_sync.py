@@ -14,7 +14,7 @@
 """
 
 # region 导入与依赖
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Optional
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright
 
@@ -57,7 +57,7 @@ def restart_browser(
     browser_config: BrowserConfig,
     target_url: str,
     timeout_ms: int = 60000,
-) -> Tuple[Browser, BrowserContext, Page]:
+) -> tuple[Browser, BrowserContext, Page]:
     """创建新浏览器并打开 target_url，等待加载完成。
 
     Returns:
@@ -154,7 +154,7 @@ def create_browser_context(
     align_browser_config_to_chromium_engine(browser, browser_config)
     # 原地修正 hardwareConcurrency / deviceMemory 等，与 init 脚本占位一致
     normalize_browser_hardware_fields(browser_config)
-    context_options: Dict[str, Any] = {
+    context_options: dict[str, Any] = {
         "viewport": {"width": browser_config.viewport_width, "height": browser_config.viewport_height},
         "device_scale_factor": 1,
         "user_agent": browser_config.user_agent,
@@ -214,7 +214,7 @@ __all__ = (
     "close_browser",
     "restart_browser",
 )
-__PRIMARY_API__: Tuple[str, ...] = (
+__PRIMARY_API__: tuple[str, ...] = (
     "create_browser",
     "create_browser_context",
     "create_browser_page",

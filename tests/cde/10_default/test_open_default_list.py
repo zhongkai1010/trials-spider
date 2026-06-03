@@ -6,7 +6,7 @@ URL: https://www.cde.org.cn/main/xxgk/listpage/4b5255eb0a84820cef4ca3e8b6bbe20c
 
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
 
@@ -39,7 +39,7 @@ def fill_page_input(content: Locator, value: str = "10") -> None:
     print(f"  已填写页码输入框: {value}")
 
 
-def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
+def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> dict[str, Any]:
     """点击分页确定按钮，监听 getCliniCalList 响应并返回 JSON。
 
     Args:
@@ -84,7 +84,7 @@ def main() -> None:
         print("  使用默认浏览器配置")
 
     print(f"  目标 URL: {TARGET_URL}")
-    print("  无头模式: %s" % browser_config.headless)
+    print(f"  无头模式: {browser_config.headless}")
     print("-" * 60)
 
     with sync_playwright() as playwright:

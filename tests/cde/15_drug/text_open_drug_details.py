@@ -11,7 +11,7 @@ URL: https://www.cde.org.cn/hymlj/detailPage/e2a35d2a49b67797ad991d9f167d3109
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Optional
 
 from playwright.sync_api import Page, sync_playwright
 
@@ -27,7 +27,7 @@ TARGET_URL = "https://www.cde.org.cn/hymlj/detailPage/e2a35d2a49b67797ad991d9f16
 PAGE_TIMEOUT_MS = 60000
 
 # (元素 id, 展示用标签) — 与 details.html 中 drug-lists 表格列顺序一致
-DRUG_DETAIL_CELL_IDS: List[Tuple[str, str]] = [
+DRUG_DETAIL_CELL_IDS: list[tuple[str, str]] = [
     ("hxcf", "活性成分"),
     ("hxcfen", "活性成分（英文）"),
     ("ypmc", "药品名称"),
@@ -50,11 +50,11 @@ DRUG_DETAIL_CELL_IDS: List[Tuple[str, str]] = [
 ]
 
 
-def extract_drug_detail_table(page: Page) -> Dict[str, str]:
+def extract_drug_detail_table(page: Page) -> dict[str, str]:
     """在整页下等待 ``table.drug-lists``，按 ``td[id]`` 读取单元格 ``inner_text``。"""
     table = page.locator("table.drug-lists").first
     table.wait_for(state="attached", timeout=PAGE_TIMEOUT_MS)
-    out: Dict[str, str] = {}
+    out: dict[str, str] = {}
     for elem_id, label in DRUG_DETAIL_CELL_IDS:
         cell = page.locator(f"#{elem_id}").first
         cell.wait_for(state="attached", timeout=15000)
@@ -63,14 +63,14 @@ def extract_drug_detail_table(page: Page) -> Dict[str, str]:
     return out
 
 
-def print_drug_detail_rows(fields: Dict[str, str]) -> None:
+def print_drug_detail_rows(fields: dict[str, str]) -> None:
     """将提取结果打印到控制台。"""
     for label, value in fields.items():
         display = value if value else "(空)"
         print(f"  {label}: {display}")
 
 
-def parse_sms_download_onclick(onclick: str) -> Tuple[Optional[str], Optional[str]]:
+def parse_sms_download_onclick(onclick: str) -> tuple[Optional[str], Optional[str]]:
     """解析 ``onclick`` 中 ``downloadFile('附件id', '文件名.pdf')``（与 ``details.html`` 一致）。"""
     m = re.search(
         r"downloadFile\s*\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]*)['\"]\s*\)",
@@ -137,7 +137,7 @@ def main() -> None:
         print("  使用默认浏览器配置")
 
     print(f"  目标 URL: {TARGET_URL}")
-    print("  无头模式: %s" % browser_config.headless)
+    print(f"  无头模式: {browser_config.headless}")
     print("-" * 60)
 
     with sync_playwright() as playwright:

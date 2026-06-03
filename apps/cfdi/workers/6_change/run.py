@@ -12,17 +12,17 @@ import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, ClassVar, Dict, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.file import get_file_content
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.repositories.cfdi_institution_change import CFDIInstitutionChangeRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.repositories.cfdi_institution_change import CFDIInstitutionChangeRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.page import parse_from_html
 
 _COMPARE_FIELDS = [
@@ -87,7 +87,7 @@ class ChangeWorker(BaseWorker):
             status_file=status_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 前置检查 → 比较写入 → 汇总.
 
         Returns:
@@ -134,7 +134,7 @@ class ChangeWorker(BaseWorker):
         return self.make_result(total, written, 0, err)
 
     @staticmethod
-    def _has_diff(old_data: Dict[str, Any], new_data: Dict[str, str]) -> bool:
+    def _has_diff(old_data: dict[str, Any], new_data: dict[str, str]) -> bool:
         """比较库中记录与解析数据是否有差异.
 
         Args:
@@ -174,9 +174,9 @@ class ChangeWorker(BaseWorker):
         file_path: str,
         source_time: str,
         compare_time: str,
-        old_data: Dict[str, Any],
-        new_data: Dict[str, str],
-    ) -> Dict[str, Any]:
+        old_data: dict[str, Any],
+        new_data: dict[str, str],
+    ) -> dict[str, Any]:
         """构造 cfdi_institution_change 一行记录.
 
         Args:
@@ -190,7 +190,7 @@ class ChangeWorker(BaseWorker):
         Returns:
             待 upsert 的变更行字典。
         """
-        row: Dict[str, Any] = {
+        row: dict[str, Any] = {
             "registration_number": registration_number,
             "original_path_file": file_path,
             "compare_path_file": file_path,
@@ -209,7 +209,7 @@ class ChangeWorker(BaseWorker):
         return row
 
     @staticmethod
-    def _compare_files(cfg: ChangeConfig, logger: logging.Logger) -> Tuple[int, int]:
+    def _compare_files(cfg: ChangeConfig, logger: logging.Logger) -> tuple[int, int]:
         """读取下载目录 HTML，与库中数据比对并写入变更表.
 
         Args:

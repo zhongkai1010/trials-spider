@@ -6,7 +6,7 @@
 """
 
 import logging
-from typing import Any, Dict, List
+from typing import Any
 from urllib.parse import urljoin
 
 from selectolax.parser import HTMLParser
@@ -43,7 +43,7 @@ def parse_html_to_list(
     *,
     download_icon_to_base64: bool = True,
     ignore_https_errors: bool = False,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """解析国家代码页 HTML，返回与 region_country_code 表字段对应的字典列表。
 
     从 table.table-guojiadaima 的 tbody 中取数据行；跳过无 flagicon 的表头/分组行。
@@ -80,7 +80,7 @@ def parse_html_to_list(
         return []
 
     tbody = table.css_first("tbody") or table
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for tr in tbody.css("tr"):
         tds = tr.css("td")
         if len(tds) < 11:

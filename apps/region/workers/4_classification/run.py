@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar
 
 from apps.region.utils.country_code import build_country_unified_rows
 from apps.region.utils.dmfw_mca import build_dmfw_flat_rows
@@ -11,12 +11,12 @@ from apps.region.utils.xzqh_mca import build_xzqh_province_city_rows
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.region_country_code import RegionCountryCodeRepository
-from databse.repositories.region_standard_flat import RegionStandardFlatRepository
-from databse.repositories.region_xzqh_mca import RegionXzqhMcaRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.region_country_code import RegionCountryCodeRepository
+from database.repositories.region_standard_flat import RegionStandardFlatRepository
+from database.repositories.region_xzqh_mca import RegionXzqhMcaRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -58,7 +58,7 @@ class ClassificationWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：初始化 → 国家代码 → 行政区划 → 地名服务 → 邮编 → 汇总。
 
         Returns:

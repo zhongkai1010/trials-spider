@@ -7,14 +7,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from utils.mysql import connect_web_mysql, table_exists as mysql_table_exists
 from utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
 from utils.sync import count_source_rows, sync_one_table
 
-TABLE_MAPPING = Tuple[str, str]
+TABLE_MAPPING = tuple[str, str]
 
 
 @dataclass
@@ -54,7 +54,7 @@ class SynRegionWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "syn_region"
 
-    _TABLES: ClassVar[List[TABLE_MAPPING]] = [
+    _TABLES: ClassVar[list[TABLE_MAPPING]] = [
         ("region_country_code", "region_country_code"),
         ("region_dmfw_mca", "region_dmfw_mca"),
         ("region_standard_flat", "region_standard_flat"),
@@ -109,8 +109,8 @@ class SynRegionWorker(BaseWorker):
     def _check_table_mappings(
         cfg: SynRegionConfig,
         source_db: Path,
-        tables: List[TABLE_MAPPING],
-    ) -> List[_TableCheckResult]:
+        tables: list[TABLE_MAPPING],
+    ) -> list[_TableCheckResult]:
         """检查各映射的源表与目标表是否存在.
 
         Args:
@@ -124,7 +124,7 @@ class SynRegionWorker(BaseWorker):
         src_conn = open_sqlite(source_db, cfg.busy_timeout_ms, cfg.use_wal_mode)
         mysql_conn = connect_web_mysql(cfg)
         try:
-            results: List[_TableCheckResult] = []
+            results: list[_TableCheckResult] = []
             for source_table, target_table in tables:
                 results.append(
                     _TableCheckResult(
@@ -150,7 +150,7 @@ class SynRegionWorker(BaseWorker):
         else:
             logger.info("  源表：%s，目标：不存在", item.source_table)
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: SynRegionConfig = self.load_config_safe()
             if not cfg.enabled:

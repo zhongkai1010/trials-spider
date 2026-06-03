@@ -5,10 +5,10 @@
 """
 
 import queue
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Optional
 
 
-def _entry_key(name: str, raw_clean_name: str) -> Tuple[str, str]:
+def _entry_key(name: str, raw_clean_name: str) -> tuple[str, str]:
     return (name, raw_clean_name)
 
 
@@ -36,7 +36,7 @@ def _safe_int(value: object) -> int:
             return 0
 
 
-def int_from_stats(stats: Dict[str, Any], key: str) -> int:
+def int_from_stats(stats: dict[str, Any], key: str) -> int:
     """从 worker task 返回的字典中安全读取整型统计。
 
     Args:
@@ -84,10 +84,10 @@ def progress_updater(pbar: Any, progress_queue: Any, total_count: int) -> None:
 
 
 def build_standard_index_for_cn_match(
-    standard_list: list[Dict[str, object]],
-) -> Dict[str, Dict[str, object]]:
+    standard_list: list[dict[str, object]],
+) -> dict[str, dict[str, object]]:
     """由 raw_clean_name 构建去重索引（同键保留首条），供线程只读查找。"""
-    standard_index: Dict[str, Dict[str, object]] = {}
+    standard_index: dict[str, dict[str, object]] = {}
     for item in standard_list:
         raw = str(item.get("raw_clean_name") or "").strip()
         if not raw or raw in standard_index:

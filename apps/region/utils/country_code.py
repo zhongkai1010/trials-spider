@@ -5,12 +5,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
 
 from apps.region.constants import COUNTRY_NAME_CHINA, TARGET_LEVEL_COUNTRY
 
 
-def build_country_unified_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def build_country_unified_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """根据 region_country_code 基础字段构建统一区域表的国家层级行。
 
     输入 rows 一般来自 database.region_country_code.get_region_country_code_basic_rows。
@@ -24,13 +24,13 @@ def build_country_unified_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any
     - search_keywords: [name_zh, name_en, iso2, iso3] 中非空值
     - iso2_code / iso3_code / postal_code / source_type / admin_type
     """
-    unified_rows: List[Dict[str, Any]] = []
+    unified_rows: list[dict[str, Any]] = []
     for r in rows:
         target_name = (r.get("name_zh") or "").strip()
         if not target_name:
             continue
 
-        keywords: List[str] = [target_name]
+        keywords: list[str] = [target_name]
         for key in ("name_en", "iso2", "iso3"):
             val = r.get(key)
             if val:

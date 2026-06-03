@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
@@ -14,10 +14,10 @@ from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.ctr_trial import CTRTrialRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.ctr_trial import CTRTrialRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.browser import build_proj_url, save_page_and_mark
 
 
@@ -71,7 +71,7 @@ class DownloadWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 统计 → 分片 → 多线程下载 → 汇总。
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
@@ -133,8 +133,8 @@ class DownloadWorker(BaseWorker):
         self,
         cfg: DownloadConfig,
         download_dir: Path,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的下载任务。
         Args:
             cfg: 含 thread_count、database_path 等的配置。
@@ -167,7 +167,7 @@ class DownloadWorker(BaseWorker):
         cfg: DownloadConfig,
         download_dir: Path,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理未下载列表区间 ``[start_index, end_index)``。
         Args:
             start_index: 起始偏移（含）。
@@ -185,7 +185,7 @@ class DownloadWorker(BaseWorker):
 
         inserted = 0
         error = 0
-        success_trial_ids: List[str] = []
+        success_trial_ids: list[str] = []
         page_timeout_ms = getattr(cfg, "page_timeout", 60000) or 60000
 
         # region 1. 拉取本区间未下载记录

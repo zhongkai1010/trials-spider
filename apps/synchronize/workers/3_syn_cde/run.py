@@ -1,24 +1,24 @@
 """CDE 药品审评数据同步 Worker。
 
 从 spider-cde SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
-同步表与 ``databse/models/cde.py`` 中 ORM 定义一致。
+同步表与 ``database/models/cde.py`` 中 ORM 定义一致。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from utils.mysql import connect_web_mysql, table_exists as mysql_table_exists
 from utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
 from utils.sync import count_source_rows, sync_one_table
 
-TABLE_MAPPING = Tuple[str, str]
+TABLE_MAPPING = tuple[str, str]
 
-# 与 databse/models/cde.py 中 __tablename__ 一致, 源表与目标表同名
-_CDE_TABLE_NAMES: Tuple[str, ...] = (
+# 与 database/models/cde.py 中 __tablename__ 一致, 源表与目标表同名
+_CDE_TABLE_NAMES: tuple[str, ...] = (
     "cde_accept",
     "cde_accept_review",
     "cde_review_new",
@@ -77,7 +77,7 @@ class SynCDEWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "syn_cde"
 
-    _TABLES: ClassVar[List[TABLE_MAPPING]] = [(name, name) for name in _CDE_TABLE_NAMES]
+    _TABLES: ClassVar[list[TABLE_MAPPING]] = [(name, name) for name in _CDE_TABLE_NAMES]
 
     def load_config(self) -> Any:
         sec = self.SECTION
@@ -128,13 +128,13 @@ class SynCDEWorker(BaseWorker):
     def _check_table_mappings(
         cfg: SynCDEConfig,
         source_db: Path,
-        tables: List[TABLE_MAPPING],
-    ) -> List[_TableCheckResult]:
+        tables: list[TABLE_MAPPING],
+    ) -> list[_TableCheckResult]:
         """检查各映射的源表与目标表是否存在."""
         src_conn = open_sqlite(source_db, cfg.busy_timeout_ms, cfg.use_wal_mode)
         mysql_conn = connect_web_mysql(cfg)
         try:
-            results: List[_TableCheckResult] = []
+            results: list[_TableCheckResult] = []
             for source_table, target_table in tables:
                 results.append(
                     _TableCheckResult(
@@ -160,7 +160,7 @@ class SynCDEWorker(BaseWorker):
         else:
             logger.info("  源表：%s，目标：不存在", item.source_table)
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: SynCDEConfig = self.load_config_safe()
             if not cfg.enabled:

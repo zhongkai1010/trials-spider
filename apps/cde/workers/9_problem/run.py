@@ -10,7 +10,7 @@
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from playwright.sync_api import sync_playwright
 
@@ -27,10 +27,10 @@ from apps.cde.utils.page_problem import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from databse import get_session_local, init_db
-from databse.repositories.cde_problem import CDEProblemRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cde_problem import CDEProblemRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 PROBLEM_TAB_ACCEPTANCE = "受理共性问题"
 PROBLEM_TAB_GENERAL = "常见一般性技术问题"
@@ -96,7 +96,7 @@ class ProblemWorker(BaseWorker):
             max_pages=max_pages,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 读取标签 → 处理各 tab → 汇总。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -194,12 +194,12 @@ class ProblemWorker(BaseWorker):
         content: Any,
         page: Any,
         *,
-        tab_json: Dict[str, Any],
+        tab_json: dict[str, Any],
         problem_type: str,
         max_pages: int,
         timeout_ms: int,
         tab_title: str,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         """对单个 tab 的首个 JSON 响应按页补拉并写入 cde_problem。
 
         Args:
@@ -264,11 +264,11 @@ class ProblemWorker(BaseWorker):
     @staticmethod
     def _upsert_batch(
         cfg: ProblemConfig,
-        records: List[Dict[str, Any]],
+        records: list[dict[str, Any]],
         *,
         problem_type: str,
         logger: logging.Logger,
-    ) -> Tuple[int, int]:
+    ) -> tuple[int, int]:
         """将 API records 批量写入 cde_problem 表。
 
         Args:

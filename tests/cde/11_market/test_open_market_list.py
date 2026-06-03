@@ -8,7 +8,7 @@ URL: https://www.cde.org.cn/main/xxgk/listpage/b40868b5e21c038a6aa8b4319d21b07d
 
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
 
@@ -39,7 +39,7 @@ def fill_page_input(content: Locator, value: str = "10") -> None:
     print(f"  已填写页码输入框: {value}")
 
 
-def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, Any]:
+def click_laypage_confirm(content: Locator, page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> dict[str, Any]:
     """点击分页确定按钮，监听 getPostMarketList 响应并返回 JSON。
 
     Args:
@@ -79,7 +79,7 @@ def _cell_text_after(row: Locator, label: str) -> str:
     return ""
 
 
-def scrape_postmarket_detail(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> Dict[str, str]:
+def scrape_postmarket_detail(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> dict[str, str]:
     """打开上市药品详情页后抓取字段。
 
     Args:
@@ -136,7 +136,7 @@ def scrape_postmarket_detail(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> D
             i += 2
 
     # 附件列表
-    attachments: List[str] = []
+    attachments: list[str] = []
     attachment_links = table.locator("a.textLink")
     a_count = attachment_links.count()
     for ai in range(a_count):
@@ -158,11 +158,11 @@ def scrape_postmarket_detail(page: Page, timeout_ms: int = PAGE_TIMEOUT_MS) -> D
 
 def open_detail_and_merge(
     context,
-    record: Dict[str, Any],
+    record: dict[str, Any],
     idx: int,
     total: int,
     timeout_ms: int = PAGE_TIMEOUT_MS,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """打开详情页新标签，抓取字段并与列表 record 合并。
 
     Args:
@@ -189,7 +189,7 @@ def open_detail_and_merge(
     return {**record, **detail}
 
 
-def print_merged_record(record: Dict[str, Any], idx: int) -> None:
+def print_merged_record(record: dict[str, Any], idx: int) -> None:
     """逐字段打印合并后的 record。
 
     Args:
@@ -205,7 +205,6 @@ def print_merged_record(record: Dict[str, Any], idx: int) -> None:
         ("公示日期", "gsdate"),
         ("企业名称", "company_name"),
     ]
-    missing = []
     for cn_name, key in fields:
         val = record.get(key, "")
         if not val and key in ("accept_id", "drug_name"):
@@ -237,7 +236,7 @@ def main() -> None:
         print("  使用默认浏览器配置")
 
     print(f"  目标 URL: {TARGET_URL}")
-    print("  无头模式: %s" % browser_config.headless)
+    print(f"  无头模式: {browser_config.headless}")
     print("-" * 60)
 
     with sync_playwright() as playwright:
@@ -283,7 +282,7 @@ def main() -> None:
 
         print("-" * 60)
         print("  开始逐条打开详情页并合并字段...")
-        merged_records: List[Dict[str, Any]] = []
+        merged_records: list[dict[str, Any]] = []
         for i, record in enumerate(records, 1):
             try:
                 merged = open_detail_and_merge(context, record, i, len(records))

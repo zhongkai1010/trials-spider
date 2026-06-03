@@ -8,17 +8,17 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.json_utils import merge_aliases_cn_json
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_drug_name import TrialsDrugNameRepository
-from databse.repositories.trials_standard_drug import TrialStandardDrugRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_drug_name import TrialsDrugNameRepository
+from database.repositories.trials_standard_drug import TrialStandardDrugRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -50,7 +50,7 @@ class GroupMergeWorker(BaseWorker):
             enabled=enabled,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
@@ -73,7 +73,7 @@ class GroupMergeWorker(BaseWorker):
 
         with self.step(3, "按 clean_name 分组聚合"):
             # key = 标准名（clean_name）；value.aliases_json = 同组内原始 name 去重 JSON 数组
-            groups: Dict[str, Dict[str, Any]] = defaultdict(
+            groups: dict[str, dict[str, Any]] = defaultdict(
                 lambda: {
                     "aliases_json": "",
                 }

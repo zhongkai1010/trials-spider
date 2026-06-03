@@ -5,16 +5,16 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Set, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
-from databse.repositories.trials_standard_investigator import TrialsStandardInvestigatorRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.repositories.trials_standard_investigator import TrialsStandardInvestigatorRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -54,7 +54,7 @@ class CnMatchWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """预加载标准研究者、构建二元键索引并多线程匹配 is_manual。
 
         Returns:
@@ -109,9 +109,9 @@ class CnMatchWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CnMatchConfig,
-        task_ranges: List[Tuple[int, int]],
-        pair_index: Set[Tuple[str, str]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+        pair_index: set[tuple[str, str]],
+    ) -> list[dict[str, int]]:
         """在线程池中按任务范围并发执行中文匹配。
 
         Args:
@@ -153,8 +153,8 @@ class CnMatchWorker(BaseWorker):
 
     @staticmethod
     def _build_cn_match_pair_index(
-        standard_rows: List[Dict[str, Any]],
-    ) -> Set[Tuple[str, str]]:
+        standard_rows: list[dict[str, Any]],
+    ) -> set[tuple[str, str]]:
         """构建标准研究者匹配键集合 ``(clean_name, institution_clean_name)``。
 
         Args:
@@ -163,7 +163,7 @@ class CnMatchWorker(BaseWorker):
         Returns:
             去重后的二元键集合；任一字段为空则跳过该行。
         """
-        pairs: Set[Tuple[str, str]] = set()
+        pairs: set[tuple[str, str]] = set()
         for row in standard_rows or []:
             clean_name = str(row.get("clean_name") or "").strip()
             institution_clean_name = str(row.get("institution_clean_name") or "").strip()
@@ -179,12 +179,12 @@ class CnMatchWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CnMatchConfig,
-        pair_index: Set[Tuple[str, str]],
+        pair_index: set[tuple[str, str]],
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "中文匹配",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定区间：按 ``(clean_name, institution_clean_name)`` 命中标准键则更新 is_manual。
 
         Args:

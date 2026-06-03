@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
-from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.aliases import append_alias_to_standard, build_standard_alias_index
 from utils.cn_api import call_cn_api, create_cn_api_client
 
@@ -72,7 +72,7 @@ class CnApiWorker(BaseWorker):
             standard_file=standard_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤调用外部 API 并回写标准机构匹配结果。
 
         Returns:

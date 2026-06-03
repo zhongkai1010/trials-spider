@@ -6,7 +6,6 @@ import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import List, Tuple
 
 # 保证可导入 apps.chictr（临时脚本，先改 path 再导入）
 _ROOT = Path(__file__).resolve().parents[3]
@@ -32,7 +31,7 @@ def _build_new_filename(last_refreshed_date: str | None, registration_number: st
     return f"{date_part}_{reg}.html"
 
 
-def _process_one(file_path: Path, target_dir: Path) -> Tuple[bool, str, str]:
+def _process_one(file_path: Path, target_dir: Path) -> tuple[bool, str, str]:
     """处理单个文件：解析、生成新文件名、复制到目标目录。返回 (成功, 原路径, 新路径或错误信息)。"""
     try:
         content = file_path.read_text(encoding=ENCODING)
@@ -59,9 +58,9 @@ def _process_one(file_path: Path, target_dir: Path) -> Tuple[bool, str, str]:
 
 def _task(
     thread_id: int,
-    file_paths: List[Path],
+    file_paths: list[Path],
     target_dir: Path,
-) -> Tuple[int, int, List[str]]:
+) -> tuple[int, int, list[str]]:
     """线程任务：处理一批文件，返回 (成功数, 失败数, 错误信息列表)。"""
     ok, err, errors = 0, 0, []
     total = len(file_paths)
@@ -113,7 +112,7 @@ def main() -> None:
     ranges = [files[i * chunk : (i + 1) * chunk] for i in range(workers)]
 
     total_ok, total_err = 0, 0
-    all_errors: List[str] = []
+    all_errors: list[str] = []
     with ThreadPoolExecutor(max_workers=workers) as executor:
         futures = {executor.submit(_task, i + 1, chunk_files, target_dir): i for i, chunk_files in enumerate(ranges)}
         for fut in as_completed(futures):

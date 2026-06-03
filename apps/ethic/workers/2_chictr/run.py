@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.ctr_trial_detail import CTRTrialDetailRepository
-from databse.repositories.ctr_trial_ethic import CTRTrialEthicRepository
-from databse.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from database.repositories.ctr_trial_ethic import CTRTrialEthicRepository
+from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -54,7 +54,7 @@ class ChictrEthicWorker(BaseWorker):
             ctr_db_path=ctr_db_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             ctr_db_path = self.require_str(cfg.ctr_db_path, "ctr_db_path")
@@ -127,8 +127,8 @@ class ChictrEthicWorker(BaseWorker):
     def _run_ethic_thread_fetch(
         self,
         cfg: ChictrEthicConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -146,8 +146,8 @@ class ChictrEthicWorker(BaseWorker):
     def _run_detail_thread_fetch(
         self,
         cfg: ChictrEthicConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
@@ -170,7 +170,7 @@ class ChictrEthicWorker(BaseWorker):
         cfg: ChictrEthicConfig,
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理 ctr_trial_ethic 表中指定索引区间的记录。"""
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         total = end_idx - start_idx + 1
@@ -245,7 +245,7 @@ class ChictrEthicWorker(BaseWorker):
         cfg: ChictrEthicConfig,
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理 ctr_trial_detail 表中指定索引区间的伦理委员会记录。"""
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         total = end_idx - start_idx + 1

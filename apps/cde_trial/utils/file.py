@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Set
+from typing import Any
 
 from common.file import get_file_content
 from utils.page import parse_from_html
@@ -9,7 +9,7 @@ from utils.page import parse_from_html
 FILENAME_PATTERN = re.compile(r"^(\d+)-(\d+)-(.+)\.html$")
 
 
-def list_html_paths_recursive_sorted(root: Path) -> List[Path]:
+def list_html_paths_recursive_sorted(root: Path) -> list[Path]:
     """列出目录下所有 .html 文件路径（含子目录），按路径字符串排序。
 
     Args:
@@ -28,7 +28,7 @@ def stem_to_reg_no(stem: str) -> str:
     return stem.rsplit("-", 1)[-1] if "-" in stem else stem
 
 
-def build_reg_no_html_path_index(root: Path) -> Dict[str, Path]:
+def build_reg_no_html_path_index(root: Path) -> dict[str, Path]:
     """扫描目录下所有 .html（含子目录），建立「注册号 -> 文件路径」索引。
 
     注册号由 ``stem_to_reg_no(path.stem)`` 得到（如 34163-20-CTR20261053 -> CTR20261053）。
@@ -40,7 +40,7 @@ def build_reg_no_html_path_index(root: Path) -> Dict[str, Path]:
     Returns:
         注册号到 Path 的映射；root 非目录时返回空 dict。
     """
-    out: Dict[str, Path] = {}
+    out: dict[str, Path] = {}
     if not root.is_dir():
         return out
     for path in sorted(root.rglob("*.html")):
@@ -57,7 +57,7 @@ def parse_dir_html(
     dir_path: Path,
     registration_number: str,
     file_stem: str | None = None,
-) -> Dict[str, Any] | None:
+) -> dict[str, Any] | None:
     """解析子目录下 HTML 文件，失败返回 None。
 
     Args:
@@ -80,13 +80,13 @@ def parse_dir_html(
         return None
 
 
-def parse_download_dir_files(download_dir: Path) -> Dict[int, Set[int]]:
+def parse_download_dir_files(download_dir: Path) -> dict[int, set[int]]:
     """解析 download_dir 下所有匹配「总条数-页码-注册号.html」的文件，按总条数分组得到已有页码集合。
 
     Returns:
         { total_in_file: set(page_num, ...), ... }
     """
-    by_total: Dict[int, Set[int]] = {}
+    by_total: dict[int, set[int]] = {}
     if not download_dir.exists() or not download_dir.is_dir():
         return by_total
     for path in download_dir.glob("*.html"):

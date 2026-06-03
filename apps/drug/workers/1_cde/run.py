@@ -25,7 +25,7 @@ import logging
 import threading
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
-from typing import Any, Callable, ClassVar, Dict, List, Optional, Tuple, Type
+from typing import Any, Callable, ClassVar
 
 from sqlalchemy import func, select
 
@@ -33,8 +33,8 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.models import (
+from database import get_session_local, init_db, session_scope
+from database.models import (
     CDEAccept,
     CDEAcceptReview,
     CDEBreakthrough,
@@ -47,12 +47,12 @@ from databse.models import (
     CDEReviewNew,
     CDEReviewSupplement,
 )
-from databse.repositories.trials_drug_name import TrialsDrugNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database.repositories.trials_drug_name import TrialsDrugNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
-UpsertRecord = Dict[str, Any]
-RecordBuilder = Callable[..., List[UpsertRecord]]
+UpsertRecord = dict[str, Any]
+RecordBuilder = Callable[..., list[UpsertRecord]]
 
 
 @dataclass
@@ -76,7 +76,7 @@ class CdeDrugWorker(BaseWorker):
     SECTION: ClassVar[str] = "cde"
 
     # 各源表事件类型标签，用于 event_summary 前缀，便于排查来源语义
-    _EVENT_LABELS: ClassVar[Dict[str, str]] = {
+    _EVENT_LABELS: ClassVar[dict[str, str]] = {
         "cde_accept": "受理",
         "cde_accept_review": "审评进度",
         "cde_review_new": "新报公示",
@@ -115,7 +115,7 @@ class CdeDrugWorker(BaseWorker):
             cde_db_path=cde_db_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """Worker 主流程（一表一步）.
 
         Returns:
@@ -128,7 +128,7 @@ class CdeDrugWorker(BaseWorker):
         agg = {"inserted": 0, "skipped": 0, "error": 0}
 
         # 11 张含药品/品种名称的 CDE 源表（cde_communication 无药品字段，跳过）
-        table_steps: List[tuple[int, str, Type[Any], RecordBuilder]] = [
+        table_steps: list[tuple[int, str, type[Any], RecordBuilder]] = [
             (2, "cde_accept", CDEAccept, CdeDrugWorker._build_accept_records),
             (3, "cde_accept_review", CDEAcceptReview, CdeDrugWorker._build_accept_review_records),
             (4, "cde_review_new", CDEReviewNew, CdeDrugWorker._build_review_new_records),
@@ -143,7 +143,7 @@ class CdeDrugWorker(BaseWorker):
         ]
 
         for step_no, table_name, model_cls, builder in table_steps:
-            build_kwargs: Dict[str, Any] = {}
+            build_kwargs: dict[str, Any] = {}
             if table_name == "cde_default":
                 # 默示许可事件日期需关联 cde_accept 预计算
                 with self.step(step_no, f"同步 {table_name}（预计算默示许可事件日期）"):
@@ -186,12 +186,12 @@ class CdeDrugWorker(BaseWorker):
         self,
         cfg: CdeDrugConfig,
         cde_db_path: str,
-        model_cls: Type[Any],
+        model_cls: type[Any],
         build_records: RecordBuilder,
         table_name: str,
         *,
-        build_kwargs: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, int]:
+        build_kwargs: dict[str, Any] | None = None,
+    ) -> dict[str, int]:
         """同步单张 CDE 源表到 trials_drug_name.
 
         Args:
@@ -245,13 +245,13 @@ class CdeDrugWorker(BaseWorker):
     def _run_thread_collect(
         self,
         cfg: CdeDrugConfig,
-        task_ranges: List[Tuple[int, int]],
+        task_ranges: list[tuple[int, int]],
         cde_db_path: str,
-        model_cls: Type[Any],
+        model_cls: type[Any],
         build_records: RecordBuilder,
         table_name: str,
-        build_kwargs: Dict[str, Any],
-    ) -> List[Dict[str, int]]:
+        build_kwargs: dict[str, Any],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各序号区间的 _process_range 任务.
 
         Args:
@@ -296,15 +296,15 @@ class CdeDrugWorker(BaseWorker):
         thread_id: int,
         cfg: CdeDrugConfig,
         cde_db_path: str,
-        model_cls: Type[Any],
+        model_cls: type[Any],
         build_records: RecordBuilder,
         table_name: str,
-        build_kwargs: Dict[str, Any],
+        build_kwargs: dict[str, Any],
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "CDE药品收集",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理单个序号区间：读源表 → 组装药品记录 → upsert 目标库.
 
         Args:
@@ -408,7 +408,7 @@ class CdeDrugWorker(BaseWorker):
         return True
 
     @staticmethod
-    def _str_or_none(value: Any) -> Optional[str]:
+    def _str_or_none(value: Any) -> str | None:
         """将值转为非空字符串，否则返回 None.
 
         Args:
@@ -423,7 +423,7 @@ class CdeDrugWorker(BaseWorker):
         return text or None
 
     @staticmethod
-    def _join_summary(parts: List[Any]) -> str:
+    def _join_summary(parts: list[Any]) -> str:
         """将非空字段拼接为事件摘要.
 
         Args:
@@ -442,13 +442,13 @@ class CdeDrugWorker(BaseWorker):
         name: str,
         third_party_id: Any,
         event_date: Any = None,
-        summary_parts: Optional[List[Any]] = None,
+        summary_parts: list[Any] | None = None,
         drug_type: Any = None,
         dosage_form: Any = None,
         specification: Any = None,
         registration_class: Any = None,
         company_name: Any = None,
-    ) -> Optional[UpsertRecord]:
+    ) -> UpsertRecord | None:
         """组装单条 upsert 记录；名称或 third_party_id 无效时返回 None.
 
         Args:
@@ -490,7 +490,7 @@ class CdeDrugWorker(BaseWorker):
         }
 
     @staticmethod
-    def _build_accept_records(row: CDEAccept) -> List[UpsertRecord]:
+    def _build_accept_records(row: CDEAccept) -> list[UpsertRecord]:
         """cde_accept 行转 upsert 记录."""
         rec = CdeDrugWorker._make_drug_record(
             source="cde_accept",
@@ -510,7 +510,7 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_accept_review_records(row: CDEAcceptReview) -> List[UpsertRecord]:
+    def _build_accept_review_records(row: CDEAcceptReview) -> list[UpsertRecord]:
         """cde_accept_review 行转 upsert 记录."""
         rec = CdeDrugWorker._make_drug_record(
             source="cde_accept_review",
@@ -530,7 +530,7 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_review_new_records(row: CDEReviewNew) -> List[UpsertRecord]:
+    def _build_review_new_records(row: CDEReviewNew) -> list[UpsertRecord]:
         """cde_review_new 行转 upsert 记录."""
         review_task_class = getattr(row, "review_task_class", "") or ""
         event_label = f"审评新报任务公示-{review_task_class}" if review_task_class else "新报公示"
@@ -554,7 +554,7 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_review_supplement_records(row: CDEReviewSupplement) -> List[UpsertRecord]:
+    def _build_review_supplement_records(row: CDEReviewSupplement) -> list[UpsertRecord]:
         """cde_review_supplement 行转 upsert 记录."""
         rec = CdeDrugWorker._make_drug_record(
             source="cde_review_supplement",
@@ -575,7 +575,7 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_review_direct_records(row: CDEReviewDirect) -> List[UpsertRecord]:
+    def _build_review_direct_records(row: CDEReviewDirect) -> list[UpsertRecord]:
         """cde_review_direct 行转 upsert 记录."""
         rec = CdeDrugWorker._make_drug_record(
             source="cde_review_direct",
@@ -594,7 +594,7 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_priority_records(row: CDEPriority) -> List[UpsertRecord]:
+    def _build_priority_records(row: CDEPriority) -> list[UpsertRecord]:
         """cde_priority 行转 upsert 记录."""
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
         rec = CdeDrugWorker._make_drug_record(
@@ -618,7 +618,7 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_breakthrough_records(row: CDEBreakthrough) -> List[UpsertRecord]:
+    def _build_breakthrough_records(row: CDEBreakthrough) -> list[UpsertRecord]:
         """cde_breakthrough 行转 upsert 记录."""
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
         rec = CdeDrugWorker._make_drug_record(
@@ -642,8 +642,8 @@ class CdeDrugWorker(BaseWorker):
     @staticmethod
     def _build_default_records(
         row: CDEDefault,
-        default_event_date_map: Optional[Dict[str, str]] = None,
-    ) -> List[UpsertRecord]:
+        default_event_date_map: dict[str, str] | None = None,
+    ) -> list[UpsertRecord]:
         """cde_default 行转 upsert 记录."""
         accept_id = getattr(row, "accept_id", None) or ""
         date_map = default_event_date_map or {}
@@ -667,7 +667,7 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_consultation_records(row: CDEConsultation) -> List[UpsertRecord]:
+    def _build_consultation_records(row: CDEConsultation) -> list[UpsertRecord]:
         """cde_consultation 行转 upsert 记录（品种名称 → name）."""
         rec = CdeDrugWorker._make_drug_record(
             source="cde_consultation",
@@ -685,7 +685,7 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_market_drug_records(row: CDEMarketDrug) -> List[UpsertRecord]:
+    def _build_market_drug_records(row: CDEMarketDrug) -> list[UpsertRecord]:
         """cde_market_drug 行转 upsert 记录（drgnamecn → name）."""
         event_date = getattr(row, "public_notice_date", None) or getattr(row, "createddate", None)
         rec = CdeDrugWorker._make_drug_record(
@@ -706,7 +706,7 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_chemical_drug_records(row: CDEChemicalDrug) -> List[UpsertRecord]:
+    def _build_chemical_drug_records(row: CDEChemicalDrug) -> list[UpsertRecord]:
         """cde_chemical_drug 行转 upsert 记录.
 
         通用名写一条；商品名与通用名不同时另写一条（同 third_party_id，不同 name）。
@@ -722,7 +722,7 @@ class CdeDrugWorker(BaseWorker):
             getattr(row, "manufacturer", None),
         ]
 
-        records: List[UpsertRecord] = []
+        records: list[UpsertRecord] = []
         generic_rec = CdeDrugWorker._make_drug_record(
             source="cde_chemical_drug",
             name=getattr(row, "drug_name", "") or "",
@@ -755,7 +755,7 @@ class CdeDrugWorker(BaseWorker):
         return records
 
 
-def _build_default_event_date_map(cde_db_path: str) -> Dict[str, str]:
+def _build_default_event_date_map(cde_db_path: str) -> dict[str, str]:
     """查询 cde_accept，为 cde_default 的 accept_id 计算 acceptance_date + 60 天.
 
     Args:
@@ -773,14 +773,14 @@ def _build_default_event_date_map(cde_db_path: str) -> Dict[str, str]:
             return {}
 
         accept_rows = session.query(CDEAccept).all()
-        accept_date_map: Dict[str, str] = {}
+        accept_date_map: dict[str, str] = {}
         for row in accept_rows:
             aid = (getattr(row, "accept_id", "") or "").strip()
             date_val = (getattr(row, "acceptance_date", "") or "").strip()
             if aid and date_val and aid in accept_ids:
                 accept_date_map[aid] = date_val
 
-    result: Dict[str, str] = {}
+    result: dict[str, str] = {}
     for aid, date_str in accept_date_map.items():
         try:
             dt = datetime.strptime(date_str[:10], "%Y-%m-%d")

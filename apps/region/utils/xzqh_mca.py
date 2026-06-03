@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
+from typing import Any
 
 from apps.region.constants import (
     COUNTRY_NAME_CHINA,
@@ -19,15 +19,15 @@ from apps.region.utils.search_keywords import (
     build_prefecture_keywords,
     build_province_keywords,
 )
-from databse.repositories.region_xzqh_mca import RegionXzqhMcaRepository
+from database.repositories.region_xzqh_mca import RegionXzqhMcaRepository
 
 
-def _filter_keywords_by_target_name(target_name: str, keywords: List[str]) -> List[str]:
+def _filter_keywords_by_target_name(target_name: str, keywords: list[str]) -> list[str]:
     """仅保留与 target_name 直接相关的关键词并去重（同名/包含关系）。"""
     t = (target_name or "").strip()
     if not t:
         return []
-    filtered: List[str] = []
+    filtered: list[str] = []
     for kw in keywords:
         s = (kw or "").strip()
         if not s:
@@ -44,7 +44,7 @@ def _filter_keywords_by_target_name(target_name: str, keywords: List[str]) -> Li
 def build_xzqh_province_city_rows(
     session,
     logger: logging.Logger,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """从 region_xzqh_mca 构建省/市/区县层级的统一表行.
 
     返回的每个 dict 仅包含统一表的一部分字段:
@@ -55,7 +55,7 @@ def build_xzqh_province_city_rows(
     - search_keywords (List[str])
     - source_type = "xzqh_mca"
     """
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
 
     repo = RegionXzqhMcaRepository(session)
 
@@ -107,7 +107,7 @@ def build_xzqh_province_city_rows(
                 kw_city = [city_name] if city_name else []
 
             # 地市级 search_keywords 仅含本市相关词，不并入省级
-            merged_kw_city: List[str] = []
+            merged_kw_city: list[str] = []
             for kw in kw_city:
                 if isinstance(kw, str) and kw and kw not in merged_kw_city:
                     merged_kw_city.append(kw)
@@ -149,7 +149,7 @@ def build_xzqh_province_city_rows(
                     kw_district = [district_name] if district_name else []
 
                 # 区/县级 search_keywords 仅含本区县相关词，不并入市、省
-                merged_kw_district: List[str] = []
+                merged_kw_district: list[str] = []
                 for kw in kw_district:
                     if isinstance(kw, str) and kw and kw not in merged_kw_district:
                         merged_kw_district.append(kw)

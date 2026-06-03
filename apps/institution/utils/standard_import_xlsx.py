@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import zipfile
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from openpyxl import load_workbook
 
@@ -20,7 +20,7 @@ from utils.utils import _norm_str_or_none, _safe_int
 def _read_standard_institutions_by_province_xlsx(
     xlsx_path: Path,
     *,
-    logger: Optional[logging.Logger] = None,
+    logger: logging.Logger | None = None,
 ) -> list[dict[str, Any]]:
     """从 `trials_standard_institution_by_province.xlsx` 读取所有行。
 
@@ -87,7 +87,7 @@ def _read_standard_institutions_by_province_xlsx(
 def parse_standard_rows_from_xlsx(
     xlsx_path: Path,
     *,
-    logger: Optional[logging.Logger] = None,
+    logger: logging.Logger | None = None,
 ) -> tuple[list[dict], int]:
     """从标准机构 xlsx 解析出 `standard_rows` 扩展条目列表。
 

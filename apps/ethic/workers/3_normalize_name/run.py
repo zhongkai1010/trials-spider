@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
@@ -22,10 +22,10 @@ from common.str_utils import (
     traditional_to_simplified,
 )
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -60,7 +60,7 @@ class NormalizeNameWorker(BaseWorker):
             thread_count=max(1, thread_count),
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
@@ -96,8 +96,8 @@ class NormalizeNameWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: NormalizeNameConfig,
-        task_ranges: List[Tuple[int, int]],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+    ) -> list[dict[str, int]]:
         pbar_lock = threading.Lock()
 
         def _submit(executor, idx, rng):
@@ -126,7 +126,7 @@ class NormalizeNameWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "名称规范化",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         total = end_idx - start_idx + 1

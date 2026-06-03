@@ -17,7 +17,7 @@ import os
 import re
 import shutil
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Optional
 
 import aiofiles
 
@@ -67,7 +67,7 @@ def get_file_list(
     pattern: Optional[str] = None,
     recursive: bool = False,
     only_files: bool = True,
-) -> List[Path]:
+) -> list[Path]:
     """获取指定目录的文件列表
 
     Args:
@@ -123,7 +123,7 @@ def get_file_list(
     return sorted(files)
 
 
-def get_html_files(parser_path: Path) -> Optional[List[Path]]:
+def get_html_files(parser_path: Path) -> Optional[list[Path]]:
     """获取目录下全部 .html 文件（不递归）。"""
     try:
         if not parser_path.exists() or not parser_path.is_dir():
@@ -170,7 +170,7 @@ def get_file_content(file_path: str, encoding: str = "utf-8") -> str:
         raise IsADirectoryError(f"路径是目录而不是文件: {file_path_obj}")
 
     try:
-        with open(file_path_obj, "r", encoding=encoding) as f:
+        with open(file_path_obj, encoding=encoding) as f:
             return f.read()
     except UnicodeDecodeError as e:
         raise ValueError(f"文件编码错误（尝试使用 {encoding} 编码）: {e}")
@@ -198,7 +198,7 @@ def read_status_value(
             logger.warning("  状态文件不存在: %s", status_file)
             return None
 
-        with open(status_file, "r", encoding="utf-8") as f:
+        with open(status_file, encoding="utf-8") as f:
             data = json.load(f)
 
         value = data.get(key)
@@ -234,10 +234,10 @@ def write_status_value(
     try:
         status_file.parent.mkdir(parents=True, exist_ok=True)
 
-        data: Dict = {}
+        data: dict = {}
         if status_file.exists():
             try:
-                with open(status_file, "r", encoding="utf-8") as f:
+                with open(status_file, encoding="utf-8") as f:
                     data = json.load(f) or {}
                 if not isinstance(data, dict):
                     data = {}
@@ -261,7 +261,7 @@ def read_status_list(
     key: str,
     logger: logging.Logger,
     desc: str,
-) -> List[str]:
+) -> list[str]:
     """从 JSON 状态文件中读取指定键的字符串列表。
 
     Args:
@@ -277,7 +277,7 @@ def read_status_list(
         if not status_file.exists():
             return []
 
-        with open(status_file, "r", encoding="utf-8") as f:
+        with open(status_file, encoding="utf-8") as f:
             data = json.load(f)
 
         value = data.get(key)
@@ -293,7 +293,7 @@ def read_status_list(
 def write_status_list(
     status_file: Path,
     key: str,
-    value: List[str],
+    value: list[str],
     logger: logging.Logger,
     desc: str,
 ) -> bool:
@@ -312,10 +312,10 @@ def write_status_list(
     try:
         status_file.parent.mkdir(parents=True, exist_ok=True)
 
-        data: Dict = {}
+        data: dict = {}
         if status_file.exists():
             try:
-                with open(status_file, "r", encoding="utf-8") as f:
+                with open(status_file, encoding="utf-8") as f:
                     data = json.load(f) or {}
                 if not isinstance(data, dict):
                     data = {}
@@ -339,7 +339,7 @@ def read_status_pairs(
     key: str,
     logger: logging.Logger,
     desc: str,
-) -> Set[Tuple[str, str]]:
+) -> set[tuple[str, str]]:
     """从 JSON 状态文件中读取指定键的 (str, str) 对集合（如 pairs: [[a,b], ...]）。
 
     Args:
@@ -355,12 +355,12 @@ def read_status_pairs(
         if not status_file.exists():
             return set()
 
-        with open(status_file, "r", encoding="utf-8") as f:
+        with open(status_file, encoding="utf-8") as f:
             data = json.load(f)
 
         value = data.get(key)
         if value is not None and isinstance(value, list):
-            out: Set[Tuple[str, str]] = set()
+            out: set[tuple[str, str]] = set()
             for item in value:
                 if isinstance(item, (list, tuple)) and len(item) >= 2:
                     out.add((str(item[0]), str(item[1])))
@@ -375,7 +375,7 @@ def read_status_pairs(
 def write_status_pairs(
     status_file: Path,
     key: str,
-    value: Set[Tuple[str, str]],
+    value: set[tuple[str, str]],
     logger: logging.Logger,
     desc: str,
 ) -> bool:
@@ -394,10 +394,10 @@ def write_status_pairs(
     try:
         status_file.parent.mkdir(parents=True, exist_ok=True)
 
-        data: Dict = {}
+        data: dict = {}
         if status_file.exists():
             try:
-                with open(status_file, "r", encoding="utf-8") as f:
+                with open(status_file, encoding="utf-8") as f:
                     data = json.load(f) or {}
                 if not isinstance(data, dict):
                     data = {}
@@ -419,7 +419,7 @@ def write_status_pairs(
 def append_status_pair_to_list_key(
     status_file: Path,
     key: str,
-    pair: Tuple[str, str],
+    pair: tuple[str, str],
     logger: logging.Logger,
     desc: str,
 ) -> bool:
@@ -439,10 +439,10 @@ def append_status_pair_to_list_key(
     b = str(pair[1]).strip()
     try:
         status_file.parent.mkdir(parents=True, exist_ok=True)
-        data: Dict = {}
+        data: dict = {}
         if status_file.exists():
             try:
-                with open(status_file, "r", encoding="utf-8") as f:
+                with open(status_file, encoding="utf-8") as f:
                     data = json.load(f) or {}
                 if not isinstance(data, dict):
                     data = {}
@@ -451,15 +451,15 @@ def append_status_pair_to_list_key(
                 data = {}
 
         raw = data.get(key)
-        lst: List = []
+        lst: list = []
         if isinstance(raw, list):
             lst = list(raw)
         elif raw is not None:
             logger.warning("  状态键 %s 非列表，将重置为该键下的列表后再追加", key)
             lst = []
 
-        existing: Set[Tuple[str, str]] = set()
-        normalized: List[List[str]] = []
+        existing: set[tuple[str, str]] = set()
+        normalized: list[list[str]] = []
         for item in lst:
             if isinstance(item, (list, tuple)) and len(item) >= 2:
                 pa = str(item[0]).strip()
@@ -622,7 +622,7 @@ def handle_file_after_parsing(
 # ---------------------------------------------------------------------------
 
 
-def validate_path_safety(path: Path, base_dir: Optional[Path] = None) -> Tuple[bool, str]:
+def validate_path_safety(path: Path, base_dir: Optional[Path] = None) -> tuple[bool, str]:
     """验证路径安全性，防止路径遍历攻击
 
     优化点 #19 - 输入验证不足：提供路径安全性验证，防止路径遍历攻击。
@@ -671,7 +671,7 @@ def validate_path_safety(path: Path, base_dir: Optional[Path] = None) -> Tuple[b
         return False, f"路径验证失败: {str(e)}"
 
 
-def validate_filename(filename: str) -> Tuple[bool, str]:
+def validate_filename(filename: str) -> tuple[bool, str]:
     """验证文件名安全性
 
     优化点 #19 - 输入验证不足：提供文件名安全性验证，防止特殊字符注入。
@@ -782,10 +782,10 @@ def sanitize_filename(filename: str) -> str:
 
 
 def sort_file_list(
-    file_list: List[Path],
+    file_list: list[Path],
     sort_by: str = "name",
     sort_order: str = "asc",
-) -> List[Path]:
+) -> list[Path]:
     """对文件列表排序：mtime/size/name。"""
     if not file_list:
         return file_list
@@ -822,11 +822,11 @@ def sort_file_list(
 
 
 def process_and_validate_file_list(
-    file_list: Optional[List[Path]],
+    file_list: Optional[list[Path]],
     logger: logging.Logger,
     sort_by: str = "name",
     sort_order: str = "asc",
-) -> Optional[List[Path]]:
+) -> Optional[list[Path]]:
     """排序并校验文件列表；空或 None 返回 None。"""
     if file_list is None:
         return None
@@ -850,20 +850,20 @@ def process_and_validate_file_list(
 
 
 async def read_files_batch_async(
-    files: List[Path],
+    files: list[Path],
     encoding: str,
     logger: logging.Logger,
     process_id: int,
-) -> Dict[Path, str]:
+) -> dict[Path, str]:
     """使用 aiofiles 异步批量读取文件内容。
 
     读取失败的文件会在日志中记录 warning，并在结果中省略。
     """
-    results: Dict[Path, str] = {}
+    results: dict[Path, str] = {}
 
     async def _read_one(path: Path) -> None:
         try:
-            async with aiofiles.open(path, "r", encoding=encoding) as f:
+            async with aiofiles.open(path, encoding=encoding) as f:
                 content = await f.read()
             results[path] = content
         except Exception as e:  # noqa: BLE001
@@ -874,7 +874,7 @@ async def read_files_batch_async(
 
 
 async def flush_file_buffer(
-    buffer: List[Tuple[str, str]],
+    buffer: list[tuple[str, str]],
     save_dir: Path,
     logger: logging.Logger,
     range_id: str,

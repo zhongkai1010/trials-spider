@@ -8,7 +8,7 @@ URL: https://www.cde.org.cn/main/xxgk/postmarketpage?acceptidCODE=48e6f6097a8740
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from playwright.sync_api import Page, sync_playwright
 
@@ -38,7 +38,7 @@ def clean_label(text: str) -> str:
     return result
 
 
-def extract_detail_table(page: Page) -> Dict[str, Any]:
+def extract_detail_table(page: Page) -> dict[str, Any]:
     """提取详情页表格中的药品信息和附件信息。
 
     Args:
@@ -50,8 +50,8 @@ def extract_detail_table(page: Page) -> Dict[str, Any]:
     table = page.locator("table.detail_table").first
     table.wait_for(state="attached", timeout=PAGE_TIMEOUT_MS)
 
-    drug_info: Dict[str, str] = {}
-    attachments: List[Dict[str, str]] = []
+    drug_info: dict[str, str] = {}
+    attachments: list[dict[str, str]] = []
     section = ""
     rows = table.locator("tbody tr")
     for row_index in range(rows.count()):
@@ -110,7 +110,7 @@ def main() -> None:
         print("  使用默认浏览器配置")
 
     print(f"  目标 URL: {TARGET_URL}")
-    print("  无头模式: %s" % browser_config.headless)
+    print(f"  无头模式: {browser_config.headless}")
     print("-" * 60)
 
     with sync_playwright() as playwright:

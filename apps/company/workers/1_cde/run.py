@@ -26,7 +26,7 @@ import logging
 import threading
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
-from typing import Any, Callable, ClassVar, Dict, List, Optional, Tuple, Type
+from typing import Any, Callable, ClassVar
 
 from sqlalchemy import func, select
 
@@ -34,8 +34,8 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.models import (
+from database import get_session_local, init_db, session_scope
+from database.models import (
     CDEAccept,
     CDEAcceptReview,
     CDEBreakthrough,
@@ -49,12 +49,12 @@ from databse.models import (
     CDEReviewNew,
     CDEReviewSupplement,
 )
-from databse.repositories.trials_company_name import TrialsCompanyNameRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
-UpsertRecord = Dict[str, Any]
-RecordBuilder = Callable[..., List[UpsertRecord]]
+UpsertRecord = dict[str, Any]
+RecordBuilder = Callable[..., list[UpsertRecord]]
 
 
 @dataclass
@@ -79,7 +79,7 @@ class CdeCompanyWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "cde"
 
-    _SOURCE_META: ClassVar[Dict[str, tuple[str, str]]] = {
+    _SOURCE_META: ClassVar[dict[str, tuple[str, str]]] = {
         "cde_accept": ("受理", "申请企业"),
         "cde_accept_review": ("审评进度", "申请企业"),
         "cde_review_new": ("新报公示", "申请企业"),
@@ -123,7 +123,7 @@ class CdeCompanyWorker(BaseWorker):
             cde_db_path=cde_db_path,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """Worker 主流程（一表一步）.
 
         Returns:
@@ -135,7 +135,7 @@ class CdeCompanyWorker(BaseWorker):
 
         agg = {"inserted": 0, "skipped": 0, "error": 0}
 
-        table_steps: List[tuple[int, str, Type[Any], RecordBuilder]] = [
+        table_steps: list[tuple[int, str, type[Any], RecordBuilder]] = [
             (2, "cde_accept", CDEAccept, CdeCompanyWorker._build_accept_records),
             (3, "cde_accept_review", CDEAcceptReview, CdeCompanyWorker._build_accept_review_records),
             (4, "cde_review_new", CDEReviewNew, CdeCompanyWorker._build_review_new_records),
@@ -150,10 +150,10 @@ class CdeCompanyWorker(BaseWorker):
             (13, "cde_chemical_drug", CDEChemicalDrug, CdeCompanyWorker._build_chemical_drug_records),
         ]
 
-        default_event_dates: Dict[str, str] = {}
+        default_event_dates: dict[str, str] = {}
 
         for step_no, table_name, model_cls, builder in table_steps:
-            build_kwargs: Dict[str, Any] = {}
+            build_kwargs: dict[str, Any] = {}
             if table_name == "cde_default":
                 with self.step(step_no, f"同步 {table_name}（预计算默示许可事件日期）"):
                     default_event_dates = CdeCompanyWorker._build_default_event_date_map(cde_db_path)
@@ -196,12 +196,12 @@ class CdeCompanyWorker(BaseWorker):
         self,
         cfg: CdeCompanyConfig,
         cde_db_path: str,
-        model_cls: Type[Any],
+        model_cls: type[Any],
         build_records: RecordBuilder,
         table_name: str,
         *,
-        build_kwargs: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, int]:
+        build_kwargs: dict[str, Any] | None = None,
+    ) -> dict[str, int]:
         """同步单张 CDE 源表到 trials_company_name.
 
         Args:
@@ -255,13 +255,13 @@ class CdeCompanyWorker(BaseWorker):
     def _run_thread_collect(
         self,
         cfg: CdeCompanyConfig,
-        task_ranges: List[Tuple[int, int]],
+        task_ranges: list[tuple[int, int]],
         cde_db_path: str,
-        model_cls: Type[Any],
+        model_cls: type[Any],
         build_records: RecordBuilder,
         table_name: str,
-        build_kwargs: Dict[str, Any],
-    ) -> List[Dict[str, int]]:
+        build_kwargs: dict[str, Any],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各序号区间的 _process_range 任务.
 
         Args:
@@ -302,10 +302,10 @@ class CdeCompanyWorker(BaseWorker):
     @staticmethod
     def _fetch_source_rows_by_index(
         read_session: Any,
-        model_cls: Type[Any],
+        model_cls: type[Any],
         start_idx: int,
         limit: int,
-    ) -> List[Any]:
+    ) -> list[Any]:
         """按 id 排序后的行序号区间读取源表（避免大 OFFSET 全表扫描）.
 
         先用 ``OFFSET start_idx LIMIT 1`` 定位起始 id，再 ``id >= start_id LIMIT limit`` 拉取本段数据。
@@ -327,8 +327,8 @@ class CdeCompanyWorker(BaseWorker):
     @staticmethod
     def _flush_upsert_batch(
         repo: TrialsCompanyNameRepository,
-        pending: List[UpsertRecord],
-        stats: Dict[str, int],
+        pending: list[UpsertRecord],
+        stats: dict[str, int],
         cfg: CdeCompanyConfig,
     ) -> None:
         """将待写入批次提交到目标库并累加统计.
@@ -358,15 +358,15 @@ class CdeCompanyWorker(BaseWorker):
         thread_id: int,
         cfg: CdeCompanyConfig,
         cde_db_path: str,
-        model_cls: Type[Any],
+        model_cls: type[Any],
         build_records: RecordBuilder,
         table_name: str,
-        build_kwargs: Dict[str, Any],
+        build_kwargs: dict[str, Any],
         logger: logging.Logger,
         position: int = 0,
         worker_name: str = "CDE公司收集",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理单个序号区间：读源表 → 拆分企业名 → upsert 目标库.
 
         Args:
@@ -390,7 +390,7 @@ class CdeCompanyWorker(BaseWorker):
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         limit = end_idx - start_idx + 1
-        pending: List[UpsertRecord] = []
+        pending: list[UpsertRecord] = []
         batch_size = max(1, cfg.upsert_batch_size)
 
         try:
@@ -446,7 +446,7 @@ class CdeCompanyWorker(BaseWorker):
         return stats
 
     @staticmethod
-    def _split_companies(raw: str) -> List[str]:
+    def _split_companies(raw: str) -> list[str]:
         """按 ``;`` 拆分企业名称，过滤无效值.
 
         Args:
@@ -459,7 +459,7 @@ class CdeCompanyWorker(BaseWorker):
             return []
         parts = raw.split(";")
         seen: set[str] = set()
-        result: List[str] = []
+        result: list[str] = []
         for part in parts:
             name = part.strip().strip("'").strip("/").strip()
             if not name or name in ("-", "无") or name.upper() == "N/A":
@@ -473,7 +473,7 @@ class CdeCompanyWorker(BaseWorker):
         return result
 
     @staticmethod
-    def _join_summary(parts: List[Any]) -> str:
+    def _join_summary(parts: list[Any]) -> str:
         """将非空字段拼接为事件摘要.
 
         Args:
@@ -486,7 +486,7 @@ class CdeCompanyWorker(BaseWorker):
         return " | ".join(summary_parts)
 
     @staticmethod
-    def _str_or_none(value: Any) -> Optional[str]:
+    def _str_or_none(value: Any) -> str | None:
         """将值转为非空字符串，否则返回 None.
 
         Args:
@@ -507,8 +507,8 @@ class CdeCompanyWorker(BaseWorker):
         source: str,
         third_party_id: Any,
         event_date: Any,
-        summary_parts: List[Any],
-    ) -> List[UpsertRecord]:
+        summary_parts: list[Any],
+    ) -> list[UpsertRecord]:
         """将含多企业的原始字段拆分为 upsert 记录.
 
         Args:
@@ -531,7 +531,7 @@ class CdeCompanyWorker(BaseWorker):
 
         event_summary = CdeCompanyWorker._join_summary(summary_parts)
         event_date_str = CdeCompanyWorker._str_or_none(event_date)
-        records: List[UpsertRecord] = []
+        records: list[UpsertRecord] = []
         for name in companies:
             records.append(
                 {
@@ -546,7 +546,7 @@ class CdeCompanyWorker(BaseWorker):
         return records
 
     @staticmethod
-    def _build_accept_records(row: CDEAccept) -> List[UpsertRecord]:
+    def _build_accept_records(row: CDEAccept) -> list[UpsertRecord]:
         """cde_accept 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_accept"]
         return CdeCompanyWorker._build_company_records(
@@ -567,7 +567,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_accept_review_records(row: CDEAcceptReview) -> List[UpsertRecord]:
+    def _build_accept_review_records(row: CDEAcceptReview) -> list[UpsertRecord]:
         """cde_accept_review 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_accept_review"]
         return CdeCompanyWorker._build_company_records(
@@ -588,7 +588,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_review_new_records(row: CDEReviewNew) -> List[UpsertRecord]:
+    def _build_review_new_records(row: CDEReviewNew) -> list[UpsertRecord]:
         """cde_review_new 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_review_new"]
         review_task_class = getattr(row, "review_task_class", "") or ""
@@ -615,7 +615,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_review_supplement_records(row: CDEReviewSupplement) -> List[UpsertRecord]:
+    def _build_review_supplement_records(row: CDEReviewSupplement) -> list[UpsertRecord]:
         """cde_review_supplement 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_review_supplement"]
         return CdeCompanyWorker._build_company_records(
@@ -641,7 +641,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_review_direct_records(row: CDEReviewDirect) -> List[UpsertRecord]:
+    def _build_review_direct_records(row: CDEReviewDirect) -> list[UpsertRecord]:
         """cde_review_direct 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_review_direct"]
         return CdeCompanyWorker._build_company_records(
@@ -662,7 +662,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_communication_records(row: CDECommunication) -> List[UpsertRecord]:
+    def _build_communication_records(row: CDECommunication) -> list[UpsertRecord]:
         """cde_communication 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_communication"]
         return CdeCompanyWorker._build_company_records(
@@ -681,7 +681,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_priority_records(row: CDEPriority) -> List[UpsertRecord]:
+    def _build_priority_records(row: CDEPriority) -> list[UpsertRecord]:
         """cde_priority 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_priority"]
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
@@ -709,7 +709,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_breakthrough_records(row: CDEBreakthrough) -> List[UpsertRecord]:
+    def _build_breakthrough_records(row: CDEBreakthrough) -> list[UpsertRecord]:
         """cde_breakthrough 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_breakthrough"]
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
@@ -736,7 +736,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_default_event_date_map(cde_db_path: str) -> Dict[str, str]:
+    def _build_default_event_date_map(cde_db_path: str) -> dict[str, str]:
         """查询 cde_accept，为 cde_default 的 accept_id 计算 acceptance_date + 60 天.
 
         Args:
@@ -753,7 +753,7 @@ class CdeCompanyWorker(BaseWorker):
             if not accept_ids:
                 return {}
 
-            accept_date_map: Dict[str, str] = {}
+            accept_date_map: dict[str, str] = {}
             accept_ids_list = sorted(accept_ids)
             chunk_size = 500
             for i in range(0, len(accept_ids_list), chunk_size):
@@ -769,7 +769,7 @@ class CdeCompanyWorker(BaseWorker):
                     if aid_str and date_str:
                         accept_date_map[aid_str] = date_str
 
-        result: Dict[str, str] = {}
+        result: dict[str, str] = {}
         for aid, date_str in accept_date_map.items():
             try:
                 dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
@@ -781,8 +781,8 @@ class CdeCompanyWorker(BaseWorker):
     @staticmethod
     def _build_default_records(
         row: CDEDefault,
-        default_event_date_map: Optional[Dict[str, str]] = None,
-    ) -> List[UpsertRecord]:
+        default_event_date_map: dict[str, str] | None = None,
+    ) -> list[UpsertRecord]:
         """cde_default 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_default"]
         accept_id = getattr(row, "accept_id", None) or ""
@@ -808,7 +808,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_consultation_records(row: CDEConsultation) -> List[UpsertRecord]:
+    def _build_consultation_records(row: CDEConsultation) -> list[UpsertRecord]:
         """cde_consultation 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_consultation"]
         return CdeCompanyWorker._build_company_records(
@@ -829,7 +829,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_market_drug_records(row: CDEMarketDrug) -> List[UpsertRecord]:
+    def _build_market_drug_records(row: CDEMarketDrug) -> list[UpsertRecord]:
         """cde_market_drug 行转 upsert 记录."""
         meta = CdeCompanyWorker._SOURCE_META["cde_market_drug"]
         event_date = getattr(row, "public_notice_date", None) or getattr(row, "createddate", None)
@@ -852,7 +852,7 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_chemical_drug_records(row: CDEChemicalDrug) -> List[UpsertRecord]:
+    def _build_chemical_drug_records(row: CDEChemicalDrug) -> list[UpsertRecord]:
         """cde_chemical_drug 行转 upsert 记录（持有人 + 生产企业，同名合并）."""
         meta = CdeCompanyWorker._SOURCE_META["cde_chemical_drug"]
         approval_number = CdeCompanyWorker._str_or_none(getattr(row, "approval_number", None))
@@ -881,7 +881,7 @@ class CdeCompanyWorker(BaseWorker):
 
         manufacturer_set = set(manufacturer_companies)
         holder_set = set(holder_companies)
-        common_names: List[str] = []
+        common_names: list[str] = []
         seen_common: set[str] = set()
         for name in holder_companies:
             if name not in manufacturer_set or name in seen_common:
@@ -892,7 +892,7 @@ class CdeCompanyWorker(BaseWorker):
         only_holder = [name for name in holder_companies if name not in manufacturer_set]
         only_manufacturer = [name for name in manufacturer_companies if name not in holder_set]
 
-        records: List[UpsertRecord] = []
+        records: list[UpsertRecord] = []
         for name in common_names:
             records.append(
                 {

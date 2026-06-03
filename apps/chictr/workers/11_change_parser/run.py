@@ -15,7 +15,7 @@ import shutil
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar
 
 from apps.chictr.utils.file import extract_history_version_date, extract_registration_number
 from apps.chictr.utils.parser_history import parse_history_detail_html
@@ -23,10 +23,10 @@ from common.base_worker import BaseWorker
 from common.exceptions import ValidationError
 from common.file import get_html_files
 from common.tqdm import create_tqdm
-from databse import session_scope
-from databse.repositories.ctr_trial_change_detail import CTRTrialChangeDetailRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import session_scope
+from database.repositories.ctr_trial_change_detail import CTRTrialChangeDetailRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 
 
 @dataclass
@@ -39,7 +39,7 @@ class ChangeParserConfig(DatabaseConfig):
     download_dir: str = ""
     archive_dir: str = ""
     history_download_dir: str = ""
-    thread_count: Optional[int] = None
+    thread_count: int | None = None
 
 
 class ChangeParserWorker(BaseWorker):
@@ -63,7 +63,7 @@ class ChangeParserWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         raw_tc = self.config.get(sec, "thread_count", fallback="None")
         if raw_tc is None or str(raw_tc).strip().lower() == "none":
-            thread_count: Optional[int] = None
+            thread_count: int | None = None
         else:
             thread_count = max(1, int(raw_tc))
         if self.logger:
@@ -97,7 +97,7 @@ class ChangeParserWorker(BaseWorker):
             return max(1, cpu_count() or 1)
         return max(1, int(cfg.thread_count))
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 枚举文件 → 分片解析 → 归档迁移 → 汇总。
 
         Returns:
@@ -122,7 +122,7 @@ class ChangeParserWorker(BaseWorker):
                 self.logger.info("  没有需要解析的 html 文件")
                 return self.empty_result(ok=True)
 
-            file_list: List[Path] = sorted(raw_files, key=lambda p: p.name)
+            file_list: list[Path] = sorted(raw_files, key=lambda p: p.name)
             total_files = len(file_list)
             self.logger.info("  文件总数: %d", total_files)
         # endregion
@@ -155,7 +155,7 @@ class ChangeParserWorker(BaseWorker):
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
-    def _migrate_to_archive(self, cfg: ChangeParserConfig, file_list: List[Path]) -> Tuple[int, int]:
+    def _migrate_to_archive(self, cfg: ChangeParserConfig, file_list: list[Path]) -> tuple[int, int]:
         """将已解析的历史版本 html 迁移到 archive_dir/登记号/。
 
         Args:
@@ -203,9 +203,9 @@ class ChangeParserWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: ChangeParserConfig,
-        task_ranges: List[Tuple[int, int]],
-        file_list: List[Path],
-    ) -> List[Dict[str, int]]:
+        task_ranges: list[tuple[int, int]],
+        file_list: list[Path],
+    ) -> list[dict[str, int]]:
         """在线程池中提交各文件索引区间的解析任务。
 
         Args:
@@ -239,10 +239,10 @@ class ChangeParserWorker(BaseWorker):
         end_index: int,
         thread_id: int,
         cfg: ChangeParserConfig,
-        file_list: List[Path],
+        file_list: list[Path],
         logger: logging.Logger,
         position: int = 0,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """按索引闭区间解析 file_list 中的历史版本 html 并写入数据库。
 
         Args:

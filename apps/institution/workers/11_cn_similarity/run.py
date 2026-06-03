@@ -5,19 +5,19 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from rapidfuzz import fuzz, process  # pyright: ignore[reportMissingImports]
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db, session_scope
-from databse.repositories.trials_institution_name import TrialsInstitutionNameRepository
-from databse.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
-from databse.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db, session_scope
+from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
+from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.similarity import (
     DEFAULT_NUMERIC_TOKEN_MARKERS,
     apply_cn_similarity_adjustments,
@@ -93,7 +93,7 @@ class CnSimilarityWorker(BaseWorker):
             standard_file=standard_file,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤清空相似度表、预加载标准名并多线程写入相似度结果。
 
         Returns:
@@ -186,12 +186,12 @@ class CnSimilarityWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CNSimilarityConfig,
-        task_ranges: List[Tuple[int, int]],
+        task_ranges: list[tuple[int, int]],
         standard_clean_names_all: list[str],
         standard_names_by_province_city: dict[tuple[str, str], list[str]],
         standard_names_no_province: list[str],
         standard_region_by_name: dict[str, tuple[int, str, str, str]],
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """在线程池中按任务范围并发计算并写入相似度。
 
         Args:
@@ -251,7 +251,7 @@ class CnSimilarityWorker(BaseWorker):
         position: int = 0,
         worker_name: str = "中文相似度匹配",
         pbar_lock: threading.Lock | None = None,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理指定区间的候选记录，计算相似度并写入表。
 
         Args:

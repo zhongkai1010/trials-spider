@@ -5,7 +5,6 @@
 
 import sys
 from importlib import import_module
-from pathlib import Path
 
 _WORKER_DIRS = {
     "scraper": "1_scraper",

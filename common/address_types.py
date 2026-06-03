@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Optional
 
 
 @dataclass
@@ -17,10 +17,10 @@ class RegionNode:
 
     code: str
     name: str
-    aliases: List[str]
+    aliases: list[str]
     level: str
     full_path: str
-    children: List["RegionNode"] = field(default_factory=list)
+    children: list["RegionNode"] = field(default_factory=list)
     postal_code: Optional[str] = None
 
 
@@ -28,11 +28,11 @@ class RegionNode:
 class RegionIndexes:
     """address.json 中的各类索引结构，便于文本解析和反查。"""
 
-    province_names: Dict[str, str]
-    city_names: Dict[str, str]
-    district_names: Dict[str, str]
-    full_path_by_code: Dict[str, str]
-    parent_code: Dict[str, str]
+    province_names: dict[str, str]
+    city_names: dict[str, str]
+    district_names: dict[str, str]
+    full_path_by_code: dict[str, str]
+    parent_code: dict[str, str]
 
 
 @dataclass
@@ -40,5 +40,5 @@ class RegionJson:
     """address.json 整体结构对应的 dataclass。"""
 
     meta: RegionMeta
-    provinces: List[RegionNode]
+    provinces: list[RegionNode]
     indexes: RegionIndexes

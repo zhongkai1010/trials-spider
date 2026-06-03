@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import orjson
 
@@ -32,7 +32,7 @@ def _between(text: str, start_marker: str, end_marker: str | None) -> str:
     return text[start:end_idx].strip()
 
 
-def _chinese_generic_name_tag(text: str) -> Tuple[str, int]:
+def _chinese_generic_name_tag(text: str) -> tuple[str, int]:
     """解析中文通用名起始标记（兼容 ``中文通用名:`` 与 ``文通用名:``）。
 
     Args:
@@ -48,7 +48,7 @@ def _chinese_generic_name_tag(text: str) -> Tuple[str, int]:
     return "", -1
 
 
-def parse_test_drug_name(raw: str | None) -> Dict[str, str]:
+def parse_test_drug_name(raw: str | None) -> dict[str, str]:
     """从 ``name`` 拼接串解析中文/英文通用名与商品名称。
 
     典型格式：``中文通用名:xxx英文通用名:yyy商品名称:zzz``。
@@ -77,7 +77,7 @@ def parse_test_drug_name(raw: str | None) -> Dict[str, str]:
     }
 
 
-def parse_test_drug_usage(raw: str | None) -> Dict[str, str]:
+def parse_test_drug_usage(raw: str | None) -> dict[str, str]:
     """从 ``usage`` 拼接串解析剂型、规格、用法用量、用药时程。
 
     典型格式：``剂型:…规格:…用法用量:…用药时程:…``。
@@ -104,7 +104,7 @@ def parse_test_drug_usage(raw: str | None) -> Dict[str, str]:
     }
 
 
-def load_test_drug_items(raw: str | bytes | None) -> List[Dict[str, Any]]:
+def load_test_drug_items(raw: str | bytes | None) -> list[dict[str, Any]]:
     """将 ``test_drug`` 列中的 JSON 解析为对象列表（仅保留 ``dict`` 元素）。
 
     Args:

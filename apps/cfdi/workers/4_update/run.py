@@ -5,15 +5,15 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Tuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
-from databse import get_session_local, init_db
-from databse.repositories.cfdi_institution import CFDIInstitutionRepository
-from databse.types import DatabaseConfig
-from databse.utils import load_database_config
+from database import get_session_local, init_db
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.types import DatabaseConfig
+from database.utils import load_database_config
 from utils.request import download_and_save_page
 
 
@@ -101,7 +101,7 @@ class UpdateWorker(BaseWorker):
             update_count=update_count,
         )
 
-    def _execute_steps(self) -> Dict[str, Any]:
+    def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 药物更新 → 医疗器械更新 → 汇总。
 
         Returns:
@@ -138,7 +138,7 @@ class UpdateWorker(BaseWorker):
         self,
         cfg: UpdateConfig,
         download_dir: Path,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """执行药物机构多线程更新.
 
         Args:
@@ -169,7 +169,7 @@ class UpdateWorker(BaseWorker):
         self,
         cfg: UpdateConfig,
         download_dir: Path,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """执行医疗器械机构多线程更新.
 
         Args:
@@ -200,9 +200,9 @@ class UpdateWorker(BaseWorker):
         self,
         cfg: UpdateConfig,
         download_dir: Path,
-        task_ranges: List[Tuple[int, int]],
+        task_ranges: list[tuple[int, int]],
         category: str,
-    ) -> List[Dict[str, int]]:
+    ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的更新任务.
 
         Args:
@@ -240,7 +240,7 @@ class UpdateWorker(BaseWorker):
         download_dir: Path,
         category: str,
         logger: logging.Logger,
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """处理闭区间 ``[start_index, end_index]`` 内的机构更新.
 
         Args:
