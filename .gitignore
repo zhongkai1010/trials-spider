@@ -1,4 +1,5 @@
-# 忽略数据目录（包含抓取结果、数据库等大文件）
+# 运行时数据已迁至 monorepo 根目录 ../data/（见 trials/.gitignore）
+# 保留此项，避免在子模块内误建本地 data/
 data/
 
 # Byte-compiled / optimized / DLL files
@@ -134,7 +135,7 @@ cython_debug/
 
 # Project specific - exclude files directories
 data/
-spiders/cde/data/
+spiders/cde/data/  # 历史路径，数据已迁至 monorepo trials/data/
 spiders/ctr/data/
 logs/
 tests/company/download/

@@ -19,7 +19,7 @@ class CFDIConfig:
     """
     下载目录
     支持的路径格式：
-    - 绝对路径：D:\\projects\\trials-spider\\data\\cfdi
+    - 绝对路径：D:\\projects\\trials\\data\\cfdi
     - 相对路径：./data/cfdi（相对于 apps/cfdi 目录）
     注意：确保路径有写入权限，空间足够大
     推荐设置：使用绝对路径，与 download 模块的 download_path 保持一致
@@ -41,7 +41,7 @@ class CFDIConfig:
     """
     状态文件
     支持的路径格式：
-    - 绝对路径：D:\\projects\\trials-spider\\data\\cfdi\\status.json
+    - 绝对路径：D:\\projects\\trials\\data\\cfdi\\status.json
     - 相对路径：./data/cfdi/status.json（相对于 apps/cfdi 目录）
     注意：确保路径有写入权限，空间足够大
     推荐设置：使用绝对路径，与 download 模块的 status_file 保持一致

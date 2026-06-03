@@ -11,6 +11,7 @@ from typing import Any, ClassVar, Dict, List
 from common.address import build_region_json_structure, region_json_to_dict
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ScrapeError
+from common.paths import data_dir
 from databse import get_session_local, init_db
 from databse.repositories.region_standard_flat import RegionStandardFlatRepository
 from databse.types import DatabaseConfig
@@ -44,7 +45,7 @@ class GenerateWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         log_filename = self.config.get(sec, "log_filename", fallback="region_generate_address.log")
         output_path = self.config.get(
-            sec, "output_path", fallback="D:\\projects\\trials-spider\\data\\region\\address.json"
+            sec, "output_path", fallback=str(data_dir() / "region_standard_flat" / "address.json")
         )
         if self.logger:
             self.logger.info("  任务名称: %s", name)

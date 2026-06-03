@@ -16,7 +16,9 @@ import jieba
 import numpy as np
 from sklearn.feature_extraction.text import CountVectorizer
 
-DB_PATH = r"D:\projects\trials-spider\data\trials-spider.db"
+from common.paths import data_dir
+
+DB_PATH = str(data_dir() / "trials-spider.db")
 TABLE_NAME = "trials_company_name"
 COLUMN_NAME = "name"
 TOP_K = 20

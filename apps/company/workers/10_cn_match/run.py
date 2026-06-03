@@ -28,6 +28,7 @@ from typing import Any, ClassVar, Dict, List, Tuple
 
 from playwright.sync_api import sync_playwright
 
+from common.paths import data_dir
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.exceptions import DatabaseError
@@ -87,7 +88,7 @@ class CnMatchWorker(BaseWorker):
         save_path = self.config.get(
             sec,
             "save_path",
-            fallback=r"D:\projects\trials-spider\data\company",
+            fallback=str(data_dir() / "company"),
         ).strip()
         bootstrap_keyword = self.config.get(sec, "bootstrap_keyword", fallback="恒瑞").strip()
         # endregion

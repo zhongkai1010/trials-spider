@@ -13,6 +13,8 @@ import re
 import sys
 from pathlib import Path
 
+from common.paths import data_dir
+
 # 带「总条数-序号-登记号」的文件名
 FILENAME_PATTERN = re.compile(r"^(\d+)-(\d+)-(.+)\.html$", re.IGNORECASE)
 
@@ -42,8 +44,7 @@ def collect_files(root_dir: Path):
 
 def main(root: str | Path | None = None) -> None:
     if root is None:
-        # 默认：项目根目录下的 data/cde
-        root = Path(__file__).resolve().parents[3] / "data" / "cde"
+        root = data_dir() / "cde"
     else:
         root = Path(root)
     if not root.exists():

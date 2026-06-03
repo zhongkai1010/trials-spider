@@ -22,7 +22,10 @@ description: "trials-spider 数据库操作规范。涵盖 MCP SQLite 工具使�
 | `mcp-sqlite-spider-cde-trial` | CDE 临床试验详情数据库 |
 | `mcp-sqlite-spider-cfdi`      | CFDI 数据库            |
 | `mcp-sqlite-spider-ctr`       | ChiCTR 数据库          |
-| `mcp-sqlite-trials-spider-`   | 综合 trials 数据库     |
+| `mcp-sqlite-spider-region`    | 行政区划数据库         |
+| `mcp-sqlite-trials-spider`    | 综合 trials 数据库     |
+
+数据库文件位于 monorepo 根目录 `trials/data/`（MCP 配置见 `trials/.cursor/mcp.json`）。
 
 ### 每个数据库提供的方法
 
@@ -268,7 +271,7 @@ class RegionXzqhMcaRepository(BaseRepository[RegionXzqhMca]):
 ```python
 from databse.base import init_db, get_session_local
 
-init_db(db_path="D:\\projects\\trials-spider\\data\\spider-region.db")
+init_db(db_path="D:\\projects\\trials\\data\\spider-region.db")
 ```
 
 ### 获取 Session

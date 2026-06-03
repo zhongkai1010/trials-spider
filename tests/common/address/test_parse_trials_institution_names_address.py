@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from common.paths import data_dir
 from common.address import load_region_json
 from common.address_region import parse_address_with_region_json
 
@@ -10,7 +11,7 @@ from common.address_region import parse_address_with_region_json
 def main() -> None:
     """调试 parse_address_with_region_json（默认固定数组，可切换数据库模式）。"""
     # 1. 加载 region_standard_flat 生成的 address.json
-    address_json_path = Path(r"D:\projects\trials-spider\data\region_standard_flat\address.json")
+    address_json_path = data_dir() / "region_standard_flat" / "address.json"
     region_data = load_region_json(address_json_path)
 
     # 2. 调试用固定地址数组（如需调试更多样本，直接在此追加）
@@ -22,7 +23,7 @@ def main() -> None:
     ]
 
     # 2'. 数据库模式（保留注释，按需切换）
-    db_path = Path(r"D:\projects\trials-spider\data\trials-spider.db")
+    db_path = data_dir() / "trials-spider.db"
     conn = sqlite3.connect(db_path)
     try:
         conn.row_factory = sqlite3.Row

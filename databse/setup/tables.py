@@ -53,6 +53,10 @@ def create_tables(
 
     BaseModel.metadata.create_all(bind=_engine_mod.engine, tables=tables)
 
+    from databse.setup.migrate import migrate_missing_columns
+
+    migrate_missing_columns(_engine_mod.engine, tables)
+
     logger.info(
         "表已创建/验证完成（库=%s，模块=%s，共 %d 张: %s）",
         Path(path).name if path else "?",
