@@ -45,7 +45,7 @@ class CnMatchWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  任务名称: {}", name)
         return CnMatchConfig(
             **asdict(db_cfg),
             name=name,
@@ -75,8 +75,8 @@ class CnMatchWorker(BaseWorker):
                     cause=exc,
                 ) from exc
             pair_index = CnMatchWorker._build_cn_match_pair_index(standard_rows)
-            self.logger.info("  标准研究者记录数: %d", len(standard_rows))
-            self.logger.info("  匹配键对数: %d", len(pair_index))
+            self.logger.info("  标准研究者记录数: {}", len(standard_rows))
+            self.logger.info("  匹配键对数: {}", len(pair_index))
 
         with self.step(3, "查询 trials_investigator_name 待处理总数"):
             try:
@@ -88,14 +88,14 @@ class CnMatchWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需处理记录数: %d", total_rows)
+            self.logger.info("  需处理记录数: {}", total_rows)
             if total_rows <= 0:
                 # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
 
         with self.step(4, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(5, "多线程按任务范围处理"):
             results = self._run_thread_fetch(cfg, task_ranges, pair_index)
@@ -261,21 +261,19 @@ class CnMatchWorker(BaseWorker):
                         stats["error"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "  中文匹配处理失败 id=%s: %s",
+                        logger.exception(
+                            "  中文匹配处理失败 id={}: {}",
                             row.get("id"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.error(
-                "  中文匹配子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "  中文匹配子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

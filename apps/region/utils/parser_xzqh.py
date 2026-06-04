@@ -72,6 +72,6 @@ def parse_page_to_list(page: Page, logger: logging.Logger) -> list[dict[str, Any
     try:
         html = page.content()
     except Exception as e:
-        logger.warning("  获取页面 HTML 失败: %s", e)
+        logger.warning("  获取页面 HTML 失败: {}", e)
         return []
     return parse_html_to_list(html, logger)

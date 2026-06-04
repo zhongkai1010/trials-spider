@@ -38,12 +38,12 @@ def download_image_to_base64(
         resp.raise_for_status()
         raw = resp.content
         if not raw:
-            logger.debug("  图片内容为空: %s", url)
+            logger.debug("  图片内容为空: {}", url)
             return None
         return base64.b64encode(raw).decode("ascii")
     except requests.RequestException as e:
-        logger.warning("  下载图片失败 %s: %s", url, e)
+        logger.warning("  下载图片失败 {}: {}", url, e)
         return None
     except Exception as e:
-        logger.warning("  图片转 base64 异常 %s: %s", url, e)
+        logger.warning("  图片转 base64 异常 {}: {}", url, e)
         return None

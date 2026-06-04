@@ -77,7 +77,7 @@ class CnPureCleansingWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  任务名称: {}", name)
         return CnPureCleansingConfig(
             **asdict(db_cfg),
             name=name,
@@ -115,7 +115,7 @@ class CnPureCleansingWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  符合条件记录总数: %d", total_rows)
+            self.logger.info("  符合条件记录总数: {}", total_rows)
             if total_rows <= 0:
                 # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
@@ -149,7 +149,7 @@ class CnPureCleansingWorker(BaseWorker):
         ):
             split_pass_total = len(CN_PURE_CLEAN_NAME_SPLIT_SPECS)
             for pass_idx, spec in enumerate(CN_PURE_CLEAN_NAME_SPLIT_SPECS, start=1):
-                self.logger.info("  子轮次 %d/%d: %s", pass_idx, split_pass_total, spec.log_label)
+                self.logger.info("  子轮次 {}/{}: {}", pass_idx, split_pass_total, spec.log_label)
                 with session_scope(database_path) as session:
                     rows_split = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
                         category=_CATEGORY_CN_PURE
@@ -191,11 +191,11 @@ class CnPureCleansingWorker(BaseWorker):
 
         # region 步骤6: 汇总各步骤统计
         with self.step(6, "汇总结果", end_division=False):
-            self.logger.info("  步骤2 统计总数: %d", total_rows)
-            self.logger.info("  已处理条数: %d", processed)
-            self.logger.info("  更新条数: %d", inserted)
-            self.logger.info("  跳过条数: %d", skipped)
-            self.logger.info("  错误条数: %d", error)
+            self.logger.info("  步骤2 统计总数: {}", total_rows)
+            self.logger.info("  已处理条数: {}", processed)
+            self.logger.info("  更新条数: {}", inserted)
+            self.logger.info("  跳过条数: {}", skipped)
+            self.logger.info("  错误条数: {}", error)
         # endregion
 
         return self.make_result(processed, inserted, skipped, error)
@@ -349,17 +349,16 @@ class CnPureCleansingWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "  规范化 clean_name 失败 id=%s: %s",
+                        logger.exception(
+                            "  规范化 clean_name 失败 id={}: {}",
                             item.get("id"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     with _lock:
                         pbar.update(1)
             # endregion
         except Exception as exc:
-            logger.error("  批量规范化 clean_name 失败: %s", exc, exc_info=True)
+            logger.exception("  批量规范化 clean_name 失败: {}", exc)
             stats["error"] += max(total - (stats["inserted"] + stats["skipped"] + stats["error"]), 0)
         finally:
             # region 3. 关闭进度条
@@ -453,17 +452,16 @@ class CnPureCleansingWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "  清除 clean_name 杂符号失败 id=%s: %s",
+                        logger.exception(
+                            "  清除 clean_name 杂符号失败 id={}: {}",
                             item.get("id"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     with _lock:
                         pbar.update(1)
             # endregion
         except Exception as exc:
-            logger.error("  批量清除 clean_name 杂符号失败: %s", exc, exc_info=True)
+            logger.exception("  批量清除 clean_name 杂符号失败: {}", exc)
             stats["error"] += max(total - (stats["inserted"] + stats["skipped"] + stats["error"]), 0)
         finally:
             # region 3. 关闭进度条
@@ -611,18 +609,17 @@ class CnPureCleansingWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "  %s拆分处理失败 id=%s: %s",
+                        logger.exception(
+                            "  {}拆分处理失败 id={}: {}",
                             log_label,
                             row.get("id"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     with _lock:
                         pbar.update(1)
             # endregion
         except Exception as exc:
-            logger.error("  批量%s拆分处理失败: %s", log_label, exc, exc_info=True)
+            logger.exception("  批量{}拆分处理失败: {}", log_label, exc)
             stats["error"] += max(total - (stats["inserted"] + stats["skipped"] + stats["error"]), 0)
         finally:
             # region 3. 关闭进度条

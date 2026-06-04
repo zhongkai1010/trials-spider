@@ -55,9 +55,9 @@ class ScraperWorker(BaseWorker):
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
-            self.logger.info("  存在累计中断数: %d", exists_cumulative_count)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
+            self.logger.info("  存在累计中断数: {}", exists_cumulative_count)
 
         return ScraperConfig(
             **asdict(db_cfg),
@@ -87,7 +87,7 @@ class ScraperWorker(BaseWorker):
             page_timeout = getattr(cfg, "page_timeout", 30000) or 30000
             sleep_after_load = self.config.getfloat("browser", "sleep_page_load_delay", fallback=1.0) or 1.0
             total_pages = fetch_chictr_total_pages(cfg, self.config, self.logger)
-            self.logger.info("  列表页: %s, 总页数: %d", f"{LIST_BASE_URL}?page=1", total_pages)
+            self.logger.info("  列表页: {}, 总页数: {}", f"{LIST_BASE_URL}?page=1", total_pages)
             if total_pages <= 0:
                 # 无有效页数则提前返回
                 return self.empty_result(ok=True)
@@ -109,7 +109,7 @@ class ScraperWorker(BaseWorker):
         with self.step(4, "汇总结果", end_division=False):
             total = inserted + skipped + error_count
             self.logger.info(
-                "  新增: %d, 更新: %d, 失败: %d, 合计: %d",
+                "  新增: {}, 更新: {}, 失败: {}, 合计: {}",
                 inserted,
                 skipped,
                 error_count,
@@ -176,7 +176,7 @@ class ScraperWorker(BaseWorker):
                                 if exists_cumulative_count >= 0 and page_exists >= exists_cumulative_count:
                                     # exists_cumulative 达到阈值，提前停止抓取
                                     self.logger.info(
-                                        "  本页已存在数 %d >= exists_cumulative_count %d, 停止抓取",
+                                        "  本页已存在数 {} >= exists_cumulative_count {}, 停止抓取",
                                         page_exists,
                                         exists_cumulative_count,
                                     )
@@ -189,7 +189,7 @@ class ScraperWorker(BaseWorker):
                                         page.wait_for_timeout(int(sleep_after_load * 1000))
 
                                     self.logger.info(
-                                        "  处理完第 %d 页表格, 已跳转至第 %d 页",
+                                        "  处理完第 {} 页表格, 已跳转至第 {} 页",
                                         page_num,
                                         next_page,
                                     )
@@ -224,7 +224,7 @@ class ScraperWorker(BaseWorker):
         """
         # region 1. 拉取当前页表格行
         rows_data = get_table_rows_from_page(page, timeout_table_ms, logger)
-        logger.info("  第 %d 页获取到 %d 条表格数据", page_num, len(rows_data))
+        logger.info("  第 {} 页获取到 {} 条表格数据", page_num, len(rows_data))
 
         # endregion
         inserted = 0
@@ -268,7 +268,7 @@ class ScraperWorker(BaseWorker):
                         inserted += 1
                 except Exception as exc:
                     session.rollback()
-                    logger.warning("  登记号 %s 处理失败: %s", rn, exc)
+                    logger.warning("  登记号 {} 处理失败: {}", rn, exc)
                     error_count += 1
 
         # endregion

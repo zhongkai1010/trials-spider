@@ -85,9 +85,9 @@ class SynCFDIWorker(BaseWorker):
         use_wal_mode = self.config.getboolean(db_sec, "use_wal_mode", fallback=True)
 
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  cfdi 数据库: %s", cfdi_database_path)
-            self.logger.info("  同步目标: Web MySQL (%s:%d/%s)", web_db_host, web_db_port, web_db_database)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  cfdi 数据库: {}", cfdi_database_path)
+            self.logger.info("  同步目标: Web MySQL ({}:{}/{})", web_db_host, web_db_port, web_db_database)
 
         return SynCFDIConfig(
             section=sec,
@@ -143,12 +143,12 @@ class SynCFDIWorker(BaseWorker):
     def _log_table_check(item: _TableCheckResult, logger: Any) -> None:
         """输出单张表的源/目标对比日志."""
         if not item.source_exists:
-            logger.info("  源表：不存在，目标：%s", item.target_table if item.target_exists else "不存在")
+            logger.info("  源表：不存在，目标：{}", item.target_table if item.target_exists else "不存在")
             return
         if item.target_exists:
-            logger.info("  源表：%s，目标：%s", item.source_table, item.target_table)
+            logger.info("  源表：{}，目标：{}", item.source_table, item.target_table)
         else:
-            logger.info("  源表：%s，目标：不存在", item.source_table)
+            logger.info("  源表：{}，目标：不存在", item.source_table)
 
     def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
@@ -158,7 +158,7 @@ class SynCFDIWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 0)
             source_db = Path(cfg.cfdi_database_path)
             if not source_db.is_file():
-                self.logger.error("  cfdi 数据库不存在: %s", source_db)
+                self.logger.error("  cfdi 数据库不存在: {}", source_db)
                 return self.make_result(0, 0, 0, 1)
 
         with self.step(2, "检查目标表是否存在"):
@@ -175,14 +175,14 @@ class SynCFDIWorker(BaseWorker):
             step_desc = f"同步 {item.source_table} -> {item.target_table}"
             with self.step(step_idx, step_desc):
                 if not item.target_exists:
-                    self.logger.info("  目标表不存在，跳过同步")
+                    self.logger.warning("  目标表不存在，跳过同步")
                     continue
                 if not item.source_exists:
-                    self.logger.info("  源表不存在，跳过同步")
+                    self.logger.warning("  源表不存在，跳过同步")
                     continue
 
                 pending = count_source_rows(str(source_db), item.source_table, cfg, self.logger)
-                self.logger.info("  表 %s 源行总数: %d", item.source_table, pending)
+                self.logger.info("  表 {} 源行总数: {}", item.source_table, pending)
                 total_all += pending
                 if pending <= 0:
                     self.logger.info("  无需处理，跳过执行")
@@ -203,7 +203,7 @@ class SynCFDIWorker(BaseWorker):
         summary_step = len(self._TABLES) + 3
         with self.step(summary_step, "汇总结果", end_division=False):
             self.logger.info(
-                "  总待处理: %d, 插入: %d, 跳过: %d, 失败: %d", total_all, inserted_all, skipped_all, error_all
+                "  总待处理: {}, 插入: {}, 跳过: {}, 失败: {}", total_all, inserted_all, skipped_all, error_all
             )
 
         return self.make_result(total_all, inserted_all, skipped_all, error_all)

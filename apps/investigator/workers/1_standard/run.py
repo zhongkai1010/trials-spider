@@ -49,8 +49,8 @@ class StandardWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=10)
         cfdi_db_path = self.config.get("investigator", "cfdi_db_path", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  CFDI数据库路径: %s", cfdi_db_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  CFDI数据库路径: {}", cfdi_db_path)
         return StandardConfig(
             **asdict(db_cfg),
             name=name,
@@ -84,7 +84,7 @@ class StandardWorker(BaseWorker):
                     context={"database_path": cfg.database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  基础数据行数: %d", len(base_rows))
+            self.logger.info("  基础数据行数: {}", len(base_rows))
         # endregion
 
         # region 步骤3: 统计 CFDI 研究者分组总数
@@ -100,8 +100,8 @@ class StandardWorker(BaseWorker):
                     context={"cfdi_db_path": cfdi_db_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需处理分组数: %d", total_groups)
-            self.logger.info("  查询样例条数: %d", len(sample_rows or []))
+            self.logger.info("  需处理分组数: {}", total_groups)
+            self.logger.info("  查询样例条数: {}", len(sample_rows or []))
             if total_groups <= 0:
                 # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
@@ -110,7 +110,7 @@ class StandardWorker(BaseWorker):
         # region 步骤4: 按线程数划分索引区间
         with self.step(4, "根据线程数划分任务范围"):
             task_ranges = self.split_task_ranges(total_groups, cfg.thread_count)
-            self.logger.info("  切片数量: %d", len(task_ranges))
+            self.logger.info("  切片数量: {}", len(task_ranges))
         # endregion
 
         # region 步骤5: 多线程按区间处理并 upsert
@@ -254,22 +254,20 @@ class StandardWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "  写入失败: principal_investigator=%r, institution_name=%r, err=%s",
+                        logger.exception(
+                            "  写入失败: principal_investigator={}, institution_name={}, err={}",
                             principal_investigator,
                             institution_name,
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     pbar.update(1)
             # endregion
         except Exception as exc:
-            logger.error(
-                "标准研究者子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "标准研究者子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

@@ -69,9 +69,9 @@ class StatusCheckWorker(BaseWorker):
         else:
             thread_count = max(1, int(raw_tc))
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  任务名称: {}", name)
             self.logger.info(
-                "  线程数: %s",
+                "  线程数: {}",
                 thread_count if thread_count is not None else "自动",
             )
         return StatusCheckConfig(
@@ -118,7 +118,7 @@ class StatusCheckWorker(BaseWorker):
                     context={"database_path": cfg.database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  待检查状态总数: %d", total_count)
+            self.logger.info("  待检查状态总数: {}", total_count)
             if total_count <= 0:
                 return self.empty_result(ok=True)
         # endregion
@@ -127,7 +127,7 @@ class StatusCheckWorker(BaseWorker):
         with self.step(3, "划分任务范围"):
             thread_count = self._effective_thread_count(cfg)
             task_ranges = self.split_task_ranges(total_count, thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
 
         # region 步骤4: 多线程检查试验状态
@@ -141,8 +141,8 @@ class StatusCheckWorker(BaseWorker):
             total_exists = sum(int(r.get("inserted", 0)) for r in results)
             total_not_found = sum(int(r.get("skipped", 0)) for r in results)
             total_error = sum(int(r.get("error", 0)) for r in results)
-            self.logger.info("  总处理数: %d", total_processed)
-            self.logger.info("  存在: %d, 不存在: %d, 失败: %d", total_exists, total_not_found, total_error)
+            self.logger.info("  总处理数: {}", total_processed)
+            self.logger.info("  存在: {}, 不存在: {}, 失败: {}", total_exists, total_not_found, total_error)
         # endregion
         return self.make_result(total_processed, total_exists, total_not_found, total_error)
 
@@ -245,7 +245,7 @@ class StatusCheckWorker(BaseWorker):
                                     if not reg_num:
                                         error_count += 1
                                         logger.warning(
-                                            "  线程 %d id=%s registration_number 为空",
+                                            "  线程 {} id={} registration_number 为空",
                                             thread_id,
                                             row_id,
                                         )
@@ -274,7 +274,7 @@ class StatusCheckWorker(BaseWorker):
                                             trials_repo.set_delete_status(row_id, status)
                                     except PlaywrightTimeoutError as exc:
                                         logger.warning(
-                                            "  线程 %d registration_number=%s 超时: %s",
+                                            "  线程 {} registration_number={} 超时: {}",
                                             thread_id,
                                             reg_num,
                                             exc,
@@ -283,7 +283,7 @@ class StatusCheckWorker(BaseWorker):
                                         pbar.set_postfix(异常="超时")
                                     except Exception as exc:
                                         logger.warning(
-                                            "  线程 %d registration_number=%s 异常: %s",
+                                            "  线程 {} registration_number={} 异常: {}",
                                             thread_id,
                                             reg_num,
                                             exc,
@@ -310,7 +310,7 @@ class StatusCheckWorker(BaseWorker):
                 finally:
                     pbar.close()
         except Exception as exc:
-            logger.warning("  线程 %d 执行异常: %s", thread_id, exc)
+            logger.warning("  线程 {} 执行异常: {}", thread_id, exc)
             return {
                 "total_processed": total_processed,
                 "inserted": exists_count,

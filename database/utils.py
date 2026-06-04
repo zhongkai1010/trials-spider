@@ -49,14 +49,14 @@ def parse_sqlite_date(value: DateLike) -> date | None:
     raw = str(value).strip()
     if not raw:
         return None
-    for fmt in ("%Y/%m/%d", "%Y-%m-%d", "%Y.%m.%d"):
+    for fmt in ("%Y/%m/{}", "%Y-%m-{}", "%Y.%m.{}"):
         try:
             return datetime.strptime(raw, fmt).date()
         except ValueError:
             continue
     if len(raw) >= 8 and raw[:8].isdigit():
         try:
-            return datetime.strptime(raw[:8], "%Y%m%d").date()
+            return datetime.strptime(raw[:8], "%Y%m{}").date()
         except ValueError:
             pass
     return None
@@ -93,7 +93,7 @@ def retry_on_database_lock(
             last_err = e
             msg = str(e).lower()
             if ("locked" in msg or "busy" in msg) and attempt < max_retries - 1:
-                logger.warning("数据库锁定重试 %s: %d/%d", desc, attempt + 1, max_retries)
+                logger.warning("数据库锁定重试 {}: {}/{}", desc, attempt + 1, max_retries)
                 time.sleep(retry_delay)
             else:
                 raise
@@ -121,12 +121,12 @@ def load_database_config(config: ConfigParser, logger: logging.Logger | None = N
     database_config.db_max_retries = config.getint(DATABASE_SECTION, DATABASE_DB_MAX_RETRIES, fallback=5)
     database_config.db_retry_delay = config.getfloat(DATABASE_SECTION, DATABASE_DB_RETRY_DELAY, fallback=0.3)
     if logger:
-        logger.info("  数据库文件路径: %s", database_config.database_path)
-        logger.info("  数据库不存在时是否自动创建: %s", database_config.create_if_not_exists)
-        logger.info("  是否启用 WAL 模式: %s", database_config.use_wal_mode)
-        logger.info("  数据库锁定等待超时（毫秒）: %s", database_config.busy_timeout_ms)
-        logger.info("  遇到 database is locked / busy 时的重试次数: %s", database_config.db_max_retries)
-        logger.info("  遇到 database is locked / busy 时的重试间隔（秒）: %s", database_config.db_retry_delay)
+        logger.info("  数据库文件路径: {}", database_config.database_path)
+        logger.info("  数据库不存在时是否自动创建: {}", database_config.create_if_not_exists)
+        logger.info("  是否启用 WAL 模式: {}", database_config.use_wal_mode)
+        logger.info("  数据库锁定等待超时（毫秒）: {}", database_config.busy_timeout_ms)
+        logger.info("  遇到 database is locked / busy 时的重试次数: {}", database_config.db_max_retries)
+        logger.info("  遇到 database is locked / busy 时的重试间隔（秒）: {}", database_config.db_retry_delay)
     return database_config
 
 

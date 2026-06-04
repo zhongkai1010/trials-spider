@@ -57,11 +57,11 @@ class StandardWorker(BaseWorker):
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  日志文件名: %s", log_filename)
-            self.logger.info("  启用状态: %s", enabled)
-            self.logger.info("  CFDI数据库路径: %s", cfdi_db_path)
-            self.logger.info("  标准机构文件: %s", standard_file)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  启用状态: {}", enabled)
+            self.logger.info("  CFDI数据库路径: {}", cfdi_db_path)
+            self.logger.info("  标准机构文件: {}", standard_file)
         return StandardConfig(
             **asdict(db_cfg),
             name=name,
@@ -94,10 +94,10 @@ class StandardWorker(BaseWorker):
         # region 步骤2: 从 CFDI 库读取并解析 standard_rows
         with self.step(2, "从 cfdi_institution 读取并解析 standard_rows"):
             cfdi_rows, error_cfdi = StandardWorker._task_read_cfdi(cfg, self.logger)
-            self.logger.info("  CFDI 扩展条目数: %d", len(cfdi_rows))
+            self.logger.info("  CFDI 扩展条目数: {}", len(cfdi_rows))
             if error_cfdi:
                 self.logger.warning(
-                    "  CFDI 解析存在错误（error_cfdi=%d），将尽量继续后续步骤。",
+                    "  CFDI 解析存在错误（error_cfdi={}），将尽量继续后续步骤。",
                     error_cfdi,
                 )
         # endregion
@@ -117,8 +117,8 @@ class StandardWorker(BaseWorker):
             if error_step3:
                 # xlsx 解析失败则中止后续步骤
                 return self.empty_result(error=1)
-            self.logger.info("  xlsx 扩展条目数: %d", len(xlsx_rows))
-            self.logger.info("  xlsx 来源: %s", standard_file)
+            self.logger.info("  xlsx 扩展条目数: {}", len(xlsx_rows))
+            self.logger.info("  xlsx 来源: {}", standard_file)
         # endregion
 
         # region 步骤4: 合并 CFDI 与 xlsx（同键以 xlsx 为准）
@@ -128,10 +128,10 @@ class StandardWorker(BaseWorker):
                 xlsx_rows=xlsx_rows,
                 logger=self.logger,
             )
-            self.logger.info("  合并结果扩展条目数: %d（去重后）", len(standard_rows))
+            self.logger.info("  合并结果扩展条目数: {}（去重后）", len(standard_rows))
             if error_step4:
                 self.logger.warning(
-                    "  步骤4 合并失败（error_step4=%d），后续将按结果继续。",
+                    "  步骤4 合并失败（error_step4={}），后续将按结果继续。",
                     error_step4,
                 )
         # endregion
@@ -145,7 +145,7 @@ class StandardWorker(BaseWorker):
             )
             write_inserted = inserted + updated
             self.logger.info(
-                "  写入统计: total=%d, inserted=%d, updated=%d, 计入成功=%d（inserted+updated）, skipped=%d, error=%d",
+                "  写入统计: total={}, inserted={}, updated={}, 计入成功={}（inserted+updated）, skipped={}, error={}",
                 total_processed,
                 inserted,
                 updated,
@@ -162,10 +162,10 @@ class StandardWorker(BaseWorker):
                     database_path=cfg.database_path,
                     output_path=Path(standard_file),
                 )
-                self.logger.info("  导出成功: %s", standard_file)
+                self.logger.info("  导出成功: {}", standard_file)
             except Exception as exc:
                 error_export = 1
-                self.logger.error("  导出标准机构 xlsx 失败: %s", exc, exc_info=True)
+                self.logger.exception("  导出标准机构 xlsx 失败: {}", exc)
         # endregion
 
         total_error = error + error_cfdi + error_step4 + error_export
@@ -193,7 +193,7 @@ class StandardWorker(BaseWorker):
             # region 1. 全量查询 cfdi_institution
             with session_scope(standard_config.cfdi_db_path) as session:
                 rows = CFDIInstitutionRepository(session).fetch_all()
-            logger.info("  cfdi_institution 总记录数: %d", len(rows or []))
+            logger.info("  cfdi_institution 总记录数: {}", len(rows or []))
             # endregion
 
             # region 2. 逐行解析别名并合并到 by_key
@@ -231,18 +231,17 @@ class StandardWorker(BaseWorker):
                         }
                 except Exception:
                     error_cfdi += 1
-                    logger.error(
-                        "  CFDI 合并失败: institution_name=%r",
-                        row.get("institution_name"),
-                        exc_info=True,
+                    logger.exception(
+                        "  CFDI 合并失败: institution_name={}",
+                        row.get("institution_name")
                     )
             # endregion
         except Exception as exc:
             error_cfdi += 1
-            logger.error("  查询 cfdi_institution 全量失败: %s", exc, exc_info=True)
+            logger.exception("  查询 cfdi_institution 全量失败: {}", exc)
 
         logger.info(
-            "  CFDI 合并统计（空 name/错误）: %d / %d",
+            "  CFDI 合并统计（空 name/错误）: {} / {}",
             skipped_cfdi_empty_name,
             error_cfdi,
         )
@@ -303,7 +302,7 @@ class StandardWorker(BaseWorker):
 
             return list(merged_by_key.values()), 0
         except Exception as exc:
-            logger.error("步骤4: 合并 standard_rows 失败: %s", exc, exc_info=True)
+            logger.exception("步骤4: 合并 standard_rows 失败: {}", exc)
             return [], 1
 
     @staticmethod
@@ -420,15 +419,14 @@ class StandardWorker(BaseWorker):
                         skipped += 1
                 except Exception as exc:
                     error += 1
-                    logger.error(
-                        "  写入失败 (clean_name=%r): %s",
+                    logger.exception(
+                        "  写入失败 (clean_name={}): {}",
                         item.get("clean_name"),
-                        exc,
-                        exc_info=True,
+                        exc
                     )
             # endregion
 
-        logger.info("  处理条数: %d", len(grouped_by_clean))
+        logger.info("  处理条数: {}", len(grouped_by_clean))
         return inserted, updated, skipped, error, len(grouped_by_clean)
 
 

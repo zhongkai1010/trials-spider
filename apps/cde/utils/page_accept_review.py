@@ -40,7 +40,7 @@ def set_year_dropdown(content: Locator, value: str, logger: logging.Logger) -> N
     option = year_form.locator("dl.layui-anim dd").get_by_text(value, exact=True)
     option.wait_for(state="visible", timeout=50000)
     option.click(force=True)
-    logger.info("  已设置 year 为: %s", value)
+    logger.info("  已设置 year 为: {}", value)
 
 
 def fill_page_input(
@@ -61,7 +61,7 @@ def fill_page_input(
     input_el = info_page.locator(".layui-input")
     input_el.wait_for(state="attached", timeout=50000)
     input_el.fill(value)
-    logger.debug("  已填写页码输入框: %s", value)
+    logger.debug("  已填写页码输入框: {}", value)
 
 
 def click_laypage_confirm(
@@ -88,7 +88,7 @@ def click_laypage_confirm(
     logger.info("  已点击分页确认按钮, 已收到 getMenuListHc 响应")
     response = response_info.value
     data = response.json()
-    logger.info("  分页接口 HTTP 状态: %s", response.status)
+    logger.info("  分页接口 HTTP 状态: {}", response.status)
     return data
 
 
@@ -119,10 +119,10 @@ def set_laypage_limits_per_page(
     limits_select.wait_for(state="attached", timeout=50000)
     with page.expect_response("**/main/xxgk/getMenuListHc*", timeout=timeout_ms) as response_info:
         limits_select.select_option(value=per_page)
-    logger.info("  已设置每页条数 value=%s", per_page)
+    logger.info("  已设置每页条数 value={}", per_page)
     response = response_info.value
     data = response.json()
-    logger.debug("  getMenuListHc 状态: %s", response.status)
+    logger.debug("  getMenuListHc 状态: {}", response.status)
     return data
 
 
@@ -148,7 +148,7 @@ def switch_to_review(
     with page.expect_response("**/main/xxgk/getMenuListHc*", timeout=timeout_ms) as response_info:
         review_tab.click(force=True)
     response = response_info.value
-    logger.info("  切换在审 tab 后 getMenuListHc HTTP 状态: %s", response.status)
+    logger.info("  切换在审 tab 后 getMenuListHc HTTP 状态: {}", response.status)
     logger.info("  已切换到在审品种目录浏览选项卡")
 
 
@@ -186,14 +186,14 @@ def ensure_year_dropdown_option(content: Locator, value: str, logger: logging.Lo
     """
     options = get_year_dropdown_options(content)
     option_texts = [item["text"] for item in options if item.get("text")]
-    logger.info("  year 下拉选项: %s", "、".join(option_texts) if option_texts else "(空)")
+    logger.info("  year 下拉选项: {}", "、".join(option_texts) if option_texts else "(空)")
     if not option_texts:
         message = "year 下拉选项为空，页面可能未加载完成"
-        logger.error("  %s", message)
+        logger.error("  {}", message)
         raise RuntimeError(message)
     if value not in option_texts:
         message = f"year 下拉选项中不存在配置值: {value}"
-        logger.error("  %s，可用选项: %s", message, "、".join(option_texts))
+        logger.error("  {}，可用选项: {}", message, "、".join(option_texts))
         raise RuntimeError(message)
 
 
@@ -213,7 +213,7 @@ def get_review_total_count(
     """
     timeout_ms = getattr(browser_config, "page_timeout", 600000)
     logger.info(
-        "  获取在审品种总页数: target_url=%s, year_range=%r, timeout_ms=%d",
+        "  获取在审品种总页数: target_url={}, year_range={}, timeout_ms={}",
         target_url,
         year_range,
         timeout_ms,
@@ -221,18 +221,18 @@ def get_review_total_count(
 
     content_id = content_id_from_url(target_url)
     if not content_id:
-        logger.warning("  无法从 target_url 解析 content_id: %s", target_url)
+        logger.warning("  无法从 target_url 解析 content_id: {}", target_url)
         return 0
 
     try:
         with sync_playwright() as playwright:
-            logger.info("  创建浏览器实例 (headless=%s)", getattr(browser_config, "headless", True))
+            logger.info("  创建浏览器实例 (headless={})", getattr(browser_config, "headless", True))
             browser = create_browser(playwright, browser_config)
             context = create_browser_context(browser, browser_config)
             page = create_browser_page(context)
             page.set_default_timeout(timeout_ms)
 
-            logger.info("  加载页面: %s", target_url)
+            logger.info("  加载页面: {}", target_url)
             page.goto(target_url, timeout=timeout_ms)
             page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
             page.wait_for_load_state("networkidle", timeout=timeout_ms)
@@ -240,7 +240,7 @@ def get_review_total_count(
             # 在 id=content_xxx 容器内检索
             content = page.locator(f"#{content_id}")
             content.wait_for(state="attached", timeout=10000)
-            logger.info("  已定位 content: %s", content_id)
+            logger.info("  已定位 content: {}", content_id)
 
             # 切换到在审品种目录浏览选项卡
             switch_to_review(browser_config, content, page, logger)
@@ -249,7 +249,7 @@ def get_review_total_count(
             year_val = str(year_range).strip() if year_range else "全部"
             if year_val:
                 ensure_year_dropdown_option(content, year_val, logger)
-                logger.info("  设置年份筛选: %s", year_val)
+                logger.info("  设置年份筛选: {}", year_val)
                 set_year_dropdown(content, year_val, logger)
 
             logger.info("  设置每页条数为 50 并等待列表接口")
@@ -257,12 +257,12 @@ def get_review_total_count(
             # 解析响应 JSON，获取总页数
             inner = data.get("data") or {}
             pages = int(inner.get("pages", 0) or 0)
-            logger.info("  API 响应: pages=%d", pages)
+            logger.info("  API 响应: pages={}", pages)
 
             context.close()
             browser.close()
-            logger.info("  获取在审品种总页数完成: %d", pages)
+            logger.info("  获取在审品种总页数完成: {}", pages)
             return pages
     except Exception as e:
-        logger.error("  获取在审品种总页数失败: %s", e, exc_info=True)
+        logger.exception("  获取在审品种总页数失败: {}", e, )
         return 0

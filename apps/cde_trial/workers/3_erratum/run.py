@@ -51,8 +51,8 @@ class ErratumWorker(BaseWorker):
         download_dir = self.config.get("cde", "download_dir", fallback="")
         status_file = self.config.get("cde", "status_file", fallback="status.json")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  是否启用: %s", enabled)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  是否启用: {}", enabled)
         return ErratumConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -85,15 +85,15 @@ class ErratumWorker(BaseWorker):
             if total_items is None or total_items <= 0:
                 self.logger.info("  总记录数为空，跳过")
                 return self.make_result(0, 0, 0, 0)
-            self.logger.info("  总记录数: %d", total_items)
+            self.logger.info("  总记录数: {}", total_items)
 
         with self.step(3, "获取下载目录状态文件，计算缺失页码"):
             download_dir = Path(cfg.download_dir)
             if not download_dir.is_dir():
-                self.logger.info("  下载目录不存在: %s，跳过", download_dir)
+                self.logger.info("  下载目录不存在: {}，跳过", download_dir)
                 return self.make_result(0, 0, 0, 0)
             html_files = list(download_dir.glob("*.html"))
-            self.logger.info("  已有 HTML 文件数: %d", len(html_files))
+            self.logger.info("  已有 HTML 文件数: {}", len(html_files))
             existing_pages: set = set()
             for f in html_files:
                 parts = f.stem.split("-")
@@ -103,7 +103,7 @@ class ErratumWorker(BaseWorker):
                     pass
             all_pages = set(range(1, total_items + 1))
             missing_pages = sorted(all_pages - existing_pages)  # 差集得到缺失页码，升序排列
-            self.logger.info("  缺失页码数: %d", len(missing_pages))
+            self.logger.info("  缺失页码数: {}", len(missing_pages))
             if not missing_pages:
                 self.logger.info("  无缺失页码，跳过")
                 return self.make_result(0, 0, 0, 0)
@@ -120,7 +120,7 @@ class ErratumWorker(BaseWorker):
                     total_error = result.get("error", 0)
 
         with self.step(5, "结果汇总和统计", end_division=False):
-            self.logger.info("  勘误: 成功=%d，失败=%d", total_success, total_error)
+            self.logger.info("  勘误: 成功={}，失败={}", total_success, total_error)
 
         return self.make_result(total_processed, total_success, 0, total_error)
 
@@ -160,7 +160,7 @@ class ErratumWorker(BaseWorker):
             try:
                 context, page, _ = await create_context_and_goto(browser, config, config.target_url)
             except Exception as e:
-                logger.error("  创建上下文并打开页面失败: %s", e, exc_info=True)
+                logger.exception("  创建上下文并打开页面失败: {}", e)
                 if browser:
                     await browser.close()
                 result["error"] = total_count
@@ -189,15 +189,15 @@ class ErratumWorker(BaseWorker):
                     try:
                         async with aiofiles.open(out_path, "w", encoding="utf-8") as f:
                             await f.write(html_content)
-                        logger.info("  第 %d 页下载成功: %s", page_num, filename)
+                        logger.info("  第 {} 页下载成功: {}", page_num, filename)
                     except Exception as e:
-                        logger.error("  写入文件失败: %s，错误: %s", out_path, e)
+                        logger.error("  写入文件失败: {}，错误: {}", out_path, e)
                         result["error"] += 1
                     pbar.set_postfix(页=page_num, 文件=filename)
                 except RuntimeError as e:
                     result["processed"] += 1
                     result["error"] += 1
-                    logger.error("  第 %d 页下载失败: %s", page_num, str(e))
+                    logger.error("  第 {} 页下载失败: {}", page_num, str(e))
                     pbar.set_postfix(页=page_num, 文件="失败")
                 pbar.update(1)
         finally:

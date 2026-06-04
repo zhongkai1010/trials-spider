@@ -78,10 +78,10 @@ class SynCDETrialWorker(BaseWorker):
         use_wal_mode = self.config.getboolean(db_sec, "use_wal_mode", fallback=True)
 
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  cde_trial 数据库: %s", cde_trial_database_path)
-            self.logger.info("  同步目标: Web MySQL (%s:%d/%s)", web_db_host, web_db_port, web_db_database)
-            self.logger.info("  同步表数量: %d", len(self._TABLES))
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  cde_trial 数据库: {}", cde_trial_database_path)
+            self.logger.info("  同步目标: Web MySQL ({}:{}/{})", web_db_host, web_db_port, web_db_database)
+            self.logger.info("  同步表数量: {}", len(self._TABLES))
 
         return SynCDETrialConfig(
             section=sec,
@@ -107,7 +107,7 @@ class SynCDETrialWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 0)
             source_db = Path(cfg.cde_trial_database_path)
             if not source_db.is_file():
-                self.logger.error("  cde_trial 数据库不存在: %s", source_db)
+                self.logger.error("  cde_trial 数据库不存在: {}", source_db)
                 return self.make_result(0, 0, 0, 1)
 
         return run_sqlite_mysql_table_sync(self, cfg, source_db, self._TABLES)

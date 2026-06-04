@@ -72,8 +72,8 @@ class CnSimilarityWorker(BaseWorker):
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  并发线程数: %d", max(1, thread_count))
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  并发线程数: {}", max(1, thread_count))
             self.logger.info(
                 "  最小写入相似度阈值 min_similarity_to_insert: %.4f",
                 min_similarity_to_insert,
@@ -108,7 +108,7 @@ class CnSimilarityWorker(BaseWorker):
                 init_db(cfg)
                 with get_session_local()() as session:
                     cleared = TrialsInstitutionSimilarityRepository(session).clear()
-                self.logger.info("  已清空记录数: %d", cleared)
+                self.logger.info("  已清空记录数: {}", cleared)
             except Exception as exc:
                 raise DatabaseError(
                     "清空相似度表失败",
@@ -135,13 +135,13 @@ class CnSimilarityWorker(BaseWorker):
                 standard_names_no_province,
             ) = build_cn_similarity_standard_indexes(standard_pairs)
 
-            self.logger.info("  standard 名称数量(全量去重): %d", len(standard_clean_names_all))
+            self.logger.info("  standard 名称数量(全量去重): {}", len(standard_clean_names_all))
             self.logger.info(
-                "  standard 按省+市分桶: 桶数量=%d",
+                "  standard 按省+市分桶: 桶数量={}",
                 len(standard_names_by_province_city),
             )
             self.logger.info(
-                "  standard 未填省名称数量(去重): %d",
+                "  standard 未填省名称数量(去重): {}",
                 len(standard_names_no_province),
             )
             if not standard_clean_names_all:
@@ -160,13 +160,13 @@ class CnSimilarityWorker(BaseWorker):
                     context={"database_path": cfg.database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需要处理的候选记录总数: %d", total_rows)
+            self.logger.info("  需要处理的候选记录总数: {}", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
         with self.step(5, "根据线程数和处理条数划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(6, "多线程按任务范围处理"):
             results = self._run_thread_fetch(
@@ -401,12 +401,11 @@ class CnSimilarityWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "CN_SIMILARITY 处理失败: id=%s, name=%s, error=%s",
+                        logger.exception(
+                            "CN_SIMILARITY 处理失败: id={}, name={}, error={}",
                             row.get("id"),
                             row.get("name"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     with _lock:
                         pbar.update(1)
@@ -415,12 +414,11 @@ class CnSimilarityWorker(BaseWorker):
                 if insert_batch:
                     stats["inserted"] += similarity_repo.insert_similarity_rows(insert_batch)
         except Exception as exc:
-            logger.error(
-                "CN_SIMILARITY 子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "CN_SIMILARITY 子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

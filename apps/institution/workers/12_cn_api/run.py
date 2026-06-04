@@ -56,9 +56,9 @@ class CnApiWorker(BaseWorker):
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  API URL: %s", api_url)
-            self.logger.info("  API KEY 已配置: %s", bool(api_key))
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  API URL: {}", api_url)
+            self.logger.info("  API KEY 已配置: {}", bool(api_key))
         return CNApiConfig(
             **asdict(db_cfg),
             name=name,
@@ -105,7 +105,7 @@ class CnApiWorker(BaseWorker):
                     cause=exc,
                 ) from exc
             total_rows = len(grouped_rows)
-            self.logger.info("  需要处理的 clean_name 数量: %d", total_rows)
+            self.logger.info("  需要处理的 clean_name 数量: {}", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
@@ -130,10 +130,10 @@ class CnApiWorker(BaseWorker):
                             pbar.update(1)
                             continue
                         try:
-                            self.logger.info("  API 请求参数: clean_name=%s", clean_name)
+                            self.logger.info("  API 请求参数: clean_name={}", clean_name)
                             api_data = call_cn_api(client, clean_name=clean_name)
                             self.logger.info(
-                                "  API 响应结果: %s",
+                                "  API 响应结果: {}",
                                 json.dumps(api_data, ensure_ascii=False),
                             )
                             with get_session_local()() as session:
@@ -153,11 +153,10 @@ class CnApiWorker(BaseWorker):
                             error += int(one.get("error", 0))
                         except Exception as exc:
                             api_error += 1
-                            self.logger.error(
-                                "  API 调用失败 clean_name=%s, error=%s",
+                            self.logger.exception(
+                                "  API 调用失败 clean_name={}, error={}",
                                 clean_name,
-                                exc,
-                                exc_info=True,
+                                exc
                             )
                         finally:
                             pbar.update(1)
@@ -165,7 +164,7 @@ class CnApiWorker(BaseWorker):
                 finally:
                     pbar.close()
             if api_error:
-                self.logger.warning("  API 调用错误数: %d", api_error)
+                self.logger.warning("  API 调用错误数: {}", api_error)
 
         with self.step(4, "汇总结果", end_division=False):
             total_error = error + api_error

@@ -82,8 +82,8 @@ class ProblemWorker(BaseWorker):
         max_browser_restarts = self.config.getint(sec, "max_browser_restarts", fallback=5)
         max_pages = self.config.getint(sec, "max_pages", fallback=-1)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  目标网址: %s", target_url or "(未配置)")
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  目标网址: {}", target_url or "(未配置)")
         return ProblemConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -129,7 +129,7 @@ class ProblemWorker(BaseWorker):
                     with self.step(2, "读取 layui-tab-title 标签"):
                         tab_labels = read_layui_tab_title_labels(content)
                         self.logger.info(
-                            "  layui-tab-title 共 %d 项: %s",
+                            "  layui-tab-title 共 {} 项: {}",
                             len(tab_labels),
                             " | ".join(tab_labels),
                         )
@@ -162,12 +162,11 @@ class ProblemWorker(BaseWorker):
                 err = 0
                 break  # 完整成功，退出重试循环
             except Exception as exc:
-                self.logger.error(
-                    "  共性问题流程异常 (第 %d/%d 次): %s",
+                self.logger.exception(
+                    "  共性问题流程异常 (第 {}/{} 次): {}",
                     attempt,
                     max_attempts,
-                    exc,
-                    exc_info=True,
+                    exc
                 )
                 if attempt >= max_attempts:
                     err = 1
@@ -179,7 +178,7 @@ class ProblemWorker(BaseWorker):
         with self.step(6, "汇总结果", end_division=False):
             total = inserted + skipped + err
             self.logger.info(
-                "  总处理数: %d, 新增: %d, 跳过: %d, 失败标记: %d",
+                "  总处理数: {}, 新增: {}, 跳过: {}, 失败标记: {}",
                 total,
                 inserted,
                 skipped,
@@ -218,7 +217,7 @@ class ProblemWorker(BaseWorker):
         raw_pages = pages_from_common_question_response(tab_json)
         pages = cap_problem_pages(raw_pages, max_pages)
         self.logger.info(
-            "  接口总页数 pages=%d，本次处理 %d 页（max_pages=%d）",
+            "  接口总页数 pages={}，本次处理 {} 页（max_pages={}）",
             raw_pages,
             pages,
             max_pages,
@@ -251,7 +250,7 @@ class ProblemWorker(BaseWorker):
             inserted += inc
             skipped += skp
             self.logger.debug(
-                "  「%s」第 %d/%d 页: 新增 %d, 跳过 %d",
+                "  「{}」第 {}/{} 页: 新增 {}, 跳过 {}",
                 tab_title,
                 page_no,
                 pages,

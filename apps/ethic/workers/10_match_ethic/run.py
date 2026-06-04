@@ -45,7 +45,7 @@ class MatchEthicWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  任务名称: {}", name)
         return MatchEthicConfig(
             **asdict(db_cfg),
             name=name,
@@ -70,7 +70,7 @@ class MatchEthicWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需要处理的记录总数: %d", total_rows)
+            self.logger.info("  需要处理的记录总数: {}", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
@@ -84,11 +84,11 @@ class MatchEthicWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  别名映射数量: %d", len(alias_map))
+            self.logger.info("  别名映射数量: {}", len(alias_map))
 
         with self.step(4, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(5, "多线程匹配与更新"):
             results = self._run_thread_match(cfg, task_ranges, alias_map)
@@ -171,22 +171,20 @@ class MatchEthicWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "MATCH_ETHIC 处理失败: id=%s, name=%s, error=%s",
+                        logger.exception(
+                            "MATCH_ETHIC 处理失败: id={}, name={}, error={}",
                             row.get("id"),
                             row.get("name"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.error(
-                "MATCH_ETHIC 子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "MATCH_ETHIC 子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

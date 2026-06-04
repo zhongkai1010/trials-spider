@@ -43,7 +43,7 @@ def build_dmfw_flat_rows(
     """
     repo = RegionDmfwMcaRepository(session)
     records = repo.get_all_rows()
-    logger.info("  region_dmfw_mca 总记录数: %d", len(records))
+    logger.info("  region_dmfw_mca 总记录数: {}", len(records))
 
     rows: list[dict[str, Any]] = []
 

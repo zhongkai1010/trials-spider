@@ -118,7 +118,7 @@ def _write_json(
         filepath = download_dir / filename
         filepath.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception as exc:
-        logger.warning("  写入 JSON 文件失败: %s (%s)", filename, exc)
+        logger.warning("  写入 JSON 文件失败: {} ({})", filename, exc)
 
 
 def save_root_response(*, download_dir: Path, data: Any, logger: logging.Logger) -> None:
@@ -217,7 +217,7 @@ async def _fetch_batch_and_write(
     for i, result in enumerate(results):
         code, path = meta[i]
         if isinstance(result, BaseException):
-            logger.warning("  code=%s 请求失败: %s", code, result)
+            logger.warning("  code={} 请求失败: {}", code, result)
             continue
         if not (isinstance(result, tuple) and len(result) == 2):
             continue

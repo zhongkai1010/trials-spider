@@ -53,10 +53,10 @@ class ArchiveWorker(BaseWorker):
         save_dir = self.config.get(CDE_CONFIG_SECTION, "save_dir", fallback="")
         status_file = self.config.get(CDE_CONFIG_SECTION, "status_file", fallback="status.json")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
-            self.logger.info("  归档目录: %s", save_dir)
-            self.logger.info("  状态文件: %s", status_file)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
+            self.logger.info("  归档目录: {}", save_dir)
+            self.logger.info("  状态文件: {}", status_file)
         return ArchiveConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -79,9 +79,9 @@ class ArchiveWorker(BaseWorker):
                     from database.repositories.cde_trial import CDETrialRepository
 
                     reset_count = CDETrialRepository(session).reset_all_is_parsed()
-                self.logger.info("  重置解析状态完成，重置记录数=%d", reset_count)
+                self.logger.info("  重置解析状态完成，重置记录数={}", reset_count)
             except Exception as e:
-                self.logger.error("  重置解析状态失败: %s", e, exc_info=True)
+                self.logger.exception("  重置解析状态失败: {}", e)
                 return self.make_result(0, 0, 0, 1)
 
         with self.step(3, "检查更新状态"):
@@ -96,7 +96,7 @@ class ArchiveWorker(BaseWorker):
                 if last_updated_count is None:
                     self.logger.info("  更新状态文件不存在或为空，跳过归档")
                 else:
-                    self.logger.info("  最后更新的个数 = %d（不等于 0），跳过归档", last_updated_count)
+                    self.logger.info("  最后更新的个数 = {}（不等于 0），跳过归档", last_updated_count)
                 return self.make_result(0, 0, 1, 0)  # 仅当所有文件已处理后才能归档
             self.logger.info("  最后更新的个数 = 0，所有文件已处理，开始执行归档")
 
@@ -124,29 +124,28 @@ class ArchiveWorker(BaseWorker):
                                 copy_count += 1
                             except OSError as e:
                                 copy_error_count += 1
-                                self.logger.error(
-                                    "  复制失败: %s -> %s, 错误: %s",
+                                self.logger.exception(
+                                    "  复制失败: {} -> {}, 错误: {}",
                                     file_path.name,
                                     dest_file.name,
-                                    e,
-                                    exc_info=True,
+                                    e
                                 )
                             finally:
                                 pbar.update(1)
                     finally:
                         pbar.close()
-                self.logger.info("  复制完成: %s，成功=%d，失败=%d", all_dir, copy_count, copy_error_count)
+                self.logger.info("  复制完成: {}，成功={}，失败={}", all_dir, copy_count, copy_error_count)
             except OSError as e:
-                self.logger.error("  创建 all 目录或复制失败: %s", e, exc_info=True)
+                self.logger.exception("  创建 all 目录或复制失败: {}", e)
                 return self.make_result(0, 0, 0, 1)
 
         with self.step(5, "确定归档日期并确保 save_dir 存在"):
             date_str = datetime.now().strftime("%Y%m%d")
             try:
                 save_dir_path.mkdir(parents=True, exist_ok=True)
-                self.logger.info("  归档日期: %s，归档目录: %s", date_str, save_dir_path)
+                self.logger.info("  归档日期: {}，归档目录: {}", date_str, save_dir_path)
             except OSError as e:
-                self.logger.error("  创建归档目录失败: %s", e, exc_info=True)
+                self.logger.exception("  创建归档目录失败: {}", e)
                 return self.make_result(0, 0, 0, 1)
 
         with self.step(6, "将下载目录下所有文件打包为 zip 放到 save_dir"):
@@ -177,33 +176,32 @@ class ArchiveWorker(BaseWorker):
                                         success_paths.append(file_path)
                                     except OSError as e:
                                         error_count += 1
-                                        self.logger.error(
-                                            "  打包失败: %s, 错误: %s",
+                                        self.logger.exception(
+                                            "  打包失败: {}, 错误: {}",
                                             file_path.name,
-                                            e,
-                                            exc_info=True,
+                                            e
                                         )
                                     finally:
                                         pbar.update(1)
                         finally:
                             pbar.close()
-                    self.logger.info("  打包完成: %s，成功=%d，失败=%d", zip_path, archived_count, error_count)
+                    self.logger.info("  打包完成: {}，成功={}，失败={}", zip_path, archived_count, error_count)
                     for file_path in success_paths:
                         try:
                             file_path.unlink()  # 打包成功后删除源文件
                         except OSError as e:
-                            self.logger.warning("  删除已打包文件失败: %s, %s", file_path.name, e)
+                            self.logger.warning("  删除已打包文件失败: {}, {}", file_path.name, e)
                     if success_paths:
-                        self.logger.info("  已删除下载目录中已打包的 %d 个文件", len(success_paths))
+                        self.logger.info("  已删除下载目录中已打包的 {} 个文件", len(success_paths))
             except OSError as e:
-                self.logger.error("  创建或写入 zip 失败: %s", e, exc_info=True)
+                self.logger.exception("  创建或写入 zip 失败: {}", e)
                 error_count += 1
 
         with self.step(7, "结果汇总和统计", end_division=False):
-            self.logger.info("  复制到 all 目录: %d，失败: %d", copy_count, copy_error_count)
-            self.logger.info("  归档文件数: %d", archived_count)
-            self.logger.info("  重置记录数: %d", reset_count)
-            self.logger.info("  归档失败数: %d", error_count)
+            self.logger.info("  复制到 all 目录: {}，失败: {}", copy_count, copy_error_count)
+            self.logger.info("  归档文件数: {}", archived_count)
+            self.logger.info("  重置记录数: {}", reset_count)
+            self.logger.info("  归档失败数: {}", error_count)
 
         return self.make_result(archived_count, archived_count, 0, error_count)
 

@@ -46,7 +46,7 @@ def main() -> None:
     logger = setup_app_logger(config)
 
     logger.info("=" * 60)
-    logger.info("%s 任务开始执行", app_name)
+    logger.info("{} 任务开始执行", app_name)
     logger.info("=" * 60)
 
     workers = [
@@ -66,17 +66,16 @@ def main() -> None:
         enabled = config.getboolean(section, "enabled", fallback=False)
         name = config.get(section, "name", fallback=section).strip() or section
         logger.info("-" * 60)
-        logger.info("[%s] 开始", name)
+        logger.info("[{}] 开始", name)
         logger.info("-" * 60)
         if enabled:
             worker_cls.main()
         else:
-            logger.info("[%s] 任务已禁用", name)
-        logger.info("")
+            logger.info("[{}] 任务已禁用", name)
         logger.info("")
 
     logger.info("=" * 60)
-    logger.info("%s 任务结束执行", app_name)
+    logger.info("{} 任务结束执行", app_name)
     logger.info("=" * 60)
 
 

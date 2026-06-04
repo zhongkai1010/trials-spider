@@ -55,7 +55,7 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         target_name = (row.get("target_name") or "").strip()
         if not target_level or not target_name:
             if logger:
-                logger.debug("  跳过写入: 缺少 target_level/target_name => %r", row)
+                logger.debug("  跳过写入: 缺少 target_level/target_name => {}", row)
             return "skipped"
 
         country_name = row.get("country_name") or ""

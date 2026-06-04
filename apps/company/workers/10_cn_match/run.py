@@ -95,12 +95,12 @@ class CnMatchWorker(BaseWorker):
 
         # region 3. 打印配置并组装 CnMatchConfig
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  线程数: %d", max(1, thread_count))
-            self.logger.info("  详情保存目录: %s", save_path)
-            self.logger.info("  引导搜索关键词: %s", bootstrap_keyword or "(未配置)")
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  线程数: {}", max(1, thread_count))
+            self.logger.info("  详情保存目录: {}", save_path)
+            self.logger.info("  引导搜索关键词: {}", bootstrap_keyword or "(未配置)")
             self.logger.info(
-                "  候选 category: %s",
+                "  候选 category: {}",
                 ", ".join(CN_MATCH_CATEGORIES),
             )
         return CnMatchConfig(
@@ -141,13 +141,13 @@ class CnMatchWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需要处理的记录总数: %d", total_rows)
+            self.logger.info("  需要处理的记录总数: {}", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程 NMPA 匹配"):
             results = self._run_thread_fetch(cfg, save_path, bootstrap_keyword, task_ranges)
@@ -283,12 +283,11 @@ class CnMatchWorker(BaseWorker):
             # endregion
         except Exception as exc:
             # region 6. 子线程整体异常
-            logger.error(
-                "CN_MATCH 子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "CN_MATCH 子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
             # endregion
@@ -334,13 +333,12 @@ class CnMatchWorker(BaseWorker):
                     matched_f0=matched_f0,
                 )
         except Exception as exc:
-            logger.error(
-                "CN_MATCH 回写失败: id=%s, clean_name=%s, matched_f0=%s, error=%s",
+            logger.exception(
+                "CN_MATCH 回写失败: id={}, clean_name={}, matched_f0={}, error={}",
                 record_id,
                 clean_name,
                 matched_f0 or "",
-                exc,
-                exc_info=True,
+                exc
             )
             return "error"
         # endregion
@@ -407,7 +405,7 @@ class CnMatchWorker(BaseWorker):
             """关闭浏览器并决定是否放弃当前记录."""
             nonlocal restart_count, row_index
             logger.warning(
-                "  [线程%d] %s: %s (重启浏览器 %d/%d)",
+                "  [线程{}] {}: {} (重启浏览器 {}/{})",
                 thread_id,
                 clean_name,
                 message,
@@ -445,11 +443,10 @@ class CnMatchWorker(BaseWorker):
                         try:
                             session = _open_session()
                         except Exception as exc:
-                            logger.error(
-                                "  [线程%d] 浏览器启动失败: %s",
+                            logger.exception(
+                                "  [线程{}] 浏览器启动失败: {}",
                                 thread_id,
-                                exc,
-                                exc_info=True,
+                                exc
                             )
                             stats["error"] += len(rows) - row_index
                             break
@@ -481,7 +478,7 @@ class CnMatchWorker(BaseWorker):
                         stats[db_result] += 1
                         if db_result == "inserted":
                             logger.info(
-                                "  [线程%d] %s: 请求成功, %s, 已保存 %s",
+                                "  [线程{}] {}: 请求成功, {}, 已保存 {}",
                                 thread_id,
                                 clean_name,
                                 outcome.matched_f0,
@@ -504,7 +501,7 @@ class CnMatchWorker(BaseWorker):
                         )
                         stats[db_result] += 1
                         logger.info(
-                            "  [线程%d] %s: %s",
+                            "  [线程{}] {}: {}",
                             thread_id,
                             clean_name,
                             outcome.message or outcome.status,
@@ -524,7 +521,7 @@ class CnMatchWorker(BaseWorker):
                     # endregion
 
                     logger.error(
-                        "  [线程%d] %s: 未知结果: %s",
+                        "  [线程{}] {}: 未知结果: {}",
                         thread_id,
                         clean_name,
                         outcome.status,

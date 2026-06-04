@@ -76,9 +76,9 @@ class DownloadWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=5)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
-            self.logger.info("  线程数: %d", max(1, thread_count))
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
+            self.logger.info("  线程数: {}", max(1, thread_count))
         return DownloadConfig(
             **asdict(db_cfg),
             max_download_count=max_download_count,
@@ -109,7 +109,7 @@ class DownloadWorker(BaseWorker):
             if not download_dir.as_posix().strip():
                 raise DatabaseError("下载目录未配置或为空")
             download_dir.mkdir(parents=True, exist_ok=True)
-            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  下载目录: {}", download_dir)
 
         with self.step(2, "执行药物数据下载"):
             drug_results = self._run_drug_download(cfg, download_dir)
@@ -122,7 +122,7 @@ class DownloadWorker(BaseWorker):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["skipped"] + agg["error"]
             self.logger.info(
-                "  总成功: %d，总失败: %d，总处理: %d",
+                "  总成功: {}，总失败: {}，总处理: {}",
                 agg["inserted"],
                 agg["error"],
                 total,
@@ -155,9 +155,9 @@ class DownloadWorker(BaseWorker):
             self.logger.info("  没有需要下载的药物数据")
             return []
 
-        self.logger.info("  药物需要下载的数据总数: %d", total_count)
+        self.logger.info("  药物需要下载的数据总数: {}", total_count)
         task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-        self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+        self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
         return self._run_thread_fetch(cfg, download_dir, task_ranges, "drug")
 
     def _run_medical_download(
@@ -185,9 +185,9 @@ class DownloadWorker(BaseWorker):
             self.logger.info("  没有需要下载的医疗器械数据")
             return []
 
-        self.logger.info("  医疗器械需要下载的数据总数: %d", total_count)
+        self.logger.info("  医疗器械需要下载的数据总数: {}", total_count)
         task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-        self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+        self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
         return self._run_thread_fetch(cfg, download_dir, task_ranges, "medical_device")
 
     def _run_thread_fetch(
@@ -292,7 +292,7 @@ class DownloadWorker(BaseWorker):
                             repo.update_download_status(registration_number, 1)
                         except Exception as exc:
                             logger.warning(
-                                "  线程 %d 更新 is_download 失败: %s, error=%s",
+                                "  线程 {} 更新 is_download 失败: {}, error={}",
                                 thread_id,
                                 registration_number,
                                 exc,
@@ -306,7 +306,7 @@ class DownloadWorker(BaseWorker):
                         pbar.set_postfix(成功=inserted, 失败=error)
 
         except Exception as exc:
-            logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 执行异常: {}", thread_id, exc)
             error += 1
         finally:
             if pbar:

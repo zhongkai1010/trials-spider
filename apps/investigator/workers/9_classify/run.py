@@ -45,7 +45,7 @@ class ClassifyWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  任务名称: {}", name)
         return ClassifyConfig(
             **asdict(db_cfg),
             name=name,
@@ -74,14 +74,14 @@ class ClassifyWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需处理记录数: %d", total_rows)
+            self.logger.info("  需处理记录数: {}", total_rows)
             if total_rows <= 0:
                 # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
 
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程按任务范围处理"):
             results = self._run_thread_fetch(cfg, task_ranges)
@@ -210,21 +210,19 @@ class ClassifyWorker(BaseWorker):
                         stats["error"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "  分类处理失败 id=%s: %s",
+                        logger.exception(
+                            "  分类处理失败 id={}: {}",
                             row.get("id"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.error(
-                "  分类子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "  分类子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

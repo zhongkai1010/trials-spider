@@ -25,14 +25,14 @@ def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
+        datefmt="%Y-%m-{} %H:%M:%S",
     )
     logger = logging.getLogger(__name__)
 
     url = "http://xzqh.mca.gov.cn/data/quanguo_Line.geojson"
     headers = {"accept": "application/json,*/*"}
 
-    logger.info("请求 GeoJSON: %s", url)
+    logger.info("请求 GeoJSON: {}", url)
     try:
         data = get_request(
             url,
@@ -43,11 +43,11 @@ def main() -> None:
             request_delay=1.0,
         )
     except Exception as e:
-        logger.error("请求失败: %s", e, exc_info=True)
+        logger.exception("请求失败: {}", e)
         sys.exit(1)
 
     if not isinstance(data, dict):
-        logger.error("响应不是 JSON 对象: type=%s", type(data))
+        logger.error("响应不是 JSON 对象: type={}", type(data))
         sys.exit(1)
 
     collection_type = data.get("type")
@@ -55,7 +55,7 @@ def main() -> None:
     features = data.get("features") or []
 
     collection_name = _decode_name(collection_name_raw) if collection_name_raw else ""
-    logger.info("type=%s, name=%s, features 数量=%d", collection_type, collection_name, len(features))
+    logger.info("type={}, name={}, features 数量={}", collection_type, collection_name, len(features))
 
     print("=" * 60)
     print(f"type: {collection_type}")

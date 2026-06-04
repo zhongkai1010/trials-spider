@@ -76,10 +76,10 @@ class ChangeScraperWorker(BaseWorker):
         else:
             thread_count = max(1, int(raw_tc))
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  最大处理数量: %d", max_count)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  最大处理数量: {}", max_count)
             self.logger.info(
-                "  线程数: %s",
+                "  线程数: {}",
                 thread_count if thread_count is not None else "自动",
             )
         return ChangeScraperConfig(
@@ -117,7 +117,7 @@ class ChangeScraperWorker(BaseWorker):
         # region 步骤1: 加载配置和初始化
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
-            self.logger.info("  数据库路径: %s", cfg.database_path)
+            self.logger.info("  数据库路径: {}", cfg.database_path)
         # endregion
 
         # region 步骤2: 统计 is_update=0 并确定处理条数
@@ -140,8 +140,8 @@ class ChangeScraperWorker(BaseWorker):
             else:
                 process_count = total_unupdated
 
-            self.logger.info("  is_update=0 总条数: %d", total_unupdated)
-            self.logger.info("  本次处理条数: %d", process_count)
+            self.logger.info("  is_update=0 总条数: {}", total_unupdated)
+            self.logger.info("  本次处理条数: {}", process_count)
             if process_count <= 0:
                 return self.empty_result(ok=True)
         # endregion
@@ -150,7 +150,7 @@ class ChangeScraperWorker(BaseWorker):
         with self.step(3, "划分任务范围"):
             thread_count = self._effective_thread_count(cfg)
             task_ranges = self.split_task_ranges(process_count, thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
 
         # region 步骤4: 多线程解析历史版本列表
@@ -165,12 +165,12 @@ class ChangeScraperWorker(BaseWorker):
                     trials_repo = CTRTrialRepository(session)
                     count = trials_repo.count_is_update_one_and_delete_status_not_two()
                     self.logger.info(
-                        "  is_update=1 且 delete_status!=2 的记录数: %d",
+                        "  is_update=1 且 delete_status!=2 的记录数: {}",
                         count,
                     )
                     if count == 0:
                         updated = trials_repo.reset_all_is_update_to_zero()
-                        self.logger.info("  已将全部 is_update 置 0，更新行数: %d", updated)
+                        self.logger.info("  已将全部 is_update 置 0，更新行数: {}", updated)
             except Exception as exc:
                 raise DatabaseError(
                     "重置 is_update 失败",
@@ -183,8 +183,8 @@ class ChangeScraperWorker(BaseWorker):
         with self.step(6, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = sum(int(r.get("total_processed", 0)) for r in results)
-            self.logger.info("  总处理条数: %d", total)
-            self.logger.info("  新增: %d, 跳过: %d, 失败: %d", agg["inserted"], agg["skipped"], agg["error"])
+            self.logger.info("  总处理条数: {}", total)
+            self.logger.info("  新增: {}, 跳过: {}, 失败: {}", agg["inserted"], agg["skipped"], agg["error"])
         # endregion
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
@@ -312,7 +312,7 @@ class ChangeScraperWorker(BaseWorker):
             try:
                 rows = trials_repo.get_unupdated_dicts(limit=limit, offset=offset)
             except Exception as exc:
-                logger.warning("  线程 %d 查询 ctr_trial 失败: %s", thread_id, exc)
+                logger.warning("  线程 {} 查询 ctr_trial 失败: {}", thread_id, exc)
                 return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 1}
 
             if not rows:
@@ -359,7 +359,7 @@ class ChangeScraperWorker(BaseWorker):
                                     html = page.content()
                                 except PlaywrightTimeoutError as exc:
                                     logger.warning(
-                                        "  线程 %d 登记号=%s 加载超时: %s",
+                                        "  线程 {} 登记号={} 加载超时: {}",
                                         thread_id,
                                         reg_num,
                                         exc,
@@ -369,7 +369,7 @@ class ChangeScraperWorker(BaseWorker):
                                     continue
                                 except Exception as exc:
                                     logger.warning(
-                                        "  线程 %d 登记号=%s 异常: %s",
+                                        "  线程 {} 登记号={} 异常: {}",
                                         thread_id,
                                         reg_num,
                                         exc,
@@ -415,7 +415,7 @@ class ChangeScraperWorker(BaseWorker):
                                     )
                                 except Exception as exc:
                                     logger.warning(
-                                        "  线程 %d 登记号=%s 写入失败: %s",
+                                        "  线程 {} 登记号={} 写入失败: {}",
                                         thread_id,
                                         reg_num,
                                         exc,

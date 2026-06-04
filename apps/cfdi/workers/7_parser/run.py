@@ -82,9 +82,9 @@ class ParserWorker(BaseWorker):
         save_dir = self.config.get("cfdi", "save_dir", fallback="")
         status_file = self.config.get("cfdi", "status_file", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  解析目录（download_dir）: %s", download_dir)
-            self.logger.info("  线程数: %s", tc_label)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  解析目录（download_dir）: {}", download_dir)
+            self.logger.info("  线程数: {}", tc_label)
         return ParserConfig(
             **asdict(db_cfg),
             name=name,
@@ -121,8 +121,8 @@ class ParserWorker(BaseWorker):
                     cause=exc,
                 ) from exc
             if pending_count > 0:
-                self.logger.info(
-                    "  cfdi_institution 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
+                self.logger.warning(
+                    "  cfdi_institution 中 is_update=1 且 is_deleted=0 的数量为 {}，大于 0，跳过本 worker",
                     pending_count,
                 )
                 return self.make_result(0, 0, 1, 0)
@@ -135,11 +135,11 @@ class ParserWorker(BaseWorker):
             registration_numbers = [f.stem for f in html_files]
             total_count = len(registration_numbers)
             if total_count == 0:
-                self.logger.info("  下载目录下无 HTML 文件: %s", download_dir)
+                self.logger.info("  下载目录下无 HTML 文件: {}", download_dir)
                 return self.make_result(0, 0, 1, 0)
-            self.logger.info("  待解析文件数: %d", total_count)
+            self.logger.info("  待解析文件数: {}", total_count)
             task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}，任务数: {}", cfg.thread_count, len(task_ranges))
         # endregion
 
         # region 步骤4: 多线程解析写入
@@ -151,8 +151,8 @@ class ParserWorker(BaseWorker):
         with self.step(5, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["error"]
-            self.logger.info("  解析任务: 成功=%d，失败=%d", agg["inserted"], agg["error"])
-            self.logger.info("  总处理数: %d", total)
+            self.logger.info("  解析任务: 成功={}，失败={}", agg["inserted"], agg["error"])
+            self.logger.info("  总处理数: {}", total)
             if total > 0:
                 self.logger.info("  总成功率: %.2f%%", agg["inserted"] / total * 100)
         # endregion
@@ -211,7 +211,7 @@ class ParserWorker(BaseWorker):
         """
         html_file = html_dir / f"{registration_number}.html"
         if not html_file.exists():
-            logger.warning("  文件不存在: %s", html_file)
+            logger.warning("  文件不存在: {}", html_file)
             return False, True
 
         html_content = get_file_content(str(html_file), encoding="utf-8")
@@ -276,20 +276,19 @@ class ParserWorker(BaseWorker):
                         )
                         if skipped:
                             error_count += 1
-                            logger.warning("  跳过处理: registration_number=%s", reg_no)
+                            logger.warning("  跳过处理: registration_number={}", reg_no)
                         elif success:
                             success_count += 1
-                            logger.info("  处理成功: registration_number=%s", reg_no)
+                            logger.info("  处理成功: registration_number={}", reg_no)
                         else:
                             error_count += 1
-                            logger.error("  处理失败: registration_number=%s", reg_no)
+                            logger.error("  处理失败: registration_number={}", reg_no)
                     except Exception as exc:
                         error_count += 1
-                        logger.error(
-                            "  处理异常: registration_number=%s, error=%s",
+                        logger.exception(
+                            "  处理异常: registration_number={}, error={}",
                             reg_no,
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     thread_pbar.update(1)
         finally:

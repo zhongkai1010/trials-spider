@@ -108,7 +108,7 @@ def fetch_priority_detail_responses_for_page(
     n = min(row_count, len(records))
     if n < len(records):
         logger.warning(
-            "  可双击行数 %d 小于本页 records 条数 %d, 仅拉取前 %d 条详情",
+            "  可双击行数 {} 小于本页 records 条数 {}, 仅拉取前 {} 条详情",
             row_count,
             len(records),
             n,
@@ -145,7 +145,7 @@ def fill_priority_page_input(content: Locator, value: str, *, logger: logging.Lo
     input_el = panel.locator(".layui-laypage-skip .layui-input")
     input_el.wait_for(state="attached", timeout=10000)
     input_el.fill(value)
-    logger.debug("  已填写优先审评分页页码: %s", value)
+    logger.debug("  已填写优先审评分页页码: {}", value)
 
 
 def click_priority_laypage_confirm(
@@ -174,7 +174,7 @@ def click_priority_laypage_confirm(
     logger.debug("  已点击优先审评分页确认按钮")
     response = response_info.value
     data = response.json()
-    logger.debug("  getPriorityApprovalList 完成 HTTP=%s", response.status)
+    logger.debug("  getPriorityApprovalList 完成 HTTP={}", response.status)
     return data if isinstance(data, dict) else {}
 
 
@@ -203,10 +203,10 @@ def set_priority_laypage_limits_per_page(
     limits_select.wait_for(state="attached", timeout=120000)
     with page.expect_response(GET_PRIORITY_APPROVAL_LIST_API, timeout=timeout_ms) as response_info:
         limits_select.select_option(value=per_page)
-    logger.info("  已设置优先审评每页条数 value=%s", per_page)
+    logger.info("  已设置优先审评每页条数 value={}", per_page)
     response = response_info.value
     data = response.json()
-    logger.debug("  getPriorityApprovalList（每页条数）HTTP=%s", response.status)
+    logger.debug("  getPriorityApprovalList（每页条数）HTTP={}", response.status)
     return data if isinstance(data, dict) else {}
 
 
@@ -233,12 +233,12 @@ def get_priority_pagination_meta(
 
     content_id = content_id_from_url(url)
     if not content_id:
-        logger.warning("  无法从 URL 解析 content_id: %s", url)
+        logger.warning("  无法从 URL 解析 content_id: {}", url)
         return 0, 0
-    logger.debug("  content_id=%s", content_id)
+    logger.debug("  content_id={}", content_id)
 
     timeout_ms = int(getattr(browser_config, "page_timeout", 60000) or 60000)
-    logger.info("  获取优先审评分页信息: url=%s timeout_ms=%d", url, timeout_ms)
+    logger.info("  获取优先审评分页信息: url={} timeout_ms={}", url, timeout_ms)
 
     try:
         with sync_playwright() as playwright:
@@ -259,7 +259,7 @@ def get_priority_pagination_meta(
                 )
                 pages, total, _ = _parse_list_payload(body_dict)
                 logger.info(
-                    "  getPriorityApprovalList（50 条/页）pages=%d total=%d",
+                    "  getPriorityApprovalList（50 条/页）pages={} total={}",
                     pages,
                     total,
                 )
@@ -268,5 +268,5 @@ def get_priority_pagination_meta(
                 context.close()
                 browser.close()
     except Exception as exc:
-        logger.error("  获取优先审评分页信息失败: %s", exc, exc_info=True)
+        logger.exception("  获取优先审评分页信息失败: {}", exc, )
         return 0, 0

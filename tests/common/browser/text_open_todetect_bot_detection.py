@@ -69,7 +69,7 @@ def main() -> None:
             if args.save_html:
                 html = page.content()
                 out_path.write_text(html, encoding="utf-8")
-                logger.info("已保存页面 HTML (%d 字节): %s", len(html.encode("utf-8")), out_path)
+                logger.info("已保存页面 HTML ({} 字节): {}", len(html.encode("utf-8")), out_path)
                 print(f"  已保存 HTML: {out_path}")
 
             try:

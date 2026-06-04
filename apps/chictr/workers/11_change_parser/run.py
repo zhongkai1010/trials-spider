@@ -67,10 +67,10 @@ class ChangeParserWorker(BaseWorker):
         else:
             thread_count = max(1, int(raw_tc))
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  历史版本下载目录: %s", history_download_dir)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  历史版本下载目录: {}", history_download_dir)
             self.logger.info(
-                "  线程数: %s",
+                "  线程数: {}",
                 thread_count if thread_count is not None else "自动",
             )
         return ChangeParserConfig(
@@ -112,7 +112,7 @@ class ChangeParserWorker(BaseWorker):
                     "历史版本下载目录不存在或不是目录",
                     context={"history_download_dir": str(history_download_dir)},
                 )
-            self.logger.info("  历史版本下载目录: %s", history_download_dir)
+            self.logger.info("  历史版本下载目录: {}", history_download_dir)
         # endregion
 
         # region 步骤2: 读取历史版本 html 文件
@@ -124,14 +124,14 @@ class ChangeParserWorker(BaseWorker):
 
             file_list: list[Path] = sorted(raw_files, key=lambda p: p.name)
             total_files = len(file_list)
-            self.logger.info("  文件总数: %d", total_files)
+            self.logger.info("  文件总数: {}", total_files)
         # endregion
 
         # region 步骤3: 划分任务范围
         with self.step(3, "划分任务范围"):
             thread_count = self._effective_thread_count(cfg)
             task_ranges = self.split_task_ranges(total_files, thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
 
         # region 步骤4: 多线程解析历史版本详情
@@ -142,15 +142,15 @@ class ChangeParserWorker(BaseWorker):
         # region 步骤5: 迁移文件到归档目录
         with self.step(5, "迁移文件到归档目录"):
             migrate_success, migrate_error = self._migrate_to_archive(cfg, file_list)
-            self.logger.info("  迁移成功: %d, 失败: %d", migrate_success, migrate_error)
+            self.logger.info("  迁移成功: {}, 失败: {}", migrate_success, migrate_error)
         # endregion
 
         # region 步骤6: 汇总结果
         with self.step(6, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = sum(int(r.get("total_processed", 0)) for r in results)
-            self.logger.info("  总处理数: %d", total)
-            self.logger.info("  写入: %d, 跳过: %d, 失败: %d", agg["inserted"], agg["skipped"], agg["error"])
+            self.logger.info("  总处理数: {}", total)
+            self.logger.info("  写入: {}, 跳过: {}, 失败: {}", agg["inserted"], agg["skipped"], agg["error"])
         # endregion
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
@@ -170,7 +170,7 @@ class ChangeParserWorker(BaseWorker):
             self.logger.warning("  归档目录未配置，跳过迁移")
             return 0, 0
         if not archive_dir.is_dir():
-            self.logger.warning("  归档目录不存在: %s，跳过迁移", archive_dir)
+            self.logger.warning("  归档目录不存在: {}，跳过迁移", archive_dir)
             return 0, 0
 
         # region 逐文件提取登记号并迁移
@@ -192,7 +192,7 @@ class ChangeParserWorker(BaseWorker):
                         shutil.move(str(file_path), str(target_path))
                         migrate_success += 1
                     except (OSError, shutil.Error) as exc:
-                        self.logger.warning("  迁移失败 %s: %s", file_path.name, exc)
+                        self.logger.warning("  迁移失败 {}: {}", file_path.name, exc)
                         migrate_error += 1
                     pbar.update(1)
             finally:
@@ -287,7 +287,7 @@ class ChangeParserWorker(BaseWorker):
                         content = file_path.read_text(encoding="utf-8")
                     except Exception as exc:
                         logger.warning(
-                            "  线程 %d 读取文件失败 %s: %s",
+                            "  线程 {} 读取文件失败 {}: {}",
                             thread_id,
                             file_path.name,
                             exc,
@@ -317,7 +317,7 @@ class ChangeParserWorker(BaseWorker):
                     except Exception as exc:
                         session.rollback()
                         logger.warning(
-                            "  线程 %d 写入失败 %s: %s",
+                            "  线程 {} 写入失败 {}: {}",
                             thread_id,
                             file_path.name,
                             exc,

@@ -60,10 +60,10 @@ class ParserWorker(BaseWorker):
         download_dir = self.config.get("cde", "download_dir", fallback="")
         status_file = self.config.get("cde", "status_file", fallback="status.json")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  并发线程数: %d", thread_count)
-            self.logger.info("  数据库批量提交条数: %d", db_batch_size)
-            self.logger.info("  文件批量处理条数: %d", file_batch_size)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  并发线程数: {}", thread_count)
+            self.logger.info("  数据库批量提交条数: {}", db_batch_size)
+            self.logger.info("  文件批量处理条数: {}", file_batch_size)
         return ParserConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -91,7 +91,7 @@ class ParserWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 0)
             # 关键判断：仅当 last_updated_count == 0 时才执行解析
             if last_updated_count != 0:
-                self.logger.info("  last_updated_count = %s（仅当 = 0 时执行解析），跳过本 worker", last_updated_count)
+                self.logger.info("  last_updated_count = {}（仅当 = 0 时执行解析），跳过本 worker", last_updated_count)
                 return self.make_result(0, 0, 0, 0)
             self.logger.info("  last_updated_count = 0，将解析 download_dir 下全部 HTML 文件")
 
@@ -103,9 +103,9 @@ class ParserWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 0)
             file_list_str = [str(f) for f in html_files]
             task_ranges: list[tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}，任务数: {}", cfg.thread_count, len(task_ranges))
             for i, (start, end) in enumerate(task_ranges, 1):
-                self.logger.info("    任务 %d: start_index=%d, end_index=%d", i, start, end)
+                self.logger.info("    任务 {}: start_index={}, end_index={}", i, start, end)
 
         with self.step(4, "并发执行解析任务"):
             results = self._run_thread_parse(cfg, file_list_str, task_ranges)
@@ -113,7 +113,7 @@ class ParserWorker(BaseWorker):
         with self.step(5, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["error"]
-            self.logger.info("  解析任务: 成功=%d，失败=%d", agg["inserted"], agg["error"])
+            self.logger.info("  解析任务: 成功={}，失败={}", agg["inserted"], agg["error"])
             if total > 0:
                 self.logger.info("  总成功率: %.2f%%", agg["inserted"] / total * 100)
 
@@ -192,7 +192,7 @@ class ParserWorker(BaseWorker):
                             registration_number = (parsed_data.get("registration_number") or "").strip()
                             if not registration_number:
                                 error_count += 1
-                                logger.warning("线程 %d: 文件 %s 跳过，原因: 缺少注册号", process_id, file)
+                                logger.warning("线程 {}: 文件 {} 跳过，原因: 缺少注册号", process_id, file)
                                 pbar.set_postfix(文件=file.name)
                                 pbar.update(1)
                                 continue
@@ -206,8 +206,8 @@ class ParserWorker(BaseWorker):
                             pbar.set_postfix(文件=file.name)
                         except Exception as e:
                             error_count += 1
-                            logger.error(
-                                "线程 %d: 文件 %s 解析或入库失败，错误: %s", process_id, file, e, exc_info=True
+                            logger.exception(
+                                "线程 {}: 文件 {} 解析或入库失败，错误: {}", process_id, file, e, 
                             )
                             pbar.set_postfix(文件="异常")
                         finally:

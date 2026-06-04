@@ -57,11 +57,11 @@ def migrate_cfdi_legacy_schema(engine: Engine) -> None:
             conn.execute(text(f'ALTER TABLE "{old_name}" RENAME TO "{new_name}"'))
             tables.discard(old_name)
             tables.add(new_name)
-            logger.info("  重命名表: %s -> %s", old_name, new_name)
+            logger.info("  重命名表: {} -> {}", old_name, new_name)
 
         for index_name in _CFDI_OBSOLETE_INDEXES:
             conn.execute(text(f'DROP INDEX IF EXISTS "{index_name}"'))
-            logger.info("  删除遗留索引: %s", index_name)
+            logger.info("  删除遗留索引: {}", index_name)
 
 
 def _expected_index_names(table: Table) -> set[str]:
@@ -84,7 +84,7 @@ def _execute_ddl_with_retry(engine: Engine, ddl: str, *, label: str) -> None:
             if "locked" not in str(exc).lower() or attempt >= 5:
                 raise
             delay = 0.5 * (2**attempt)
-            logger.warning("  DDL 遇锁重试 (%s)，%0.1fs 后第 %d 次: %s", label, delay, attempt + 2, ddl)
+            logger.warning("  DDL 遇锁重试 ({})，{}s 后第 {} 次: {}", label, delay, attempt + 2, ddl)
             time.sleep(delay)
 
 
@@ -112,11 +112,11 @@ def migrate_drop_obsolete_indexes(engine: Engine, tables: Sequence[Table]) -> No
             f'DROP INDEX IF EXISTS "{index_name}"',
             label=f"{index_name}@{tbl_name}",
         )
-        logger.info("  删除遗留索引: %s (表 %s)", index_name, tbl_name)
+        logger.info("  删除遗留索引: {} (表 {})", index_name, tbl_name)
         dropped_total += 1
 
     if dropped_total:
-        logger.info("  已删除 %d 个遗留索引", dropped_total)
+        logger.info("  已删除 {} 个遗留索引", dropped_total)
 
 
 _TRIALS_SPIDER_TABLE_RENAMES: dict[str, str] = {
@@ -142,7 +142,7 @@ def migrate_trials_spider_legacy_schema(engine: Engine) -> None:
                 continue
             conn.execute(text(f'DROP TABLE "{table_name}"'))
             tables.discard(table_name)
-            logger.info("  删除历史表: %s", table_name)
+            logger.info("  删除历史表: {}", table_name)
 
         for old_name, new_name in _TRIALS_SPIDER_TABLE_RENAMES.items():
             if old_name not in tables or new_name in tables:
@@ -150,7 +150,7 @@ def migrate_trials_spider_legacy_schema(engine: Engine) -> None:
             conn.execute(text(f'ALTER TABLE "{old_name}" RENAME TO "{new_name}"'))
             tables.discard(old_name)
             tables.add(new_name)
-            logger.info("  重命名表: %s -> %s", old_name, new_name)
+            logger.info("  重命名表: {} -> {}", old_name, new_name)
 
 
 def create_missing_tables(engine: Engine, tables: Sequence[Table]) -> None:
@@ -166,11 +166,11 @@ def create_missing_tables(engine: Engine, tables: Sequence[Table]) -> None:
         if inspector.has_table(table.name):
             continue
         table.create(bind=engine, checkfirst=True)
-        logger.info("  创建表: %s", table.name)
+        logger.info("  创建表: {}", table.name)
         created_total += 1
 
     if created_total:
-        logger.info("  已创建 %d 张新表", created_total)
+        logger.info("  已创建 {} 张新表", created_total)
 
 
 def migrate_missing_columns(engine: Engine, tables: Sequence[Table]) -> None:
@@ -195,7 +195,7 @@ def migrate_missing_columns(engine: Engine, tables: Sequence[Table]) -> None:
                 col.default = None
                 fragment = str(CreateColumn(col).compile(dialect=engine.dialect))
                 ddl = f'ALTER TABLE "{table.name}" ADD {fragment}'
-                logger.info("  补齐列: %s", ddl)
+                logger.info("  补齐列: {}", ddl)
                 conn.execute(text(ddl))
                 added_total += 1
 
@@ -232,10 +232,10 @@ def migrate_missing_columns(engine: Engine, tables: Sequence[Table]) -> None:
                             f'ON "{table.name}" ("{column.name}")'
                         )
                     )
-                    logger.info("  创建唯一索引: %s", idx)
+                    logger.info("  创建唯一索引: {}", idx)
 
     if added_total:
-        logger.info("  已补齐 %d 个缺失列", added_total)
+        logger.info("  已补齐 {} 个缺失列", added_total)
 
 
 def migrate_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
@@ -260,7 +260,7 @@ def migrate_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
                         ddl = ddl.replace("CREATE UNIQUE INDEX", "CREATE UNIQUE INDEX IF NOT EXISTS", 1)
                     else:
                         ddl = ddl.replace("CREATE INDEX", "CREATE INDEX IF NOT EXISTS", 1)
-                logger.info("  补齐索引: %s", ddl)
+                logger.info("  补齐索引: {}", ddl)
                 conn.execute(text(ddl))
                 existing.add(index.name)
                 added_total += 1
@@ -275,13 +275,13 @@ def migrate_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
                     f'CREATE UNIQUE INDEX IF NOT EXISTS "{idx_name}" '
                     f'ON "{table.name}" ("{column.name}")'
                 )
-                logger.info("  补齐唯一索引: %s", ddl)
+                logger.info("  补齐唯一索引: {}", ddl)
                 conn.execute(text(ddl))
                 existing.add(idx_name)
                 added_total += 1
 
     if added_total:
-        logger.info("  已补齐 %d 个缺失索引", added_total)
+        logger.info("  已补齐 {} 个缺失索引", added_total)
 
 
 def migrate_all_tables_missing_is_deleted(engine: Engine) -> None:
@@ -299,9 +299,9 @@ def migrate_all_tables_missing_is_deleted(engine: Engine) -> None:
                 continue
 
             ddl = f'ALTER TABLE "{table_name}" ADD COLUMN "is_deleted" INTEGER NOT NULL DEFAULT 0'
-            logger.info("  补齐 is_deleted: %s", ddl)
+            logger.info("  补齐 is_deleted: {}", ddl)
             conn.execute(text(ddl))
             added_total += 1
 
     if added_total:
-        logger.info("  已为 %d 张表补齐 is_deleted", added_total)
+        logger.info("  已为 {} 张表补齐 is_deleted", added_total)

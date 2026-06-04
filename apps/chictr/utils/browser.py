@@ -56,7 +56,7 @@ def fetch_chictr_total_pages(
                 if match:
                     total_pages = max(1, int(match.group(1)))
             except Exception as e:
-                logger.warning("  解析总页数失败: %s, 使用默认 1", e)
+                logger.warning("  解析总页数失败: {}, 使用默认 1", e)
         finally:
             browser.close()
 
@@ -155,7 +155,7 @@ def get_table_rows_from_page(
                 }
             )
     except Exception as e:
-        logger.warning("  当前页表格解析异常: %s", e)
+        logger.warning("  当前页表格解析异常: {}", e)
     return rows_data
 
 
@@ -194,7 +194,7 @@ def open_batch_tabs(
                 timeout=page_timeout_ms,
             )
         except PlaywrightTimeoutError as e:
-            logger.warning("  trial_id=%s 导航超时: %s", trial_id, e)
+            logger.warning("  trial_id={} 导航超时: {}", trial_id, e)
         pages_with_rows.append((row, page))
 
     if not pages_with_rows:
@@ -250,4 +250,4 @@ def save_page_and_mark(
         try:
             page.close()
         except Exception as close_err:
-            logger.debug("  关闭 tab 登记号=%s 异常: %s", registration_number, close_err)
+            logger.debug("  关闭 tab 登记号={} 异常: {}", registration_number, close_err)

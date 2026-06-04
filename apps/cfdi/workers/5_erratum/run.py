@@ -60,8 +60,8 @@ class ErratumWorker(BaseWorker):
         save_dir = self.config.get("cfdi", "save_dir", fallback="")
         status_file = self.config.get("cfdi", "status_file", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
         return ErratumConfig(
             **asdict(db_cfg),
             name=name,
@@ -97,7 +97,7 @@ class ErratumWorker(BaseWorker):
                 ) from exc
             if pending_count > 0:
                 self.logger.info(
-                    "  cfdi_institution 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
+                    "  cfdi_institution 中 is_update=1 且 is_deleted=0 的数量为 {}，大于 0，跳过本 worker",
                     pending_count,
                 )
                 return self.make_result(0, 0, 1, 0)
@@ -107,9 +107,9 @@ class ErratumWorker(BaseWorker):
         with self.step(3, "统计待处理 HTML 文件"):
             html_files = [f for f in Path(cfg.download_dir).glob("*.html") if f.is_file()]
             total_files = len(html_files)
-            self.logger.info("  文件总数: %d", total_files)
+            self.logger.info("  文件总数: {}", total_files)
             if total_files == 0:
-                self.logger.info("  目录下无 HTML 文件，跳过勘误")
+                self.logger.warning("  目录下无 HTML 文件，跳过勘误")
                 return self.make_result(0, 0, 1, 0)
         # endregion
 
@@ -117,13 +117,13 @@ class ErratumWorker(BaseWorker):
         with self.step(4, "执行勘误任务"):
             with self.tqdm_console_guard():
                 renamed, err = ErratumWorker._process_files(cfg, html_files, self.logger)
-            self.logger.info("  勘误完成，重命名=%d，失败=%d", renamed, err)
+            self.logger.info("  勘误完成，重命名={}，失败={}", renamed, err)
         # endregion
 
         # region 步骤5: 汇总结果
         with self.step(5, "汇总结果", end_division=False):
             total = renamed + err
-            self.logger.info("  重命名: %d，失败: %d，合计: %d", renamed, err, total)
+            self.logger.info("  重命名: {}，失败: {}，合计: {}", renamed, err, total)
         # endregion
 
         return self.make_result(total, renamed, 0, err)
@@ -169,12 +169,12 @@ class ErratumWorker(BaseWorker):
                     temp_path = temp_dir / f"{reg_no}.html"
                     if temp_path.exists():
                         temp_path.unlink()
-                    logger.info("  重命名文件: %s -> %s.html (备案号: %s)", f.name, reg_no, reg_no)
+                    logger.info("  重命名文件: {} -> {}.html (备案号: {})", f.name, reg_no, reg_no)
                     shutil.move(str(f), str(temp_path))
                     renamed += 1
                 except (OSError, ValueError) as exc:
                     errors += 1
-                    logger.debug("  处理失败: %s, %s", f.name, exc)
+                    logger.debug("  处理失败: {}, {}", f.name, exc)
                 finally:
                     pbar.update(1)
         finally:
@@ -188,7 +188,7 @@ class ErratumWorker(BaseWorker):
                 shutil.move(str(fp), str(dest))
             except (OSError, ValueError) as exc:
                 errors += 1
-                logger.debug("  剪切回原目录失败: %s -> %s, %s", fp, dest, exc)
+                logger.debug("  剪切回原目录失败: {} -> {}, {}", fp, dest, exc)
 
         if temp_dir.exists():
             shutil.rmtree(temp_dir)

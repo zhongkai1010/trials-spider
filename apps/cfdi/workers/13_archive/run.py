@@ -56,9 +56,9 @@ class ArchiveWorker(BaseWorker):
         download_dir = self.config.get("cfdi", "download_dir", fallback="")
         save_dir = self.config.get("cfdi", "save_dir", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
-            self.logger.info("  保存目录: %s", save_dir)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
+            self.logger.info("  保存目录: {}", save_dir)
         return ArchiveConfig(
             **asdict(db_cfg),
             name=name,
@@ -79,7 +79,7 @@ class ArchiveWorker(BaseWorker):
             unupdated_count = self._count_unupdated_not_deleted(cfg)
             if unupdated_count != 0:
                 self.logger.info(
-                    "  cfdi_institution 中 is_update=0 且 is_deleted=0 的数量为 %d，不为 0，跳过本 worker",
+                    "  cfdi_institution 中 is_update=0 且 is_deleted=0 的数量为 {}，不为 0，跳过本 worker",
                     unupdated_count,
                 )
                 return self.make_result(0, 0, 1, 0)
@@ -93,12 +93,12 @@ class ArchiveWorker(BaseWorker):
 
         with self.step(5, "重置所有记录的 is_update=0 和 is_parsed=0"):
             reset_count = self._reset_institution_flags(cfg)
-            self.logger.info("  重置记录数: %d", reset_count)
+            self.logger.info("  重置记录数: {}", reset_count)
 
         with self.step(6, "汇总结果", end_division=False):
-            self.logger.info("  复制文件数: %d", files_copied)
-            self.logger.info("  压缩文件数: %d", files_zipped)
-            self.logger.info("  重置记录数: %d", reset_count)
+            self.logger.info("  复制文件数: {}", files_copied)
+            self.logger.info("  压缩文件数: {}", files_zipped)
+            self.logger.info("  重置记录数: {}", reset_count)
 
         total = files_copied + files_zipped
         return self.make_result(total, files_copied, 0, 0)
@@ -139,7 +139,7 @@ class ArchiveWorker(BaseWorker):
         """
         files_copied = 0
         if not download_dir.is_dir():
-            self.logger.warning("  下载目录不存在或不是目录: %s", download_dir)
+            self.logger.warning("  下载目录不存在或不是目录: {}", download_dir)
             return 0
 
         file_list = [f for f in download_dir.iterdir() if f.is_file()]
@@ -160,11 +160,11 @@ class ArchiveWorker(BaseWorker):
                         shutil.copy2(str(file_path), str(all_dir / file_path.name))
                         files_copied += 1
                     except OSError as exc:
-                        self.logger.error("  复制文件失败: %s, error=%s", file_path.name, exc)
+                        self.logger.error("  复制文件失败: {}, error={}", file_path.name, exc)
                     pbar.update(1)
             finally:
                 pbar.close()
-        self.logger.info("  复制文件数: %d -> %s", files_copied, all_dir)
+        self.logger.info("  复制文件数: {} -> {}", files_copied, all_dir)
         return files_copied
 
     def _zip_download_dir(self, download_dir: Path, save_dir: Path) -> int:
@@ -179,7 +179,7 @@ class ArchiveWorker(BaseWorker):
         """
         files_zipped = 0
         if not download_dir.is_dir():
-            self.logger.warning("  下载目录不存在或不是目录: %s", download_dir)
+            self.logger.warning("  下载目录不存在或不是目录: {}", download_dir)
             return 0
 
         zip_path = save_dir / f"{datetime.now().strftime('%Y%m%d')}.zip"
@@ -202,7 +202,7 @@ class ArchiveWorker(BaseWorker):
                             pbar.update(1)
                     finally:
                         pbar.close()
-            self.logger.info("  压缩文件数: %d -> %s", files_zipped, zip_path)
+            self.logger.info("  压缩文件数: {} -> {}", files_zipped, zip_path)
 
             for file_path in download_dir.iterdir():
                 if not file_path.is_file():
@@ -210,8 +210,8 @@ class ArchiveWorker(BaseWorker):
                 try:
                     file_path.unlink()
                 except OSError as exc:
-                    self.logger.error("  清空下载目录时删除失败: %s, error=%s", file_path.name, exc)
-            self.logger.info("  已清空下载目录: %s", download_dir)
+                    self.logger.error("  清空下载目录时删除失败: {}, error={}", file_path.name, exc)
+            self.logger.info("  已清空下载目录: {}", download_dir)
         except OSError as exc:
             raise ValidationError(
                 "压缩下载目录失败",

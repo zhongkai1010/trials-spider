@@ -34,13 +34,13 @@ def load_done_compare_pairs_from_status(status_path: Path, logger: logging.Logge
         (是否成功解析, 已比对日期对集合)。文件不存在时视为无记录，返回 (True, 空集合)。
     """
     if not status_path.is_file():
-        logger.info("  状态文件不存在，视为尚无已比对记录: %s", status_path)
+        logger.info("  状态文件不存在，视为尚无已比对记录: {}", status_path)
         return True, set()
 
     try:
         raw_set = read_status_pairs(status_path, "compare", logger, "已比对日期对")
     except (OSError, AttributeError, TypeError) as e:
-        logger.error("  读取状态文件 compare 失败: %s", e)
+        logger.error("  读取状态文件 compare 失败: {}", e)
         return False, set()
 
     done: set[tuple[str, str]] = set()
@@ -48,11 +48,11 @@ def load_done_compare_pairs_from_status(status_path: Path, logger: logging.Logge
         sa = str(a).strip()
         sb = str(b).strip()
         if not COMPARE_ZIP_DATE_STEM_PATTERN.match(sa) or not COMPARE_ZIP_DATE_STEM_PATTERN.match(sb):
-            logger.warning("  忽略无效日期对: (%s, %s)", sa, sb)
+            logger.warning("  忽略无效日期对: ({}, {})", sa, sb)
             continue
         done.add((sa, sb))
 
-    logger.info("  已载入已比对日期对 %d 条", len(done))
+    logger.info("  已载入已比对日期对 {} 条", len(done))
     return True, done
 
 
@@ -67,7 +67,7 @@ def list_date_zip_stems_descending(save_dir: Path, logger: logging.Logger) -> li
         日期字符串列表（降序）。目录无效时返回空列表。
     """
     if not save_dir.is_dir():
-        logger.error("  save_dir 不是有效目录: %s", save_dir)
+        logger.error("  save_dir 不是有效目录: {}", save_dir)
         return []
 
     stems: list[str] = []
@@ -76,7 +76,7 @@ def list_date_zip_stems_descending(save_dir: Path, logger: logging.Logger) -> li
             continue
         stem = path.stem
         if not COMPARE_ZIP_DATE_STEM_PATTERN.match(stem):
-            logger.warning("  跳过非 8 位日期命名的 zip: %s", path.name)
+            logger.warning("  跳过非 8 位日期命名的 zip: {}", path.name)
             continue
         stems.append(stem)
 
@@ -116,19 +116,19 @@ def extract_zip_archive_to_dir(zip_path: Path, dest_dir: Path, logger: logging.L
         成功返回 True，失败返回 False。
     """
     if not zip_path.is_file():
-        logger.error("  zip 文件不存在: %s", zip_path)
+        logger.error("  zip 文件不存在: {}", zip_path)
         return False
     dest_dir.mkdir(parents=True, exist_ok=True)
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
             zf.extractall(dest_dir)
     except zipfile.BadZipFile as e:
-        logger.error("  zip 损坏或无法读取: %s, %s", zip_path, e)
+        logger.error("  zip 损坏或无法读取: {}, {}", zip_path, e)
         return False
     except OSError as e:
-        logger.error("  解压失败: %s, %s", zip_path, e)
+        logger.error("  解压失败: {}, {}", zip_path, e)
         return False
-    logger.info("  已解压: %s -> %s", zip_path.name, dest_dir)
+    logger.info("  已解压: {} -> {}", zip_path.name, dest_dir)
     return True
 
 
@@ -143,7 +143,7 @@ def remove_compare_extract_directories(main_dir: Path, compare_dir: Path, logger
     for path, label in ((main_dir, "主目录"), (compare_dir, "对比目录")):
         if path.is_dir():
             shutil.rmtree(path, ignore_errors=True)
-            logger.info("  已删除%s: %s", label, path)
+            logger.info("  已删除{}: {}", label, path)
 
 
 def list_compare_main_html_files(main_dir: Path) -> list[Path]:
@@ -466,26 +466,26 @@ def compare_single_file_to_row(
     compare_file_path = compare_dir / f"{compare_stem}.html"
 
     try:
-        logger.info("  比较文件: %s", reg_no)
-        logger.info("    源文件路径: %s", source_file_path)
-        logger.info("    比较文件路径: %s", compare_file_path)
+        logger.info("  比较文件: {}", reg_no)
+        logger.info("    源文件路径: {}", source_file_path)
+        logger.info("    比较文件路径: {}", compare_file_path)
 
         old_data = parse_dir_html(source_dir, reg_no, source_stem)
         new_data = parse_dir_html(compare_dir, reg_no, compare_stem)
         if old_data is None or new_data is None:
-            logger.warning("    解析失败: %s", reg_no)
+            logger.warning("    解析失败: {}", reg_no)
             return False, None, "解析失败"
 
         ok_reg, reg_msg = _page_registration_numbers_align_with_expected(reg_no, old_data, new_data)
         if not ok_reg:
-            logger.warning("    登记号校验未通过，跳过比对: %s — %s", reg_no, reg_msg)
+            logger.warning("    登记号校验未通过，跳过比对: {} — {}", reg_no, reg_msg)
             return True, None, ""
 
         if not has_diff(old_data, new_data):
-            logger.debug("    无差异: %s", reg_no)
+            logger.debug("    无差异: {}", reg_no)
             return True, None, ""
 
-        logger.info("    发现差异: %s", reg_no)
+        logger.info("    发现差异: {}", reg_no)
 
         diff_fields = []
         for k in COMPARE_FIELDS:
@@ -496,7 +496,7 @@ def compare_single_file_to_row(
             if old_norm != new_norm:
                 diff_fields.append(f"{k}: {repr(old_val)} -> {repr(new_val)}")
         if diff_fields:
-            logger.debug("    差异字段: %s", "; ".join(diff_fields))
+            logger.debug("    差异字段: {}", "; ".join(diff_fields))
 
         row = build_change_log_row(
             reg_no,
@@ -512,7 +512,7 @@ def compare_single_file_to_row(
 
         return True, row, ""
     except (OSError, ValueError) as e:
-        logger.error("    比较异常: %s, 错误: %s", reg_no, str(e))
+        logger.error("    比较异常: {}, 错误: {}", reg_no, str(e))
         return False, None, str(e)
 
 
@@ -538,7 +538,7 @@ def match_main_paths_batch(
         reg_no = stem_to_reg_no(main_stem)
         older_path = compare_by_reg.get(reg_no)
         if older_path is None:
-            logger.warning("  对比目录无注册号文件: %s", reg_no)
+            logger.warning("  对比目录无注册号文件: {}", reg_no)
             unmatched += 1
             continue
         matched.append((reg_no, older_path.stem, main_stem))
@@ -623,8 +623,8 @@ def compare_single_file(
         init_db(database_config)
         with get_session_local()() as session:
             CDETrialChangeLogRepository(session).upsert_by_row(row)
-        logger.info("    已写入变更日志: %s", reg_no)
+        logger.info("    已写入变更日志: {}", reg_no)
         return True, True, ""
     except Exception as e:
-        logger.error("    写入变更日志异常: %s, 错误: %s", reg_no, str(e))
+        logger.error("    写入变更日志异常: {}, 错误: {}", reg_no, str(e))
         return False, False, str(e)

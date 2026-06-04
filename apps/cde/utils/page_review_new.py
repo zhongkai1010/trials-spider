@@ -73,7 +73,7 @@ def open_url_and_wait_new_task_list(
     response = first_response_info.value
     # 预热解析，失败也不影响后续点击查询
     _parse_new_task_list_records_from_response(response)
-    logger.info("  首次 getNewTaskList HTTP 状态: %s", response.status)
+    logger.info("  首次 getNewTaskList HTTP 状态: {}", response.status)
 
 
 def get_public_type_options(content: Locator) -> list[dict[str, str]]:
@@ -125,7 +125,7 @@ def set_public_type_option(content: Locator, option: dict[str, str], logger: log
     option_el = public_type_form.locator("dl.layui-anim dd").get_by_text(option["text"], exact=True)
     option_el.wait_for(state="visible", timeout=5000)
     option_el.click(force=True)
-    logger.debug("  已设置公示类型: value=%r text=%r", option.get("value"), option.get("text"))
+    logger.debug("  已设置公示类型: value={} text={}", option.get("value"), option.get("text"))
 
 
 def get_review_task_type_container(content: Locator, public_type_option: dict[str, str]) -> tuple[Locator, str]:
@@ -193,7 +193,7 @@ def set_review_task_type_option(
     option_el = task_type_form.locator("dl.layui-anim dd").get_by_text(option["text"], exact=True)
     option_el.wait_for(state="visible", timeout=5000)
     option_el.click(force=True)
-    logger.debug("  已设置审评任务分类: value=%r text=%r", option.get("value"), option.get("text"))
+    logger.debug("  已设置审评任务分类: value={} text={}", option.get("value"), option.get("text"))
 
 
 def get_drugtype_new_report_options(content: Locator) -> list[dict[str, str]]:
@@ -231,7 +231,7 @@ def set_drugtype_new_report_option(content: Locator, drug_option: dict[str, str]
     option_el = drug_form.locator("dl.layui-anim dd").get_by_text(drug_option["text"], exact=True)
     option_el.wait_for(state="visible", timeout=5000)
     option_el.click(force=True)
-    logger.debug("  已设置药品类型: value=%r text=%r", drug_option.get("value"), drug_option.get("text"))
+    logger.debug("  已设置药品类型: value={} text={}", drug_option.get("value"), drug_option.get("text"))
 
 
 def get_andatag_new_report_options(content: Locator) -> list[dict[str, str]]:
@@ -269,7 +269,7 @@ def set_andatag_new_report_option(content: Locator, andatag_option: dict[str, st
     option_el = andatag_form.locator("dl.layui-anim dd").get_by_text(andatag_option["text"], exact=True)
     option_el.wait_for(state="visible", timeout=5000)
     option_el.click(force=True)
-    logger.debug("  已设置 ANDA 细分: value=%r text=%r", andatag_option.get("value"), andatag_option.get("text"))
+    logger.debug("  已设置 ANDA 细分: value={} text={}", andatag_option.get("value"), andatag_option.get("text"))
 
 
 def click_new_report_search_button(
@@ -304,7 +304,7 @@ def click_new_report_search_button(
     # 即本次请求的列表行
     records = _parse_new_task_list_records_from_response(response)
     logger.info(
-        "  新报查询 [%s] → HTTP=%s records=%d",
+        "  新报查询 [{}] → HTTP={} records={}",
         combo_summary.strip() or "（条件未命名）",
         response.status,
         len(records),
@@ -443,7 +443,7 @@ def scrape_review_new_list_batches(
 
             # 公示类型选项
             options = get_public_type_options(content)
-            logger.info("  公示类型选项数: %d", len(options))
+            logger.info("  公示类型选项数: {}", len(options))
 
             # 最外层：splxtype 每一种公示类型
             for option in options:

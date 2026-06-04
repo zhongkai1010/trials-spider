@@ -78,8 +78,8 @@ class ChemicalDrugWorker(BaseWorker):
         max_pages = self.config.getint(sec, "max_pages", fallback=-1)
         save_dir = self.config.get(sec, "save_dir", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  目标网址: %s", target_url or "(未配置)")
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  目标网址: {}", target_url or "(未配置)")
         return ChemicalDrugConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -104,7 +104,7 @@ class ChemicalDrugWorker(BaseWorker):
             total_pages = get_drug_list_total_pages(cfg, target_url, logger=self.logger)
             max_pages = cfg.max_pages
             pages_to_process = total_pages if max_pages == -1 else min(max_pages, total_pages)
-            self.logger.info("  总页数: %d, 实际处理页数: %d", total_pages, pages_to_process)
+            self.logger.info("  总页数: {}, 实际处理页数: {}", total_pages, pages_to_process)
             if pages_to_process <= 0:
                 self.logger.info("  没有需要处理的列表页")
                 return self.empty_result(ok=True)
@@ -112,16 +112,16 @@ class ChemicalDrugWorker(BaseWorker):
         with self.step(3, "划分列表任务范围"):
             list_ranges = self.split_task_ranges(pages_to_process, cfg.thread_count, start_index=1)
             thread_count = len(list_ranges)
-            self.logger.info("  线程数: %d, 任务数: %d", thread_count, len(list_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(list_ranges))
             for i, (s, e) in enumerate(list_ranges, 1):
-                self.logger.info("    列表任务 %d: 页码 [%d, %d]", i, s, e)
+                self.logger.info("    列表任务 {}: 页码 [{}, {}]", i, s, e)
 
         with self.step(4, "多线程列表分页抓取"):
             list_results = self._run_list_fetch(cfg, target_url, list_ranges)
 
         with self.step(5, "获取待抓详情条数"):
             pending_detail = self._count_pending_details(cfg)
-            self.logger.info("  待抓详情条数: %d", pending_detail)
+            self.logger.info("  待抓详情条数: {}", pending_detail)
 
         with self.step(6, "划分详情任务范围"):
             detail_results: list[dict[str, int]] = []
@@ -130,9 +130,9 @@ class ChemicalDrugWorker(BaseWorker):
                 self.logger.info("  无待抓详情，跳过步骤7")
             else:
                 detail_ranges = self.split_task_ranges(pending_detail, thread_count, start_index=0)
-                self.logger.info("  详情任务数: %d", len(detail_ranges))
+                self.logger.info("  详情任务数: {}", len(detail_ranges))
                 for i, (s, e) in enumerate(detail_ranges, 1):
-                    self.logger.info("    详情任务 %d: 下标 [%d, %d]", i, s, e)
+                    self.logger.info("    详情任务 {}: 下标 [{}, {}]", i, s, e)
 
         with self.step(7, "多线程详情 HTML 下载"):
             if pending_detail > 0:
@@ -150,10 +150,10 @@ class ChemicalDrugWorker(BaseWorker):
                 html_dir = Path(save_dir_s)
                 if not html_dir.is_dir():
                     html_total = 0
-                    self.logger.warning("  save_dir 不可用（非目录或不存在）: %s", html_dir)
+                    self.logger.warning("  save_dir 不可用（非目录或不存在）: {}", html_dir)
                 else:
                     html_total = len(list(html_dir.glob("*.html")))
-            self.logger.info("  HTML 文件总数: %d (save_dir=%s)", html_total, save_dir_s or "(未配置)")
+            self.logger.info("  HTML 文件总数: {} (save_dir={})", html_total, save_dir_s or "(未配置)")
 
         with self.step(9, "解析 HTML 写入数据库"):
             import_result: dict[str, int] = {"inserted": 0, "skipped": 0, "error": 0}
@@ -172,11 +172,11 @@ class ChemicalDrugWorker(BaseWorker):
             ii = int(import_result.get("inserted", 0))
             isk = int(import_result.get("skipped", 0))
             ie = int(import_result.get("error", 0))
-            self.logger.info("  列表 — 新增: %d, 跳过: %d, 失败标记: %d", li, ls, le)
-            self.logger.info("  详情 HTML 保存 — 成功文件数: %d, 跳过: %d, 失败标记: %d", d_saved, dsk, de)
-            self.logger.info("  详情入库 — 更新行: %d, 跳过: %d, 失败: %d", ii, isk, ie)
+            self.logger.info("  列表 — 新增: {}, 跳过: {}, 失败标记: {}", li, ls, le)
+            self.logger.info("  详情 HTML 保存 — 成功文件数: {}, 跳过: {}, 失败标记: {}", d_saved, dsk, de)
+            self.logger.info("  详情入库 — 更新行: {}, 跳过: {}, 失败: {}", ii, isk, ie)
             self.logger.info(
-                "  合计 — 列表新增+详情入库更新: %d, 跳过: %d, 失败: %d",
+                "  合计 — 列表新增+详情入库更新: {}, 跳过: {}, 失败: {}",
                 li + ii,
                 ls + isk + dsk,
                 le + de + ie,
@@ -263,7 +263,7 @@ class ChemicalDrugWorker(BaseWorker):
         save_dir_s = (cfg.save_dir or "").strip()
         root = Path(save_dir_s)
         if not root.is_dir():
-            self.logger.error("  save_dir 不是目录或不存在: %s", root)
+            self.logger.error("  save_dir 不是目录或不存在: {}", root)
             return {"inserted": 0, "skipped": 0, "error": 1}
 
         paths = sorted(root.glob("*.html"))
@@ -288,13 +288,13 @@ class ChemicalDrugWorker(BaseWorker):
                         inserted += u
                         skipped += s
                     except Exception as exc:
-                        self.logger.error("  详情入库失败 %s: %s", path.name, exc, exc_info=True)
+                        self.logger.exception("  详情入库失败 {}: {}", path.name, exc)
                         err += 1
         except Exception as exc:
             raise DatabaseError("解析详情入库失败", context={"save_dir": save_dir_s}, cause=exc) from exc
 
         self.logger.info(
-            "  详情 HTML 入库完成: 文件数=%d, 更新=%d, 跳过=%d, 失败=%d", len(paths), inserted, skipped, err
+            "  详情 HTML 入库完成: 文件数={}, 更新={}, 跳过={}, 失败={}", len(paths), inserted, skipped, err
         )
         return {"inserted": inserted, "skipped": skipped, "error": err}
 
@@ -364,7 +364,7 @@ class ChemicalDrugWorker(BaseWorker):
 
                         if skipped >= LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD:
                             logger.info(
-                                "  线程 %d 列表: 累计跳过 %d 条（阈值 %d），提前结束降序抓取（当前页 %d）",
+                                "  线程 {} 列表: 累计跳过 {} 条（阈值 {}），提前结束降序抓取（当前页 {}）",
                                 thread_id,
                                 skipped,
                                 LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD,
@@ -374,24 +374,23 @@ class ChemicalDrugWorker(BaseWorker):
                         current_page -= 1
 
                     except Exception as exc:
-                        logger.error(
-                            "  线程 %d 列表第 %d 页异常: %s (重启 %d/%d)",
+                        logger.exception(
+                            "  线程 {} 列表第 {} 页异常: {} (重启 {}/{})",
                             thread_id,
                             current_page,
                             exc,
                             restart_count + 1,
-                            max_restarts,
-                            exc_info=True,
+                            max_restarts
                         )
                         close_browser(browser, context)
                         browser, context, page = None, None, None
                         restart_count += 1
                         if restart_count > max_restarts:
-                            logger.error("  线程 %d 重启次数已达上限，放弃", thread_id)
+                            logger.error("  线程 {} 重启次数已达上限，放弃", thread_id)
                             err = 1
                             break
         except Exception as exc:
-            logger.error("  线程 %d 列表任务异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 列表任务异常: {}", thread_id, exc)
             err = 1
         finally:
             close_browser(browser, context)
@@ -460,7 +459,7 @@ class ChemicalDrugWorker(BaseWorker):
         try:
             save_root.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            logger.error("  线程 %d: 无法创建 save_dir %s: %s", thread_id, save_root, exc)
+            logger.error("  线程 {}: 无法创建 save_dir {}: {}", thread_id, save_root, exc)
             return {"inserted": 0, "skipped": 0, "error": 1}
 
         try:
@@ -469,7 +468,7 @@ class ChemicalDrugWorker(BaseWorker):
                 repo = CDEChemicalDrugRepository(session)
                 id_codes = repo.fetch_pending_id_codes(offset=start_rank, limit=limit)
         except Exception as exc:
-            logger.error("  线程 %d: 读取待抓详情列表失败: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {}: 读取待抓详情列表失败: {}", thread_id, exc)
             return {"inserted": 0, "skipped": 0, "error": 1}
 
         if not id_codes:
@@ -498,7 +497,7 @@ class ChemicalDrugWorker(BaseWorker):
                         assert context is not None
 
                         logger.info(
-                            "  线程 %d 详情批: %d 条 (首 id_code=%s)",
+                            "  线程 {} 详情批: {} 条 (首 id_code={})",
                             thread_id,
                             len(chunk),
                             (chunk[0][:20] + "…") if chunk and len(chunk[0]) > 20 else (chunk[0] if chunk else ""),
@@ -521,7 +520,7 @@ class ChemicalDrugWorker(BaseWorker):
                                     saved += u
                                     skipped += s
                                 except OSError as oe:
-                                    logger.error("  线程 %d 写入 %s 失败: %s", thread_id, idc, oe, exc_info=True)
+                                    logger.exception("  线程 {} 写入 {} 失败: {}", thread_id, idc, oe)
                                     err += 1
                         finally:
                             close_pages_safely(pages_batch)
@@ -529,26 +528,25 @@ class ChemicalDrugWorker(BaseWorker):
                         batch_start += len(chunk)
 
                     except Exception as exc:
-                        logger.error(
-                            "  线程 %d 详情批异常 (offset=%d, 条数=%d): %s (重启 %d/%d)",
+                        logger.exception(
+                            "  线程 {} 详情批异常 (offset={}, 条数={}): {} (重启 {}/{})",
                             thread_id,
                             batch_start,
                             len(chunk),
                             exc,
                             restart_count + 1,
-                            max_restarts,
-                            exc_info=True,
+                            max_restarts
                         )
                         close_browser(browser, context)
                         browser, context = None, None
                         reuse_list_page = None
                         restart_count += 1
                         if restart_count > max_restarts:
-                            logger.error("  线程 %d 详情重启次数已达上限，放弃", thread_id)
+                            logger.error("  线程 {} 详情重启次数已达上限，放弃", thread_id)
                             err = 1
                             break
         except Exception as exc:
-            logger.error("  线程 %d 详情任务异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 详情任务异常: {}", thread_id, exc)
             err = 1
         finally:
             close_browser(browser, context)

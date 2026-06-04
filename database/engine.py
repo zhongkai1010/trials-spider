@@ -94,7 +94,7 @@ def init_db(
     _SQLITE_USE_WAL_MODE = db_cfg.use_wal_mode
     _SQLITE_BUSY_TIMEOUT_MS = max(0, db_cfg.busy_timeout_ms)
     logger.info(
-        "SQLite PRAGMA: WAL=%s, busy_timeout=%dms",
+        "SQLite PRAGMA: WAL={}, busy_timeout={}ms",
         _SQLITE_USE_WAL_MODE,
         _SQLITE_BUSY_TIMEOUT_MS,
     )
@@ -112,9 +112,9 @@ def init_db(
             from database.setup.registry import resolve_modules_for_db_path
 
             _BOUND_MODULES = resolve_modules_for_db_path(db_path)
-            logger.debug("数据库 %s 绑定模型模块: %s", Path(db_path).name, _BOUND_MODULES)
+            logger.debug("数据库 {} 绑定模型模块: {}", Path(db_path).name, _BOUND_MODULES)
         except ValueError as exc:
-            logger.warning("%s", exc)
+            logger.warning("{}", exc)
 
     echo = _ECHO_SQL if echo is None else echo
 
@@ -126,7 +126,7 @@ def init_db(
     engine = _create_sqlite_engine(sync_url, echo=echo)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-    logger.info("SQLAlchemy 引擎已初始化: %s", sync_url)
+    logger.info("SQLAlchemy 引擎已初始化: {}", sync_url)
 
 
 def _get_scoped_engine(db_path: str) -> Engine:

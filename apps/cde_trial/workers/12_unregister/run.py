@@ -45,8 +45,8 @@ class UnregisterWorker(BaseWorker):
         target_url = get_target_url(self.config, sec)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  并发线程数: %d", thread_count)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  并发线程数: {}", thread_count)
         return UnregisterConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -80,15 +80,15 @@ class UnregisterWorker(BaseWorker):
                         self.logger.info("  无待确认记录（delete_status=0），跳过")
                         return self.make_result(0, 0, 0, 0)
                     reg_numbers = repo.list_registration_numbers_delete_status_zero()
-                self.logger.info("  delete_status=0 总数: %d", total_unconfirmed)
+                self.logger.info("  delete_status=0 总数: {}", total_unconfirmed)
             except Exception as e:
-                self.logger.error("  获取数据失败: %s", e, exc_info=True)
+                self.logger.exception("  获取数据失败: {}", e)
                 return self.make_result(0, 0, 0, 1)
 
         with self.step(3, "根据总数和 thread_count 计算任务范围"):
             thread_count = cfg.thread_count
             task_ranges: list[tuple[int, int]] = self.split_task_ranges(len(reg_numbers), thread_count, start_index=0)
-            self.logger.info("  待处理数量: %d，线程数: %d", len(reg_numbers), len(task_ranges))
+            self.logger.info("  待处理数量: {}，线程数: {}", len(reg_numbers), len(task_ranges))
 
         with self.step(4, "async_playwright 并发执行 task"):
             target_url = cfg.target_url or ""
@@ -117,21 +117,20 @@ class UnregisterWorker(BaseWorker):
                     for (start, end), res in zip(task_ranges, results):
                         if isinstance(res, BaseException):
                             error_count += 1
-                            self.logger.warning(
-                                "  区间 [%d,%d] 执行异常: %s",
+                            self.logger.exception(
+                                "  区间 [{},{}] 执行异常: {}",
                                 start,
                                 end,
-                                res,
-                                exc_info=True,
+                                res
                             )
                             continue
                         updated_total += int(res or 0)
-            self.logger.info("  delete_status 更新完成: %d 条", updated_total)
+            self.logger.info("  delete_status 更新完成: {} 条", updated_total)
 
         with self.step(5, "结果汇总", end_division=False):
-            self.logger.info("  待确认总数: %d", total_unconfirmed)
-            self.logger.info("  已更新 delete_status: %d", updated_total)
-            self.logger.info("  区间执行异常数: %d", error_count)
+            self.logger.info("  待确认总数: {}", total_unconfirmed)
+            self.logger.info("  已更新 delete_status: {}", updated_total)
+            self.logger.info("  区间执行异常数: {}", error_count)
 
         return self.make_result(total_unconfirmed, updated_total, 0, error_count)
 
@@ -161,7 +160,7 @@ class UnregisterWorker(BaseWorker):
                 return 1
             return 2
         except Exception as e:
-            logger.error("  判断页面状态异常 [%s]: %s", reg_no, e, exc_info=True)
+            logger.exception("  判断页面状态异常 [{}]: {}", reg_no, e)
             return None
 
     @staticmethod
@@ -180,7 +179,7 @@ class UnregisterWorker(BaseWorker):
             status = await UnregisterWorker._judge_delete_status_from_page(page, reg_no, logger)
             return reg_no, status
         except Exception as e:
-            logger.error("  打开页面异常 [%s] %s: %s", reg_no, url, e, exc_info=True)
+            logger.exception("  打开页面异常 [{}] {}: {}", reg_no, url, e)
             return reg_no, None
         finally:
             if page is not None:
@@ -262,7 +261,7 @@ class UnregisterWorker(BaseWorker):
             for reg_no in slice_reg:
                 url = UnregisterWorker._build_detail_url(target_url, reg_no)
                 if not url:
-                    logger.warning("  target_url 为空，跳过: %s", reg_no)
+                    logger.warning("  target_url 为空，跳过: {}", reg_no)
                     pbar.update(1)
                     continue
                 reg_no, status = await UnregisterWorker._open_and_judge(
@@ -273,7 +272,7 @@ class UnregisterWorker(BaseWorker):
                     logger=logger,
                 )
                 label = status_label.get(status, "无法判断，跳过") if status is not None else "无法判断，跳过"
-                logger.info("  %s | %s | %s", reg_no, url, label)
+                logger.info("  {} | {} | {}", reg_no, url, label)
                 if status is not None:
                     await UnregisterWorker._update_delete_status_async(reg_no, status, db_write_lock)
                     updated_count += 1

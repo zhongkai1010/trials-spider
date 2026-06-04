@@ -42,7 +42,7 @@ class GroupMergeWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="drug.group_merge.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  任务名称: {}", name)
         return GroupMergeConfig(
             **asdict(db_cfg),
             name=name,
@@ -66,7 +66,7 @@ class GroupMergeWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  候选记录总数: %d", len(rows))
+            self.logger.info("  候选记录总数: {}", len(rows))
 
         if not rows:
             return self.empty_result(ok=True)
@@ -86,7 +86,7 @@ class GroupMergeWorker(BaseWorker):
                 if name:
                     groups[cn]["aliases_json"] = merge_aliases_cn_json(groups[cn]["aliases_json"], name)
 
-            self.logger.info("  clean_name 分组数: %d", len(groups))
+            self.logger.info("  clean_name 分组数: {}", len(groups))
 
         with self.step(4, "写入 trials_standard_drug"):
             inserted = 0
@@ -115,11 +115,10 @@ class GroupMergeWorker(BaseWorker):
                                 skipped += 1
                         except Exception as exc:
                             error += 1
-                            self.logger.error(
-                                "写入标准药品失败: clean_name=%s, error=%s",
+                            self.logger.exception(
+                                "写入标准药品失败: clean_name={}, error={}",
                                 clean_name,
-                                exc,
-                                exc_info=True,
+                                exc
                             )
                         pbar.update(1)
             finally:

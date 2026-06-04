@@ -77,8 +77,8 @@ class CdeTrialDrugWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         cde_trial_db_path = self.config.get(sec, "cde_trial_db_path", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  CDE临床试验数据库路径: %s", cde_trial_db_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  CDE临床试验数据库路径: {}", cde_trial_db_path)
         return CdeTrialDrugConfig(
             **asdict(db_cfg),
             name=name,
@@ -119,13 +119,13 @@ class CdeTrialDrugWorker(BaseWorker):
                     context={"cde_trial_db_path": cde_trial_db_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  记录总数: %d", total_rows)
+            self.logger.info("  记录总数: {}", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
         with self.step(3, "按序号区间划分任务"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程读取 cde_trial_drug 并写入 trials_drug_name"):
             results = self._run_thread_collect(cfg, task_ranges, cde_trial_db_path)
@@ -134,7 +134,7 @@ class CdeTrialDrugWorker(BaseWorker):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["skipped"] + agg["error"]
             self.logger.info(
-                "  总计: total=%d inserted=%d skipped=%d error=%d",
+                "  总计: total={} inserted={} skipped={} error={}",
                 total,
                 agg["inserted"],
                 agg["skipped"],
@@ -263,19 +263,18 @@ class CdeTrialDrugWorker(BaseWorker):
                 with _lock:
                     pbar.close()
             logger.info(
-                "  线程%s: inserted=%d skipped=%d",
+                "  线程{}: inserted={} skipped={}",
                 thread_id,
                 stats["inserted"],
                 stats["skipped"],
             )
         except Exception as exc:
-            logger.error(
-                "CDE_TRIAL_DRUG 线程%s 处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "CDE_TRIAL_DRUG 线程{} 处理失败: start={} end={}, error={}",
                 thread_id,
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         return stats

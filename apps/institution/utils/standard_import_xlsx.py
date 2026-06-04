@@ -40,7 +40,7 @@ def _read_standard_institutions_by_province_xlsx(
         id/name/clean_name/aliases_multiline/country/province/city/district/address
     """
     if logger:
-        logger.info("  读取标准机构 xlsx: %s", xlsx_path)
+        logger.info("  读取标准机构 xlsx: {}", xlsx_path)
 
     wb = load_workbook(filename=str(xlsx_path), read_only=True, data_only=True)
     try:
@@ -78,7 +78,7 @@ def _read_standard_institutions_by_province_xlsx(
                 )
 
         if logger:
-            logger.info("  xlsx 读取完成: total=%d", len(items))
+            logger.info("  xlsx 读取完成: total={}", len(items))
         return items
     finally:
         wb.close()
@@ -110,15 +110,15 @@ def parse_standard_rows_from_xlsx(
         items = _read_standard_institutions_by_province_xlsx(xlsx_path, logger=logger)
     except FileNotFoundError:
         if logger:
-            logger.warning("  标准机构 xlsx 不存在，按空数据继续: %s", xlsx_path)
+            logger.warning("  标准机构 xlsx 不存在，按空数据继续: {}", xlsx_path)
         return [], 0
     except (zipfile.BadZipFile, KeyError) as e:
         if logger:
-            logger.warning("  标准机构 xlsx 非法或已损坏（将按空数据继续）: %s", e)
+            logger.warning("  标准机构 xlsx 非法或已损坏（将按空数据继续）: {}", e)
         return [], 0
     except Exception as e:  # noqa: BLE001
         if logger:
-            logger.error("  读取标准机构 xlsx 失败: %s", e, exc_info=True)
+            logger.exception("  读取标准机构 xlsx 失败: {}", e, )
         return [], 1
     # endregion
 
@@ -163,7 +163,7 @@ def parse_standard_rows_from_xlsx(
 
     rows = list(by_key.values())
     if logger:
-        logger.info("  xlsx 扩展条目数: %d（去重后）", len(rows))
+        logger.info("  xlsx 扩展条目数: {}（去重后）", len(rows))
         logger.info("-" * 60)
     return rows, 0
     # endregion

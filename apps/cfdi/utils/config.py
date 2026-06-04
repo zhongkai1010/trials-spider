@@ -40,10 +40,10 @@ def load_cfdi_config(
     save_dir = config.get("cfdi", "save_dir", fallback="")
     status_file = config.get("cfdi", "status_file", fallback="")
     if logger:
-        logger.info("  最大下载数: %d", max_download_count)
-        logger.info("  下载目录: %s", download_dir)
-        logger.info("  保存目录: %s", save_dir)
-        logger.info("  状态文件: %s", status_file)
+        logger.info("  最大下载数: {}", max_download_count)
+        logger.info("  下载目录: {}", download_dir)
+        logger.info("  保存目录: {}", save_dir)
+        logger.info("  状态文件: {}", status_file)
     return CFDIConfig(
         max_download_count=max_download_count,
         download_dir=download_dir,
@@ -68,12 +68,12 @@ def load_api_config(
     referer = config.get("api", "referer", fallback="https://beian.cfdi.org.cn/")
     request_delay = config.getfloat("api", "request_delay", fallback=1.0)
     if logger:
-        logger.info("  基础URL: %s", base_url)
-        logger.info("  重试次数: %d", retry_count)
+        logger.info("  基础URL: {}", base_url)
+        logger.info("  重试次数: {}", retry_count)
         logger.info("  超时时间: %.1f 秒", timeout)
         logger.info("  请求间隔: %.1f 秒", request_delay)
-        logger.info("  User-Agent: %s", user_agent)
-        logger.info("  Referer: %s", referer)
+        logger.info("  User-Agent: {}", user_agent)
+        logger.info("  Referer: {}", referer)
     return APIConfig(
         base_url=base_url,
         retry_count=retry_count,
@@ -113,11 +113,11 @@ def load_scraper_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", scraper_config.name)
-        logger.info("  启用状态: %s", scraper_config.enabled)
-        logger.info("  药物起始页: %d，每页数量: %d", drug_start_page, drug_page_size)
+        logger.info("  任务名称: {}", scraper_config.name)
+        logger.info("  启用状态: {}", scraper_config.enabled)
+        logger.info("  药物起始页: {}，每页数量: {}", drug_start_page, drug_page_size)
         logger.info(
-            "  医疗器械起始页: %d，每页数量: %d",
+            "  医疗器械起始页: {}，每页数量: {}",
             medical_start_page,
             medical_page_size,
         )
@@ -148,9 +148,9 @@ def load_unregister_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", unregister_config.name)
-        logger.info("  每页数量: %d", page_size)
-        logger.info("  启用状态: %s", unregister_config.enabled)
+        logger.info("  任务名称: {}", unregister_config.name)
+        logger.info("  每页数量: {}", page_size)
+        logger.info("  启用状态: {}", unregister_config.enabled)
 
     return unregister_config
 
@@ -178,9 +178,9 @@ def load_download_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", download_config.name)
-        logger.info("  线程数: %d", thread_count)
-        logger.info("  启用状态: %s", enabled)
+        logger.info("  任务名称: {}", download_config.name)
+        logger.info("  线程数: {}", thread_count)
+        logger.info("  启用状态: {}", enabled)
 
     return download_config
 
@@ -210,10 +210,10 @@ def load_update_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", name)
-        logger.info("  线程数: %d", thread_count)
-        logger.info("  最大页数: %d", max_page_count)
-        logger.info("  启用状态: %s", enabled)
+        logger.info("  任务名称: {}", name)
+        logger.info("  线程数: {}", thread_count)
+        logger.info("  最大页数: {}", max_page_count)
+        logger.info("  启用状态: {}", enabled)
 
     return update_config
 
@@ -235,8 +235,8 @@ def load_erratum_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", erratum_config.name)
-        logger.info("  启用状态: %s", enabled)
+        logger.info("  任务名称: {}", erratum_config.name)
+        logger.info("  启用状态: {}", enabled)
 
     return erratum_config
 
@@ -260,8 +260,8 @@ def load_change_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", name)
-        logger.info("  启用状态: %s", enabled)
+        logger.info("  任务名称: {}", name)
+        logger.info("  启用状态: {}", enabled)
 
     return change_config
 
@@ -294,10 +294,10 @@ def load_parser_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", parser_config.name)
-        logger.info("  解析目录（download_dir）: %s", parser_config.download_dir)
-        logger.info("  线程数: %d", thread_count)
-        logger.info("  启用状态: %s", enabled)
+        logger.info("  任务名称: {}", parser_config.name)
+        logger.info("  解析目录（download_dir）: {}", parser_config.download_dir)
+        logger.info("  线程数: {}", thread_count)
+        logger.info("  启用状态: {}", enabled)
 
     return parser_config
 
@@ -325,10 +325,10 @@ def load_address_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", address_config.name)
-        logger.info("  线程数: %d", address_config.thread_count)
-        logger.info("  启用状态: %s", address_config.enabled)
-        logger.info("  地址解析文件路径: %s", address_config.json_path)
+        logger.info("  任务名称: {}", address_config.name)
+        logger.info("  线程数: {}", address_config.thread_count)
+        logger.info("  启用状态: {}", address_config.enabled)
+        logger.info("  地址解析文件路径: {}", address_config.json_path)
 
     return address_config
 
@@ -356,10 +356,10 @@ def load_province_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", province_config.name)
-        logger.info("  线程数: %d", province_config.thread_count)
-        logger.info("  启用状态: %s", province_config.enabled)
-        logger.info("  地址解析文件路径: %s", province_config.json_path)
+        logger.info("  任务名称: {}", province_config.name)
+        logger.info("  线程数: {}", province_config.thread_count)
+        logger.info("  启用状态: {}", province_config.enabled)
+        logger.info("  地址解析文件路径: {}", province_config.json_path)
 
     return province_config
 
@@ -385,9 +385,9 @@ def load_geocoder_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", geocoder_config.name)
+        logger.info("  任务名称: {}", geocoder_config.name)
         logger.info("  请求延迟: %.2f 秒", geocoder_config.request_delay)
-        logger.info("  启用状态: %s", geocoder_config.enabled)
+        logger.info("  启用状态: {}", geocoder_config.enabled)
 
     return geocoder_config
 
@@ -413,9 +413,9 @@ def load_investigator_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", investigator_config.name)
-        logger.info("  线程数: %d", investigator_config.thread_count)
-        logger.info("  启用状态: %s", investigator_config.enabled)
+        logger.info("  任务名称: {}", investigator_config.name)
+        logger.info("  线程数: {}", investigator_config.thread_count)
+        logger.info("  启用状态: {}", investigator_config.enabled)
 
     return investigator_config
 
@@ -441,9 +441,9 @@ def load_inspection_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", inspection_config.name)
-        logger.info("  线程数: %d", inspection_config.thread_count)
-        logger.info("  启用状态: %s", inspection_config.enabled)
+        logger.info("  任务名称: {}", inspection_config.name)
+        logger.info("  线程数: {}", inspection_config.thread_count)
+        logger.info("  启用状态: {}", inspection_config.enabled)
 
     return inspection_config
 
@@ -467,9 +467,9 @@ def load_archive_config(
     )
 
     if logger:
-        logger.info("  任务名称: %s", archive_config.name)
-        logger.info("  下载目录: %s", archive_config.download_dir)
-        logger.info("  保存目录: %s", archive_config.save_dir)
-        logger.info("  启用状态: %s", enabled)
+        logger.info("  任务名称: {}", archive_config.name)
+        logger.info("  下载目录: {}", archive_config.download_dir)
+        logger.info("  保存目录: {}", archive_config.save_dir)
+        logger.info("  启用状态: {}", enabled)
 
     return archive_config

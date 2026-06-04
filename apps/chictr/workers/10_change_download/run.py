@@ -69,10 +69,10 @@ class ChangeDownloadWorker(BaseWorker):
         else:
             thread_count = max(1, int(raw_tc))
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  历史版本下载目录: %s", history_download_dir)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  历史版本下载目录: {}", history_download_dir)
             self.logger.info(
-                "  线程数: %s",
+                "  线程数: {}",
                 thread_count if thread_count is not None else "自动",
             )
         return ChangeDownloadConfig(
@@ -111,7 +111,7 @@ class ChangeDownloadWorker(BaseWorker):
             cfg = self.load_config_safe()
             history_download_dir = Path(self.require_str(cfg.history_download_dir, "history_download_dir")).resolve()
             history_download_dir.mkdir(parents=True, exist_ok=True)
-            self.logger.info("  历史版本下载目录: %s", history_download_dir)
+            self.logger.info("  历史版本下载目录: {}", history_download_dir)
         # endregion
 
         # region 步骤2: 统计未下载历史版本条数
@@ -128,7 +128,7 @@ class ChangeDownloadWorker(BaseWorker):
                     context={"database_path": cfg.database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  未下载历史版本总条数: %d", total_count)
+            self.logger.info("  未下载历史版本总条数: {}", total_count)
             if total_count <= 0:
                 return self.empty_result(ok=True)
         # endregion
@@ -137,7 +137,7 @@ class ChangeDownloadWorker(BaseWorker):
         with self.step(3, "划分任务范围"):
             thread_count = self._effective_thread_count(cfg)
             task_ranges = self.split_task_ranges(total_count, thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
 
         # region 步骤4: 多线程下载历史版本详情
@@ -149,8 +149,8 @@ class ChangeDownloadWorker(BaseWorker):
         with self.step(5, "汇总结果", end_division=False):
             total_processed = sum(int(r.get("total_processed", 0)) for r in results)
             agg = self.aggregate_thread_results(results)
-            self.logger.info("  总处理数: %d", total_processed)
-            self.logger.info("  成功: %d, 失败: %d", agg["inserted"], agg["error"])
+            self.logger.info("  总处理数: {}", total_processed)
+            self.logger.info("  成功: {}, 失败: {}", agg["inserted"], agg["error"])
         # endregion
 
         return self.make_result(total_processed, agg["inserted"], 0, agg["error"])
@@ -214,7 +214,7 @@ class ChangeDownloadWorker(BaseWorker):
         # region 1. 校验下载目录
         download_dir = Path(cfg.history_download_dir or "").resolve()
         if not download_dir.as_posix().strip():
-            logger.warning("  线程 %d 历史版本下载目录未配置", thread_id)
+            logger.warning("  线程 {} 历史版本下载目录未配置", thread_id)
             return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
 
         download_dir.mkdir(parents=True, exist_ok=True)
@@ -281,7 +281,7 @@ class ChangeDownloadWorker(BaseWorker):
                                         pbar.set_postfix(登记号=(reg_num or "")[:20] if reg_num else "")
                                     except PlaywrightTimeoutError as exc:
                                         logger.warning(
-                                            "  线程 %d 登记号=%s 加载超时: %s",
+                                            "  线程 {} 登记号={} 加载超时: {}",
                                             thread_id,
                                             reg_num,
                                             exc,
@@ -289,15 +289,14 @@ class ChangeDownloadWorker(BaseWorker):
                                         total_error += 1
                                         pbar.set_postfix(异常="超时")
                                     except (ValueError, OSError) as exc:
-                                        logger.warning("  登记号=%s 保存失败: %s", reg_num, exc)
+                                        logger.warning("  登记号={} 保存失败: {}", reg_num, exc)
                                         total_error += 1
                                         pbar.set_postfix(异常=(str(exc))[:20])
                                     except Exception as exc:
-                                        logger.warning(
-                                            "  登记号=%s 异常: %s",
+                                        logger.exception(
+                                            "  登记号={} 异常: {}",
                                             reg_num,
-                                            exc,
-                                            exc_info=True,
+                                            exc
                                         )
                                         total_error += 1
                                         pbar.set_postfix(异常=(str(exc))[:20])
@@ -321,7 +320,7 @@ class ChangeDownloadWorker(BaseWorker):
                 finally:
                     pbar.close()
         except Exception as exc:
-            logger.warning("  线程 %d 执行异常: %s", thread_id, exc)
+            logger.warning("  线程 {} 执行异常: {}", thread_id, exc)
             return {
                 "total_processed": total_processed,
                 "inserted": total_success,

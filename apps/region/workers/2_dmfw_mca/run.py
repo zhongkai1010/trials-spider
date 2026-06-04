@@ -54,11 +54,11 @@ class DmfwMcaWorker(BaseWorker):
         batch_count = self.config.getint(sec, "batch_count", fallback=10)
         download_dir = self.config.get(sec, "download_dir", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  日志文件名: %s", log_filename)
-            self.logger.info("  getList 请求地址: %s", get_list_url)
-            self.logger.info("  批量请求数量: %d", batch_count)
-            self.logger.info("  下载文件路径: %s", download_dir)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  getList 请求地址: {}", get_list_url)
+            self.logger.info("  批量请求数量: {}", batch_count)
+            self.logger.info("  下载文件路径: {}", download_dir)
         return DmfwMcaConfig(
             **asdict(db_cfg),
             name=name,
@@ -84,8 +84,8 @@ class DmfwMcaWorker(BaseWorker):
 
             if download_dir.exists() and download_dir.is_dir():
                 # 当日目录已存在，跳过本次采集
-                self.logger.info("  当日目录已存在: %s", download_dir)
-                self.logger.info("  跳过本次采集任务")
+                self.logger.warning("  当日目录已存在: {}", download_dir)
+                self.logger.warning("  跳过本次采集任务")
                 return self.empty_result(ok=True)
 
             download_dir.mkdir(parents=True, exist_ok=True)
@@ -124,7 +124,7 @@ class DmfwMcaWorker(BaseWorker):
 
             save_root_response(download_dir=download_dir, data=data, logger=self.logger)
             children = data.get("children") or []
-            self.logger.info("  data.children 数量: %d", len(children))
+            self.logger.info("  data.children 数量: {}", len(children))
             try:
                 with get_session_local()() as session:
                     repo = RegionDmfwMcaRepository(session)
@@ -132,7 +132,7 @@ class DmfwMcaWorker(BaseWorker):
                     n = repo.upsert_many(rows)[0] if rows else 0
                     inserted_total += n
                     if n:
-                        self.logger.info("  一级批量写入 %d 条", n)
+                        self.logger.info("  一级批量写入 {} 条", n)
             except DatabaseError as exc:
                 return self.on_step_error(exc)
             except Exception as exc:
@@ -177,8 +177,8 @@ class DmfwMcaWorker(BaseWorker):
 
         # region 步骤6: 汇总统计
         with self.step(6, "汇总结果", end_division=False):
-            self.logger.info("  总写入条数: %d", inserted_total)
-            self.logger.info("  成功: %d", inserted_total)
+            self.logger.info("  总写入条数: {}", inserted_total)
+            self.logger.info("  成功: {}", inserted_total)
         # endregion
 
         return self.make_result(inserted_total, inserted_total, 0, 0)
@@ -224,7 +224,7 @@ class DmfwMcaWorker(BaseWorker):
                         download_dir,
                     )
                     if n:
-                        self.logger.info("  批量写入 %d 条", n)
+                        self.logger.info("  批量写入 {} 条", n)
                     return n
             # endregion
         except DatabaseError:

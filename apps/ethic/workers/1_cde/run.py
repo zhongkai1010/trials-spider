@@ -42,8 +42,8 @@ class CdeEthicWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         cde_trial_db_path = self.config.get("ethic", "cde_trial_db_path", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  CDE数据库路径: %s", cde_trial_db_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  CDE数据库路径: {}", cde_trial_db_path)
         return CdeEthicConfig(
             **asdict(db_cfg),
             name=name,
@@ -72,13 +72,13 @@ class CdeEthicWorker(BaseWorker):
                     context={"cde_trial_db_path": cde_trial_db_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需要处理的记录总数: %d", total_rows)
+            self.logger.info("  需要处理的记录总数: {}", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程按任务范围处理"):
             results = self._run_thread_fetch(cfg, task_ranges)
@@ -168,21 +168,19 @@ class CdeEthicWorker(BaseWorker):
                     except Exception as exc:
                         # 单条失败不中断线程，记录后继续处理剩余行
                         stats["error"] += 1
-                        logger.error(
-                            "CDE 伦理委员会写入失败: registration_number=%s, name=%s, error=%s",
+                        logger.exception(
+                            "CDE 伦理委员会写入失败: registration_number={}, name={}, error={}",
                             registration_number,
                             name,
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     pbar.update(1)
         except Exception as exc:
-            logger.error(
-                "CDE 伦理委员会子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "CDE 伦理委员会子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

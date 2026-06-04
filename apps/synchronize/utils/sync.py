@@ -56,7 +56,7 @@ def sync_one_table(
         common_cols = build_common_columns(target_cols, source_cols)
         if not common_cols or "sync_guid" not in common_cols:
             logger.error(
-                "  公共列为空或缺少 sync_guid 列: %s -> %s",
+                "  公共列为空或缺少 sync_guid 列: {} -> {}",
                 source_table,
                 target_table,
             )
@@ -105,7 +105,7 @@ def sync_one_table(
 
         return stats
     except Exception as exc:
-        logger.error("  同步表失败(%s -> %s): %s", source_table, target_table, exc, exc_info=True)
+        logger.exception("  同步表失败({} -> {}): {}", source_table, target_table, exc)
         return {"processed": 0, "inserted": 0, "skipped": 0, "error": 1}
     finally:
         mysql_conn.close()
@@ -118,7 +118,7 @@ def count_source_rows(db_path: str, table_name: str, cfg: Any, logger: logging.L
     try:
         return count_table_rows(conn, table_name)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("  统计失败（表可能未创建）: %s, err=%s", table_name, exc)
+        logger.warning("  统计失败（表可能未创建）: {}, err={}", table_name, exc)
         return 0
     finally:
         conn.close()

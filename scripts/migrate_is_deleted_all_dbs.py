@@ -26,7 +26,7 @@ DATA_DIR = Path(r"D:\projects\trials\data")
 def main() -> None:
     for db_name in DB_BASENAME_TO_MODULES:
         db_path = str(DATA_DIR / db_name)
-        logger.info("迁移库: %s", db_path)
+        logger.info("迁移库: {}", db_path)
         init_db(DatabaseConfig(database_path=db_path))
         if _engine_module.engine is None:
             raise RuntimeError("引擎未初始化")

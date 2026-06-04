@@ -118,7 +118,7 @@ def click_problem_tab_listen(
         tab.click(force=True)
     response = response_info.value
     body = response.json()
-    logger.debug("  已点击共性问题 tab=%s HTTP=%s", tab_name, response.status)
+    logger.debug("  已点击共性问题 tab={} HTTP={}", tab_name, response.status)
     return body if isinstance(body, dict) else {}
 
 
@@ -134,7 +134,7 @@ def fill_problem_page_input(content: Locator, page_number: int, *, logger: loggi
     input_el = panel.locator(".layui-laypage-skip .layui-input")
     input_el.wait_for(state="attached", timeout=10000)
     input_el.fill(str(page_number))
-    logger.debug("  已填写共性问题分页页码: %s", page_number)
+    logger.debug("  已填写共性问题分页页码: {}", page_number)
 
 
 def click_problem_laypage_confirm(
@@ -162,5 +162,5 @@ def click_problem_laypage_confirm(
         btn_el.click(force=True)
     response = response_info.value
     data = response.json()
-    logger.debug("  getCommonQuestionList 分页 HTTP=%s", response.status)
+    logger.debug("  getCommonQuestionList 分页 HTTP={}", response.status)
     return data if isinstance(data, dict) else {}

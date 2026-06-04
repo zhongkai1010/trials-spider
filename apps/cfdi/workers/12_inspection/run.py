@@ -50,8 +50,8 @@ class InspectionWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = max(1, self.config.getint(sec, "thread_count", fallback=3))
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  线程数: %d", thread_count)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  线程数: {}", thread_count)
         return InspectionConfig(
             **asdict(db_cfg),
             name=name,
@@ -71,14 +71,14 @@ class InspectionWorker(BaseWorker):
             if total_count == 0:
                 self.logger.info("  没有需要处理的监督检查数据")
             else:
-                self.logger.info("  监督检查数据记录读取完成，总数 = %d", total_count)
+                self.logger.info("  监督检查数据记录读取完成，总数 = {}", total_count)
 
         if total_count == 0:
             return self.empty_result(ok=True)
 
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程同步监督检查数据"):
             results = self._run_thread_fetch(cfg, task_ranges, rows)
@@ -86,8 +86,8 @@ class InspectionWorker(BaseWorker):
         with self.step(5, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["error"]
-            self.logger.info("  同步成功: %d", agg["inserted"])
-            self.logger.info("  同步失败: %d", agg["error"])
+            self.logger.info("  同步成功: {}", agg["inserted"])
+            self.logger.info("  同步失败: {}", agg["error"])
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
@@ -161,17 +161,16 @@ class InspectionWorker(BaseWorker):
                     try:
                         repo.sync_from_json(registration_number, institution_name, json_data)
                         logger.debug(
-                            "  监督检查数据同步成功: registration_number=%s",
+                            "  监督检查数据同步成功: registration_number={}",
                             registration_number,
                         )
                         success_count += 1
                     except Exception as exc:
                         error_count += 1
-                        logger.error(
-                            "  监督检查数据同步失败: registration_number=%s, error=%s",
+                        logger.exception(
+                            "  监督检查数据同步失败: registration_number={}, error={}",
                             registration_number,
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     pbar.update(1)
         finally:

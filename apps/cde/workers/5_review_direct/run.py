@@ -47,8 +47,8 @@ class ReviewDirectWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         target_url = self.config.get(sec, "target_url", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  目标网址: %s", target_url or "(未配置)")
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  目标网址: {}", target_url or "(未配置)")
         return ReviewDirectConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -70,7 +70,7 @@ class ReviewDirectWorker(BaseWorker):
         with self.step(3, "汇总结果", end_division=False):
             total = total_inserted + total_skipped
             self.logger.info(
-                "  写入行: 新增 %d, 跳过 %d; 失败标记 %d",
+                "  写入行: 新增 {}, 跳过 {}; 失败标记 {}",
                 total_inserted,
                 total_skipped,
                 error_count,
@@ -114,7 +114,7 @@ class ReviewDirectWorker(BaseWorker):
         except ScrapeError:
             raise
         except Exception as exc:
-            self.logger.error("  步骤2 执行失败: %s", exc, exc_info=True)
+            self.logger.exception("  步骤2 执行失败: {}", exc)
             error_count = 1
 
         return total_inserted, total_skipped, error_count

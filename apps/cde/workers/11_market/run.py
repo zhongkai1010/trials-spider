@@ -68,8 +68,8 @@ class MarketWorker(BaseWorker):
         max_browser_restarts = self.config.getint(sec, "max_browser_restarts", fallback=5)
         max_pages = self.config.getint(sec, "max_pages", fallback=-1)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  目标网址: %s", target_url or "(未配置)")
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  目标网址: {}", target_url or "(未配置)")
         return MarketConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -94,18 +94,18 @@ class MarketWorker(BaseWorker):
                 target_url=target_url,
                 logger=self.logger,
             )
-            self.logger.info("  接口返回总条数: %d, 总页数: %d", total_records, total_pages)
+            self.logger.info("  接口返回总条数: {}, 总页数: {}", total_records, total_pages)
             pages_to_process = total_pages if cfg.max_pages == -1 else min(cfg.max_pages, total_pages)
-            self.logger.info("  实际处理页数: %d（max_pages=%d）", pages_to_process, cfg.max_pages)
+            self.logger.info("  实际处理页数: {}（max_pages={}）", pages_to_process, cfg.max_pages)
             if pages_to_process <= 0:
                 self.logger.info("  没有需要处理的记录")
                 return self.empty_result(ok=True)
 
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(pages_to_process, cfg.thread_count, start_index=1)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
             for i, (s, e) in enumerate(task_ranges, 1):
-                self.logger.info("    任务 %d: 页码 [%d, %d]", i, s, e)
+                self.logger.info("    任务 {}: 页码 [{}, {}]", i, s, e)
 
         with self.step(4, "多线程分页抓取"):
             results = self._run_thread_fetch(cfg, target_url, task_ranges)
@@ -116,13 +116,13 @@ class MarketWorker(BaseWorker):
             detail_ok = sum(int(r.get("detail_ok", 0)) for r in results)
             detail_error = sum(int(r.get("detail_error", 0)) for r in results)
             self.logger.info(
-                "  列表: 总处理数 %d, 新增 %d, 跳过 %d, 失败 %d",
+                "  列表: 总处理数 {}, 新增 {}, 跳过 {}, 失败 {}",
                 total,
                 agg["inserted"],
                 agg["skipped"],
                 agg["error"],
             )
-            self.logger.info("  详情: 成功 %d, 失败 %d", detail_ok, detail_error)
+            self.logger.info("  详情: 成功 {}, 失败 {}", detail_ok, detail_error)
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
@@ -217,7 +217,7 @@ class MarketWorker(BaseWorker):
                     break
                 except Exception as exc:
                     logger.warning(
-                        "  线程 %d 第 %d 条详情页失败 acceptidCODE=%s (重试 %d/%d): %s",
+                        "  线程 {} 第 {} 条详情页失败 acceptidCODE={} (重试 {}/{}): {}",
                         thread_id,
                         i,
                         accept_id_code,
@@ -265,7 +265,7 @@ class MarketWorker(BaseWorker):
         # 从列表页 URL 解析出页面容器 DOM id（如 "cdeContent"），后续定位元素依赖此 id
         content_id = content_id_from_url(target_url)
         if not content_id:
-            logger.warning("  线程 %d: 无法解析 content_id", thread_id)
+            logger.warning("  线程 {}: 无法解析 content_id", thread_id)
             return {"inserted": 0, "skipped": 0, "error": 1, "detail_ok": detail_ok, "detail_error": detail_err}
 
         page_count = end_page - start_page
@@ -313,7 +313,7 @@ class MarketWorker(BaseWorker):
                                 logger=logger,
                             )
                             logger.info(
-                                "  线程 %d 浏览器已就绪，下一循环将拉取第 %d 页",
+                                "  线程 {} 浏览器已就绪，下一循环将拉取第 {} 页",
                                 thread_id,
                                 this_page,
                             )
@@ -343,26 +343,25 @@ class MarketWorker(BaseWorker):
                     except Exception as exc:
                         # 单页异常不回退页码，关闭浏览器后重新启动再重试当前页
                         current_page = this_page
-                        logger.error(
-                            "  线程 %d 第 %d 页异常: %s (重启 %d/%d)",
+                        logger.exception(
+                            "  线程 {} 第 {} 页异常: {} (重启 {}/{})",
                             thread_id,
                             this_page,
                             exc,
                             restart_count + 1,
-                            max_restarts,
-                            exc_info=True,
+                            max_restarts
                         )
                         close_browser(browser, context)
                         browser, context, page = None, None, None
                         restart_count += 1
                         if restart_count > max_restarts:
-                            logger.error("  线程 %d 重启次数已达上限 %d，放弃", thread_id, max_restarts)
+                            logger.error("  线程 {} 重启次数已达上限 {}，放弃", thread_id, max_restarts)
                             err = 1
                             break
                 else:
                     close_browser(browser, context)
         except Exception as exc:
-            logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 执行异常: {}", thread_id, exc)
             err = 1
             close_browser(browser, context)
 
@@ -410,7 +409,7 @@ class MarketWorker(BaseWorker):
         if not codes:
             return 0, 0
 
-        logger.info("  线程 %d: 待下载详情 %d 条", thread_id, len(codes))
+        logger.info("  线程 {}: 待下载详情 {} 条", thread_id, len(codes))
         timeout_ms = getattr(cfg, "page_timeout", 600000)
         detail_ok, detail_err = 0, 0
 
@@ -437,7 +436,7 @@ class MarketWorker(BaseWorker):
                                 detail_ok += 1
                             except Exception as exc:
                                 logger.warning(
-                                    "  线程 %d acceptid_code=%s 详情失败: %s",
+                                    "  线程 {} acceptid_code={} 详情失败: {}",
                                     thread_id,
                                     code,
                                     exc,
@@ -447,7 +446,7 @@ class MarketWorker(BaseWorker):
                     context.close()
                     browser.close()
         except Exception as exc:
-            logger.error("  线程 %d 详情下载异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 详情下载异常: {}", thread_id, exc)
             detail_err += len(codes) - detail_ok
 
         return detail_ok, detail_err

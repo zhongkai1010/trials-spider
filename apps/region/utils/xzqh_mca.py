@@ -61,7 +61,7 @@ def build_xzqh_province_city_rows(
 
     # 省级
     province_records = repo.get_distinct_provinces()
-    logger.info("  region_xzqh_mca 省级数量: %d", len(province_records))
+    logger.info("  region_xzqh_mca 省级数量: {}", len(province_records))
 
     for prov_row in province_records:
         province_raw = (prov_row.get("province") or "").strip()

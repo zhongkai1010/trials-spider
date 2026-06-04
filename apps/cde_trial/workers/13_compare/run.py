@@ -62,9 +62,9 @@ class CompareWorker(BaseWorker):
         save_dir = self.config.get("cde", "save_dir", fallback="")
         status_file = self.config.get("cde", "status_file", fallback="status.json")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  并发线程数: %d", thread_count)
-            self.logger.info("  每批主文件数: %d", batch_size)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  并发线程数: {}", thread_count)
+            self.logger.info("  每批主文件数: {}", batch_size)
         return CompareConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -92,15 +92,15 @@ class CompareWorker(BaseWorker):
             if not ok_status:
                 self.logger.warning("  读取状态文件失败")
                 done_pairs = set()
-            self.logger.info("  状态文件路径: %s", status_path)
-            self.logger.info("  已比对日期对数: %d", len(done_pairs) if done_pairs else 0)
+            self.logger.info("  状态文件路径: {}", status_path)
+            self.logger.info("  已比对日期对数: {}", len(done_pairs) if done_pairs else 0)
 
         with self.step(3, "扫描 save_dir 下按日期命名的 zip，生成待比对日期对"):
             if not save_dir.is_dir():
-                self.logger.error("  save_dir 目录不存在: %s", save_dir)
+                self.logger.error("  save_dir 目录不存在: {}", save_dir)
                 return self.make_result(0, 0, 0, 1)
             zip_dates = list_date_zip_stems_descending(save_dir, self.logger)
-            self.logger.info("  有效日期 zip 数量: %d", len(zip_dates))
+            self.logger.info("  有效日期 zip 数量: {}", len(zip_dates))
             if len(zip_dates) < 2:
                 self.logger.info("  日期 zip 不足 2 个，无法形成相邻比对对")
                 return self.make_result(0, 0, 0, 0)
@@ -109,7 +109,7 @@ class CompareWorker(BaseWorker):
             pending: list[tuple[str, str]] = [(n, o) for n, o in all_pairs if (n, o) not in done_set]
             skipped = len(all_pairs) - len(pending)
             self.logger.info(
-                "  相邻日期对总数: %d（已过滤已记录 %d 对，待处理 %d 对）", len(all_pairs), skipped, len(pending)
+                "  相邻日期对总数: {}（已过滤已记录 {} 对，待处理 {} 对）", len(all_pairs), skipped, len(pending)
             )
 
         with self.step(4, "循环处理待比对日期对（共 %d 对）" % len(pending)):
@@ -119,7 +119,7 @@ class CompareWorker(BaseWorker):
             pairs_status_written = 0
             for idx, (newer, older) in enumerate(pending):
                 label = format_compare_zip_pair_label(newer, older)
-                self.logger.info("  日期对 %d/%d: %s", idx + 1, len(pending), label)
+                self.logger.info("  日期对 {}/{}: {}", idx + 1, len(pending), label)
                 zip_main = save_dir / f"{newer}.zip"
                 zip_compare = save_dir / f"{older}.zip"
                 main_dir = save_dir / newer
@@ -128,13 +128,13 @@ class CompareWorker(BaseWorker):
                     shutil.rmtree(main_dir, ignore_errors=True)
                 if compare_dir.exists():
                     shutil.rmtree(compare_dir, ignore_errors=True)
-                self.logger.info("  解压主目录 %s -> %s", zip_main.name, main_dir)
+                self.logger.info("  解压主目录 {} -> {}", zip_main.name, main_dir)
                 ok = extract_zip_archive_to_dir(zip_main, main_dir, self.logger)
                 if not ok:
                     pair_failures += 1
                     self.logger.info("-" * 60)
                     continue
-                self.logger.info("  解压对比目录 %s -> %s", zip_compare.name, compare_dir)
+                self.logger.info("  解压对比目录 {} -> {}", zip_compare.name, compare_dir)
                 ok = extract_zip_archive_to_dir(zip_compare, compare_dir, self.logger)
                 if not ok:
                     shutil.rmtree(main_dir, ignore_errors=True)
@@ -144,11 +144,11 @@ class CompareWorker(BaseWorker):
                 self.logger.info("  统计主目录 HTML 文件数量")
                 main_html_files = list_compare_main_html_files(main_dir)
                 main_file_count = len(main_html_files)
-                self.logger.info("  主目录 HTML 数量: %d", main_file_count)
+                self.logger.info("  主目录 HTML 数量: {}", main_file_count)
                 compare_by_reg = build_reg_no_html_path_index(compare_dir)
-                self.logger.info("  对比目录已索引注册号 %d 个", len(compare_by_reg))
+                self.logger.info("  对比目录已索引注册号 {} 个", len(compare_by_reg))
                 self.logger.info(
-                    "  按注册号对齐并解析比对（每批主文件数: %d，线程数: %d）", cfg.batch_size, cfg.thread_count
+                    "  按注册号对齐并解析比对（每批主文件数: {}，线程数: {}）", cfg.batch_size, cfg.thread_count
                 )
                 res = CompareWorker._process_pair(
                     cfg,
@@ -178,12 +178,12 @@ class CompareWorker(BaseWorker):
                 self.logger.info("-" * 60)
 
         with self.step(5, "结果统计", end_division=False):
-            self.logger.info("  本批待处理对数: %d", len(pending))
-            self.logger.info("  相邻对总数（含已记录）: %d，其中已跳过已记录: %d", len(all_pairs), skipped)
-            self.logger.info("  task 失败对数: %d", pair_failures)
-            self.logger.info("  已成功同步 status 的 compare 条数: %d", pairs_status_written)
-            self.logger.info("  写入变更日志表条数: %d", change_logs_written)
-            self.logger.info("  单文件对齐/解析失败累计次数: %d", compare_file_errors)
+            self.logger.info("  本批待处理对数: {}", len(pending))
+            self.logger.info("  相邻对总数（含已记录）: {}，其中已跳过已记录: {}", len(all_pairs), skipped)
+            self.logger.info("  task 失败对数: {}", pair_failures)
+            self.logger.info("  已成功同步 status 的 compare 条数: {}", pairs_status_written)
+            self.logger.info("  写入变更日志表条数: {}", change_logs_written)
+            self.logger.info("  单文件对齐/解析失败累计次数: {}", compare_file_errors)
 
         return self.make_result(len(pending), change_logs_written, skipped, pair_failures)
 
@@ -244,14 +244,14 @@ class CompareWorker(BaseWorker):
                             reg_no = str(res.get("reg_no", ""))
                             msg = str(res.get("msg", ""))
                             if not ok:
-                                logger.warning("  比对失败: %s, %s", reg_no, msg)
+                                logger.warning("  比对失败: {}, {}", reg_no, msg)
                                 errors += 1
                                 pbar.update(1)
                                 continue
                             if row is None:
                                 pbar.update(1)
                                 continue
-                            logger.info("  有差异，写入变更日志: %s", reg_no)
+                            logger.info("  有差异，写入变更日志: {}", reg_no)
                             repo.upsert_by_row(row)
                             written_total += 1
                             pbar.update(1)
@@ -263,7 +263,7 @@ class CompareWorker(BaseWorker):
                 "errors": errors,
             }
         except Exception as e:
-            logger.error("  写库过程异常: %s", e, exc_info=True)
+            logger.exception("  写库过程异常: {}", e)
             return {
                 "ok": False,
                 "pair_label": pair_label,

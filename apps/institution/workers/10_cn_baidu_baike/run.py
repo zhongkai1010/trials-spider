@@ -69,9 +69,9 @@ class CnBaiduBaikeWorker(BaseWorker):
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  百度百科基础链接: %s", web_url)
-            self.logger.info("  忽略文件路径: %s", ignore_file)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  百度百科基础链接: {}", web_url)
+            self.logger.info("  忽略文件路径: {}", ignore_file)
         return CNBaiduBaikeConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -115,14 +115,14 @@ class CnBaiduBaikeWorker(BaseWorker):
                             lines = [line.strip() for line in f.readlines()]
                         ignore_set = {line for line in lines if line}
                         self.logger.info(
-                            "  忽略文件路径=%s，忽略组名数量=%d",
+                            "  忽略文件路径={}，忽略组名数量={}",
                             ignore_path,
                             len(ignore_set),
                         )
                     else:
-                        self.logger.info("  忽略文件不存在，路径=%s，跳过忽略逻辑", ignore_path)
+                        self.logger.info("  忽略文件不存在，路径={}，跳过忽略逻辑", ignore_path)
                 except Exception as exc:
-                    self.logger.warning("  读取忽略文件异常，将跳过忽略逻辑: %s", exc)
+                    self.logger.warning("  读取忽略文件异常，将跳过忽略逻辑: {}", exc)
             else:
                 self.logger.info("  未配置忽略文件(ignore_file 为空)，跳过忽略逻辑")
 
@@ -146,18 +146,18 @@ class CnBaiduBaikeWorker(BaseWorker):
                     row for row in grouped_rows if str(row.get("clean_name") or "").strip() not in ignore_set
                 ]
                 self.logger.info(
-                    "  根据忽略文件过滤分组: 原始=%d, 过滤后=%d",
+                    "  根据忽略文件过滤分组: 原始={}, 过滤后={}",
                     original_count,
                     len(grouped_rows),
                 )
             total_groups = len(grouped_rows)
-            self.logger.info("  clean_name 分组总数(过滤后): %d", total_groups)
+            self.logger.info("  clean_name 分组总数(过滤后): {}", total_groups)
             if total_groups <= 0:
                 return self.empty_result(ok=True)
 
         with self.step(4, "根据分组列表和线程数划分任务范围"):
             task_ranges = self.split_task_ranges(total_groups, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(5, "多线程按任务范围执行任务（采集与匹配，不写库）"):
             fetch_stats = self._run_thread_fetch(cfg, task_ranges, grouped_rows)
@@ -170,7 +170,7 @@ class CnBaiduBaikeWorker(BaseWorker):
         with self.step(6, "单线程更新标准机构 aliases"):
             updated_alias_count = 0
             if updates:
-                self.logger.info("  待处理更新项数量: %d", len(updates))
+                self.logger.info("  待处理更新项数量: {}", len(updates))
                 init_db(cfg)
                 with get_session_local()() as session:
                     standard_repo = TrialsStandardInstitutionRepository(session)
@@ -202,7 +202,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                         )
                         updated_alias_count += 1
                     # endregion
-                self.logger.info("  单线程 aliases 更新完成，更新条数: %d", updated_alias_count)
+                self.logger.info("  单线程 aliases 更新完成，更新条数: {}", updated_alias_count)
             else:
                 self.logger.info("  无待处理更新项，跳过单线程 aliases 更新")
 
@@ -221,14 +221,14 @@ class CnBaiduBaikeWorker(BaseWorker):
                             for n in new_names:
                                 f.write(n + "\n")
                         self.logger.info(
-                            "  追加忽略文件成功，路径=%s，本次追加组名数量=%d",
+                            "  追加忽略文件成功，路径={}，本次追加组名数量={}",
                             ignore_path,
                             len(new_names),
                         )
                     else:
                         self.logger.info("  无新的组名需要追加到忽略文件")
                 except Exception as exc:
-                    self.logger.warning("  追加忽略文件失败: %s", exc)
+                    self.logger.warning("  追加忽略文件失败: {}", exc)
             else:
                 self.logger.info("  无需追加忽略文件（ignore_file 未配置或本次无浏览器检索组名）")
 
@@ -238,9 +238,9 @@ class CnBaiduBaikeWorker(BaseWorker):
                 init_db(cfg)
                 with get_session_local()() as session:
                     latest_standard_list = TrialsStandardInstitutionRepository(session).fetch_all_for_cn_match()
-                self.logger.info("  最新标准可匹配名称数: %d", len(latest_standard_list))
+                self.logger.info("  最新标准可匹配名称数: {}", len(latest_standard_list))
             except Exception as exc:
-                self.logger.error("  获取最新标准机构列表失败: %s", exc, exc_info=True)
+                self.logger.exception("  获取最新标准机构列表失败: {}", exc)
 
         with self.step(9, "更新标准机构名称（按最新 aliases 匹配）"):
             updated_groups = 0
@@ -284,8 +284,8 @@ class CnBaiduBaikeWorker(BaseWorker):
                             updated_groups += 1
                             affected_rows_total += affected
                     # endregion
-            self.logger.info("  更新分组数: %d", updated_groups)
-            self.logger.info("  更新行数: %d", affected_rows_total)
+            self.logger.info("  更新分组数: {}", updated_groups)
+            self.logger.info("  更新行数: {}", affected_rows_total)
 
         with self.step(10, "汇总结果", end_division=False):
             skipped = max(0, processed - opened - error)
@@ -404,7 +404,7 @@ class CnBaiduBaikeWorker(BaseWorker):
         visited: list[str] = []
 
         if not groups:
-            logger.warning("  线程%d: 分组列表为空，直接返回", thread_id)
+            logger.warning("  线程{}: 分组列表为空，直接返回", thread_id)
             return {
                 "processed": processed,
                 "opened": opened,
@@ -416,7 +416,7 @@ class CnBaiduBaikeWorker(BaseWorker):
         total = end_idx - start_idx + 1
         total = max(0, min(total, len(groups) - start_idx))
         if total <= 0:
-            logger.warning("  线程%d: 任务范围为空或越界，start=%d end=%d", thread_id, start_idx, end_idx)
+            logger.warning("  线程{}: 任务范围为空或越界，start={} end={}", thread_id, start_idx, end_idx)
             return {
                 "processed": processed,
                 "opened": opened,
@@ -427,7 +427,7 @@ class CnBaiduBaikeWorker(BaseWorker):
 
         url_prefix = (cfg.web_url or "").strip()
         if not url_prefix:
-            logger.warning("  线程%d: web_url 为空，无法拼接百度百科链接，跳过本任务区间", thread_id)
+            logger.warning("  线程{}: web_url 为空，无法拼接百度百科链接，跳过本任务区间", thread_id)
             return {
                 "processed": processed,
                 "opened": opened,
@@ -496,7 +496,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                             except PlaywrightTimeoutError as exc:
                                 error += 1
                                 logger.warning(
-                                    "  线程%d: 打开百度百科链接超时: name=%s, url=%s, error=%s",
+                                    "  线程{}: 打开百度百科链接超时: name={}, url={}, error={}",
                                     thread_id,
                                     clean_name,
                                     url,
@@ -504,13 +504,12 @@ class CnBaiduBaikeWorker(BaseWorker):
                                 )
                             except Exception as exc:
                                 error += 1
-                                logger.error(
-                                    "  线程%d: 打开或处理百度百科链接异常: name=%s, url=%s, error=%s",
+                                logger.exception(
+                                    "  线程{}: 打开或处理百度百科链接异常: name={}, url={}, error={}",
                                     thread_id,
                                     clean_name,
                                     url,
-                                    exc,
-                                    exc_info=True,
+                                    exc
                                 )
                             finally:
                                 if page is not None:
@@ -526,13 +525,12 @@ class CnBaiduBaikeWorker(BaseWorker):
                     browser.close()
         except Exception as exc:
             error += 1
-            logger.error(
-                "  线程%d: 启动或使用浏览器时发生异常: start=%d end=%d, error=%s",
+            logger.exception(
+                "  线程{}: 启动或使用浏览器时发生异常: start={} end={}, error={}",
                 thread_id,
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
         finally:
             with _lock:

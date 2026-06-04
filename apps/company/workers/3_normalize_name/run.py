@@ -58,8 +58,8 @@ class NormalizeNameWorker(BaseWorker):
         # 默认 8：减少多线程写锁竞争（可在 config.ini 覆盖）
         thread_count = self.config.getint(sec, "thread_count", fallback=8)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  并发线程数: %d", max(1, thread_count))
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  并发线程数: {}", max(1, thread_count))
         return NormalizeNameConfig(
             **asdict(db_cfg),
             name=name,
@@ -85,13 +85,13 @@ class NormalizeNameWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需要处理的记录总数: %d", total_rows)
+            self.logger.info("  需要处理的记录总数: {}", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程按任务范围处理"):
             results = self._run_thread_fetch(cfg, task_ranges)
@@ -184,12 +184,11 @@ class NormalizeNameWorker(BaseWorker):
             setattr(row, "category", new_category)
             return "inserted"
         except Exception as exc:
-            logger.error(
-                "NORMALIZE 处理失败: id=%s, name=%s, error=%s",
+            logger.exception(
+                "NORMALIZE 处理失败: id={}, name={}, error={}",
                 record_id,
                 getattr(row, "name", ""),
-                exc,
-                exc_info=True,
+                exc
             )
             return "error"
 
@@ -245,12 +244,11 @@ class NormalizeNameWorker(BaseWorker):
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.error(
-                "NORMALIZE 子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "NORMALIZE 子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

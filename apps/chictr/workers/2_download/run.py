@@ -55,9 +55,9 @@ class DownloadWorker(BaseWorker):
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
-            self.logger.info("  线程数: %d", max(1, thread_count))
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
+            self.logger.info("  线程数: {}", max(1, thread_count))
 
         return DownloadConfig(
             **asdict(db_cfg),
@@ -88,7 +88,7 @@ class DownloadWorker(BaseWorker):
             except OSError as exc:
                 raise DatabaseError("创建下载目录失败", cause=exc) from exc
 
-            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  下载目录: {}", download_dir)
 
         # endregion
 
@@ -101,7 +101,7 @@ class DownloadWorker(BaseWorker):
             except Exception as exc:
                 raise DatabaseError("查询未下载记录数失败", cause=exc) from exc
 
-            self.logger.info("  未下载试验总数: %d", total_count)
+            self.logger.info("  未下载试验总数: {}", total_count)
             if total_count <= 0:
                 # 无待下载记录则提前返回
                 return self.empty_result(ok=True)
@@ -111,7 +111,7 @@ class DownloadWorker(BaseWorker):
         # region 步骤3: 划分任务范围
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         # endregion
 
@@ -194,7 +194,7 @@ class DownloadWorker(BaseWorker):
             with get_session_local()() as session:
                 rows = CTRTrialRepository(session).get_undownloaded_dicts(limit=limit, offset=start_index)
         except Exception as exc:
-            logger.error("  线程 %d 查询未下载记录失败: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 查询未下载记录失败: {}", thread_id, exc)
             return {"inserted": 0, "skipped": 0, "error": 1}
 
         if not rows:
@@ -244,28 +244,26 @@ class DownloadWorker(BaseWorker):
                                     inserted += 1
                                     success_trial_ids.append(trial_id)
                                 except (ValueError, OSError) as exc:
-                                    logger.warning("  登记号=%s 保存失败: %s", reg_num, exc)
+                                    logger.warning("  登记号={} 保存失败: {}", reg_num, exc)
                                     error += 1
                                     last_error = (str(exc))[:50]
                                 except Exception as exc:
-                                    logger.warning(
-                                        "  登记号=%s 保存异常: %s",
+                                    logger.exception(
+                                        "  登记号={} 保存异常: {}",
                                         reg_num,
-                                        exc,
-                                        exc_info=True,
+                                        exc
                                     )
                                     error += 1
                                     last_error = (str(exc))[:50]
                             except PlaywrightTimeoutError as exc:
-                                logger.warning("  trial_id=%s 加载超时: %s", trial_id, exc)
+                                logger.warning("  trial_id={} 加载超时: {}", trial_id, exc)
                                 error += 1
                                 last_error = "加载超时"
                             except Exception as exc:
-                                logger.warning(
-                                    "  trial_id=%s 异常: %s",
+                                logger.exception(
+                                    "  trial_id={} 异常: {}",
                                     trial_id,
-                                    exc,
-                                    exc_info=True,
+                                    exc
                                 )
                                 error += 1
                                 last_error = (str(exc))[:50]
@@ -292,7 +290,7 @@ class DownloadWorker(BaseWorker):
                                     )
                             except Exception as exc:
                                 logger.warning(
-                                    "  线程 %d 批量更新 is_download 失败: %s",
+                                    "  线程 {} 批量更新 is_download 失败: {}",
                                     thread_id,
                                     exc,
                                 )
@@ -309,7 +307,7 @@ class DownloadWorker(BaseWorker):
 
             # endregion
         except Exception as exc:
-            logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 执行异常: {}", thread_id, exc)
             error += 1
         finally:
             # region 4. 关闭进度条

@@ -195,7 +195,7 @@ def read_status_value(
     """
     try:
         if not status_file.exists():
-            logger.warning("  状态文件不存在: %s", status_file)
+            logger.warning("  状态文件不存在: {}", status_file)
             return None
 
         with open(status_file, encoding="utf-8") as f:
@@ -205,10 +205,10 @@ def read_status_value(
         if value is not None:
             return int(value)
 
-        logger.warning("  状态文件中缺少 %s 字段(%s)", desc, key)
+        logger.warning("  状态文件中缺少 {} 字段({})", desc, key)
         return None
     except (json.JSONDecodeError, ValueError, OSError) as e:
-        logger.error("  读取状态文件失败: %s", e, exc_info=True)
+        logger.exception("  读取状态文件失败: {}", e, )
         return None
 
 
@@ -242,17 +242,17 @@ def write_status_value(
                 if not isinstance(data, dict):
                     data = {}
             except (json.JSONDecodeError, ValueError, OSError) as e:
-                logger.warning("  读取现有状态文件失败，将重写文件: %s", e)
+                logger.warning("  读取现有状态文件失败，将重写文件: {}", e)
                 data = {}
 
         data[key] = value
 
         with open(status_file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-        logger.info("  写入状态文件成功，%s: %d", desc, value)
+        logger.info("  写入状态文件成功，{}: {}", desc, value)
         return True
     except (OSError, ValueError) as e:
-        logger.error("  写入状态文件失败: %s", e, exc_info=True)
+        logger.exception("  写入状态文件失败: {}", e, )
         return False
 
 
@@ -286,7 +286,7 @@ def read_status_list(
 
         return []
     except (json.JSONDecodeError, OSError) as e:
-        logger.warning("  读取状态文件 %s 失败: %s", desc, e)
+        logger.warning("  读取状态文件 {} 失败: {}", desc, e)
         return []
 
 
@@ -320,17 +320,17 @@ def write_status_list(
                 if not isinstance(data, dict):
                     data = {}
             except (json.JSONDecodeError, ValueError, OSError) as e:
-                logger.warning("  读取现有状态文件失败，将重写文件: %s", e)
+                logger.warning("  读取现有状态文件失败，将重写文件: {}", e)
                 data = {}
 
         data[key] = sorted(value) if isinstance(value, list) else []
 
         with open(status_file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-        logger.info("  写入状态文件成功，%s: %d 项", desc, len(data[key]))
+        logger.info("  写入状态文件成功，{}: {} 项", desc, len(data[key]))
         return True
     except (OSError, ValueError) as e:
-        logger.error("  写入状态文件失败: %s", e, exc_info=True)
+        logger.exception("  写入状态文件失败: {}", e, )
         return False
 
 
@@ -368,7 +368,7 @@ def read_status_pairs(
 
         return set()
     except (json.JSONDecodeError, OSError) as e:
-        logger.warning("  读取状态文件 %s 失败: %s", desc, e)
+        logger.warning("  读取状态文件 {} 失败: {}", desc, e)
         return set()
 
 
@@ -402,17 +402,17 @@ def write_status_pairs(
                 if not isinstance(data, dict):
                     data = {}
             except (json.JSONDecodeError, ValueError, OSError) as e:
-                logger.warning("  读取现有状态文件失败，将重写文件: %s", e)
+                logger.warning("  读取现有状态文件失败，将重写文件: {}", e)
                 data = {}
 
         data[key] = [list(p) for p in sorted(value)]
 
         with open(status_file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-        logger.info("  写入状态文件成功，%s: %d 对", desc, len(data[key]))
+        logger.info("  写入状态文件成功，{}: {} 对", desc, len(data[key]))
         return True
     except (OSError, ValueError) as e:
-        logger.error("  写入状态文件失败: %s", e, exc_info=True)
+        logger.exception("  写入状态文件失败: {}", e, )
         return False
 
 
@@ -447,7 +447,7 @@ def append_status_pair_to_list_key(
                 if not isinstance(data, dict):
                     data = {}
             except (json.JSONDecodeError, ValueError, OSError) as e:
-                logger.warning("  读取现有状态文件失败，将仅保留可解析字段后追加: %s", e)
+                logger.warning("  读取现有状态文件失败，将仅保留可解析字段后追加: {}", e)
                 data = {}
 
         raw = data.get(key)
@@ -455,7 +455,7 @@ def append_status_pair_to_list_key(
         if isinstance(raw, list):
             lst = list(raw)
         elif raw is not None:
-            logger.warning("  状态键 %s 非列表，将重置为该键下的列表后再追加", key)
+            logger.warning("  状态键 {} 非列表，将重置为该键下的列表后再追加", key)
             lst = []
 
         existing: set[tuple[str, str]] = set()
@@ -473,16 +473,16 @@ def append_status_pair_to_list_key(
         t_new = (a, b)
         if t_new not in existing:
             normalized.append([a, b])
-            logger.info("  状态已追加 %s: [%s, %s]", desc, a, b)
+            logger.info("  状态已追加 {}: [{}, {}]", desc, a, b)
         else:
-            logger.info("  状态已含该对 %s，跳过写入: [%s, %s]", desc, a, b)
+            logger.info("  状态已含该对 {}，跳过写入: [{}, {}]", desc, a, b)
 
         data[key] = normalized
         with open(status_file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         return True
     except (OSError, ValueError, TypeError) as e:
-        logger.error("  追加状态对失败: %s", e, exc_info=True)
+        logger.exception("  追加状态对失败: {}", e, )
         return False
 
 
@@ -605,16 +605,16 @@ def handle_file_after_parsing(
                 shutil.copy2(file, save_path / file.name)
             except Exception as e:
                 if logger:
-                    logger.warning("保存文件失败: %s -> %s, 错误: %s", file, save_dir, e)
+                    logger.warning("保存文件失败: {} -> {}, 错误: {}", file, save_dir, e)
         if delete_source_file:
             try:
                 os.remove(file)
             except Exception as e:
                 if logger:
-                    logger.warning("删除文件失败: %s, 错误: %s", file, e)
+                    logger.warning("删除文件失败: {}, 错误: {}", file, e)
     except Exception as e:
         if logger:
-            logger.warning("处理文件失败: %s, 错误: %s", file, e)
+            logger.warning("处理文件失败: {}, 错误: {}", file, e)
 
 
 # ---------------------------------------------------------------------------
@@ -833,7 +833,7 @@ def process_and_validate_file_list(
     if sort_by and sort_by != "none":
         file_list = sort_file_list(file_list, sort_by, sort_order)
         logger.info(
-            "文件排序: sort_by=%s, sort_order=%s, 数量=%d",
+            "文件排序: sort_by={}, sort_order={}, 数量={}",
             sort_by,
             sort_order,
             len(file_list),
@@ -867,7 +867,7 @@ async def read_files_batch_async(
                 content = await f.read()
             results[path] = content
         except Exception as e:  # noqa: BLE001
-            logger.warning("线程 %d: 读取文件失败: %s，错误: %s", process_id, path, e)
+            logger.warning("线程 {}: 读取文件失败: {}，错误: {}", process_id, path, e)
 
     await asyncio.gather(*[_read_one(p) for p in files])
     return results
@@ -899,7 +899,7 @@ async def flush_file_buffer(
                 await f.write(content)
         except Exception as e:  # noqa: BLE001
             logger.error(
-                "任务 %s: 写入文件失败: %s，错误: %s",
+                "任务 {}: 写入文件失败: {}，错误: {}",
                 range_id,
                 filepath,
                 e,

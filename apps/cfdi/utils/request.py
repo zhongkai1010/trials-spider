@@ -51,7 +51,7 @@ def download_and_save_page(
             method = "handle04"
         else:
             logger.warning(
-                "线程 %d 备案号前缀未知: %s，使用默认 method=handle07",
+                "线程 {} 备案号前缀未知: {}，使用默认 method=handle07",
                 thread_id,
                 registration_number,
             )
@@ -89,7 +89,7 @@ def download_and_save_page(
 
         if not has_html_tags(content):
             logger.warning(
-                "线程 %d 响应内容不包含 HTML 标签: registration_number=%s, company_id=%s",
+                "线程 {} 响应内容不包含 HTML 标签: registration_number={}, company_id={}",
                 thread_id,
                 registration_number,
                 company_id,
@@ -100,7 +100,7 @@ def download_and_save_page(
         if not valid:
             safe_filename = sanitize_filename(registration_number)
             logger.warning(
-                "线程 %d 注册号包含不安全字符，已清理: %s -> %s",
+                "线程 {} 注册号包含不安全字符，已清理: {} -> {}",
                 thread_id,
                 registration_number,
                 safe_filename,
@@ -111,12 +111,12 @@ def download_and_save_page(
         file_path = download_path / filename
         valid, error = validate_path_safety(file_path, download_path)
         if not valid:
-            logger.error("线程 %d 文件路径不安全: %s", thread_id, error)
+            logger.error("线程 {} 文件路径不安全: {}", thread_id, error)
             return False
 
         file_path.write_text(content, encoding="utf-8")
         logger.info(
-            "线程 %d 下载成功: registration_number=%s, company_id=%s, method=%s, url=%s",
+            "线程 {} 下载成功: registration_number={}, company_id={}, method={}, url={}",
             thread_id,
             registration_number,
             company_id,
@@ -126,12 +126,11 @@ def download_and_save_page(
         return True
 
     except Exception as e:
-        logger.error(
-            "线程 %d 下载异常: registration_number=%s, company_id=%s, error=%s",
+        logger.exception(
+            "线程 {} 下载异常: registration_number={}, company_id={}, error={}",
             thread_id,
             registration_number,
             company_id,
-            e,
-            exc_info=True,
+            e
         )
         return False

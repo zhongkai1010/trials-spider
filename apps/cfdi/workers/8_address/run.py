@@ -65,9 +65,9 @@ class AddressWorker(BaseWorker):
         save_dir = self.config.get("cfdi", "save_dir", fallback="")
         status_file = self.config.get("cfdi", "status_file", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  线程数: %d", thread_count)
-            self.logger.info("  地址解析文件路径: %s", json_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  线程数: {}", thread_count)
+            self.logger.info("  地址解析文件路径: {}", json_path)
         return AddressConfig(
             **asdict(db_cfg),
             name=name,
@@ -123,7 +123,7 @@ class AddressWorker(BaseWorker):
                     context={"json_path": str(json_path)},
                     cause=exc,
                 ) from exc
-            self.logger.info("  区域基础 JSON 路径: %s", json_path)
+            self.logger.info("  区域基础 JSON 路径: {}", json_path)
         # endregion
 
         # region 步骤3: 读取待解析记录
@@ -141,14 +141,14 @@ class AddressWorker(BaseWorker):
             if total_count == 0:
                 self.logger.info("  没有需要处理的地址记录")
                 return self.empty_result(ok=True)
-            self.logger.info("  地址记录读取完成，总数 = %d", total_count)
+            self.logger.info("  地址记录读取完成，总数 = {}", total_count)
         # endregion
 
         # region 步骤4: 划分任务范围
         with self.step(4, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: %d", cfg.thread_count)
-            self.logger.info("  任务数: %d", len(task_ranges))
+            self.logger.info("  线程数: {}", cfg.thread_count)
+            self.logger.info("  任务数: {}", len(task_ranges))
         # endregion
 
         # region 步骤5: 多线程地址解析
@@ -160,8 +160,8 @@ class AddressWorker(BaseWorker):
         with self.step(6, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["error"]
-            self.logger.info("  地址解析任务: 成功=%d，失败=%d", agg["inserted"], agg["error"])
-            self.logger.info("  总处理数: %d", total)
+            self.logger.info("  地址解析任务: 成功={}，失败={}", agg["inserted"], agg["error"])
+            self.logger.info("  总处理数: {}", total)
             if total > 0:
                 self.logger.info("  总成功率: %.2f%%", agg["inserted"] / total * 100)
         # endregion
@@ -257,7 +257,7 @@ class AddressWorker(BaseWorker):
                             district or "",
                         )
                         logger.debug(
-                            "  地址解析成功: registration_number=%s, province=%s, city=%s, district=%s",
+                            "  地址解析成功: registration_number={}, province={}, city={}, district={}",
                             row["registration_number"],
                             province,
                             city,
@@ -266,11 +266,10 @@ class AddressWorker(BaseWorker):
                         success_count += 1
                     except Exception as exc:
                         error_count += 1
-                        logger.error(
-                            "  地址解析失败: registration_number=%s, error=%s",
+                        logger.exception(
+                            "  地址解析失败: registration_number={}, error={}",
                             row["registration_number"],
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     thread_pbar.update(1)
         finally:

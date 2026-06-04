@@ -30,14 +30,14 @@ def _request(
     request_data = data.copy() if data else {}
 
     logger.debug(
-        "准备发送 %s 请求: url=%s, params=%s, retry=%d",
+        "准备发送 {} 请求: url={}, params={}, retry={}",
         method,
         url,
         request_params,
         retry_count,
     )
     if request_data:
-        logger.debug("  数据: %s", request_data)
+        logger.debug("  数据: {}", request_data)
 
     last_exception: Optional[Exception] = None
 
@@ -45,7 +45,7 @@ def _request(
         try:
             if attempt > 0:
                 logger.debug(
-                    "等待 %s 秒后重试（第 %d/%d 次）",
+                    "等待 {} 秒后重试（第 {}/{} 次）",
                     request_delay,
                     attempt + 1,
                     retry_count + 1,
@@ -53,7 +53,7 @@ def _request(
                 time.sleep(request_delay)
 
             logger.debug(
-                "发送 %s 请求: url=%s, attempt=%d/%d",
+                "发送 {} 请求: url={}, attempt={}/{}",
                 method,
                 url,
                 attempt + 1,
@@ -72,7 +72,7 @@ def _request(
 
             content_type = response.headers.get("Content-Type", "unknown")
             logger.debug(
-                "%s 请求成功: url=%s, status=%s, content_type=%s, attempt=%d/%d",
+                "{} 请求成功: url={}, status={}, content_type={}, attempt={}/{}",
                 method,
                 url,
                 response.status_code,
@@ -86,7 +86,7 @@ def _request(
         except requests.Timeout as e:
             last_exception = e
             logger.warning(
-                "请求超时（%s秒）: url=%s, attempt=%d/%d, error=%s",
+                "请求超时（{}秒）: url={}, attempt={}/{}, error={}",
                 timeout,
                 url,
                 attempt + 1,
@@ -98,7 +98,7 @@ def _request(
             last_exception = e
             status_code = e.response.status_code if e.response else "unknown"
             logger.warning(
-                "HTTP 错误: url=%s, status_code=%s, attempt=%d/%d, error=%s",
+                "HTTP 错误: url={}, status_code={}, attempt={}/{}, error={}",
                 url,
                 status_code,
                 attempt + 1,
@@ -108,13 +108,13 @@ def _request(
             # 429 Too Many Requests：等待较长时间再重试，避免持续触发限流
             if e.response is not None and e.response.status_code == 429:
                 wait_seconds = 10
-                logger.warning("收到 429 Too Many Requests，等待 %d 秒后重试", wait_seconds)
+                logger.warning("收到 429 Too Many Requests，等待 {} 秒后重试", wait_seconds)
                 time.sleep(wait_seconds)
 
         except requests.RequestException as e:
             last_exception = e
             logger.warning(
-                "请求异常: url=%s, attempt=%d/%d, error=%s",
+                "请求异常: url={}, attempt={}/{}, error={}",
                 url,
                 attempt + 1,
                 retry_count + 1,
@@ -123,13 +123,12 @@ def _request(
 
         except Exception as e:
             last_exception = e
-            logger.error(
-                "未知错误: url=%s, attempt=%d/%d, error=%s",
+            logger.exception(
+                "未知错误: url={}, attempt={}/{}, error={}",
                 url,
                 attempt + 1,
                 retry_count + 1,
-                e,
-                exc_info=True,
+                e
             )
 
     error_msg = "请求失败，已重试 %d 次: url=%s, error=%s" % (
@@ -148,7 +147,7 @@ def _parse_response_json(response: requests.Response, url: str, logger: Logger) 
     content_type = response.headers.get("Content-Type", "")
 
     logger.debug(
-        "请求成功: status_code=%s, content_type=%s, url=%s",
+        "请求成功: status_code={}, content_type={}, url={}",
         response.status_code,
         content_type,
         url,
@@ -156,7 +155,7 @@ def _parse_response_json(response: requests.Response, url: str, logger: Logger) 
 
     try:
         json_data = response.json()
-        logger.debug("解析为 JSON 数据: url=%s", url)
+        logger.debug("解析为 JSON 数据: url={}", url)
         return json_data
     except ValueError as e:
         error_msg = f"响应解析为 JSON 失败: url={url}, error={e}"

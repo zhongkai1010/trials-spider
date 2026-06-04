@@ -48,9 +48,9 @@ class GenerateWorker(BaseWorker):
             sec, "output_path", fallback=str(data_dir() / "region_standard_flat" / "address.json")
         )
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  日志文件名: %s", log_filename)
-            self.logger.info("  address.json 输出路径: %s", output_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  address.json 输出路径: {}", output_path)
         return GenerateConfig(
             **asdict(db_cfg),
             name=name,
@@ -80,7 +80,7 @@ class GenerateWorker(BaseWorker):
                 )
 
             output_path = self._resolve_output_path(self.require_str(generate_config.output_path, "output_path"))
-            self.logger.info("  address.json 输出路径: %s", output_path)
+            self.logger.info("  address.json 输出路径: {}", output_path)
         # endregion
 
         total = 0
@@ -140,7 +140,7 @@ class GenerateWorker(BaseWorker):
                 ) from exc
             # endregion
             total = len(rows)
-            self.logger.info("  region_standard_flat 记录数: %d", total)
+            self.logger.info("  region_standard_flat 记录数: {}", total)
             return rows, total
 
     def _resolve_output_path(self, output_path_str: str) -> Path:

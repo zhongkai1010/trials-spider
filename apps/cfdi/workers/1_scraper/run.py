@@ -80,11 +80,11 @@ class ScraperWorker(BaseWorker):
         medical_start_page = self.config.getint("medical_device", "start_page", fallback=1)
         medical_page_size = self.config.getint("medical_device", "page_size", fallback=4000)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  基础URL: %s", base_url)
-            self.logger.info("  药物起始页: %d，每页数量: %d", drug_start_page, drug_page_size)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  基础URL: {}", base_url)
+            self.logger.info("  药物起始页: {}，每页数量: {}", drug_start_page, drug_page_size)
             self.logger.info(
-                "  医疗器械起始页: %d，每页数量: %d",
+                "  医疗器械起始页: {}，每页数量: {}",
                 medical_start_page,
                 medical_page_size,
             )
@@ -128,9 +128,9 @@ class ScraperWorker(BaseWorker):
             inserted = drug_insert + medical_insert
             skipped = drug_skip + medical_skip
             total = inserted + skipped
-            self.logger.info("  总插入数: %d", inserted)
-            self.logger.info("  总跳过数: %d", skipped)
-            self.logger.info("  总处理数: %d", total)
+            self.logger.info("  总插入数: {}", inserted)
+            self.logger.info("  总跳过数: {}", skipped)
+            self.logger.info("  总处理数: {}", total)
 
         return self.make_result(total, inserted, skipped, 0)
 
@@ -155,7 +155,7 @@ class ScraperWorker(BaseWorker):
         except DatabaseError:
             raise
         except Exception as exc:
-            self.logger.error("  药物数据抓取失败: %s", exc, exc_info=True)
+            self.logger.exception("  药物数据抓取失败: {}", exc)
             return 0, 0
 
     def _scrape_medical_device(self, cfg: ScraperConfig) -> tuple[int, int]:
@@ -179,7 +179,7 @@ class ScraperWorker(BaseWorker):
         except DatabaseError:
             raise
         except Exception as exc:
-            self.logger.error("  医疗器械数据抓取失败: %s", exc, exc_info=True)
+            self.logger.exception("  医疗器械数据抓取失败: {}", exc)
             return 0, 0
 
     @staticmethod
@@ -233,13 +233,13 @@ class ScraperWorker(BaseWorker):
             request_delay=cfg.request_delay,
         )
         if not isinstance(result, dict) or not result.get("success"):
-            logger.error("  %s数据请求返回格式错误", label)
+            logger.error("  {}数据请求返回格式错误", label)
             return 0, 0
 
         data_list = result.get("data", [])
         if not data_list:
             logger.info(
-                "  %s数据采集完成，起始页=%d，每页数量=%d，无数据",
+                "  {}数据采集完成，起始页={}，每页数量={}，无数据",
                 label,
                 start_page,
                 page_size,
@@ -258,7 +258,7 @@ class ScraperWorker(BaseWorker):
             ) from exc
 
         logger.info(
-            "  %s数据采集完成，起始页=%d，每页数量=%d，插入=%d，跳过=%d",
+            "  {}数据采集完成，起始页={}，每页数量={}，插入={}，跳过={}",
             label,
             start_page,
             page_size,

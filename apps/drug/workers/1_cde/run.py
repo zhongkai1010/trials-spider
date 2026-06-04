@@ -104,8 +104,8 @@ class CdeDrugWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         cde_db_path = self.config.get(sec, "cde_db_path", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  CDE 数据库路径: %s", cde_db_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  CDE 数据库路径: {}", cde_db_path)
         return CdeDrugConfig(
             **asdict(db_cfg),
             name=name,
@@ -172,7 +172,7 @@ class CdeDrugWorker(BaseWorker):
         with self.step(13, "汇总结果", end_division=False):
             total = agg["inserted"] + agg["skipped"] + agg["error"]
             self.logger.info(
-                "  总计: total=%d inserted=%d skipped=%d error=%d",
+                "  总计: total={} inserted={} skipped={} error={}",
                 total,
                 agg["inserted"],
                 agg["skipped"],
@@ -217,12 +217,12 @@ class CdeDrugWorker(BaseWorker):
                 cause=exc,
             ) from exc
 
-        self.logger.info("  记录总数: %d", total_rows)
+        self.logger.info("  记录总数: {}", total_rows)
         if total_rows <= 0:
             return {"inserted": 0, "skipped": 0, "error": 0}
 
         task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-        self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+        self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
         results = self._run_thread_collect(
             cfg,
             task_ranges,
@@ -234,7 +234,7 @@ class CdeDrugWorker(BaseWorker):
         )
         step_agg = self.aggregate_thread_results(results)
         self.logger.info(
-            "  %s 完成: inserted=%d skipped=%d error=%d",
+            "  {} 完成: inserted={} skipped={} error={}",
             table_name,
             step_agg["inserted"],
             step_agg["skipped"],
@@ -371,21 +371,20 @@ class CdeDrugWorker(BaseWorker):
                 with _lock:
                     pbar.close()
             logger.info(
-                "  线程%s[%s]: inserted=%d skipped=%d",
+                "  线程{}[{}]: inserted={} skipped={}",
                 thread_id,
                 table_name,
                 stats["inserted"],
                 stats["skipped"],
             )
         except Exception as exc:
-            logger.error(
-                "CDE_DRUG 线程%s[%s] 处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "CDE_DRUG 线程{}[{}] 处理失败: start={} end={}, error={}",
                 thread_id,
                 table_name,
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         return stats

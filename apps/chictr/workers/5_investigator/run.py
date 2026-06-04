@@ -65,9 +65,9 @@ class InvestigatorWorker(BaseWorker):
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
         address_json_path = self.config.get(sec, "address_json_path", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  线程数: %s", tc_label)
-            self.logger.info("  地址解析 JSON 文件路径: %s", address_json_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  线程数: {}", tc_label)
+            self.logger.info("  地址解析 JSON 文件路径: {}", address_json_path)
 
         return InvestigatorConfig(
             **asdict(db_cfg),
@@ -89,7 +89,7 @@ class InvestigatorWorker(BaseWorker):
         # region 步骤1: 加载配置和初始化
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
-            self.logger.info("  数据库路径: %s", cfg.database_path)
+            self.logger.info("  数据库路径: {}", cfg.database_path)
 
         # endregion
 
@@ -102,7 +102,7 @@ class InvestigatorWorker(BaseWorker):
             except Exception as exc:
                 raise DatabaseError("查询已解析详情总数失败", cause=exc) from exc
 
-            self.logger.info("  is_parsed=1 总条数: %d", total_count)
+            self.logger.info("  is_parsed=1 总条数: {}", total_count)
             if total_count <= 0:
                 # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
@@ -112,7 +112,7 @@ class InvestigatorWorker(BaseWorker):
         # region 步骤3: 划分任务范围
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         # endregion
 
@@ -216,7 +216,7 @@ class InvestigatorWorker(BaseWorker):
                     offset,
                 )
         except Exception as exc:
-            logger.warning("  线程 %d 查询 ctr_trial_detail 失败: %s", thread_id, exc)
+            logger.warning("  线程 {} 查询 ctr_trial_detail 失败: {}", thread_id, exc)
             return {"inserted": 0, "skipped": 0, "error": 1}
 
         # endregion
@@ -277,7 +277,7 @@ class InvestigatorWorker(BaseWorker):
                             skipped += 1
                     except Exception as exc:
                         logger.debug(
-                            "  线程 %d registration_number=%s investigator_name=%s 写入异常: %s",
+                            "  线程 {} registration_number={} investigator_name={} 写入异常: {}",
                             thread_id,
                             registration_number,
                             (study_leader or "")[:20],
@@ -290,7 +290,7 @@ class InvestigatorWorker(BaseWorker):
 
             # endregion
         except Exception as exc:
-            logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 执行异常: {}", thread_id, exc)
             error += 1
         finally:
             # region 4. 关闭进度条

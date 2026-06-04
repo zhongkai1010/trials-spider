@@ -60,14 +60,14 @@ def ensure_year_dropdown_option(
     """
     options = get_year_dropdown_options(content)
     option_texts = [item["text"] for item in options if item.get("text")]
-    logger.info("  year 下拉选项: %s", "、".join(option_texts) if option_texts else "(空)")
+    logger.info("  year 下拉选项: {}", "、".join(option_texts) if option_texts else "(空)")
     if not option_texts:
         message = "year 下拉选项为空，页面可能未加载完成"
-        logger.error("  %s", message)
+        logger.error("  {}", message)
         raise RuntimeError(message)
     if value not in option_texts:
         message = f"year 下拉选项中不存在配置值: {value}"
-        logger.error("  %s，可用选项: %s", message, "、".join(option_texts))
+        logger.error("  {}，可用选项: {}", message, "、".join(option_texts))
         raise RuntimeError(message)
 
 
@@ -86,7 +86,7 @@ def set_year_dropdown(content: Locator, value: str, logger: logging.Logger) -> N
     option = year_form.locator("dl.layui-anim dd").get_by_text(value, exact=True)
     option.wait_for(state="visible", timeout=120000)
     option.click(force=True)
-    logger.info("  已设置 year 为: %s", value)
+    logger.info("  已设置 year 为: {}", value)
 
 
 def fill_page_input(
@@ -108,7 +108,7 @@ def fill_page_input(
     input_el = info_page.locator(".layui-input")
     input_el.wait_for(state="attached", timeout=50000)
     input_el.fill(value)
-    logger.debug("  已填写页码输入框: %s", value)
+    logger.debug("  已填写页码输入框: {}", value)
 
 
 def click_laypage_confirm(
@@ -136,7 +136,7 @@ def click_laypage_confirm(
     logger.debug("  已点击分页确认按钮")
     response = response_info.value
     data = response.json()
-    logger.debug("  分页请求完成 (状态: %s)", response.status)
+    logger.debug("  分页请求完成 (状态: {})", response.status)
     return data
 
 
@@ -167,10 +167,10 @@ def set_laypage_limits_per_page(
     limits_select.wait_for(state="attached", timeout=120000)
     with page.expect_response("**/main/xxgk/getMenuListHc*", timeout=timeout_ms) as response_info:
         limits_select.select_option(value=per_page)
-    logger.info("  已设置每页条数 value=%s", per_page)
+    logger.info("  已设置每页条数 value={}", per_page)
     response = response_info.value
     data = response.json()
-    logger.debug("  getMenuListHc 状态: %s", response.status)
+    logger.debug("  getMenuListHc 状态: {}", response.status)
     return data
 
 
@@ -196,7 +196,7 @@ def get_accepted_total_count(
     """
     timeout_ms = getattr(browser_config, "page_timeout", 120000)
     logger.info(
-        "  获取受理品种总页数: target_url=%s, year_range=%r, timeout_ms=%d",
+        "  获取受理品种总页数: target_url={}, year_range={}, timeout_ms={}",
         target_url,
         year_range,
         timeout_ms,
@@ -204,19 +204,19 @@ def get_accepted_total_count(
 
     content_id = content_id_from_url(target_url)
     if not content_id:
-        logger.warning("  无法从 target_url 解析 content_id: %s", target_url)
+        logger.warning("  无法从 target_url 解析 content_id: {}", target_url)
         return 0
-    logger.info("  解析 content_id: %s", content_id)
+    logger.info("  解析 content_id: {}", content_id)
 
     try:
         with sync_playwright() as playwright:
-            logger.info("  创建浏览器实例 (headless=%s)", getattr(browser_config, "headless", True))
+            logger.info("  创建浏览器实例 (headless={})", getattr(browser_config, "headless", True))
             browser = create_browser(playwright, browser_config)
             context = create_browser_context(browser, browser_config)
             page = create_browser_page(context)
             page.set_default_timeout(timeout_ms)
 
-            logger.info("  加载页面: %s", target_url)
+            logger.info("  加载页面: {}", target_url)
             page.goto(target_url, timeout=timeout_ms)
             page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
             page.wait_for_load_state("networkidle", timeout=timeout_ms)
@@ -224,15 +224,15 @@ def get_accepted_total_count(
 
             content = page.locator(f"#{content_id}")
             content.wait_for(state="attached", timeout=10000)
-            logger.info("  content 容器已就绪: #%s", content_id)
+            logger.info("  content 容器已就绪: #{}", content_id)
 
             year_val = str(year_range).strip() if year_range else "全部"
             if year_val:
-                logger.info("  设置年份筛选: %s", year_val)
+                logger.info("  设置年份筛选: {}", year_val)
                 options = get_year_dropdown_options(content)
                 option_texts = [item["text"] for item in options if item.get("text")]
                 logger.info(
-                    "  year 下拉选项: %s",
+                    "  year 下拉选项: {}",
                     "、".join(option_texts) if option_texts else "(空)",
                 )
                 set_year_dropdown(content, year_val, logger)
@@ -241,12 +241,12 @@ def get_accepted_total_count(
             data = set_laypage_limits_per_page(content, page, "50", timeout_ms=timeout_ms, logger=logger)
             inner = data.get("data") or {}
             pages = int(inner.get("pages", 0) or 0)
-            logger.info("  API 响应: pages=%d", pages)
+            logger.info("  API 响应: pages={}", pages)
 
             context.close()
             browser.close()
-            logger.info("  获取受理品种总页数完成: %d", pages)
+            logger.info("  获取受理品种总页数完成: {}", pages)
             return pages
     except Exception as e:
-        logger.error("  获取受理品种总页数失败: %s", e, exc_info=True)
+        logger.exception("  获取受理品种总页数失败: {}", e, )
         return 0

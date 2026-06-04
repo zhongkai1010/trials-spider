@@ -43,8 +43,8 @@ class CnEngMixedCleansingWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="investigator.cn_eng_mixed_cleansing.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  主库路径: %s", db_cfg.database_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  主库路径: {}", db_cfg.database_path)
         return CnEngMixedCleansingConfig(
             **asdict(db_cfg),
             name=name,
@@ -79,7 +79,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
                     context={"database_path": database_path, "category": _CATEGORY_CN_ENG_MIXED},
                     cause=exc,
                 ) from exc
-            self.logger.info("  符合条件记录总数: %d", total)
+            self.logger.info("  符合条件记录总数: {}", total)
             if total <= 0:
                 # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
@@ -88,7 +88,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         # region 步骤3: 内存中统一规范化 clean_name
         with self.step(3, "读取数据并统一清理 clean_name"):
             rows = CnEngMixedCleansingWorker._normalize_rows_clean_name(raw_rows)
-            self.logger.info("  完成 clean_name 规范化: %d 条", len(rows))
+            self.logger.info("  完成 clean_name 规范化: {} 条", len(rows))
         # endregion
 
         # region 步骤4: 批量清洗并写回 clean_name
@@ -96,9 +96,9 @@ class CnEngMixedCleansingWorker(BaseWorker):
             try:
                 stats = CnEngMixedCleansingWorker._process_rows(cfg, rows, self.logger)
             except Exception as exc:
-                self.logger.error("  批量处理失败: %s", exc, exc_info=True)
+                self.logger.exception("  批量处理失败: {}", exc)
                 return self.make_result(total, 0, 0, total)
-            self.logger.info("  本步实际遍历: %d 条", stats["inserted"] + stats["skipped"] + stats["error"])
+            self.logger.info("  本步实际遍历: {} 条", stats["inserted"] + stats["skipped"] + stats["error"])
         # endregion
 
         # region 步骤5: 汇总统计结果
@@ -222,15 +222,14 @@ class CnEngMixedCleansingWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "  同步 clean_name 失败 id=%s: %s",
+                        logger.exception(
+                            "  同步 clean_name 失败 id={}: {}",
                             row.get("id"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                 # endregion
         except Exception as exc:
-            logger.error("  批量同步 clean_name 失败: %s", exc, exc_info=True)
+            logger.exception("  批量同步 clean_name 失败: {}", exc)
             stats["error"] += max(len(rows or []) - processed, 0)
 
         return stats

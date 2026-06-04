@@ -64,11 +64,11 @@ class ArchiveWorker(BaseWorker):
         else:
             thread_count = max(1, int(raw_tc))
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
-            self.logger.info("  归档目录: %s", archive_dir)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
+            self.logger.info("  归档目录: {}", archive_dir)
             self.logger.info(
-                "  线程数: %s",
+                "  线程数: {}",
                 thread_count if thread_count is not None else "自动",
             )
         return ArchiveConfig(
@@ -107,8 +107,8 @@ class ArchiveWorker(BaseWorker):
                     "下载目录不存在或不是目录",
                     context={"download_dir": str(download_dir)},
                 )
-            self.logger.info("  下载目录: %s", download_dir)
-            self.logger.info("  归档目录: %s", cfg.archive_dir or "")
+            self.logger.info("  下载目录: {}", download_dir)
+            self.logger.info("  归档目录: {}", cfg.archive_dir or "")
         # endregion
 
         # region 步骤2: 读取下载目录 html 文件
@@ -122,13 +122,13 @@ class ArchiveWorker(BaseWorker):
             else:
                 file_list = sorted(raw_files, key=lambda p: p.name)
                 total_files = len(file_list)
-                self.logger.info("  文件总数: %d", total_files)
+                self.logger.info("  文件总数: {}", total_files)
         # endregion
         if not raw_files:
             # region 步骤3: 无文件时仅重置 is_parsed
             with self.step(3, "重置 ctr_trial_detail.is_parsed", end_division=False):
                 rows_updated = self._reset_all_is_parsed(cfg)
-                self.logger.info("  已更新 is_parsed=0 的记录数: %d", rows_updated)
+                self.logger.info("  已更新 is_parsed=0 的记录数: {}", rows_updated)
             # endregion
             return self.empty_result(ok=True)
 
@@ -136,7 +136,7 @@ class ArchiveWorker(BaseWorker):
         with self.step(3, "划分任务范围"):
             thread_count = self._effective_thread_count(cfg)
             task_ranges = self.split_task_ranges(total_files, thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
 
         # region 步骤4: 多线程执行归档
@@ -147,16 +147,16 @@ class ArchiveWorker(BaseWorker):
         # region 步骤5: 重置 ctr_trial_detail.is_parsed
         with self.step(5, "重置 ctr_trial_detail.is_parsed"):
             rows_updated = self._reset_all_is_parsed(cfg)
-            self.logger.info("  已更新 is_parsed=0 的记录数: %d", rows_updated)
+            self.logger.info("  已更新 is_parsed=0 的记录数: {}", rows_updated)
         # endregion
 
         # region 步骤6: 汇总结果
         with self.step(6, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = sum(int(r.get("total_processed", 0)) for r in results)
-            self.logger.info("  归档处理文件数: %d", total)
-            self.logger.info("  归档成功: %d", agg["inserted"])
-            self.logger.info("  归档失败: %d", agg["error"])
+            self.logger.info("  归档处理文件数: {}", total)
+            self.logger.info("  归档成功: {}", agg["inserted"])
+            self.logger.info("  归档失败: {}", agg["error"])
         # endregion
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
@@ -249,7 +249,7 @@ class ArchiveWorker(BaseWorker):
         )
         archive_dir = Path(cfg.archive_dir or "").resolve()
         if not archive_dir.as_posix().strip():
-            logger.warning("  线程 %d 归档目录未配置", thread_id)
+            logger.warning("  线程 {} 归档目录未配置", thread_id)
             pbar.close()
             return {
                 "total_processed": slice_count,
@@ -280,7 +280,7 @@ class ArchiveWorker(BaseWorker):
                     success += 1
                     pbar.set_postfix(regno=regno[:20])
                 except (OSError, shutil.Error) as exc:
-                    logger.warning("  线程 %d 迁移失败 %s: %s", thread_id, filename, exc)
+                    logger.warning("  线程 {} 迁移失败 {}: {}", thread_id, filename, exc)
                     error += 1
                 pbar.update(1)
         finally:

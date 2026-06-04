@@ -70,8 +70,8 @@ class AcceptReviewWorker(BaseWorker):
         max_browser_restarts = self.config.getint(sec, "max_browser_restarts", fallback=5)
         max_pages = self.config.getint(sec, "max_pages", fallback=-1)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  目标网址: %s", target_url or "(未配置)")
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  目标网址: {}", target_url or "(未配置)")
         return AcceptReviewConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -100,16 +100,16 @@ class AcceptReviewWorker(BaseWorker):
             )
             max_pages = cfg.max_pages
             pages_to_process = total_pages if max_pages == -1 else min(max_pages, total_pages)
-            self.logger.info("  总页数: %d, 实际处理页数: %d", total_pages, pages_to_process)
+            self.logger.info("  总页数: {}, 实际处理页数: {}", total_pages, pages_to_process)
             if pages_to_process <= 0:
                 self.logger.info("  没有需要处理的记录")
                 return self.empty_result(ok=True)
 
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(pages_to_process, cfg.thread_count, start_index=1)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
             for i, (s, e) in enumerate(task_ranges, 1):
-                self.logger.info("    任务 %d: 页码 [%d, %d]", i, s, e)
+                self.logger.info("    任务 {}: 页码 [{}, {}]", i, s, e)
 
         with self.step(4, "多线程分页抓取"):
             results = self._run_thread_fetch(cfg, target_url, task_ranges)
@@ -118,7 +118,7 @@ class AcceptReviewWorker(BaseWorker):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["skipped"] + agg["error"]
             self.logger.info(
-                "  总处理数: %d, 新增: %d, 跳过: %d, 失败: %d",
+                "  总处理数: {}, 新增: {}, 跳过: {}, 失败: {}",
                 total,
                 agg["inserted"],
                 agg["skipped"],
@@ -185,7 +185,7 @@ class AcceptReviewWorker(BaseWorker):
         max_restarts = max(1, cfg.max_browser_restarts)
         content_id = content_id_from_url(target_url)
         if not content_id:
-            logger.warning("  线程 %d: 无法解析 content_id", thread_id)
+            logger.warning("  线程 {}: 无法解析 content_id", thread_id)
             return {"inserted": 0, "skipped": 0, "error": 1}
 
         page_count = end_page - start_page
@@ -224,7 +224,7 @@ class AcceptReviewWorker(BaseWorker):
                             set_year_dropdown(content, year_val, logger)
                             set_laypage_limits_per_page(content, page, "50", timeout_ms=timeout_ms, logger=logger)
                             logger.info(
-                                "  浏览器已重启, 下一循环将拉取第 %d 页",
+                                "  浏览器已重启, 下一循环将拉取第 {} 页",
                                 this_page,
                             )
 
@@ -243,26 +243,25 @@ class AcceptReviewWorker(BaseWorker):
 
                     except Exception as exc:
                         current_page = this_page  # 保留页码，重启后重试当前页
-                        logger.error(
-                            "  线程 %d 第 %d 页异常: %s (重启 %d/%d)",
+                        logger.exception(
+                            "  线程 {} 第 {} 页异常: {} (重启 {}/{})",
                             thread_id,
                             this_page,
                             exc,
                             restart_count + 1,
-                            max_restarts,
-                            exc_info=True,
+                            max_restarts
                         )
                         close_browser(browser, context)
                         browser, context, page = None, None, None
                         restart_count += 1
                         if restart_count > max_restarts:
-                            logger.error("  线程 %d 重启次数已达上限 %d，放弃", thread_id, max_restarts)
+                            logger.error("  线程 {} 重启次数已达上限 {}，放弃", thread_id, max_restarts)
                             err = 1
                             break
                 else:
                     close_browser(browser, context)
         except Exception as exc:
-            logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 执行异常: {}", thread_id, exc)
             err = 1
             close_browser(browser, context)
         finally:

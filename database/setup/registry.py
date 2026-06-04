@@ -108,5 +108,5 @@ def tables_for_db_path(
     module_names = tuple(modules) if modules is not None else resolve_modules_for_db_path(db_path)
     tables = get_tables_for_modules(module_names)
     if not tables:
-        logger.warning("模块 %s 未解析到任何 ORM 表", module_names)
+        logger.warning("模块 {} 未解析到任何 ORM 表", module_names)
     return tables

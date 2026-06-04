@@ -60,11 +60,11 @@ class CnMatchWorker(BaseWorker):
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         standard_file = self.config.get("institution", "standard_file", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  日志文件名: %s", log_filename)
-            self.logger.info("  启用状态: %s", enabled)
-            self.logger.info("  并发线程数: %d", max(1, thread_count))
-            self.logger.info("  标准地址解析文件路径: %s", standard_address_json_file)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  启用状态: {}", enabled)
+            self.logger.info("  并发线程数: {}", max(1, thread_count))
+            self.logger.info("  标准地址解析文件路径: {}", standard_address_json_file)
         return CNMatchConfig(
             **asdict(db_cfg),
             name=name,
@@ -94,10 +94,10 @@ class CnMatchWorker(BaseWorker):
                 init_db(cfg)
                 with get_session_local()() as session:
                     standard_list = TrialsStandardInstitutionRepository(session).fetch_all_for_cn_match()
-                self.logger.info("  预加载标准机构可匹配名称数: %d", len(standard_list))
+                self.logger.info("  预加载标准机构可匹配名称数: {}", len(standard_list))
                 standard_index = build_standard_index_for_cn_match(standard_list)
                 del standard_list
-                self.logger.info("  raw_clean_name 去重索引键数: %d", len(standard_index))
+                self.logger.info("  raw_clean_name 去重索引键数: {}", len(standard_index))
             except Exception as exc:
                 raise DatabaseError(
                     "加载标准机构列表失败",
@@ -111,10 +111,10 @@ class CnMatchWorker(BaseWorker):
                 addr_json_path = Path(cfg.standard_address_json_file)
                 if addr_json_path.exists():
                     standard_region_json = load_region_json(addr_json_path)
-                    self.logger.info("  标准地址解析文件已加载: %s", addr_json_path)
+                    self.logger.info("  标准地址解析文件已加载: {}", addr_json_path)
                 else:
                     self.logger.warning(
-                        "  标准地址解析文件不存在，跳过加载: %s",
+                        "  标准地址解析文件不存在，跳过加载: {}",
                         addr_json_path,
                     )
 
@@ -131,13 +131,13 @@ class CnMatchWorker(BaseWorker):
                     context={"database_path": cfg.database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需要处理的记录总数: %d", total_rows)
+            self.logger.info("  需要处理的记录总数: {}", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
         with self.step(5, "根据线程数和处理条数划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(6, "多线程按任务范围处理"):
             results = self._run_thread_fetch(cfg, task_ranges, standard_index, standard_region_json)
@@ -277,22 +277,20 @@ class CnMatchWorker(BaseWorker):
                                 stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "CN_MATCH 处理失败: id=%s, name=%s, error=%s",
+                        logger.exception(
+                            "CN_MATCH 处理失败: id={}, name={}, error={}",
                             row.get("id"),
                             row.get("name"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.error(
-                "CN_MATCH 子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "CN_MATCH 子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

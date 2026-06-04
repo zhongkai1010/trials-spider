@@ -66,12 +66,12 @@ def check_table_mappings(
 def log_table_check(item: TableCheckResult, logger: Any) -> None:
     """输出单张表的源/目标对比日志."""
     if not item.source_exists:
-        logger.info("  源表：不存在，目标：%s", item.target_table if item.target_exists else "不存在")
+        logger.info("  源表：不存在，目标：{}", item.target_table if item.target_exists else "不存在")
         return
     if item.target_exists:
-        logger.info("  源表：%s，目标：%s", item.source_table, item.target_table)
+        logger.info("  源表：{}，目标：{}", item.source_table, item.target_table)
     else:
-        logger.info("  源表：%s，目标：不存在", item.source_table)
+        logger.info("  源表：{}，目标：不存在", item.source_table)
 
 
 def run_sqlite_mysql_table_sync(
@@ -105,16 +105,16 @@ def run_sqlite_mysql_table_sync(
         step_desc = f"同步 {item.source_table} -> {item.target_table}"
         with worker.step(step_idx, step_desc):
             if not item.target_exists:
-                worker.logger.info("  目标表不存在，跳过同步")
+                worker.logger.warning("  目标表不存在，跳过同步")
                 continue
             if not item.source_exists:
-                worker.logger.info("  源表不存在，跳过同步")
+                worker.logger.warning("  源表不存在，跳过同步")
                 continue
 
             pending = count_source_rows(str(source_db), item.source_table, cfg, worker.logger)
             total_all += pending
             if pending <= 0:
-                worker.logger.info("  源表总数: %d, 新增: 0, 跳过: 0", pending)
+                worker.logger.info("  源表总数: {}, 新增: 0, 跳过: 0", pending)
                 worker.logger.info("  无需处理，跳过执行")
                 continue
 
@@ -132,7 +132,7 @@ def run_sqlite_mysql_table_sync(
             skipped_all += skipped
             error_all += int(stats.get("error", 0) or 0)
             worker.logger.info(
-                "  源表总数: %d, 新增: %d, 跳过: %d",
+                "  源表总数: {}, 新增: {}, 跳过: {}",
                 pending,
                 inserted,
                 skipped,
@@ -141,7 +141,7 @@ def run_sqlite_mysql_table_sync(
     summary_step = len(tables) + 3
     with worker.step(summary_step, "汇总结果", end_division=False):
         worker.logger.info(
-            "  总待处理: %d, 插入: %d, 跳过: %d, 失败: %d",
+            "  总待处理: {}, 插入: {}, 跳过: {}, 失败: {}",
             total_all,
             inserted_all,
             skipped_all,

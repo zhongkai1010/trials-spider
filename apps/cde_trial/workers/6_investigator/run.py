@@ -52,9 +52,9 @@ class InvestigatorWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=1)
         batch_size = self.config.getint(sec, "batch_size", fallback=100)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  并发线程数: %d", thread_count)
-            self.logger.info("  批量提交条数: %d", batch_size)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  并发线程数: {}", thread_count)
+            self.logger.info("  批量提交条数: {}", batch_size)
         return InvestigatorConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -74,13 +74,13 @@ class InvestigatorWorker(BaseWorker):
             with get_session_local()() as session:
                 total_count = CDETrialRepository(session).count_parsed()
             if total_count <= 0:
-                self.logger.info("  无记录，跳过")
+                self.logger.warning("  无记录，跳过")
                 return self.empty_result(ok=True)
-            self.logger.info("  记录总数: %d", total_count)
+            self.logger.info("  记录总数: {}", total_count)
 
         with self.step(3, "任务分配"):
             task_ranges: list[tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: %d，任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}，任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程提取研究者数据"):
             results = self._run_thread_fetch(cfg, task_ranges)
@@ -159,12 +159,11 @@ class InvestigatorWorker(BaseWorker):
                     error_count += 1
                     session.rollback()
                     trials_since_commit = 0
-                    logger.error(
-                        "线程 %d: registration_number=%s 处理失败: %s",
+                    logger.exception(
+                        "线程 {}: registration_number={} 处理失败: {}",
                         process_id,
                         reg,
-                        e,
-                        exc_info=True,
+                        e
                     )
                 pbar.set_postfix(注册号=reg[:20] if reg else "")
                 pbar.update(1)
@@ -172,7 +171,7 @@ class InvestigatorWorker(BaseWorker):
             if trials_since_commit > 0:
                 session.commit()
             logger.info(
-                "线程 %d: 范围 [%d-%d] 完成，成功=%d，失败=%d",
+                "线程 {}: 范围 [{}-{}] 完成，成功={}，失败={}",
                 process_id,
                 start_index,
                 end_index,

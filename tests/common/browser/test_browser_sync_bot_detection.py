@@ -46,7 +46,7 @@ def test_browser_sync_open_bot_detection() -> None:
                 logger.warning("networkidle 超时, 仍保存当前 DOM")
             html = page.content()
             out_path.write_text(html, encoding="utf-8")
-            logger.info("已保存页面 HTML (%d 字节): %s", len(html.encode("utf-8")), out_path)
+            logger.info("已保存页面 HTML ({} 字节): {}", len(html.encode("utf-8")), out_path)
         finally:
             try:
                 input("按 Enter 关闭浏览器并退出...")

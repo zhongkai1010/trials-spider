@@ -51,7 +51,7 @@ class GeocoderWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         request_delay = self.config.getfloat(sec, "request_delay", fallback=0.1)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  任务名称: {}", name)
             self.logger.info("  请求延迟: %.2f 秒", request_delay)
         return GeocoderConfig(
             **asdict(db_cfg),
@@ -69,19 +69,19 @@ class GeocoderWorker(BaseWorker):
         with self.step(2, "读取待地理编码补全记录"):
             pending_rows = self._load_pending_rows(cfg)
             pending_total = len(pending_rows)
-            self.logger.info("  待地理编码补全记录总数: %d", pending_total)
+            self.logger.info("  待地理编码补全记录总数: {}", pending_total)
 
         if pending_total == 0:
             return self.empty_result(ok=True)
 
         with self.step(3, "执行地理编码任务"):
             success, error = self._run_geocoding(cfg, pending_rows)
-            self.logger.info("  地理编码任务完成，成功=%d，失败=%d", success, error)
+            self.logger.info("  地理编码任务完成，成功={}，失败={}", success, error)
 
         with self.step(4, "汇总结果", end_division=False):
             total = success + error
             rate = (success / total * 100) if total > 0 else 0.0
-            self.logger.info("  总处理数: %d", total)
+            self.logger.info("  总处理数: {}", total)
             self.logger.info("  总成功率: %.2f%%", rate)
 
         return self.make_result(success + error, success, 0, error)
@@ -147,12 +147,11 @@ class GeocoderWorker(BaseWorker):
                             error_count += failed
                         except Exception as exc:
                             error_count += 1
-                            self.logger.error(
-                                "  地址补全异常: registration_number=%s, address=%s, error=%s",
+                            self.logger.exception(
+                                "  地址补全异常: registration_number={}, address={}, error={}",
                                 registration_number,
                                 address,
-                                exc,
-                                exc_info=True,
+                                exc
                             )
                         pbar.update(1)
                         if cfg.request_delay > 0:
@@ -182,7 +181,7 @@ class GeocoderWorker(BaseWorker):
         result = call_geocoder_api(address, logger)
         if not result:
             logger.warning(
-                "  地理编码 API 无可用结果: registration_number=%s, address=%s",
+                "  地理编码 API 无可用结果: registration_number={}, address={}",
                 registration_number,
                 address,
             )
@@ -191,7 +190,7 @@ class GeocoderWorker(BaseWorker):
         province, city, district = extract_address_components(result)
         if not province and not city and not district:
             logger.warning(
-                "  地理编码结果中无省市区: registration_number=%s, address=%s",
+                "  地理编码结果中无省市区: registration_number={}, address={}",
                 registration_number,
                 address,
             )
@@ -205,7 +204,7 @@ class GeocoderWorker(BaseWorker):
             is_manual=1,
         )
         logger.debug(
-            "  地址补全成功: registration_number=%s, province=%s, city=%s, district=%s",
+            "  地址补全成功: registration_number={}, province={}, city={}, district={}",
             registration_number,
             province,
             city,

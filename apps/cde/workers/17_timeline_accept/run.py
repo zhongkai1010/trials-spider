@@ -57,7 +57,7 @@ class AcceptTimelineWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="cde_timeline_accept.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  任务名称: {}", name)
         return AcceptTimelineConfig(
             **db_cfg.__dict__,
             name=name,
@@ -142,7 +142,7 @@ class AcceptTimelineWorker(BaseWorker):
 
         # --------------- 步骤 12: 汇总结果 ---------------
         with self.step(12, "汇总结果", end_division=False):
-            self.logger.info("  总计写入: %d 条, 失败表数: %d", total, errors)
+            self.logger.info("  总计写入: {} 条, 失败表数: {}", total, errors)
 
         return self.make_result(total, total, 0, errors)
 
@@ -168,10 +168,10 @@ class AcceptTimelineWorker(BaseWorker):
                     session.execute(sa.insert(CDETimelineAccept), all_records)
                     session.commit()
                 count = len(all_records)
-                self.logger.info("  写入 %d 条", count)
+                self.logger.info("  写入 {} 条", count)
                 return count, 0
         except Exception as exc:
-            self.logger.error("  写入失败 - %s", exc, exc_info=True)
+            self.logger.exception("  写入失败 - {}", exc)
             return 0, 1
 
     @staticmethod

@@ -46,12 +46,12 @@ def get_matched_name_from_page(
     try:
         raw_title = page.title() or ""
     except Exception as e:
-        logger.debug(" 获取百度百科页面标题异常: %s", e)
+        logger.debug(" 获取百度百科页面标题异常: {}", e)
         raw_title = ""
 
     norm_title = _normalize_baike_title(raw_title)
     if norm_title:
-        logger.debug(" 百度百科解析到标题: raw=%s, normalized=%s", raw_title, norm_title)
+        logger.debug(" 百度百科解析到标题: raw={}, normalized={}", raw_title, norm_title)
         return norm_title
 
     # 2) 备用方案：尝试从 h1 中获取标题
@@ -60,10 +60,10 @@ def get_matched_name_from_page(
         if h1 is not None:
             h1_text = (h1.inner_text() or "").strip()
             if h1_text:
-                logger.debug(" 百度百科从 h1 提取到标题: %s", h1_text)
+                logger.debug(" 百度百科从 h1 提取到标题: {}", h1_text)
                 return h1_text
     except Exception as e:
-        logger.debug(" 从 h1 提取百度百科标题异常: %s", e)
+        logger.debug(" 从 h1 提取百度百科标题异常: {}", e)
 
     logger.debug(" 百度百科未能解析到有效标题")
     return None

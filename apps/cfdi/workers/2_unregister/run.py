@@ -74,8 +74,8 @@ class UnregisterWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         page_size = self.config.getint(sec, "page_size", fallback=5000)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  每页数量: %d", page_size)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  每页数量: {}", page_size)
         return UnregisterConfig(
             **asdict(db_cfg),
             max_download_count=max_download_count,
@@ -105,7 +105,7 @@ class UnregisterWorker(BaseWorker):
 
         with self.step(2, "请求 API 汇总备案号"):
             api_registration_numbers = self._fetch_all_registration_numbers(cfg)
-            self.logger.info("  API 合并备案号总数: %d", len(api_registration_numbers))
+            self.logger.info("  API 合并备案号总数: {}", len(api_registration_numbers))
 
         with self.step(3, "对比数据库并标记删除"):
             try:
@@ -116,7 +116,7 @@ class UnregisterWorker(BaseWorker):
 
         with self.step(4, "汇总结果", end_division=False):
             total = marked + error
-            self.logger.info("  标记删除: %d，失败: %d", marked, error)
+            self.logger.info("  标记删除: {}，失败: {}", marked, error)
 
         return self.make_result(total, marked, 0, error)
 
@@ -210,7 +210,7 @@ class UnregisterWorker(BaseWorker):
                 request_delay=request_delay,
             )
             if not isinstance(result, dict) or not result.get("success"):
-                logger.warning("  %s 请求返回格式错误或 success 为 False，已获取页=%d", method, cur_page)
+                logger.warning("  {} 请求返回格式错误或 success 为 False，已获取页={}", method, cur_page)
                 break
             data_list = result.get("data", [])
             if not data_list:
@@ -254,12 +254,12 @@ class UnregisterWorker(BaseWorker):
                     logger.info("  没有需要标记删除的记录")
                     return 0, 0
                 logger.info(
-                    "  数据库备案号总数: %d，不在 API 中需标记删除: %d",
+                    "  数据库备案号总数: {}，不在 API 中需标记删除: {}",
                     len(db_list),
                     len(to_mark),
                 )
                 marked_count = repo.mark_deleted_by_registration_numbers(to_mark)
-                logger.info("  已标记删除: %d 条", marked_count)
+                logger.info("  已标记删除: {} 条", marked_count)
                 return marked_count, 0
         except Exception as exc:
             raise DatabaseError("注销记录检测数据库操作失败", cause=exc) from exc

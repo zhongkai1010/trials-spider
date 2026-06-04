@@ -1672,18 +1672,18 @@ def load_browser_config(config: ConfigParser, logger: logging.Logger | None = No
         )
     browser_config.ignore_https_errors = config.getboolean(BROWSER_SECTION, BROWSER_IGNORE_HTTPS_ERRORS, fallback=False)
     if logger:
-        logger.info("  无头模式: %s", browser_config.headless)
-        logger.info("  慢速模式: %d ms", browser_config.slow_mo)
-        logger.info("  页面超时: %d ms", browser_config.page_timeout)
-        logger.info("  视口尺寸: %d x %d", browser_config.viewport_width, browser_config.viewport_height)
-        logger.info("  语言区域: %s", browser_config.locale)
-        logger.info("  时区: %s", browser_config.timezone)
-        logger.info("  权限: %s", browser_config.permissions)
-        logger.info("  系统平台: %s", browser_config.os_platform)
-        logger.info("  浏览器版本: %s", browser_config.browser_version)
+        logger.info("  无头模式: {}", browser_config.headless)
+        logger.info("  慢速模式: {} ms", browser_config.slow_mo)
+        logger.info("  页面超时: {} ms", browser_config.page_timeout)
+        logger.info("  视口尺寸: {} x {}", browser_config.viewport_width, browser_config.viewport_height)
+        logger.info("  语言区域: {}", browser_config.locale)
+        logger.info("  时区: {}", browser_config.timezone)
+        logger.info("  权限: {}", browser_config.permissions)
+        logger.info("  系统平台: {}", browser_config.os_platform)
+        logger.info("  浏览器版本: {}", browser_config.browser_version)
         ua = browser_config.user_agent or ""
-        logger.info("  User-Agent: %s", ua[:80] + "..." if len(ua) > 80 else ua)
-        logger.info("  地理位置: %s", browser_config.geolocation)
+        logger.info("  User-Agent: {}", ua[:80] + "..." if len(ua) > 80 else ua)
+        logger.info("  地理位置: {}", browser_config.geolocation)
 
     return browser_config
 
@@ -1708,7 +1708,7 @@ def _parse_geolocation_config(
         data = json.loads(text)
     except (ValueError, TypeError):
         if logger:
-            logger.warning("  geolocation 配置解析失败，已忽略: %s", text)
+            logger.warning("  geolocation 配置解析失败，已忽略: {}", text)
         return None
     if not isinstance(data, dict):
         return None

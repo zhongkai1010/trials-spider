@@ -43,7 +43,7 @@ def call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10) -
         if data.get("status") != 0:
             error_message = data.get("message", "未知错误")
             logger.warning(
-                "API 返回错误: status=%s, message=%s",
+                "API 返回错误: status={}, message={}",
                 data.get("status"),
                 error_message,
             )
@@ -51,19 +51,19 @@ def call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10) -
 
         result = data.get("result")
         if not result:
-            logger.warning("API 返回结果为空: address=%s", address)
+            logger.warning("API 返回结果为空: address={}", address)
             return None
 
         return result
 
     except requests.exceptions.Timeout:
-        logger.warning("API 请求超时: address=%s, timeout=%s", address, timeout)
+        logger.warning("API 请求超时: address={}, timeout={}", address, timeout)
         return None
     except requests.exceptions.RequestException as e:
-        logger.error("API 请求失败: address=%s, error=%s", address, e, exc_info=True)
+        logger.exception("API 请求失败: address={}, error={}", address, e, )
         return None
     except Exception as e:
-        logger.error("解析 API 响应失败: address=%s, error=%s", address, e, exc_info=True)
+        logger.exception("解析 API 响应失败: address={}, error={}", address, e, )
         return None
 
 

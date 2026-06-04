@@ -57,9 +57,9 @@ class ProvinceWorker(BaseWorker):
         thread_count = max(1, self.config.getint(sec, "thread_count", fallback=4))
         json_path = self.config.get(sec, "json_path", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  线程数: %d", thread_count)
-            self.logger.info("  地址解析文件路径: %s", json_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  线程数: {}", thread_count)
+            self.logger.info("  地址解析文件路径: {}", json_path)
         return ProvinceConfig(
             **asdict(db_cfg),
             name=name,
@@ -80,14 +80,14 @@ class ProvinceWorker(BaseWorker):
             if total_count == 0:
                 self.logger.info("  没有需要补全的地址记录")
             else:
-                self.logger.info("  需要补全的地址记录读取完成，总数 = %d", total_count)
+                self.logger.info("  需要补全的地址记录读取完成，总数 = {}", total_count)
 
         if total_count == 0:
             return self.empty_result(ok=True)
 
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "加载区域基础 JSON 数据"):
             region_data = self._load_region_data(cfg)
@@ -98,8 +98,8 @@ class ProvinceWorker(BaseWorker):
         with self.step(6, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["error"]
-            self.logger.info("  省份补全成功: %d", agg["inserted"])
-            self.logger.info("  省份补全失败: %d", agg["error"])
+            self.logger.info("  省份补全成功: {}", agg["inserted"])
+            self.logger.info("  省份补全失败: {}", agg["error"])
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
@@ -148,7 +148,7 @@ class ProvinceWorker(BaseWorker):
                 context={"json_path": str(json_path)},
                 cause=exc,
             ) from exc
-        self.logger.info("  区域基础 JSON 路径: %s", json_path)
+        self.logger.info("  区域基础 JSON 路径: {}", json_path)
         return region_data
 
     def _run_thread_fetch(
@@ -229,11 +229,10 @@ class ProvinceWorker(BaseWorker):
                         success_count += 1
                     except Exception as exc:
                         error_count += 1
-                        logger.error(
-                            "  地址补全失败: registration_number=%s, error=%s",
+                        logger.exception(
+                            "  地址补全失败: registration_number={}, error={}",
                             row.get("registration_number"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     pbar.update(1)
         finally:
@@ -287,7 +286,7 @@ class ProvinceWorker(BaseWorker):
             district or "",
         )
         logger.debug(
-            "  地址补全成功: registration_number=%s, province=%s, city=%s, district=%s",
+            "  地址补全成功: registration_number={}, province={}, city={}, district={}",
             registration_number,
             province,
             city,

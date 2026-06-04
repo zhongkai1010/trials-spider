@@ -90,13 +90,13 @@ def set_splxtype_app_option_and_fetch_records(
     option_el = splx_form.locator("dl.layui-anim dd").get_by_text(option["text"], exact=True)
     option_el.wait_for(state="visible", timeout=5000)
 
-    logger.info("  正在设置 splxtypeApp 并监听 getApprovalList: %r", option.get("text"))
+    logger.info("  正在设置 splxtypeApp 并监听 getApprovalList: {}", option.get("text"))
     with page.expect_response(GET_APPROVAL_LIST_API, timeout=timeout_ms) as response_info:
         option_el.click(force=True)
 
     response = response_info.value
     records = _parse_approval_list_records_from_response(response)
-    logger.info("  getApprovalList HTTP=%s records=%d", response.status, len(records))
+    logger.info("  getApprovalList HTTP={} records={}", response.status, len(records))
     return records
 
 
@@ -142,7 +142,7 @@ def scrape_review_direct_list_batches(
             switch_to_direct_approval_tab(content, page, timeout_ms=timeout_ms, logger=logger)
 
             splx_options = get_splxtype_app_options(content)
-            logger.info("  splxtypeApp 选项数: %d", len(splx_options))
+            logger.info("  splxtypeApp 选项数: {}", len(splx_options))
 
             for opt in splx_options:
                 logger.info("-" * 60)

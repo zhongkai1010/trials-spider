@@ -49,10 +49,10 @@ class CountryCodeWorker(BaseWorker):
         web_url = self.config.get(sec, "web_url", fallback="")
         download_dir = self.config.get(sec, "download_dir", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  日志文件名: %s", log_filename)
-            self.logger.info("  国家/区划代码网址: %s", web_url)
-            self.logger.info("  下载文件路径: %s", download_dir)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  国家/区划代码网址: {}", web_url)
+            self.logger.info("  下载文件路径: {}", download_dir)
         browser_kw = asdict(browser_cfg)
         browser_kw["ignore_https_errors"] = self.config.getboolean(sec, "ignore_https_errors", fallback=False)
         return CountryCodeConfig(
@@ -83,7 +83,7 @@ class CountryCodeWorker(BaseWorker):
             html_filepath = download_dir / f"{date.today():%Y%m%d}.html"
             if html_filepath.exists():
                 # 今日文件已存在，跳过后续采集
-                self.logger.info("  今日文件已存在, 路径: %s, 跳过后续步骤", html_filepath)
+                self.logger.warning("  今日文件已存在, 路径: {}, 跳过后续步骤", html_filepath)
                 return self.empty_result(ok=True)
         # endregion
 
@@ -115,7 +115,7 @@ class CountryCodeWorker(BaseWorker):
         # region 步骤6: 汇总统计
         with self.step(6, "汇总结果", end_division=False):
             self.logger.info(
-                "  总处理条数: %d, 新增: %d, 更新: %d, 错误: %d",
+                "  总处理条数: {}, 新增: {}, 更新: {}, 错误: {}",
                 total,
                 inserted,
                 skipped,
@@ -153,7 +153,7 @@ class CountryCodeWorker(BaseWorker):
                     # region 2. 保存页面 HTML 到本地
                     download_dir.mkdir(parents=True, exist_ok=True)
                     html_filepath.write_text(page.content(), encoding="utf-8")
-                    self.logger.info("  已保存至 %s", html_filepath)
+                    self.logger.info("  已保存至 {}", html_filepath)
                     # endregion
             # endregion
         except BrowserError:
@@ -183,7 +183,7 @@ class CountryCodeWorker(BaseWorker):
             html_files = sorted(download_dir.glob("*.html"), key=lambda p: p.name, reverse=True)
             if not html_files:
                 # 无 html 文件
-                self.logger.warning("  download_dir 下无 html 文件: %s", download_dir)
+                self.logger.warning("  download_dir 下无 html 文件: {}", download_dir)
                 return []
             latest_html = html_files[0]
             # endregion
@@ -192,7 +192,7 @@ class CountryCodeWorker(BaseWorker):
             html_content = latest_html.read_text(encoding="utf-8")
             rows = parse_html_to_list(html_content, web_url, self.logger, download_icon_to_base64=False)
             # endregion
-            self.logger.info("  解析文件 %s，得到 %d 条记录", latest_html.name, len(rows))
+            self.logger.info("  解析文件 {}，得到 {} 条记录", latest_html.name, len(rows))
             return rows
         except ScrapeError:
             raise
@@ -222,7 +222,7 @@ class CountryCodeWorker(BaseWorker):
                 repo = RegionCountryCodeRepository(session)
                 # upsert 批量写入
                 n_ins, n_upd = repo.upsert_many(rows)
-                self.logger.info("  新增: %d, 更新: %d", n_ins, n_upd)
+                self.logger.info("  新增: {}, 更新: {}", n_ins, n_upd)
                 return n_ins, n_upd, 0
         except DatabaseError:
             raise

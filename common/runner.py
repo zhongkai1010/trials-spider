@@ -37,10 +37,10 @@ def _run_workers(config: ConfigParser, logger, worker_classes: list[type]) -> No
         name = config.get(section, "name", fallback=section)
         enabled = config.getboolean(section, "enabled", fallback=True)
         if not enabled:
-            logger.info("  [%s] 已禁用，跳过", section)
+            logger.warning("  [{}] 已禁用，跳过", section)
             continue
         logger.info("-" * 60)
-        logger.info("  开始执行: %s", name)
+        logger.info("  开始执行: {}", name)
         worker_logger = setup_worker_logger(config, section)
         worker = worker_cls(config, worker_logger)
         result = worker.execute()
@@ -50,7 +50,7 @@ def _run_workers(config: ConfigParser, logger, worker_classes: list[type]) -> No
         total = result.get("total", 0)
         error = result.get("error", 0)
         logger.info(
-            "  %s: %s — 新增 %d, 跳过 %d, 失败 %d",
+            "  {}: {} — 新增 {}, 跳过 {}, 失败 {}",
             name,
             "成功" if ok else "部分失败",
             inserted,
@@ -59,7 +59,7 @@ def _run_workers(config: ConfigParser, logger, worker_classes: list[type]) -> No
         )
         if total > 0 and total != inserted + skipped + error:
             logger.info(
-                "    明细: 总 %d, 新增 %d, 跳过 %d, 错误 %d",
+                "    明细: 总 {}, 新增 {}, 跳过 {}, 错误 {}",
                 total, inserted, skipped, error,
             )
         logger.info("")
@@ -92,7 +92,7 @@ def run_standard_pipeline(
     logger = setup_app_logger(config)
 
     logger.info("=" * 60)
-    logger.info("%s 任务开始执行", app_name)
+    logger.info("{} 任务开始执行", app_name)
     logger.info("=" * 60)
 
     if not init_db_before_logger:
@@ -101,5 +101,5 @@ def run_standard_pipeline(
     _run_workers(config, logger, worker_classes)
 
     logger.info("=" * 60)
-    logger.info("%s 任务结束执行", app_name)
+    logger.info("{} 任务结束执行", app_name)
     logger.info("=" * 60)

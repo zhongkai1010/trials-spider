@@ -74,8 +74,8 @@ class ChangeWorker(BaseWorker):
         save_dir = self.config.get("cfdi", "save_dir", fallback="")
         status_file = self.config.get("cfdi", "status_file", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
         return ChangeConfig(
             **asdict(db_cfg),
             name=name,
@@ -111,7 +111,7 @@ class ChangeWorker(BaseWorker):
                 ) from exc
             if pending_count > 0:
                 self.logger.info(
-                    "  cfdi_institution 中 is_update=1 且 is_deleted=0 的数量为 %d，大于 0，跳过本 worker",
+                    "  cfdi_institution 中 is_update=1 且 is_deleted=0 的数量为 {}，大于 0，跳过本 worker",
                     pending_count,
                 )
                 return self.make_result(0, 0, 1, 0)
@@ -122,13 +122,13 @@ class ChangeWorker(BaseWorker):
         with self.step(3, "执行机构变更比较任务"):
             with self.tqdm_console_guard():
                 written, err = ChangeWorker._compare_files(cfg, self.logger)
-            self.logger.info("  变更比较完成，写入=%d，失败=%d", written, err)
+            self.logger.info("  变更比较完成，写入={}，失败={}", written, err)
         # endregion
 
         # region 步骤4: 汇总结果
         with self.step(4, "汇总结果", end_division=False):
             total = written + err
-            self.logger.info("  写入: %d，失败: %d，合计: %d", written, err, total)
+            self.logger.info("  写入: {}，失败: {}，合计: {}", written, err, total)
         # endregion
 
         return self.make_result(total, written, 0, err)
@@ -222,10 +222,10 @@ class ChangeWorker(BaseWorker):
         download_dir = Path(cfg.download_dir)
         html_files = [f for f in download_dir.glob("*.html") if f.is_file()]
         if not html_files:
-            logger.info("  下载目录下无 HTML 文件: %s", download_dir)
+            logger.info("  下载目录下无 HTML 文件: {}", download_dir)
             return 0, 0
 
-        logger.info("  待比较文件数: %d", len(html_files))
+        logger.info("  待比较文件数: {}", len(html_files))
 
         written = 0
         errors = 0
@@ -251,12 +251,12 @@ class ChangeWorker(BaseWorker):
                             new_data = parse_from_html(html, registration_number)
                         except (ValueError, OSError) as exc:
                             errors += 1
-                            logger.debug("  解析失败: %s, %s", f.name, exc)
+                            logger.debug("  解析失败: {}, {}", f.name, exc)
                             continue
 
                         old_data = inst_repo.get_for_change_compare(registration_number)
                         if old_data is None:
-                            logger.debug("  库中无备案号: %s，跳过", registration_number)
+                            logger.debug("  库中无备案号: {}，跳过", registration_number)
                             continue
 
                         if not ChangeWorker._has_diff(old_data, new_data):
@@ -279,7 +279,7 @@ class ChangeWorker(BaseWorker):
                     finally:
                         pbar.update(1)
         except Exception as exc:
-            logger.error("  数据库错误: %s", exc, exc_info=True)
+            logger.exception("  数据库错误: {}", exc)
             raise
         finally:
             pbar.close()

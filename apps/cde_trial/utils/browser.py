@@ -136,7 +136,7 @@ async def fetch_single_page_content(
     for attempt in range(max_retries + 1):
         if attempt > 0:
             logger.debug(
-                "第 %d 页获取失败，刷新页面重试（%d/%d）",
+                "第 {} 页获取失败，刷新页面重试（{}/{}）",
                 page_num,
                 attempt,
                 max_retries,
@@ -144,7 +144,7 @@ async def fetch_single_page_content(
             try:
                 await page.reload(wait_until="networkidle", timeout=page_timeout)
             except Exception as e:  # noqa: BLE001
-                logger.debug("第 %d 页刷新页面异常: %s", page_num, e)
+                logger.debug("第 {} 页刷新页面异常: {}", page_num, e)
                 last_error = e
                 if attempt < max_retries:
                     continue
@@ -210,7 +210,7 @@ async def fetch_single_page_once(
         html_content = await page.content()
     except Exception as e:
         logger.debug(
-            "任务 %s: 第 %d 页获取页面内容异常: %s",
+            "任务 {}: 第 {} 页获取页面内容异常: {}",
             range_id,
             page_num,
             e,
@@ -269,7 +269,7 @@ async def get_trial_total_items(
                 for attempt in range(max_refresh_retries + 1):
                     if attempt > 0:
                         logger.debug(
-                            "get_trial_total_items: 第 %d 次获取失败，刷新页面重试（%d/%d）",
+                            "get_trial_total_items: 第 {} 次获取失败，刷新页面重试（{}/{}）",
                             attempt,
                             attempt,
                             max_refresh_retries,
@@ -277,7 +277,7 @@ async def get_trial_total_items(
                         try:
                             await page.reload(wait_until="networkidle", timeout=page_timeout)
                         except Exception as e:
-                            logger.debug("get_trial_total_items: 刷新页面异常: %s", e)
+                            logger.debug("get_trial_total_items: 刷新页面异常: {}", e)
                             if attempt < max_refresh_retries:
                                 continue
                             break
@@ -293,24 +293,23 @@ async def get_trial_total_items(
                                     total_pages = int(numbers[-1])
                                     break
                                 logger.warning(
-                                    "get_trial_total_items: 无法从文本中提取数字，文本 = %s",
+                                    "get_trial_total_items: 无法从文本中提取数字，文本 = {}",
                                     text_content,
                                 )
                             else:
                                 logger.warning(
-                                    "get_trial_total_items: 选择器 '%s' 的文本内容为空",
+                                    "get_trial_total_items: 选择器 '{}' 的文本内容为空",
                                     selector,
                                 )
                         else:
                             logger.warning(
-                                "get_trial_total_items: 未找到选择器 '%s' 对应的元素",
+                                "get_trial_total_items: 未找到选择器 '{}' 对应的元素",
                                 selector,
                             )
                     except Exception as e:
-                        logger.error(
-                            "get_trial_total_items: 获取总记录数失败，错误 = %s",
-                            e,
-                            exc_info=True,
+                        logger.exception(
+                            "get_trial_total_items: 获取总记录数失败，错误 = {}",
+                            e
                         )
                         if attempt >= max_refresh_retries:
                             break
@@ -318,7 +317,7 @@ async def get_trial_total_items(
                 await browser.close()
 
     except Exception as e:
-        logger.error("get_trial_total_items: 获取总记录数过程失败，错误 = %s", e, exc_info=True)
+        logger.exception("get_trial_total_items: 获取总记录数过程失败，错误 = {}", e, )
 
     return total_pages
 
@@ -345,7 +344,7 @@ async def jump_to_page_async(page: Page, page_num: int, logger: logging.Logger) 
         # 捕获导航相关的异常（如 Execution context was destroyed）
         error_msg = str(nav_error)
         if "Execution context was destroyed" in error_msg or "navigation" in error_msg.lower():
-            logger.warning("gotopage(%d) 执行时页面正在导航，等待页面稳定后重试", page_num)
+            logger.warning("gotopage({}) 执行时页面正在导航，等待页面稳定后重试", page_num)
             # 等待页面稳定后重试一次
             try:
                 await page.wait_for_load_state("networkidle", timeout=10000)
@@ -364,7 +363,7 @@ async def jump_to_page_async(page: Page, page_num: int, logger: logging.Logger) 
     except Exception as eval_error:
         error_msg = str(eval_error)
         if "Execution context was destroyed" in error_msg or "navigation" in error_msg.lower():
-            logger.warning("执行 gotopage(%d) 时页面正在导航，等待后重试", page_num)
+            logger.warning("执行 gotopage({}) 时页面正在导航，等待后重试", page_num)
             # 等待页面稳定后重试
             try:
                 await page.wait_for_load_state("networkidle", timeout=10000)

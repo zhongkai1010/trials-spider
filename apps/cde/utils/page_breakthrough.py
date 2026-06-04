@@ -67,7 +67,7 @@ def fill_breakthrough_page_input(content: Locator, value: str, *, logger: loggin
     input_el = panel.locator(".layui-laypage-skip .layui-input")
     input_el.wait_for(state="attached", timeout=10000)
     input_el.fill(value)
-    logger.debug("  已填写突破性治疗分页页码: %s", value)
+    logger.debug("  已填写突破性治疗分页页码: {}", value)
 
 
 def click_breakthrough_laypage_confirm(
@@ -96,7 +96,7 @@ def click_breakthrough_laypage_confirm(
     logger.debug("  已点击突破性治疗分页确认按钮")
     response = response_info.value
     data = response.json()
-    logger.debug("  getBreakthroughCureList 完成 HTTP=%s", response.status)
+    logger.debug("  getBreakthroughCureList 完成 HTTP={}", response.status)
     return data if isinstance(data, dict) else {}
 
 
@@ -125,10 +125,10 @@ def set_breakthrough_laypage_limits_per_page(
     limits_select.wait_for(state="attached", timeout=120000)
     with page.expect_response(GET_BREAKTHROUGH_CURE_LIST_API, timeout=timeout_ms) as response_info:
         limits_select.select_option(value=per_page)
-    logger.info("  已设置突破性治疗每页条数 value=%s", per_page)
+    logger.info("  已设置突破性治疗每页条数 value={}", per_page)
     response = response_info.value
     data = response.json()
-    logger.debug("  getBreakthroughCureList（每页条数）HTTP=%s", response.status)
+    logger.debug("  getBreakthroughCureList（每页条数）HTTP={}", response.status)
     return data if isinstance(data, dict) else {}
 
 
@@ -184,7 +184,7 @@ def collect_breakthrough_merged_records(
 
     if row_count != len(list_records):
         logger.warning(
-            "  可双击行数 %d 与接口 records 条数 %d 不一致，按较小值处理",
+            "  可双击行数 {} 与接口 records 条数 {} 不一致，按较小值处理",
             row_count,
             len(list_records),
         )
@@ -203,7 +203,7 @@ def collect_breakthrough_merged_records(
         detail_data = inner if isinstance(inner, dict) else {}
         merged.append({**list_item, **detail_data})
         close_breakthrough_detail_layers(page)
-        logger.debug("  突破性治疗第 %d/%d 行详情已合并", index + 1, n)
+        logger.debug("  突破性治疗第 {}/{} 行详情已合并", index + 1, n)
 
     return merged
 
@@ -231,12 +231,12 @@ def get_breakthrough_pagination_meta(
 
     content_id = content_id_from_url(url)
     if not content_id:
-        logger.warning("  无法从 URL 解析 content_id: %s", url)
+        logger.warning("  无法从 URL 解析 content_id: {}", url)
         return 0, 0
-    logger.debug("  content_id=%s", content_id)
+    logger.debug("  content_id={}", content_id)
 
     timeout_ms = int(getattr(browser_config, "page_timeout", 60000) or 60000)
-    logger.info("  获取突破性治疗分页信息: url=%s timeout_ms=%d", url, timeout_ms)
+    logger.info("  获取突破性治疗分页信息: url={} timeout_ms={}", url, timeout_ms)
 
     try:
         with sync_playwright() as playwright:
@@ -257,7 +257,7 @@ def get_breakthrough_pagination_meta(
                 )
                 pages, total, _ = _parse_list_payload(body_dict)
                 logger.info(
-                    "  getBreakthroughCureList（50 条/页）pages=%d total=%d",
+                    "  getBreakthroughCureList（50 条/页）pages={} total={}",
                     pages,
                     total,
                 )
@@ -266,5 +266,5 @@ def get_breakthrough_pagination_meta(
                 context.close()
                 browser.close()
     except Exception as exc:
-        logger.error("  获取突破性治疗分页信息失败: %s", exc, exc_info=True)
+        logger.exception("  获取突破性治疗分页信息失败: {}", exc, )
         return 0, 0

@@ -62,10 +62,10 @@ class CnMatchWorker(BaseWorker):
         api_url = self.config.get(sec, "api_url", fallback="").strip()
         api_model = self.config.get(sec, "api_model", fallback="qwen3.5-plus").strip()
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  API URL: %s", api_url)
-            self.logger.info("  API KEY 已配置: %s", bool(api_key))
-            self.logger.info("  API 模型: %s", api_model)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  API URL: {}", api_url)
+            self.logger.info("  API KEY 已配置: {}", bool(api_key))
+            self.logger.info("  API 模型: {}", api_model)
         return CnMatchConfig(
             **asdict(db_cfg),
             name=name,
@@ -90,9 +90,9 @@ class CnMatchWorker(BaseWorker):
                 init_db(cfg)
                 with get_session_local()() as session:
                     standard_list = TrialStandardDrugRepository(session).fetch_all_for_cn_match()
-                self.logger.info("  预加载标准药品可匹配名称数: %d", len(standard_list))
+                self.logger.info("  预加载标准药品可匹配名称数: {}", len(standard_list))
                 standard_index = build_standard_index_for_cn_match(standard_list)
-                self.logger.info("  raw_clean_name 去重索引键数: %d", len(standard_index))
+                self.logger.info("  raw_clean_name 去重索引键数: {}", len(standard_index))
             except Exception as exc:
                 raise DatabaseError(
                     "加载标准药品列表失败",
@@ -113,13 +113,13 @@ class CnMatchWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需要处理的记录总数: %d", total_rows)
+            self.logger.info("  需要处理的记录总数: {}", total_rows)
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
         with self.step(5, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(6, "多线程按任务范围处理"):
             results = self._run_thread_fetch(cfg, task_ranges, client, standard_index)
@@ -228,22 +228,20 @@ class CnMatchWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "CN_MATCH 处理失败: id=%s, clean_name=%s, error=%s",
+                        logger.exception(
+                            "CN_MATCH 处理失败: id={}, clean_name={}, error={}",
                             row.get("id"),
                             row.get("clean_name"),
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.error(
-                "CN_MATCH 子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "CN_MATCH 子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

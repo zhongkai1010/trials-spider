@@ -112,7 +112,7 @@ def test_searchlistdetail():
         logger.error("=" * 60)
         logger.error("测试失败")
         logger.error("=" * 60)
-        logger.error(f"错误: {e}", exc_info=True)
+        logger.exception(f"错误: {e}")
         raise
 
 

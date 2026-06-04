@@ -44,7 +44,7 @@ class NoneLangCleansingWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
+            self.logger.info("  任务名称: {}", name)
         return NoneLangCleansingConfig(
             **asdict(db_cfg),
             name=name,
@@ -78,7 +78,7 @@ class NoneLangCleansingWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  符合条件记录总数: %d", total_rows)
+            self.logger.info("  符合条件记录总数: {}", total_rows)
             if total_rows <= 0:
                 # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
@@ -97,11 +97,11 @@ class NoneLangCleansingWorker(BaseWorker):
                         clean_name=_NA_VALUE,
                     )
                 skipped = max(total_rows - inserted, 0)
-                self.logger.info("  实际更新条数: %d", inserted)
-                self.logger.info("  跳过条数: %d", skipped)
+                self.logger.info("  实际更新条数: {}", inserted)
+                self.logger.info("  跳过条数: {}", skipped)
             except Exception as exc:
                 error = total_rows
-                self.logger.error("  批量更新失败: %s", exc, exc_info=True)
+                self.logger.exception("  批量更新失败: {}", exc)
                 raise DatabaseError(
                     "批量更新 NONE_LANG clean_name 失败",
                     context={"database_path": database_path},
@@ -111,10 +111,10 @@ class NoneLangCleansingWorker(BaseWorker):
 
         # region 步骤4: 汇总各步骤统计
         with self.step(4, "汇总结果", end_division=False):
-            self.logger.info("  步骤2 统计总数: %d", total_rows)
-            self.logger.info("  更新条数: %d", inserted)
-            self.logger.info("  跳过条数: %d", skipped)
-            self.logger.info("  错误条数: %d", error)
+            self.logger.info("  步骤2 统计总数: {}", total_rows)
+            self.logger.info("  更新条数: {}", inserted)
+            self.logger.info("  跳过条数: {}", skipped)
+            self.logger.info("  错误条数: {}", error)
         # endregion
 
         return self.make_result(total_rows, inserted, skipped, error)

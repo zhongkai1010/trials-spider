@@ -124,7 +124,7 @@ class Logger:
         self._emit("warning", msg, *args, **kwargs)
 
     def error(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 ERROR 级别日志；``exc_info=True`` 时附带异常栈。"""
+        """记录 ERROR 级别日志；```` 时附带异常栈。"""
         self._emit("error", msg, *args, **kwargs)
 
     def critical(self, msg: str, *args: Any, **kwargs: Any) -> None:
@@ -132,7 +132,7 @@ class Logger:
         self._emit("critical", msg, *args, **kwargs)
 
     def exception(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 ERROR 并自动附带当前异常栈（等同 ``exc_info=True``）。"""
+        """记录 ERROR 并自动附带当前异常栈（等同 ````）。"""
         kwargs.setdefault("exc_info", True)
         self.error(msg, *args, **kwargs)
 

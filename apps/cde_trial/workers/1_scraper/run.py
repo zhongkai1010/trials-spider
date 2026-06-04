@@ -97,12 +97,12 @@ class ScraperWorker(BaseWorker):
         download_dir = self.config.get("cde", "download_dir", fallback="")
         status_file = self.config.get("cde", "status_file", fallback="status.json")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  目标网址: %s", target_url or "(未配置)")
-            self.logger.info("  最大刷新重试次数: %d", max_refresh_retries)
-            self.logger.info("  并发数: %d", thread_count)
-            self.logger.info("  数据库批量提交条数: %d", db_batch_size)
-            self.logger.info("  处理最大页数: %d（-1 表示动态获取）", max_quantity)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  目标网址: {}", target_url or "(未配置)")
+            self.logger.info("  最大刷新重试次数: {}", max_refresh_retries)
+            self.logger.info("  并发数: {}", thread_count)
+            self.logger.info("  数据库批量提交条数: {}", db_batch_size)
+            self.logger.info("  处理最大页数: {}（-1 表示动态获取）", max_quantity)
         return ScraperConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -138,15 +138,15 @@ class ScraperWorker(BaseWorker):
                 self.logger,
                 max_refresh_retries=cfg.max_refresh_retries,
             )
-            self.logger.info("  总记录数获取成功: %d", total_items)
+            self.logger.info("  总记录数获取成功: {}", total_items)
 
         with self.step(3, "获取历史总记录数"):
             status_file_path = Path(cfg.download_dir) / cfg.status_file
             history_total_items = read_status_value(status_file_path, TOTAL_ITEMS_KEY, self.logger, "历史总记录数")
             if history_total_items is None:
-                self.logger.info("  历史总记录数为空，使用处理最大页数: %d", cfg.max_quantity)
+                self.logger.info("  历史总记录数为空，使用处理最大页数: {}", cfg.max_quantity)
             else:
-                self.logger.info("  历史总记录数: %d", history_total_items)
+                self.logger.info("  历史总记录数: {}", history_total_items)
 
         with self.step(4, "计算需要处理的页数"):
             if history_total_items is None:
@@ -155,17 +155,17 @@ class ScraperWorker(BaseWorker):
                 handle_total_items = total_items - history_total_items
             if handle_total_items == -1:
                 handle_total_items = total_items
-            self.logger.info("  需要处理的页数: %d", handle_total_items)
+            self.logger.info("  需要处理的页数: {}", handle_total_items)
 
         with self.step(5, "任务分配"):
             task_ranges: list[tuple[int, int]] = self.split_task_ranges(
                 handle_total_items, cfg.thread_count, start_index=1
             )
-            self.logger.info("  并发数: %d", cfg.thread_count)
-            self.logger.info("  处理总个数: %d", handle_total_items)
-            self.logger.info("  任务数: %d", len(task_ranges))
+            self.logger.info("  并发数: {}", cfg.thread_count)
+            self.logger.info("  处理总个数: {}", handle_total_items)
+            self.logger.info("  任务数: {}", len(task_ranges))
             for i, (start_page, end_page) in enumerate(task_ranges, 1):
-                self.logger.info("    任务 %d: start_page=%d, end_page=%d", i, start_page, end_page)
+                self.logger.info("    任务 {}: start_page={}, end_page={}", i, start_page, end_page)
 
         with self.step(6, "并发执行抓取任务"):
             total_processed = 0
@@ -186,7 +186,7 @@ class ScraperWorker(BaseWorker):
                         )
                         for i, (start_page, end_page) in enumerate(task_ranges)
                     ]
-                    self.logger.info("  启动 %d 个并发任务", len(coros))
+                    self.logger.info("  启动 {} 个并发任务", len(coros))
                     results = await asyncio.gather(*coros, return_exceptions=True)
                     for i, res in enumerate(results):
                         start_page, end_page = task_ranges[i]
@@ -198,7 +198,7 @@ class ScraperWorker(BaseWorker):
                             total_success += s
                             total_error += e
                             self.logger.info(
-                                "  任务 [%d-%d] 执行完成: 处理=%d, 成功=%d, 失败=%d",
+                                "  任务 [{}-{}] 执行完成: 处理={}, 成功={}, 失败={}",
                                 start_page,
                                 end_page,
                                 p,
@@ -208,18 +208,17 @@ class ScraperWorker(BaseWorker):
                         else:
                             task_error_count = end_page - start_page + 1
                             total_error += task_error_count
-                            self.logger.error(
-                                "  任务 [%d-%d] 执行失败: %s",
+                            self.logger.exception(
+                                "  任务 [{}-{}] 执行失败: {}",
                                 start_page,
                                 end_page,
-                                res,
-                                exc_info=True,
+                                res
                             )
 
         with self.step(7, "结果汇总和统计", end_division=False):
-            self.logger.info("  总处理页数: %d", total_processed)
-            self.logger.info("  成功页数: %d", total_success)
-            self.logger.info("  失败页数: %d", total_error)
+            self.logger.info("  总处理页数: {}", total_processed)
+            self.logger.info("  成功页数: {}", total_success)
+            self.logger.info("  失败页数: {}", total_error)
             if total_processed > 0:
                 self.logger.info("  成功率: %.2f%%", total_success / total_processed * 100)
 
@@ -251,7 +250,7 @@ class ScraperWorker(BaseWorker):
             try:
                 context, page, response = await create_context_and_goto(browser, config, config.target_url)
             except Exception as e:
-                logger.error("任务 %s: 创建上下文并打开页面失败，错误 = %s", range_id, e, exc_info=True)
+                logger.exception("任务 {}: 创建上下文并打开页面失败，错误 = {}", range_id, e)
                 if browser is not None:
                     await browser.close()
                 result["error"] = total_count
@@ -289,20 +288,19 @@ class ScraperWorker(BaseWorker):
                         result["processed"] += 1
                         result["error"] += 1
                         logger.error(
-                            "  任务 %s 范围 [%d-%d]: 第 %d 页失败，%s", range_id, start_page, end_page, page_num, str(e)
+                            "  任务 {} 范围 [{}-{}]: 第 {} 页失败，{}", range_id, start_page, end_page, page_num, str(e)
                         )
                         pbar.set_postfix(页=page_num, 文件=str(e) or "失败")
                     except Exception as e:
                         result["processed"] += 1
                         result["error"] += 1
-                        logger.error(
-                            "任务 %s 范围 [%d-%d]: 处理第 %d 页异常，错误 = %s",
+                        logger.exception(
+                            "任务 {} 范围 [{}-{}]: 处理第 {} 页异常，错误 = {}",
                             range_id,
                             start_page,
                             end_page,
                             page_num,
-                            e,
-                            exc_info=True,
+                            e
                         )
                         pbar.set_postfix(页=page_num, 文件="异常")
                     pbar.update(1)

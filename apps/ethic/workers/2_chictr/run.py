@@ -43,8 +43,8 @@ class ChictrEthicWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         ctr_db_path = self.config.get("ethic", "ctr_db_path", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  CTR数据库路径: %s", ctr_db_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  CTR数据库路径: {}", ctr_db_path)
         return ChictrEthicConfig(
             **asdict(db_cfg),
             name=name,
@@ -74,19 +74,19 @@ class ChictrEthicWorker(BaseWorker):
                     context={"ctr_db_path": ctr_db_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  ctr_trial_ethic 记录总数: %d", ethic_total_rows)
+            self.logger.info("  ctr_trial_ethic 记录总数: {}", ethic_total_rows)
 
         ins, skip, err = 0, 0, 0
         if ethic_total_rows > 0:
             with self.step(3, "划分 ctr_trial_ethic 任务范围"):
                 task_ranges = self.split_task_ranges(ethic_total_rows, cfg.thread_count)
-                self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+                self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
             with self.step(4, "多线程从 ctr_trial_ethic 处理"):
                 results = self._run_ethic_thread_fetch(cfg, task_ranges)
                 agg = self.aggregate_thread_results(results)
                 ins, skip, err = agg["inserted"], agg["skipped"], agg["error"]
-            self.logger.info("  ctr_trial_ethic 处理: 新增 %d, 跳过 %d, 失败 %d", ins, skip, err)
+            self.logger.info("  ctr_trial_ethic 处理: 新增 {}, 跳过 {}, 失败 {}", ins, skip, err)
         total_inserted += ins
         total_skipped += skip
         total_error += err
@@ -102,19 +102,19 @@ class ChictrEthicWorker(BaseWorker):
                     context={"ctr_db_path": ctr_db_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  ctr_trial_detail 记录总数: %d", detail_total_rows)
+            self.logger.info("  ctr_trial_detail 记录总数: {}", detail_total_rows)
 
         ins, skip, err = 0, 0, 0
         if detail_total_rows > 0:
             with self.step(6, "划分 ctr_trial_detail 任务范围"):
                 task_ranges = self.split_task_ranges(detail_total_rows, cfg.thread_count)
-                self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+                self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
             with self.step(7, "多线程从 ctr_trial_detail 处理"):
                 results = self._run_detail_thread_fetch(cfg, task_ranges)
                 agg = self.aggregate_thread_results(results)
                 ins, skip, err = agg["inserted"], agg["skipped"], agg["error"]
-            self.logger.info("  ctr_trial_detail 处理: 新增 %d, 跳过 %d, 失败 %d", ins, skip, err)
+            self.logger.info("  ctr_trial_detail 处理: 新增 {}, 跳过 {}, 失败 {}", ins, skip, err)
         total_inserted += ins
         total_skipped += skip
         total_error += err
@@ -215,24 +215,22 @@ class ChictrEthicWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "CTR 伦理表写入失败: registration_number=%s, name=%s, error=%s",
+                        logger.exception(
+                            "CTR 伦理表写入失败: registration_number={}, name={}, error={}",
                             registration_number,
                             name,
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     pbar.update(1)
             # endregion
         # endregion
         # region 3. 提交并统计
         except Exception as exc:
-            logger.error(
-                "ChiCTR 伦理委员会子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "ChiCTR 伦理委员会子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:
@@ -295,21 +293,19 @@ class ChictrEthicWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.error(
-                            "CTR 详情表写入失败: registration_number=%s, name=%s, error=%s",
+                        logger.exception(
+                            "CTR 详情表写入失败: registration_number={}, name={}, error={}",
                             registration_number,
                             name,
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                     pbar.update(1)
         except Exception as exc:
-            logger.error(
-                "CTR 详情表子线程处理失败: start=%d end=%d, error=%s",
+            logger.exception(
+                "CTR 详情表子线程处理失败: start={} end={}, error={}",
                 start_idx,
                 end_idx,
-                exc,
-                exc_info=True,
+                exc
             )
             stats["error"] += 1
         finally:

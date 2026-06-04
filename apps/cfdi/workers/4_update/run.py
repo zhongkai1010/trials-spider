@@ -78,10 +78,10 @@ class UpdateWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=5)
         update_count = self.config.getint(sec, "max_page_count", fallback=500)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
-            self.logger.info("  线程数: %d", max(1, thread_count))
-            self.logger.info("  最大更新数: %d", update_count)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
+            self.logger.info("  线程数: {}", max(1, thread_count))
+            self.logger.info("  最大更新数: {}", update_count)
         return UpdateConfig(
             **asdict(db_cfg),
             max_download_count=max_download_count,
@@ -113,7 +113,7 @@ class UpdateWorker(BaseWorker):
             if not download_dir.as_posix().strip():
                 raise DatabaseError("下载目录未配置或为空")
             download_dir.mkdir(parents=True, exist_ok=True)
-            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  下载目录: {}", download_dir)
 
         with self.step(2, "执行药物数据更新"):
             drug_results = self._run_drug_update(cfg, download_dir)
@@ -126,7 +126,7 @@ class UpdateWorker(BaseWorker):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["skipped"] + agg["error"]
             self.logger.info(
-                "  总成功: %d，总失败: %d，总处理: %d",
+                "  总成功: {}，总失败: {}，总处理: {}",
                 agg["inserted"],
                 agg["error"],
                 total,
@@ -155,14 +155,14 @@ class UpdateWorker(BaseWorker):
         except Exception as exc:
             raise DatabaseError("查询药物未更新记录数失败", cause=exc) from exc
 
-        self.logger.info("  药物数据总数: %d", total_count)
+        self.logger.info("  药物数据总数: {}", total_count)
         if total_count <= 0:
             self.logger.info("  没有需要更新的药物数据")
             return []
 
         process_count = min(total_count, cfg.update_count)
         task_ranges = self.split_task_ranges(process_count, cfg.thread_count, start_index=0)
-        self.logger.info("  实际处理: %d，线程数: %d, 任务数: %d", process_count, cfg.thread_count, len(task_ranges))
+        self.logger.info("  实际处理: {}，线程数: {}, 任务数: {}", process_count, cfg.thread_count, len(task_ranges))
         return self._run_thread_fetch(cfg, download_dir, task_ranges, "drug")
 
     def _run_medical_update(
@@ -186,14 +186,14 @@ class UpdateWorker(BaseWorker):
         except Exception as exc:
             raise DatabaseError("查询医疗器械未更新记录数失败", cause=exc) from exc
 
-        self.logger.info("  医疗器械数据总数: %d", total_count)
+        self.logger.info("  医疗器械数据总数: {}", total_count)
         if total_count <= 0:
             self.logger.info("  没有需要更新的医疗器械数据")
             return []
 
         process_count = min(total_count, cfg.update_count)
         task_ranges = self.split_task_ranges(process_count, cfg.thread_count, start_index=0)
-        self.logger.info("  实际处理: %d，线程数: %d, 任务数: %d", process_count, cfg.thread_count, len(task_ranges))
+        self.logger.info("  实际处理: {}，线程数: {}, 任务数: {}", process_count, cfg.thread_count, len(task_ranges))
         return self._run_thread_fetch(cfg, download_dir, task_ranges, "medical_device")
 
     def _run_thread_fetch(
@@ -298,7 +298,7 @@ class UpdateWorker(BaseWorker):
                             repo.update_institution_is_update(registration_number, 1)
                         except Exception as exc:
                             logger.warning(
-                                "  线程 %d 更新 is_update 失败: %s, error=%s",
+                                "  线程 {} 更新 is_update 失败: {}, error={}",
                                 thread_id,
                                 registration_number,
                                 exc,
@@ -312,7 +312,7 @@ class UpdateWorker(BaseWorker):
                         pbar.set_postfix(成功=inserted, 失败=error)
 
         except Exception as exc:
-            logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 执行异常: {}", thread_id, exc)
             error += 1
         finally:
             if pbar:

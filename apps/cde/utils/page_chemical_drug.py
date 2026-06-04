@@ -107,7 +107,7 @@ def get_drug_list_total_pages(
     """打开列表页，从首包 getList 解析总页数 ``pages``。"""
     timeout_ms = int(getattr(browser_config, "page_timeout", PAGE_TIMEOUT_MS_DEFAULT) or PAGE_TIMEOUT_MS_DEFAULT)
     if logger:
-        logger.info("  获取药品目录总页数: target_url=%s", target_url)
+        logger.info("  获取药品目录总页数: target_url={}", target_url)
     try:
         with sync_playwright() as playwright:
             browser = create_browser(playwright, browser_config)
@@ -118,13 +118,13 @@ def get_drug_list_total_pages(
             pages, total, size = pages_total_size_from_getlist(data)
             pages_i = int(pages or 0)
             if logger:
-                logger.info("  首包 getList: pages=%s total=%s size=%s", pages, total, size)
+                logger.info("  首包 getList: pages={} total={} size={}", pages, total, size)
             context.close()
             browser.close()
             return pages_i
     except Exception as e:
         if logger:
-            logger.error("  获取药品目录总页数失败: %s", e, exc_info=True)
+            logger.exception("  获取药品目录总页数失败: {}", e, )
         return 0
 
 

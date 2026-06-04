@@ -49,10 +49,10 @@ class XzqhMcaWorker(BaseWorker):
         web_url = self.config.get(sec, "web_url", fallback="")
         download_dir = self.config.get(sec, "download_dir", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  日志文件名: %s", log_filename)
-            self.logger.info("  行政区划网址: %s", web_url)
-            self.logger.info("  下载文件路径: %s", download_dir)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  行政区划网址: {}", web_url)
+            self.logger.info("  下载文件路径: {}", download_dir)
         return XzqhMcaConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -81,7 +81,7 @@ class XzqhMcaWorker(BaseWorker):
             html_filepath = download_dir / f"{date.today():%Y%m%d}.html"
             if html_filepath.exists():
                 # 今日文件已存在，跳过后续采集
-                self.logger.info("  今日文件已存在, 路径: %s, 跳过后续步骤", html_filepath)
+                self.logger.info("  今日文件已存在, 路径: {}, 跳过后续步骤", html_filepath)
                 return self.empty_result(ok=True)
         # endregion
 
@@ -112,8 +112,8 @@ class XzqhMcaWorker(BaseWorker):
 
         # region 步骤6: 汇总统计
         with self.step(6, "汇总结果", end_division=False):
-            self.logger.info("  总解析条数: %d", total)
-            self.logger.info("  成功写入: %d, 错误: %d", inserted, error)
+            self.logger.info("  总解析条数: {}", total)
+            self.logger.info("  成功写入: {}, 错误: {}", inserted, error)
         # endregion
 
         return self.make_result(total, inserted, 0, error)
@@ -146,7 +146,7 @@ class XzqhMcaWorker(BaseWorker):
                     # region 2. 保存页面 HTML 到本地
                     download_dir.mkdir(parents=True, exist_ok=True)
                     html_filepath.write_text(page.content(), encoding="gbk")
-                    self.logger.info("  已保存至 %s", html_filepath)
+                    self.logger.info("  已保存至 {}", html_filepath)
                     # endregion
             # endregion
         except BrowserError:
@@ -173,13 +173,13 @@ class XzqhMcaWorker(BaseWorker):
         try:
             if not html_filepath.exists():
                 # 文件不存在
-                self.logger.warning("  文件不存在: %s", html_filepath)
+                self.logger.warning("  文件不存在: {}", html_filepath)
                 return []
             # region 1. 读取并解析 HTML
             html_content = html_filepath.read_text(encoding="gbk")
             rows = parse_html_to_list(html_content, self.logger)
             # endregion
-            self.logger.info("  解析得到 %d 条记录", len(rows))
+            self.logger.info("  解析得到 {} 条记录", len(rows))
             return rows
         except ScrapeError:
             raise
@@ -212,7 +212,7 @@ class XzqhMcaWorker(BaseWorker):
             with get_session_local()() as session:
                 repo = RegionXzqhMcaRepository(session)
                 inserted = repo.insert_many(rows)
-                self.logger.info("  写入 %d 条", inserted)
+                self.logger.info("  写入 {} 条", inserted)
                 return inserted, 0
         except DatabaseError:
             raise

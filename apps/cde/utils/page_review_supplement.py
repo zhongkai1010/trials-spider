@@ -115,7 +115,7 @@ def set_public_type_add_option(content: Locator, option: dict[str, str], logger:
     option_el = splx_form.locator("dl.layui-anim dd").get_by_text(option["text"], exact=True)
     option_el.wait_for(state="visible", timeout=5000)
     option_el.click(force=True)
-    logger.info("  已设置补充资料公示类型: %r", option.get("text"))
+    logger.info("  已设置补充资料公示类型: {}", option.get("text"))
 
 
 def get_drugtype_add_info_options(content: Locator) -> list[dict[str, str]]:
@@ -142,7 +142,7 @@ def set_drugtype_add_info_option(content: Locator, drug_option: dict[str, str], 
     option_el = drug_form.locator("dl.layui-anim dd").get_by_text(drug_option["text"], exact=True)
     option_el.wait_for(state="visible", timeout=5000)
     option_el.click(force=True)
-    logger.info("  已设置补充资料药品类型: %r", drug_option.get("text"))
+    logger.info("  已设置补充资料药品类型: {}", drug_option.get("text"))
 
 
 def click_add_info_search_button(
@@ -255,7 +255,7 @@ def collect_department_search_batches(
             "type_label": type_label,
         }
         logger.info(
-            "  补充资料查询完成: 公示=%s 类型维度=%s 综合专业=%s 部门=%s records=%d",
+            "  补充资料查询完成: 公示={} 类型维度={} 综合专业={} 部门={} records={}",
             pub_text,
             type_label,
             review_branch or "—",
@@ -308,7 +308,7 @@ def scrape_review_supplement_list_batches(
             switch_to_add_info_tab(content, page, timeout_ms=timeout_ms, logger=logger)
 
             public_options = get_public_type_add_options(content)
-            logger.info("  补充资料公示类型选项数: %d", len(public_options))
+            logger.info("  补充资料公示类型选项数: {}", len(public_options))
 
             for opt in public_options:
                 logger.info("-" * 60)

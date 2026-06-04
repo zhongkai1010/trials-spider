@@ -47,9 +47,9 @@ class ClassificationWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="regions_classification.log")
         thread_count = self.config.getint(sec, "thread_count", fallback=10)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  日志文件名: %s", log_filename)
-            self.logger.info("  线程数: %d", thread_count)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  线程数: {}", thread_count)
         return ClassificationConfig(
             **asdict(db_cfg),
             name=name,
@@ -78,7 +78,7 @@ class ClassificationWorker(BaseWorker):
                 return self.on_step_error(
                     DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc)
                 )
-            self.logger.info("  归类线程数: %d", classification_config.thread_count)
+            self.logger.info("  归类线程数: {}", classification_config.thread_count)
         # endregion
 
         # region 步骤2: 将 region_country_code 写入 region_standard_flat
@@ -124,8 +124,8 @@ class ClassificationWorker(BaseWorker):
 
         # region 步骤6: 结果汇总和统计
         with self.step(6, "结果汇总和统计", end_division=False):
-            self.logger.info("  总处理条数: %d", total)
-            self.logger.info("  成功: %d, 跳过: %d, 错误步骤: %d", inserted, skipped, error)
+            self.logger.info("  总处理条数: {}", total)
+            self.logger.info("  成功: {}, 跳过: {}, 错误步骤: {}", inserted, skipped, error)
         # endregion
 
         return self.make_result(total, inserted, skipped, error)
@@ -146,7 +146,7 @@ class ClassificationWorker(BaseWorker):
             # region 1. 查询 region_country_code 基础行
             try:
                 country_rows = country_repo.get_basic_rows()
-                self.logger.info("  region_country_code 总记录数: %d", len(country_rows))
+                self.logger.info("  region_country_code 总记录数: {}", len(country_rows))
             except Exception as exc:
                 raise DatabaseError(
                     "查询 region_country_code 失败",
@@ -166,7 +166,7 @@ class ClassificationWorker(BaseWorker):
                 else:
                     step_skipped += 1
             self.logger.info(
-                "  步骤2 完成: 处理 %d 条, 新增 %d 条, 跳过 %d 条",
+                "  步骤2 完成: 处理 {} 条, 新增 {} 条, 跳过 {} 条",
                 len(unified_rows),
                 step_inserted,
                 step_skipped,
@@ -207,7 +207,7 @@ class ClassificationWorker(BaseWorker):
                 else:
                     step_skipped += 1
             self.logger.info(
-                "  步骤3 完成: 处理 %d 条, 新增 %d 条, 跳过 %d 条 (区县层级 TODO 后续完善)",
+                "  步骤3 完成: 处理 {} 条, 新增 {} 条, 跳过 {} 条 (区县层级 TODO 后续完善)",
                 len(xzqh_rows),
                 step_inserted,
                 step_skipped,
@@ -274,7 +274,7 @@ class ClassificationWorker(BaseWorker):
             # endregion
 
             self.logger.info(
-                "  步骤4 完成: 处理 %d 条, 新增 %d 条, 更新 %d 条, 跳过 %d 条",
+                "  步骤4 完成: 处理 {} 条, 新增 {} 条, 更新 {} 条, 跳过 {} 条",
                 total_rows,
                 step_inserted,
                 step_updated,
@@ -340,7 +340,7 @@ class ClassificationWorker(BaseWorker):
                     updated_postal += 1
 
             self.logger.info(
-                "  步骤5 完成: 共处理 %d 条城市/区县记录, 成功更新邮编 %d 条",
+                "  步骤5 完成: 共处理 {} 条城市/区县记录, 成功更新邮编 {} 条",
                 len(uf_rows),
                 updated_postal,
             )

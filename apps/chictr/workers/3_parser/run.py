@@ -59,9 +59,9 @@ class ParserWorker(BaseWorker):
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  下载目录: %s", download_dir)
-            self.logger.info("  线程数: %s", tc_label)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  下载目录: {}", download_dir)
+            self.logger.info("  线程数: {}", tc_label)
 
         return ParserConfig(
             **asdict(db_cfg),
@@ -89,7 +89,7 @@ class ParserWorker(BaseWorker):
             if not download_dir.exists() or not download_dir.is_dir():
                 raise DatabaseError(f"下载目录不存在或不是目录: {download_dir}")
 
-            self.logger.info("  下载目录: %s", download_dir)
+            self.logger.info("  下载目录: {}", download_dir)
 
         # endregion
 
@@ -101,14 +101,14 @@ class ParserWorker(BaseWorker):
 
             file_list: list[Path] = sorted(raw_files, key=lambda p: p.name)
             total_files = len(file_list)
-            self.logger.info("  文件总数: %d", total_files)
+            self.logger.info("  文件总数: {}", total_files)
 
         # endregion
 
         # region 步骤3: 划分任务范围
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_files, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: %d, 任务数: %d", cfg.thread_count, len(task_ranges))
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         # endregion
 
@@ -217,16 +217,15 @@ class ParserWorker(BaseWorker):
 
                         pbar.set_postfix(文件=fn[:40])
                     except (ValueError, OSError) as exc:
-                        logger.warning("  线程 %d 文件 %s 解析或写入失败: %s", thread_id, fn, exc)
+                        logger.warning("  线程 {} 文件 {} 解析或写入失败: {}", thread_id, fn, exc)
                         error += 1
                         pbar.set_postfix(异常=(str(exc))[:40])
                     except Exception as exc:
-                        logger.warning(
-                            "  线程 %d 文件 %s 异常: %s",
+                        logger.exception(
+                            "  线程 {} 文件 {} 异常: {}",
                             thread_id,
                             fn,
-                            exc,
-                            exc_info=True,
+                            exc
                         )
                         error += 1
                         pbar.set_postfix(异常=(str(exc))[:40])
@@ -235,7 +234,7 @@ class ParserWorker(BaseWorker):
 
             # endregion
         except Exception as exc:
-            logger.error("  线程 %d 执行异常: %s", thread_id, exc, exc_info=True)
+            logger.exception("  线程 {} 执行异常: {}", thread_id, exc)
             error += 1
         finally:
             # region 3. 关闭进度条

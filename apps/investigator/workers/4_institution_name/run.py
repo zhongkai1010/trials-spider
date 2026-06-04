@@ -44,9 +44,9 @@ class InstitutionNameWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         if self.logger:
-            self.logger.info("  任务名称: %s", name)
-            self.logger.info("  并发线程数: %d", max(1, thread_count))
-            self.logger.info("  主库路径: %s", db_cfg.database_path)
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  并发线程数: {}", max(1, thread_count))
+            self.logger.info("  主库路径: {}", db_cfg.database_path)
         return InstitutionNameConfig(
             **asdict(db_cfg),
             name=name,
@@ -79,7 +79,7 @@ class InstitutionNameWorker(BaseWorker):
                     context={"database_path": database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需处理记录数: %d", names_total)
+            self.logger.info("  需处理记录数: {}", names_total)
             if names_total <= 0:
                 # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
@@ -88,7 +88,7 @@ class InstitutionNameWorker(BaseWorker):
         # region 步骤3: 按线程数划分索引区间
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(names_total, cfg.thread_count)
-            self.logger.info("  切片数量: %d", len(task_ranges))
+            self.logger.info("  切片数量: {}", len(task_ranges))
         # endregion
 
         # region 步骤4: 多线程按区间同步机构规范化字段
@@ -220,11 +220,10 @@ class InstitutionNameWorker(BaseWorker):
                         stats["skipped"] += 1
                 # endregion
         except Exception:
-            logger.error(
-                "task_institution 区间[%d-%d] 执行异常",
+            logger.exception(
+                "task_institution 区间[{}-{}] 执行异常",
                 start_idx,
-                end_idx,
-                exc_info=True,
+                end_idx
             )
             stats["error"] += 1
         finally:
