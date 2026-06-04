@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
@@ -12,6 +11,7 @@ from typing import Any, ClassVar
 from common.address import RegionJson, load_region_json
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
@@ -202,7 +202,7 @@ class CnMatchWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CNMatchConfig,
-        logger: logging.Logger,
+        logger: Logger,
         standard_index: Mapping[str, dict[str, object]],
         standard_region_json: RegionJson | None,
         position: int = 0,

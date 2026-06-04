@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import logging
 import shutil
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
@@ -22,6 +21,7 @@ from apps.chictr.utils.parser_history import parse_history_detail_html
 from common.base_worker import BaseWorker
 from common.exceptions import ValidationError
 from common.file import get_html_files
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.ctr_trial_change_detail import CTRTrialChangeDetailRepository
@@ -240,7 +240,7 @@ class ChangeParserWorker(BaseWorker):
         thread_id: int,
         cfg: ChangeParserConfig,
         file_list: list[Path],
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
     ) -> dict[str, int]:
         """按索引闭区间解析 file_list 中的历史版本 html 并写入数据库。

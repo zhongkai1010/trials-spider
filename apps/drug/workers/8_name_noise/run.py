@@ -10,13 +10,13 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass, field
 from typing import Any, ClassVar, Literal
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
+from common.log import Logger
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -162,7 +162,7 @@ class NameNoiseWorker(BaseWorker):
         row: TrialDrugName,
         *,
         cfg: NameNoiseConfig,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> _RecordOutcome:
         """处理单条 ORM 记录：去噪声并按需改实体属性（不立即 commit）."""
         record_id = int(getattr(row, "id") or 0)
@@ -198,7 +198,7 @@ class NameNoiseWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: NameNoiseConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "名称去噪声",
         pbar_lock: threading.Lock | None = None,

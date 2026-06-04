@@ -21,7 +21,6 @@ trials-spider.db 的 trials_drug_name 表。
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
@@ -31,6 +30,7 @@ from sqlalchemy import func, select
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -300,7 +300,7 @@ class CdeDrugWorker(BaseWorker):
         build_records: RecordBuilder,
         table_name: str,
         build_kwargs: dict[str, Any],
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "CDE药品收集",
         pbar_lock: threading.Lock | None = None,

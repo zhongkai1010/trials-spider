@@ -7,7 +7,6 @@
 步骤5: 汇总结果
 """
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -24,6 +23,7 @@ from apps.cde.utils.page_breakthrough import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_breakthrough import CDEBreakthroughRepository
@@ -160,7 +160,7 @@ class BreakthroughWorker(BaseWorker):
         thread_id: int,
         cfg: BreakthroughConfig,
         target_url: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理指定页码范围 ``[start_page, end_page)`` 的突破性治疗数据，先拉列表再逐行双击获取详情并合并。
 
@@ -296,7 +296,7 @@ class BreakthroughWorker(BaseWorker):
     def _upsert_batch(
         cfg: BreakthroughConfig,
         records: list[dict[str, Any]],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将合并后的 list+detail records 批量写入 cde_breakthrough 表。
 

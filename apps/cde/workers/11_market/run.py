@@ -7,7 +7,6 @@
 步骤5: 汇总结果
 """
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -26,6 +25,7 @@ from apps.cde.utils.page_market import (
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_market_drug import CDEMarketDrugRepository
@@ -163,7 +163,7 @@ class MarketWorker(BaseWorker):
         records: list[dict[str, Any]],
         thread_id: int,
         timeout_ms: int,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> list[dict[str, Any]]:
         """逐条打开详情页，抓取字段并与列表 record 合并。
 
@@ -240,7 +240,7 @@ class MarketWorker(BaseWorker):
         thread_id: int,
         cfg: MarketConfig,
         target_url: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理指定页码范围 ``[start_page, end_page)`` 的上市后变更列表数据。
 
@@ -379,7 +379,7 @@ class MarketWorker(BaseWorker):
     def _download_pending_details(
         cfg: MarketConfig,
         thread_id: int,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """下载本线程分片的待下载详情。
 
@@ -456,7 +456,7 @@ class MarketWorker(BaseWorker):
     def _upsert_list_batch(
         cfg: MarketConfig,
         records: list[dict[str, Any]],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将 API records 批量写入 cde_market_drug 表。
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -15,6 +14,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.file import read_status_value
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database.types import DatabaseConfig
 from database.utils import load_database_config
@@ -129,7 +129,7 @@ class ErratumWorker(BaseWorker):
         missing_pages: list[int],
         total_items: int,
         config: ErratumConfig,
-        logger: logging.Logger,
+        logger: Logger,
         playwright: Any,
     ) -> dict[str, int]:
         """按缺失页码列表重新下载 HTML 文件。

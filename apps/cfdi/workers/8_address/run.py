@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -20,6 +19,7 @@ from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
@@ -211,7 +211,7 @@ class AddressWorker(BaseWorker):
         cfg: AddressConfig,
         rows: list[dict[str, Any]],
         region_data: RegionJson,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """按半开区间 [start_index, end_index) 解析地址并更新省市区.
 

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
@@ -140,7 +140,7 @@ class ClassifyWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: ClassifyConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "研究者分类",
         pbar_lock: threading.Lock | None = None,

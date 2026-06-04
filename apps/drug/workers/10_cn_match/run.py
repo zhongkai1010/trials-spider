@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
@@ -14,6 +13,7 @@ from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_drug_name import TrialsDrugNameRepository
@@ -165,7 +165,7 @@ class CnMatchWorker(BaseWorker):
         cfg: CnMatchConfig,
         client: Any,
         standard_index: Mapping[str, dict[str, Any]],
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "中文匹配",
         pbar_lock: threading.Lock | None = None,

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 from urllib.parse import urlencode, urlparse
@@ -12,6 +11,7 @@ from apps.cde_trial.constants import get_target_url
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_browser_context
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_trial import CDETrialRepository
@@ -150,7 +150,7 @@ class UnregisterWorker(BaseWorker):
     async def _judge_delete_status_from_page(
         page: Page,
         registration_number: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> int | None:
         reg_no = (registration_number or "").strip()
         if not reg_no:
@@ -171,7 +171,7 @@ class UnregisterWorker(BaseWorker):
         reg_no: str,
         *,
         timeout_ms: int,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[str, int | None]:
         page: Page | None = None
         try:
@@ -216,7 +216,7 @@ class UnregisterWorker(BaseWorker):
         end: int,
         reg_numbers: list[str],
         unregister_config: UnregisterConfig,
-        logger: logging.Logger,
+        logger: Logger,
         *,
         playwright: Any,
         position: int,

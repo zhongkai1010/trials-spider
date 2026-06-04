@@ -6,13 +6,13 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.str_utils import (
     classify_name,
     collapse_whitespace,
@@ -141,7 +141,7 @@ class NormalizeNameWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: NormalizeNameConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "名称规范化",
         pbar_lock: threading.Lock | None = None,

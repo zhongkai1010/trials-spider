@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import re
 import threading
 from dataclasses import asdict, dataclass
@@ -20,6 +19,7 @@ from typing import Any, ClassVar
 from apps.cde_trial.constants import APP_NAME
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
+from common.log import Logger
 from common.str_utils import val
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, retry_on_database_lock
@@ -413,7 +413,7 @@ class StatisticsWorker(BaseWorker):
         end_index: int,
         process_id: int,
         cfg: StatisticsConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
     ) -> dict[str, int]:
         """单个线程处理指定范围的试验记录，逐条计算统计指标并写入数据库。

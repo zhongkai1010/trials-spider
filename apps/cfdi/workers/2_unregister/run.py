@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.http import post_request
+from common.log import Logger
 from database import get_session_local, init_db
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
@@ -179,7 +179,7 @@ class UnregisterWorker(BaseWorker):
         timeout: float,
         retry_count: int,
         request_delay: float,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> set[str]:
         """分页请求 API 并收集全部 recordNo.
 
@@ -229,7 +229,7 @@ class UnregisterWorker(BaseWorker):
     def _mark_deleted(
         cfg: UnregisterConfig,
         api_registration_numbers: set[str],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将不在 API 集合中的备案号标记为 is_deleted=1.
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -15,6 +14,7 @@ from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.exceptions import ScrapeError
 from common.file import flush_file_buffer, read_status_value, write_status_value
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database.types import DatabaseConfig
 from database.utils import load_database_config
@@ -34,7 +34,7 @@ async def _close_browser(context: BrowserContext | None, browser: Browser | None
 
 
 async def _open_browser(
-    playwright: Any, config: UpdateConfig, url: str, logger: logging.Logger, range_id: str
+    playwright: Any, config: UpdateConfig, url: str, logger: Logger, range_id: str
 ) -> tuple[Browser, BrowserContext, Page] | None:
     browser: Browser | None = None
     try:
@@ -251,7 +251,7 @@ class UpdateWorker(BaseWorker):
         start_page: int,
         end_page: int,
         config: UpdateConfig,
-        logger: logging.Logger,
+        logger: Logger,
         playwright: Any,
         position: int,
         total_items: int,

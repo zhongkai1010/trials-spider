@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -26,6 +25,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.file import read_status_value
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_trial import CDETrialRepository
@@ -230,7 +230,7 @@ class ScraperWorker(BaseWorker):
         start_page: int,
         end_page: int,
         config: ScraperConfig,
-        logger: logging.Logger,
+        logger: Logger,
         playwright: Any,
         position: int,
         db_write_lock: asyncio.Lock,

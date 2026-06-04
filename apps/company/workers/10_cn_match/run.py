@@ -20,7 +20,6 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -31,6 +30,7 @@ from playwright.sync_api import sync_playwright
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.paths import data_dir
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -195,7 +195,7 @@ class CnMatchWorker(BaseWorker):
         cfg: CnMatchConfig,
         save_path: Path,
         bootstrap_keyword: str,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "中文匹配",
         pbar_lock: threading.Lock | None = None,
@@ -308,7 +308,7 @@ class CnMatchWorker(BaseWorker):
         record_id: int,
         clean_name: str,
         matched_f0: str | None,
-        logger: logging.Logger,
+        logger: Logger,
         thread_id: int,
     ) -> str:
         """完成一条记录的 cn_match 尝试：``match_status`` 置 1，有 f0 时回写 clean_name.
@@ -358,7 +358,7 @@ class CnMatchWorker(BaseWorker):
         save_path: Path,
         rows: list[dict[str, Any]],
         bootstrap_keyword: str,
-        logger: logging.Logger,
+        logger: Logger,
         thread_id: int,
         *,
         pbar: Any = None,

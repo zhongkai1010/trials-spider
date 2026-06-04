@@ -7,7 +7,6 @@
 步骤5: 汇总结果
 """
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -24,6 +23,7 @@ from apps.cde.utils.page_consultation import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_communication import CDECommunicationRepository
@@ -159,7 +159,7 @@ class ConsultationWorker(BaseWorker):
         thread_id: int,
         cfg: ConsultationConfig,
         target_url: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理指定页码范围 ``[start_page, end_page)`` 的沟通交流数据。
 
@@ -277,7 +277,7 @@ class ConsultationWorker(BaseWorker):
     def _upsert_batch(
         cfg: ConsultationConfig,
         records: list[dict[str, Any]],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将 API records 批量写入 cde_communication 表。
 

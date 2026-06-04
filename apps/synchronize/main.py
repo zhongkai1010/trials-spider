@@ -22,7 +22,7 @@ from pathlib import Path
 
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
-from common.log import load_log_config, setup_logger_from_config
+from common.log import setup_app_logger, setup_worker_logger
 from workers import (
     SynCDETrialWorker,
     SynCDEWorker,
@@ -42,9 +42,8 @@ def main() -> None:
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
-    log_config = load_log_config(config)
     app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="synchronize")
-    logger = setup_logger_from_config(log_config)
+    logger = setup_app_logger(config)
 
     logger.info("=" * 60)
     logger.info("%s 任务开始执行", app_name)

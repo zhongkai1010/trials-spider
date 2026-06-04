@@ -44,7 +44,7 @@ target-version = "py39"
 select = ["E", "F", "I", "UP"]  # pycodestyle errors, pyflakes, isort, pyupgrade
 ignore = [
     "E501",  # 爬虫/配置中长 URL、SQL、日志模板较多，行宽不做硬性限制
-    "UP031",  # 日志沿用 logging 风格 logger.info("… %s", x) 与 LoggingCompatibleLogger 配合
+    "UP031",  # 存量 worker 仍用 logger.info("… %s", x)；common.log.Logger 兼容 % 与 {} 两种写法
 ]
 
 [tool.ruff.lint.per-file-ignores]

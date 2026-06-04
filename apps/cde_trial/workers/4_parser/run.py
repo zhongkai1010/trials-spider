@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -20,6 +19,7 @@ from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.file import get_html_files, read_files_batch_async, read_status_value
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_trial import CDETrialRepository
@@ -155,7 +155,7 @@ class ParserWorker(BaseWorker):
         end_index: int,
         process_id: int,
         config: ParserConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
     ) -> dict[str, int]:
         file_list_paths = [Path(f) for f in file_list]

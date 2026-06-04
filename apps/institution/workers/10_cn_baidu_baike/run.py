@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import threading
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
@@ -17,6 +16,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
@@ -373,7 +373,7 @@ class CnBaiduBaikeWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CNBaiduBaikeConfig,
-        logger: logging.Logger,
+        logger: Logger,
         groups: Sequence[dict[str, object]],
         position: int = 0,
         worker_name: str = "百度百科机构名称解析",

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
@@ -233,7 +233,7 @@ class DownloadWorker(BaseWorker):
         cfg: DownloadConfig,
         download_dir: Path,
         category: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理闭区间 ``[start_index, end_index]`` 内的机构下载.
 

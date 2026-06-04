@@ -8,13 +8,13 @@
 
 from __future__ import annotations
 
-import logging
 import time
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
@@ -166,7 +166,7 @@ class GeocoderWorker(BaseWorker):
         repo: CFDIInstitutionRepository,
         registration_number: str,
         address: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """对单条记录调用 API 并写入省市区。
 

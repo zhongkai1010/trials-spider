@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.http import post_request
+from common.log import Logger
 from database import get_session_local, init_db
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
@@ -204,7 +204,7 @@ class ScraperWorker(BaseWorker):
         page_size: int,
         start_page: int,
         label: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """请求 API 并将返回列表写入 cfdi_institution.
 

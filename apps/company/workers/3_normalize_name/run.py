@@ -6,13 +6,13 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Literal
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.str_utils import (
     classify_name,
     collapse_whitespace,
@@ -152,7 +152,7 @@ class NormalizeNameWorker(BaseWorker):
     @staticmethod
     def _normalize_one_entity(
         row: TrialCompanyName,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> _RecordOutcome:
         """规范化单条 ORM 记录：有变更则直接改实体属性（不立即 commit）.
 
@@ -199,7 +199,7 @@ class NormalizeNameWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: NormalizeNameConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "名称规范化",
         pbar_lock: threading.Lock | None = None,

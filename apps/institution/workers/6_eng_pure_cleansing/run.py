@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
@@ -146,7 +146,7 @@ class EngPureCleansingWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CleansingConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "纯英文清洗",
         pbar_lock: threading.Lock | None = None,

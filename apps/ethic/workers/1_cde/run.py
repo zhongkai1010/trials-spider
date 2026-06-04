@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
@@ -115,7 +115,7 @@ class CdeEthicWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CdeEthicConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "CDE伦理委员会",
     ) -> dict[str, int]:

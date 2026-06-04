@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
@@ -120,7 +120,7 @@ class DiseaseWorker(BaseWorker):
         end_index: int,
         thread_id: int,
         cfg: DiseaseConfig,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         inserted = 0
         skipped = 0

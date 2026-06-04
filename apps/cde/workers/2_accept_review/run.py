@@ -7,7 +7,6 @@
 步骤5: 汇总结果
 """
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -26,6 +25,7 @@ from apps.cde.utils.page_accept_review import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_accept_review import CDEAcceptReviewRepository
@@ -165,7 +165,7 @@ class AcceptReviewWorker(BaseWorker):
         thread_id: int,
         cfg: AcceptReviewConfig,
         target_url: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理指定页码范围 ``[start_page, end_page)`` 的在审品种数据。
 
@@ -274,7 +274,7 @@ class AcceptReviewWorker(BaseWorker):
     def _upsert_one(
         cfg: AcceptReviewConfig,
         record: dict[str, Any],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将单条 API record 写入 cde_accept_review 表。
 

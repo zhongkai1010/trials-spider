@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from pathlib import Path
@@ -13,6 +12,7 @@ from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
@@ -185,7 +185,7 @@ class InvestigatorWorker(BaseWorker):
         thread_id: int,
         cfg: InvestigatorConfig,
         region_data: RegionJson,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理详情行闭区间 ``[start_index, end_index]``，写入 ctr_trial_investigator。
         Args:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -11,6 +10,7 @@ from playwright.sync_api import sync_playwright
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.ctr_trial import CTRTrialRepository
@@ -210,7 +210,7 @@ class ScraperWorker(BaseWorker):
         page_num: int,
         cfg: ScraperConfig,
         timeout_table_ms: int,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int, int, int]:
         """处理单页列表：解析表格并按登记号写入或更新 ctr_trial。
         Args:

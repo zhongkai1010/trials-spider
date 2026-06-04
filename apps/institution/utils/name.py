@@ -4,12 +4,21 @@
 """
 
 from common.str_utils import (
+    classify_name,
     collapse_whitespace,
     fullwidth_to_halfwidth,
+    is_cn_and_parens_only,
     replace_symbols_with_space,
     to_lowercase,
     traditional_to_simplified,
 )
+
+__all__ = [
+    "classify_name",
+    "is_cn_and_parens_only",
+    "normalize_name",
+    "remove_trial_institution_terms",
+]
 
 
 def remove_trial_institution_terms(name: str) -> str:

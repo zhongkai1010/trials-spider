@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -13,6 +12,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.ctr_trial import CTRTrialRepository
@@ -166,7 +166,7 @@ class DownloadWorker(BaseWorker):
         thread_id: int,
         cfg: DownloadConfig,
         download_dir: Path,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理未下载列表区间 ``[start_index, end_index)``。
         Args:

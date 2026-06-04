@@ -7,7 +7,6 @@
 步骤5: 汇总结果
 """
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -23,6 +22,7 @@ from apps.cde.utils.page_conditional import (
 from apps.cde.utils.page_consultation import communication_list_records
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
+from common.log import Logger
 from database import get_session_local, init_db
 from database.repositories.cde_consultation import CDEConsultationRepository
 from database.types import DatabaseConfig
@@ -193,7 +193,7 @@ class ConditionalWorker(BaseWorker):
         thread_id: int,
         cfg: ConditionalConfig,
         target_url: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理指定页码范围 ``[start_page, end_page)`` 的附条件批准品种数据。
 
@@ -303,7 +303,7 @@ class ConditionalWorker(BaseWorker):
     def _upsert_batch(
         cfg: ConditionalConfig,
         records: list[dict[str, Any]],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将 API records 批量写入 cde_consultation 表。
 

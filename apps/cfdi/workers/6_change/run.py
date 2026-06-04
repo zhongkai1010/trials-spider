@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +16,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.file import get_file_content
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
@@ -209,7 +209,7 @@ class ChangeWorker(BaseWorker):
         return row
 
     @staticmethod
-    def _compare_files(cfg: ChangeConfig, logger: logging.Logger) -> tuple[int, int]:
+    def _compare_files(cfg: ChangeConfig, logger: Logger) -> tuple[int, int]:
         """读取下载目录 HTML，与库中数据比对并写入变更表.
 
         Args:

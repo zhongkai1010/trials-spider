@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -20,6 +19,7 @@ from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
@@ -193,7 +193,7 @@ class ProvinceWorker(BaseWorker):
         cfg: ProvinceConfig,
         rows: list[dict[str, Any]],
         region_data: RegionJson,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理指定索引闭区间内的省份补全记录。
 
@@ -245,7 +245,7 @@ class ProvinceWorker(BaseWorker):
         repo: CFDIInstitutionRepository,
         row: dict[str, Any],
         region_data: RegionJson,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> None:
         """解析单条记录并更新省市区。
 

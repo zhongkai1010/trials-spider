@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -17,6 +16,7 @@ from apps.cde_trial.constants import APP_NAME
 from apps.cde_trial.utils.extract import extract_institutions
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
+from common.log import Logger
 from common.str_utils import val
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
@@ -122,7 +122,7 @@ class InstitutionWorker(BaseWorker):
         end_index: int,
         process_id: int,
         institution_config: InstitutionConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
     ) -> dict[str, int]:
         total = end_index - start_index + 1

@@ -6,13 +6,13 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Literal
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -116,7 +116,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
-    def _clean_one_entity(row: TrialDrugName, logger: logging.Logger) -> _RecordOutcome:
+    def _clean_one_entity(row: TrialDrugName, logger: Logger) -> _RecordOutcome:
         """清洗单条 ORM 记录：有变更则直接改实体属性（不立即 commit）."""
         record_id = int(getattr(row, "id") or 0)
         old_clean_name = str(getattr(row, "clean_name") or "")
@@ -151,7 +151,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CnEngMixedCleansingConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "中英混合清洗",
         pbar_lock: threading.Lock | None = None,

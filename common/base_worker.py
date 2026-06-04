@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import inspect
-import logging
 import os
 import sys
 from abc import ABC, abstractmethod
@@ -38,9 +37,9 @@ from common.exceptions import (
     WorkerError,
 )
 from common.log import (
-    get_logger_from_config,
+    Logger,
     load_log_config,
-    log_division,
+    setup_worker_logger,
     tqdm_console_guard as _tqdm_console_guard,
 )
 from common.thread import split_tasks
@@ -72,7 +71,7 @@ class BaseWorker(ABC):
             return
         cls.__abstractmethods__ = frozenset(abstracts - {"execute"})
 
-    def __init__(self, config: ConfigParser, logger: logging.Logger) -> None:
+    def __init__(self, config: ConfigParser, logger: Logger) -> None:
         """初始化 Worker 实例。
 
         Args:
@@ -103,7 +102,7 @@ class BaseWorker(ABC):
     def load_runtime(
         cls,
         config_path: Path | None = None,
-    ) -> tuple[ConfigParser, logging.Logger]:
+    ) -> tuple[ConfigParser, Logger]:
         """加载配置文件与日志对象。
 
         Args:
@@ -124,7 +123,7 @@ class BaseWorker(ABC):
             sys.exit(1)
 
         try:
-            logger = get_logger_from_config(config, section)
+            logger = setup_worker_logger(config, section)
         except Exception as exc:
             name = config.get(section, WORKER_NAME, fallback=section)
             print(f"[{name}] 获取日志对象失败: {exc}")
@@ -163,9 +162,9 @@ class BaseWorker(ABC):
         name = self.worker_name
 
         self.logger.info("=" * 60)
-        self.logger.info("[%s] worker 启动", name)
+        self.logger.info("[{}] worker 启动", name)
         self.logger.info("=" * 60)
-        self.logger.info("配置文件路径: %s", path)
+        self.logger.info("配置文件路径: {}", path)
 
         result = self.empty_result()
         try:
@@ -178,16 +177,16 @@ class BaseWorker(ABC):
             success_rate = ((inserted / total) * 100) if total > 0 else 0.0
 
             self.logger.info("-" * 60)
-            self.logger.info("[%s] 执行完成", name)
+            self.logger.info("[{}] 执行完成", name)
             self.logger.info("-" * 60)
-            self.logger.info("  执行状态: %s", status)
-            self.logger.info("  总任务数: %d", total)
-            self.logger.info("  成功处理: %d", inserted)
-            self.logger.info("  跳过处理: %d", skipped)
-            self.logger.info("  处理失败: %d", error)
-            self.logger.info("  成功率: %.2f%%", success_rate)
+            self.logger.info("  执行状态: {}", status)
+            self.logger.info("  总任务数: {}", total)
+            self.logger.info("  成功处理: {}", inserted)
+            self.logger.info("  跳过处理: {}", skipped)
+            self.logger.info("  处理失败: {}", error)
+            self.logger.info("  成功率: {:.2f}%", success_rate)
         except KeyboardInterrupt:
-            self.logger.warning("[%s] 收到用户中断信号", name)
+            self.logger.warning("[{}] 收到用户中断信号", name)
             sys.stderr.write(f"[{name}] 程序被用户中断\n")
             os._exit(1)
         except WorkerError as exc:
@@ -195,12 +194,12 @@ class BaseWorker(ABC):
             sys.stderr.write(f"[{name}] 执行错误: {exc}\n")
             sys.exit(1)
         except Exception as exc:
-            self.logger.error("[%s] 执行错误: %s", name, exc, exc_info=True)
+            self.logger.exception("[{}] 执行错误: {}", name, exc)
             sys.stderr.write(f"[{name}] 执行错误: {exc}\n")
             sys.exit(1)
         finally:
             self.logger.info("=" * 60)
-            self.logger.info("[%s] worker 结束", name)
+            self.logger.info("[{}] worker 结束", name)
             self.logger.info("=" * 60)
 
         return result
@@ -264,16 +263,16 @@ class BaseWorker(ABC):
             desc: 步骤描述文本。
             end_division: 退出上下文时是否打印 ``----`` 分隔线，默认 True。
         """
-        self.logger.info("步骤%d: %s", n, desc)
+        self.logger.info("步骤{}: {}", n, desc)
         try:
             yield
         finally:
             if end_division:
-                log_division(self.logger)
+                self.logger.info("-" * 60)
 
     def log_division(self) -> None:
         """打印步骤分隔线（``with self.step(...)`` 已集成，仅特殊场景手动调用）。"""
-        log_division(self.logger)
+        self.logger.info("-" * 60)
 
     def log_worker_error(self, exc: WorkerError) -> None:
         """按结构化格式记录 ``WorkerError``。
@@ -281,7 +280,10 @@ class BaseWorker(ABC):
         Args:
             exc: 要记录的 WorkerError 实例。
         """
-        self.logger.error("  [%s] %s", exc.code, exc.message, exc_info=exc.cause is not None)
+        if exc.cause is not None:
+            self.logger.exception("  [{}] {}", exc.code, exc.message)
+        else:
+            self.logger.error("  [{}] {}", exc.code, exc.message)
 
     def on_step_error(self, exc: WorkerError) -> dict[str, Any]:
         """记录步骤级 ``WorkerError`` 并返回带 error=1 的空结果。
@@ -414,8 +416,8 @@ class BaseWorker(ABC):
 
     @contextmanager
     def tqdm_console_guard(self) -> Generator[None, None, None]:
-        """tqdm 期间移除控制台日志，结束后按 section 恢复 handler。"""
-        with _tqdm_console_guard(self.logger, config=self.config, section=self.section):
+        """tqdm 期间移除控制台日志，结束后恢复。"""
+        with _tqdm_console_guard(load_log_config(self.config, self.section)):
             yield
 
     def run_thread_pool(
@@ -446,12 +448,10 @@ class BaseWorker(ABC):
 
         workers = thread_count or len(task_ranges)
         results: list[ThreadResult] = []
-        log_config = load_log_config(self.config, self.section)
-
         with (
             self.tqdm_console_guard()
             if use_section_handlers
-            else _tqdm_console_guard(self.logger, log_config=log_config)
+            else _tqdm_console_guard(load_log_config(self.config, self.section))
         ):
             with ThreadPoolExecutor(max_workers=workers) as executor:
                 futures: list[Future] = []
@@ -470,7 +470,7 @@ class BaseWorker(ABC):
                             self.log_worker_error(exc)
                             results.append({"inserted": 0, "skipped": 0, "error": 1})
                         except Exception as exc:
-                            self.logger.error("  线程执行异常: %s", exc, exc_info=True)
+                            self.logger.exception("  线程执行异常: {}", exc)
                             results.append({"inserted": 0, "skipped": 0, "error": 1})
 
         return results

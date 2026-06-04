@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.ctr_trial_institution import CTRTrialInstitutionRepository
@@ -144,7 +144,7 @@ class CtrWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CtrConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "CTR机构名称清理",
     ) -> dict[str, int]:
@@ -217,6 +217,31 @@ class CtrWorker(BaseWorker):
                         else:
                             stats["skipped"] += 1
                     except Exception as exc:
+                        # 清除 PendingRollbackError 状态，后续行仍可正常写入
+                        write_session.rollback()
+                        # 对锁错误单次重试
+                        try:
+                            ok = names_repo.upsert(
+                                name=institution_name,
+                                clean_name=clean_name,
+                                source="ctr_trial",
+                                third_party_id=registration_number,
+                                category=category,
+                                country=row.get("country"),
+                                province=row.get("province"),
+                                city=row.get("city"),
+                                district=row.get("district"),
+                                address=row.get("address"),
+                            )
+                            if ok:
+                                stats["inserted"] += 1
+                            else:
+                                stats["skipped"] += 1
+                            # 重试成功则跳过错误计数
+                            pbar.update(1)
+                            continue
+                        except Exception:
+                            pass
                         stats["error"] += 1
                         logger.error(
                             "CTR 写入失败: registration_number=%s, name=%s, error=%s",

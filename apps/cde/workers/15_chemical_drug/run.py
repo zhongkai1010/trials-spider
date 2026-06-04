@@ -12,7 +12,6 @@
 步骤10: 汇总结果
 """
 
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Optional
@@ -31,6 +30,7 @@ from apps.cde.utils.page_chemical_drug import (
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_chemical_drug import CDEChemicalDrugRepository
@@ -305,7 +305,7 @@ class ChemicalDrugWorker(BaseWorker):
         thread_id: int,
         cfg: ChemicalDrugConfig,
         target_url: str,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
     ) -> dict[str, int]:
         """处理列表页码区间 ``[start_page, end_page)``（右开），降序处理。
@@ -404,7 +404,7 @@ class ChemicalDrugWorker(BaseWorker):
     def _upsert_list_batch(
         cfg: ChemicalDrugConfig,
         records: list[dict[str, Any]],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将列表 API records 批量写入 cde_chemical_drug。
 
@@ -434,7 +434,7 @@ class ChemicalDrugWorker(BaseWorker):
         cfg: ChemicalDrugConfig,
         target_url: str,
         save_dir_s: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理待详情行下标闭区间 ``[start_rank, end_rank]``（含端点）。
 
@@ -559,7 +559,7 @@ class ChemicalDrugWorker(BaseWorker):
     def _mark_downloaded(
         cfg: ChemicalDrugConfig,
         id_code: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将指定 id_code 的 is_downloaded 标记为 1。
 

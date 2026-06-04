@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
@@ -167,7 +167,7 @@ class StandardWorker(BaseWorker):
         thread_id: int,
         cfg: StandardConfig,
         standard_institution_rows: list[dict[str, Any]],
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "标准研究者",
     ) -> dict[str, int]:

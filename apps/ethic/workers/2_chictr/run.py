@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
@@ -168,7 +168,7 @@ class ChictrEthicWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: ChictrEthicConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
     ) -> dict[str, int]:
         """处理 ctr_trial_ethic 表中指定索引区间的记录。"""
@@ -243,7 +243,7 @@ class ChictrEthicWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: ChictrEthicConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
     ) -> dict[str, int]:
         """处理 ctr_trial_detail 表中指定索引区间的伦理委员会记录。"""

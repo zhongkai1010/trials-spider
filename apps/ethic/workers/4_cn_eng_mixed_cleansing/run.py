@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
@@ -14,6 +13,7 @@ from typing import Any, ClassVar
 from apps.ethic.utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -123,7 +123,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CnEngMixedCleansingConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "中英混合清洗",
         pbar_lock: threading.Lock | None = None,

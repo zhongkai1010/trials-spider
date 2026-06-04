@@ -7,7 +7,6 @@
 步骤5: 汇总结果
 """
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -23,6 +22,7 @@ from apps.cde.utils.page_material_api import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
+from common.log import Logger
 from database import get_session_local, init_db
 from database.repositories.cde_material_api import CDEMaterialApiRepository
 from database.types import DatabaseConfig
@@ -157,7 +157,7 @@ class MaterialApiWorker(BaseWorker):
         thread_id: int,
         cfg: MaterialApiConfig,
         target_url: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理指定页码范围 ``[start_page, end_page)`` 的原料药登记数据。
 
@@ -261,7 +261,7 @@ class MaterialApiWorker(BaseWorker):
     def _upsert_batch(
         cfg: MaterialApiConfig,
         records: list[dict[str, Any]],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将 API records 批量写入 cde_material_api 表。
 

@@ -4,17 +4,18 @@
 均由调用方传入。支持 GET（get_request）、POST（post_request）。
 """
 
-import logging
 import time
 from typing import Any, Optional
 
 import requests
 
+from common.log import Logger
+
 
 def _request(
     method: str,
     url: str,
-    logger: logging.Logger,
+    logger: Logger,
     *,
     data: Optional[dict[str, Any]] = None,
     params: Optional[dict[str, Any]] = None,
@@ -135,7 +136,7 @@ def _request(
     raise requests.RequestException(error_msg)
 
 
-def _parse_response_json(response: requests.Response, url: str, logger: logging.Logger) -> dict[str, Any]:
+def _parse_response_json(response: requests.Response, url: str, logger: Logger) -> dict[str, Any]:
     """解析 Response 为 JSON 字典。"""
     content_type = response.headers.get("Content-Type", "")
 
@@ -158,7 +159,7 @@ def _parse_response_json(response: requests.Response, url: str, logger: logging.
 
 def post_request(
     url: str,
-    logger: logging.Logger,
+    logger: Logger,
     data: Optional[dict[str, Any]] = None,
     params: Optional[dict[str, Any]] = None,
     headers: Optional[dict[str, str]] = None,
@@ -201,7 +202,7 @@ def post_request(
 
 def get_request(
     url: str,
-    logger: logging.Logger,
+    logger: Logger,
     params: Optional[dict[str, Any]] = None,
     headers: Optional[dict[str, str]] = None,
     timeout: float = 30.0,
@@ -241,7 +242,7 @@ def get_request(
 
 def get_request_text(
     url: str,
-    logger: logging.Logger,
+    logger: Logger,
     params: Optional[dict[str, Any]] = None,
     headers: Optional[dict[str, str]] = None,
     timeout: float = 30.0,

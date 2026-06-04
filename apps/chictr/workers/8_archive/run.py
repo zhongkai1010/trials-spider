@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import logging
 import shutil
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
@@ -20,6 +19,7 @@ from apps.chictr.utils.file import extract_registration_number
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ValidationError
 from common.file import get_html_files
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
@@ -217,7 +217,7 @@ class ArchiveWorker(BaseWorker):
         thread_id: int,
         cfg: ArchiveConfig,
         file_list: list[Path],
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
     ) -> dict[str, int]:
         """按索引闭区间迁移 file_list 中的 html 到 archive_dir/登记号/。

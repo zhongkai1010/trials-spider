@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
@@ -143,7 +143,7 @@ class CdeTrialWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CdeTrialConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "CDE研究者清理",
     ) -> dict[str, int]:
@@ -213,6 +213,35 @@ class CdeTrialWorker(BaseWorker):
                         else:
                             stats["skipped"] += 1
                     except Exception as exc:
+                        # 清除 PendingRollbackError 状态，后续行仍可正常写入
+                        write_session.rollback()
+                        # 对锁错误单次重试
+                        try:
+                            result = names_repo.upsert(
+                                name=investigator_name,
+                                clean_name=investigator_name,
+                                institution_name=institution_name,
+                                institution_clean_name=institution_name,
+                                degree=str(row.get("degree") or "").strip() or None,
+                                title=str(row.get("professional_title") or "").strip() or None,
+                                phone=str(row.get("phone") or "").strip() or None,
+                                email=str(row.get("email") or "").strip() or None,
+                                category=classify_name(investigator_name),
+                                source="cde_trial",
+                                third_party_id=registration_number,
+                                country=str(row.get("country_or_region") or "").strip() or None,
+                                province=str(row.get("province") or "").strip() or None,
+                                city=str(row.get("city") or "").strip() or None,
+                                address=str(row.get("postal_address") or "").strip() or None,
+                            )
+                            if result in ("inserted", "updated"):
+                                stats["inserted"] += 1
+                            else:
+                                stats["skipped"] += 1
+                            pbar.update(1)
+                            continue
+                        except Exception:
+                            pass
                         stats["error"] += 1
                         logger.error(
                             "CDE 写入失败: registration_number=%s, name=%s, error=%s",

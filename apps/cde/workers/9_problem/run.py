@@ -8,7 +8,6 @@
 步骤6: 汇总结果
 """
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -27,6 +26,7 @@ from apps.cde.utils.page_problem import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
+from common.log import Logger
 from database import get_session_local, init_db
 from database.repositories.cde_problem import CDEProblemRepository
 from database.types import DatabaseConfig
@@ -267,7 +267,7 @@ class ProblemWorker(BaseWorker):
         records: list[dict[str, Any]],
         *,
         problem_type: str,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """将 API records 批量写入 cde_problem 表。
 

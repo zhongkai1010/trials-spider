@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from typing import Any, ClassVar, cast
@@ -19,6 +18,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.ctr_trial import CTRTrialRepository
@@ -192,7 +192,7 @@ class StatusCheckWorker(BaseWorker):
         end_index: int,
         thread_id: int,
         cfg: StatusCheckConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
     ) -> dict[str, int]:
         """按半开区间 [start_index, end_index) 检查试验在 ChiCTR 是否存在。

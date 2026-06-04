@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import logging
 import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -18,6 +17,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.file import get_file_content
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
@@ -132,7 +132,7 @@ class ErratumWorker(BaseWorker):
     def _process_files(
         cfg: ErratumConfig,
         html_files: list[Path],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int]:
         """遍历 HTML 文件，按备案号重命名不一致的文件.
 

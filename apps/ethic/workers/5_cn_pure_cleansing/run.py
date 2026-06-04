@@ -6,13 +6,13 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -123,7 +123,7 @@ class CnPureCleansingWorker(BaseWorker):
         end_idx: int,
         thread_id: int,
         cfg: CnPureCleansingConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int = 0,
         worker_name: str = "纯中文清洗",
         pbar_lock: threading.Lock | None = None,

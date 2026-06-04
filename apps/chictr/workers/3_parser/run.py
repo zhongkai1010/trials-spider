@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
 from pathlib import Path
@@ -11,6 +10,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.file import get_html_files
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
@@ -162,7 +162,7 @@ class ParserWorker(BaseWorker):
         end_index: int,
         thread_id: int,
         cfg: ParserConfig,
-        logger: logging.Logger,
+        logger: Logger,
         file_list: list[Path],
     ) -> dict[str, int]:
         """处理文件列表闭区间 ``[start_index, end_index]``。

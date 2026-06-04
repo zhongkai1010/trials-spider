@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import logging
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -18,6 +17,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.file import get_file_content
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
@@ -196,7 +196,7 @@ class ParserWorker(BaseWorker):
         registration_number: str,
         html_dir: Path,
         repo: CFDIInstitutionRepository,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[bool, bool]:
         """处理单个机构：读取 HTML、解析并更新数据库.
 
@@ -233,7 +233,7 @@ class ParserWorker(BaseWorker):
         thread_id: int,
         cfg: ParserConfig,
         registration_numbers: list[str],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """按半开区间 [start_index, end_index) 解析备案号对应 HTML.
 

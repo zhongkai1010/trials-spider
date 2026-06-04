@@ -9,12 +9,12 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_inspection import CFDIInspectionRepository
@@ -139,7 +139,7 @@ class InspectionWorker(BaseWorker):
         thread_id: int,
         cfg: InspectionConfig,
         rows: list[tuple[str, str, str]],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> dict[str, int]:
         """处理指定索引闭区间内的监督检查同步记录。"""
         success_count = 0

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import ValidationError
+from common.log import Logger
 from database import get_session_local, init_db, session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
@@ -174,7 +174,7 @@ class StandardWorker(BaseWorker):
     @staticmethod
     def _task_read_cfdi(
         standard_config: StandardConfig,
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[list[dict], int]:
         """从 cfdi_institution 读取数据并输出 standard_rows 扩展条目列表。
 
@@ -253,7 +253,7 @@ class StandardWorker(BaseWorker):
         *,
         cfdi_rows: list[dict],
         xlsx_rows: list[dict],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[list[dict], int]:
         """合并 CFDI 与 xlsx 的 standard_rows（同 name+raw_clean_name 以 xlsx 为准）。
 
@@ -310,7 +310,7 @@ class StandardWorker(BaseWorker):
     def _task_write_db(
         standard_config: StandardConfig,
         standard_rows: list[dict],
-        logger: logging.Logger,
+        logger: Logger,
     ) -> tuple[int, int, int, int, int]:
         """按 standard_rows 聚合后写入 trials_standard_institution。
 

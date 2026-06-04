@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 import shutil
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
@@ -23,6 +22,7 @@ from apps.cde_trial.utils.file import build_reg_no_html_path_index
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.file import append_status_pair_to_list_key
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
@@ -196,7 +196,7 @@ class CompareWorker(BaseWorker):
         compare_by_reg: dict[str, Path],
         newer: str,
         older: str,
-        logger: logging.Logger,
+        logger: Logger,
         pair_index: int,
     ) -> dict[str, Any]:
         pair_label = format_compare_zip_pair_label(newer, older)

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, NamedTuple
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
@@ -272,7 +272,7 @@ class CnPureCleansingWorker(BaseWorker):
         end: int,
         thread_id: int,
         cfg: CnPureCleansingConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int,
         worker_name: str,
         step_label: str,
@@ -375,7 +375,7 @@ class CnPureCleansingWorker(BaseWorker):
         end: int,
         thread_id: int,
         cfg: CnPureCleansingConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int,
         worker_name: str,
         step_label: str,
@@ -479,7 +479,7 @@ class CnPureCleansingWorker(BaseWorker):
         end: int,
         thread_id: int,
         cfg: CnPureCleansingConfig,
-        logger: logging.Logger,
+        logger: Logger,
         position: int,
         worker_name: str,
         step_label: str,
