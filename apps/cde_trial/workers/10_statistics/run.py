@@ -587,3 +587,7 @@ class StatisticsWorker(BaseWorker):
             max_retries=max_retries,
             retry_delay=retry_delay,
         )
+
+
+if __name__ == "__main__":
+    StatisticsWorker.main()

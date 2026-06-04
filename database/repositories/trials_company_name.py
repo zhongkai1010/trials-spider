@@ -261,7 +261,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             setattr(row, "clean_name", new_clean_name)
             setattr(row, "category", new_category)
             if commit:
-                self.session.commit()
+                self._finalize(commit=True)
 
     def update_clean_name(
         self,
@@ -281,7 +281,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         if row:
             setattr(row, "clean_name", new_clean_name)
             if commit:
-                self.session.commit()
+                self._finalize(commit=True)
 
     def update_match_result(
         self,
@@ -325,7 +325,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         if address is not None:
             setattr(row, "address", address)
         setattr(row, "is_manual", is_manual)
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     def _apply_auto_fields(
@@ -363,18 +363,18 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         rec: dict[str, Any],
         *,
         is_manual: int,
-    ) -> bool:
-        """在当前 session 内 upsert 单条（不 commit）。返回是否计入成功条数。"""
+    ) -> str:
+        """在当前 session 内 upsert 单条（不 commit）。返回结果状态。"""
         n = (rec.get("name") or "").strip()
         tpid = (rec.get("third_party_id") or "").strip()
         src = (rec.get("source") or "").strip()
         if not n or not tpid or not src:
-            return False
+            return "skipped"
 
         existing = self.get_or_none_by_source_key(tpid, src)
         if existing:
             if int(getattr(existing, "is_manual") or 0):
-                return True
+                return "skipped"
             self._apply_auto_fields(
                 existing,
                 name=n,
@@ -383,7 +383,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
                 event_summary=rec.get("event_summary"),
                 is_manual=is_manual,
             )
-            return True
+            return "updated"
 
         self.session.add(
             self.model(
@@ -397,14 +397,14 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
                 is_manual=is_manual,
             )
         )
-        return True
+        return "inserted"
 
     def _commit_with_retry(self, desc: str) -> None:
         """带锁与 database locked 重试的 commit。"""
         with _BATCH_COMMIT_LOCK:
 
             def _do_commit() -> None:
-                self.session.commit()
+                self._finalize(commit=True)
 
             retry_on_database_lock(_do_commit, desc=desc)
 
@@ -418,7 +418,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         event_date: str | None = None,
         event_summary: str | None = None,
         is_manual: int = 0,
-    ) -> bool:
+    ) -> str:
         """按 (third_party_id, source) upsert 企业名称.
 
         - 已存在且 ``is_manual=1``：跳过，不覆盖
@@ -435,13 +435,13 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             is_manual: 是否手动录入
 
         Returns:
-            True 表示 upsert 成功，False 表示 name/source/third_party_id 无效
+            "inserted" 表示新增，"updated" 表示更新，"skipped" 表示跳过
         """
         n = (name or "").strip()
         tpid = (third_party_id or "").strip()
         src = (source or "").strip()
         if not n or not tpid or not src:
-            return False
+            return "skipped"
 
         rec = {
             "name": n,
@@ -452,8 +452,12 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             "event_summary": event_summary,
         }
 
+        result: str = "skipped"
+
         def _write() -> None:
-            if not self._upsert_record_in_session(rec, is_manual=is_manual):
+            nonlocal result
+            result = self._upsert_record_in_session(rec, is_manual=is_manual)
+            if result == "skipped":
                 return
             self._commit_with_retry("trials_company_name.upsert")
 
@@ -464,7 +468,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             self.session.rollback()
             with _BATCH_COMMIT_LOCK:
                 retry_on_database_lock(_write, desc="trials_company_name.upsert-retry")
-        return True
+        return result
 
     def batch_upsert(
         self,
@@ -519,7 +523,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         def _batch_write() -> int:
             n_ok = 0
             for rec in deduped:
-                if self._upsert_record_in_session(rec, is_manual=is_manual):
+                if self._upsert_record_in_session(rec, is_manual=is_manual) != "skipped":
                     n_ok += 1
             self._commit_with_retry("trials_company_name.batch_upsert")
             return n_ok
@@ -561,7 +565,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         for rec in deduped:
 
             def _one() -> None:
-                if not self._upsert_record_in_session(rec, is_manual=is_manual):
+                if self._upsert_record_in_session(rec, is_manual=is_manual) == "skipped":
                     return
                 self._commit_with_retry("trials_company_name.batch_upsert-fallback")
 

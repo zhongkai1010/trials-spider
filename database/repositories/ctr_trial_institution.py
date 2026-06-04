@@ -60,7 +60,7 @@ class CTRTrialInstitutionRepository(BaseRepository[CTRTrialInstitution]):
             )
         )
 
-        self.session.commit()
+        self._finalize(commit=True)
 
         return True
 

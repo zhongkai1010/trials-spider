@@ -115,13 +115,13 @@ class GroupMergeWorker(BaseWorker):
                         try:
                             contacts = list(info["contacts_map"].values())
                             contacts_json = json.dumps(contacts, ensure_ascii=False) if contacts else ""
-                            ok = standard_repo.upsert(
+                            result = standard_repo.upsert(
                                 name=clean_name,
                                 clean_name=clean_name,
                                 aliases=info["aliases_json"] or None,
                                 contacts_json=contacts_json,
                             )
-                            if ok:
+                            if result in ("inserted", "updated"):
                                 inserted += 1
                             else:
                                 skipped += 1
@@ -141,3 +141,7 @@ class GroupMergeWorker(BaseWorker):
             total = inserted + skipped + error
 
         return self.make_result(total, inserted, skipped, error)
+
+
+if __name__ == "__main__":
+    GroupMergeWorker.main()

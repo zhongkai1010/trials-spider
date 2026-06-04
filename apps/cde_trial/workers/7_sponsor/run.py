@@ -184,3 +184,7 @@ class SponsorWorker(BaseWorker):
             "skipped": 0,
             "error": error_count,
         }
+
+
+if __name__ == "__main__":
+    SponsorWorker.main()

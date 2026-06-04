@@ -291,3 +291,7 @@ class UnregisterWorker(BaseWorker):
                     pass
             pbar.close()
         return updated_count
+
+
+if __name__ == "__main__":
+    UnregisterWorker.main()

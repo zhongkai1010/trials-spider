@@ -222,17 +222,17 @@ class BaseWorker(ABC):
         )
 
     def execute(self) -> dict[str, Any]:
-        """执行 Worker 业务逻辑，前后包裹统一的分隔线。
+        """执行 Worker 业务逻辑。
 
         当子类覆写了 ``_execute_steps`` 时，自动委托给该方法；
         否则抛出 NotImplementedError。
         步骤中止异常（``STEP_ABORT_EXCEPTIONS``）会被静默捕获，
         返回空结果。
+        启动/结束分隔线由 ``run()`` 统一输出。
 
         Returns:
             标准结果 dict，包含 ok / total / inserted / skipped / error。
         """
-        self.logger.info("=" * 60)
         try:
             try:
                 if "_execute_steps" in self.__class__.__dict__:
@@ -243,7 +243,7 @@ class BaseWorker(ABC):
             except STEP_ABORT_EXCEPTIONS:
                 return self.empty_result()
         finally:
-            self.logger.info("=" * 60)
+            pass
 
     @contextmanager
     def step(

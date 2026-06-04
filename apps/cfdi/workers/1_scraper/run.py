@@ -266,3 +266,7 @@ class ScraperWorker(BaseWorker):
             skip_count,
         )
         return insert_count, skip_count
+
+
+if __name__ == "__main__":
+    ScraperWorker.main()

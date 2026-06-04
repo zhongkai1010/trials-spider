@@ -299,3 +299,7 @@ class InvestigatorWorker(BaseWorker):
             # endregion
 
         return {"inserted": inserted, "skipped": skipped, "error": error}
+
+
+if __name__ == "__main__":
+    InvestigatorWorker.main()

@@ -184,3 +184,7 @@ class NoneLangCleansingWorker(BaseWorker):
             with _lock:
                 pbar.close()
         return stats
+
+
+if __name__ == "__main__":
+    NoneLangCleansingWorker.main()

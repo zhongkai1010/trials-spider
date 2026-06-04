@@ -11,7 +11,7 @@ LOG_CONSOLE = "console"  # 是否输出到控制台
 LOG_FILE = "file"  # 是否输出到文件
 LOG_DIR = "log_dir"  # 日志目录
 LOG_ENCODING = "encoding"  # 日志文件编码
-LOG_APPEND_MODE = "append_mode"  # 文件处理器是否使用追加模式。默认为 False（覆盖模式）。
+LOG_APPEND_MODE = "append_mode"  # 文件处理器是否使用追加模式。默认为 True（追加模式）。
 LOG_CLEAR_ALL = "clear_all"  # 是否在恢复前清除所有现有的 handler。默认为 True。
 
 # 任务结果相关常量
@@ -61,5 +61,5 @@ DATABASE_PATH = "database_path"  # SQLite 数据库文件路径
 DATABASE_CREATE_IF_NOT_EXISTS = "create_if_not_exists"  # 数据库不存在时是否自动创建
 DATABASE_USE_WAL_MODE = "use_wal_mode"  # 是否启用 WAL 模式
 DATABASE_BUSY_TIMEOUT_MS = "busy_timeout_ms"  # 数据库锁定等待超时（毫秒）
-DATABASE_DB_MAX_RETRIES = "db_max_retries"  # 数据库锁定等待超时（毫秒）
-DATABASE_DB_RETRY_DELAY = "db_retry_delay"  # 数据库锁定等待超时（毫秒）
+DATABASE_DB_MAX_RETRIES = "db_max_retries"  # 数据库锁定重试次数
+DATABASE_DB_RETRY_DELAY = "db_retry_delay"  # 数据库锁定重试间隔（秒）

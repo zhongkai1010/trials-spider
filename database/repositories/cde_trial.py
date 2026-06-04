@@ -123,7 +123,7 @@ class CDETrialRepository(BaseRepository[CDETrial]):
         """将全部记录的 is_parsed 置为 0，返回更新前 is_parsed=1 的记录数."""
         cnt = self.session.query(self.model).filter(self.model.is_parsed == 1).count()
         self.session.execute(update(self.model).values(is_parsed=0))
-        self.session.commit()
+        self._finalize(commit=True)
         return cnt
 
     def count_delete_status_zero(self) -> int:
@@ -207,7 +207,7 @@ class CDETrialRepository(BaseRepository[CDETrial]):
         self.session.execute(
             update(self.model).where(self.model.registration_number == rn).values(delete_status=status)
         )
-        self.session.commit()
+        self._finalize(commit=True)
 
     def upsert_detail(self, data: dict[str, Any]) -> CDETrial:
         """插入或更新一条临床试验详情.
@@ -225,7 +225,7 @@ class CDETrialRepository(BaseRepository[CDETrial]):
                     v = data[f]
                     setattr(existing, f, v if f in _CDE_TRIALS_INT_FIELDS else (v or ""))
             setattr(existing, "is_parsed", 1)
-            self.session.commit()
+            self._finalize(commit=True)
             return existing
         else:
             kwargs = {"registration_number": rn, "is_parsed": 1}
@@ -233,7 +233,7 @@ class CDETrialRepository(BaseRepository[CDETrial]):
                 v = data.get(f)
                 kwargs[f] = v if f in _CDE_TRIALS_INT_FIELDS else (v or "")
             self.session.add(self.model(**kwargs))
-            self.session.commit()
+            self._finalize(commit=True)
             result = self.get_or_none(registration_number=rn)
             assert result is not None
             return result
@@ -259,4 +259,4 @@ class CDETrialRepository(BaseRepository[CDETrial]):
                     v = data.get(f)
                     kwargs[f] = v if f in _CDE_TRIALS_INT_FIELDS else (v or "")
                 self.session.add(self.model(**kwargs))
-        self.session.commit()
+        self._finalize(commit=True)

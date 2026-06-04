@@ -199,7 +199,7 @@ class CdeTrialWorker(BaseWorker):
                             continue
                         category = classify_name(institution_name)
                         # upsert 机构名称映射
-                        ok = names_repo.upsert(
+                        result = names_repo.upsert(
                             name=institution_name,
                             clean_name=clean_name,
                             source="cde_trial",
@@ -210,7 +210,7 @@ class CdeTrialWorker(BaseWorker):
                             city=row.get("city"),
                             address=row.get("postal_address"),
                         )
-                        if ok:
+                        if result in ("inserted", "updated"):
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -219,7 +219,7 @@ class CdeTrialWorker(BaseWorker):
                         write_session.rollback()
                         # 对锁错误单次重试
                         try:
-                            ok = names_repo.upsert(
+                            result = names_repo.upsert(
                                 name=institution_name,
                                 clean_name=clean_name,
                                 source="cde_trial",
@@ -230,7 +230,7 @@ class CdeTrialWorker(BaseWorker):
                                 city=row.get("city"),
                                 address=row.get("postal_address"),
                             )
-                            if ok:
+                            if result in ("inserted", "updated"):
                                 stats["inserted"] += 1
                             else:
                                 stats["skipped"] += 1
@@ -264,3 +264,7 @@ class CdeTrialWorker(BaseWorker):
             pbar.close()
             # endregion
         return stats
+
+
+if __name__ == "__main__":
+    CdeTrialWorker.main()

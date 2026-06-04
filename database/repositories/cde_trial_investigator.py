@@ -108,7 +108,7 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
             )
             setattr(existing, "is_principal_investigator", new_pi)
             if commit:
-                self.session.commit()
+                self._finalize(commit=True)
         else:
             data = dict(
                 registration_number=rn,
@@ -127,7 +127,7 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
             )
             self.session.add(self.model(**data))
             if commit:
-                self.session.commit()
+                self._finalize(commit=True)
             else:
                 self.session.flush()
 

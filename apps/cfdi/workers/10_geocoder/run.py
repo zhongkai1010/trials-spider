@@ -212,3 +212,7 @@ class GeocoderWorker(BaseWorker):
             district,
         )
         return 1, 0
+
+
+if __name__ == "__main__":
+    GeocoderWorker.main()

@@ -113,7 +113,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
                     setattr(existing, k, v)
             setattr(existing, "is_manual", 1 if int(is_manual) == 1 else 0)
 
-            self.session.commit()
+            self._finalize(commit=True)
 
             return "updated"
         else:
@@ -140,7 +140,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
                 )
             )
 
-            self.session.commit()
+            self._finalize(commit=True)
 
             return "inserted"
 
@@ -216,7 +216,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
             setattr(inst, "district", district)
         if address is not None:
             setattr(inst, "address", address)
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     def update_category_by_id(self, *, row_id: int, category: Optional[str]) -> bool:
@@ -226,7 +226,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
             return False
         if category is not None:
             setattr(inst, "category", category)
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     def update_is_manual_by_id(self, *, row_id: int, is_manual: int) -> bool:
@@ -235,7 +235,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         if not inst:
             return False
         setattr(inst, "is_manual", is_manual)
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     def update_clean_name_by_id(self, *, row_id: int, clean_name: Optional[str]) -> bool:
@@ -245,7 +245,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
             return False
         if clean_name is not None:
             setattr(inst, "clean_name", clean_name)
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     def delete_by_id(self, *, row_id: int) -> bool:
@@ -254,7 +254,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         if not inst:
             return False
         self.session.delete(inst)
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     def update_clean_name_by_category(self, *, category: str, clean_name: Optional[str]) -> int:
@@ -264,5 +264,5 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         count = (
             self.session.query(self.model).filter(self.model.category == category).update({"clean_name": clean_name})
         )
-        self.session.commit()
+        self._finalize(commit=True)
         return count

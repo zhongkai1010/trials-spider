@@ -128,7 +128,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
                 setattr(existing, field, data[field])
                 changed = True
         if changed:
-            self.session.commit()
+            self._finalize(commit=True)
 
     def mark_deleted_by_registration_numbers(self, regs: list[str]) -> int:
 
@@ -138,7 +138,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         result = self.session.execute(
             update(self.model).where(self.model.registration_number.in_(regs)).values(is_deleted=1)
         )
-        self.session.commit()
+        self._finalize(commit=True)
         return int(getattr(result, "rowcount", 0) or 0)
 
     def batch_insert_from_api(self, data_list: list[dict[str, Any]]) -> tuple[int, int]:
@@ -178,7 +178,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
                 )
             )
             insert_count += 1
-        self.session.commit()
+        self._finalize(commit=True)
         return insert_count, skip_count
 
     def get_undownloaded_count_drug(self) -> int:
@@ -271,12 +271,12 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             update(self.model).where(self.model.registration_number == reg).values(is_download=is_download)
         )
 
-        self.session.commit()
+        self._finalize(commit=True)
 
     def reset_all_download_status(self, is_download: int = 0) -> int:
 
         result = self.session.execute(update(self.model).values(is_download=is_download))
-        self.session.commit()
+        self._finalize(commit=True)
         return int(getattr(result, "rowcount", 0) or 0)
 
     def get_unupdated_count_drug(self) -> int:
@@ -364,14 +364,14 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         self.session.execute(
             update(self.model).where(self.model.registration_number == reg).values(is_update=is_update)
         )
-        self.session.commit()
+        self._finalize(commit=True)
 
     def update_institution_is_parsed(self, reg: str, is_parsed: int = 1) -> None:
 
         self.session.execute(
             update(self.model).where(self.model.registration_number == reg).values(is_parsed=is_parsed)
         )
-        self.session.commit()
+        self._finalize(commit=True)
 
     def reset_all_institutions_is_update(self) -> int:
         """重置所有未删除机构的 is_update、is_parsed 为 0."""
@@ -380,7 +380,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             .where((self.model.is_deleted.is_(None)) | (self.model.is_deleted != 1))
             .values(is_update=0, is_parsed=0)
         )
-        self.session.commit()
+        self._finalize(commit=True)
         return int(getattr(result, "rowcount", 0) or 0)
 
     def count_unupdated_not_deleted(self) -> int:
@@ -457,7 +457,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         inst.district = district or ""
         if is_manual is not None:
             inst.is_manual = is_manual
-        self.session.commit()
+        self._finalize(commit=True)
 
     def get_parsed_institution_detail(self, reg: str) -> Optional[dict[str, Any]]:
         """查询已解析机构详情."""

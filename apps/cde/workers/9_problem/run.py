@@ -289,3 +289,7 @@ class ProblemWorker(BaseWorker):
                 return repo.upsert_batch(records, problem_type=problem_type)
         except Exception:
             raise
+
+
+if __name__ == "__main__":
+    ProblemWorker.main()

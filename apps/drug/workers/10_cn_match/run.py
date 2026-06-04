@@ -250,3 +250,7 @@ class CnMatchWorker(BaseWorker):
             with _lock:
                 pbar.close()
         return stats
+
+
+if __name__ == "__main__":
+    CnMatchWorker.main()

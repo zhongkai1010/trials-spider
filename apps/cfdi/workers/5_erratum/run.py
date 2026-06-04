@@ -194,3 +194,7 @@ class ErratumWorker(BaseWorker):
             shutil.rmtree(temp_dir)
 
         return renamed, errors
+
+
+if __name__ == "__main__":
+    ErratumWorker.main()

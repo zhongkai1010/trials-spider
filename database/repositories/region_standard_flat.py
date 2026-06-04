@@ -99,7 +99,7 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
                 admin_type=row.get("admin_type") or "",
             )
         )
-        self.session.commit()
+        self._finalize(commit=True)
         return "inserted"
 
     def get_id_by_path(
@@ -168,7 +168,7 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         if inst:
             setattr(inst, "ad_code", ad_code)
             setattr(inst, "admin_type", admin_type)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def update_postal_code(self, *, row_id: int, postal_code: str) -> None:
         """TBD."""
@@ -177,7 +177,7 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         inst = self.session.get(self.model, row_id)
         if inst:
             setattr(inst, "postal_code", postal_code)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def iter_city_and_district(self) -> list[dict[str, Any]]:
         """TBD."""

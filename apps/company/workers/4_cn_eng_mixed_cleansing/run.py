@@ -193,3 +193,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
             with _lock:
                 pbar.close()
         return stats
+
+
+if __name__ == "__main__":
+    CnEngMixedCleansingWorker.main()

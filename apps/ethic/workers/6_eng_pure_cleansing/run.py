@@ -182,3 +182,7 @@ class EngPureCleansingWorker(BaseWorker):
             with _lock:
                 pbar.close()
         return stats
+
+
+if __name__ == "__main__":
+    EngPureCleansingWorker.main()

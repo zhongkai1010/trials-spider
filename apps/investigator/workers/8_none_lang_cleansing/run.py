@@ -118,3 +118,7 @@ class NoneLangCleansingWorker(BaseWorker):
         # endregion
 
         return self.make_result(total_rows, inserted, skipped, error)
+
+
+if __name__ == "__main__":
+    NoneLangCleansingWorker.main()

@@ -443,3 +443,7 @@ class ChangeScraperWorker(BaseWorker):
             "skipped": skipped,
             "error": error,
         }
+
+
+if __name__ == "__main__":
+    ChangeScraperWorker.main()

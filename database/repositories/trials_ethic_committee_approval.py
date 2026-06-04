@@ -158,7 +158,7 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         inst = self.session.get(self.model, record_id)
         if inst:
             setattr(inst, "clean_name", clean_name)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def update_clean_name_and_set_manual(self, record_id: int, clean_name: str) -> None:
         """更新 clean_name 并标记 is_manual=1.
@@ -174,7 +174,7 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         if inst:
             setattr(inst, "clean_name", clean_name)
             setattr(inst, "is_manual", 1)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def update_clean_name_and_category(self, record_id: int, clean_name: str, category: str) -> None:
         """更新 clean_name 和 category 字段.
@@ -191,7 +191,7 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         if inst:
             setattr(inst, "clean_name", clean_name)
             setattr(inst, "category", category)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def upsert(
         self,
@@ -208,7 +208,7 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         contact_address: str | None = None,
         category: str | None = None,
         is_manual: int = 0,
-    ) -> bool:
+    ) -> str:
         """按 (name, third_party_id, source) upsert 伦理委员会审批记录.
 
         如果记录已存在且 is_manual=1 则跳过（不覆盖手动维护的数据）。
@@ -230,19 +230,19 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             is_manual: 是否手动录入（0/1）
 
         Returns:
-            True 表示 upsert 成功，False 表示 name 或 source 为空
+            "inserted" 表示新增，"updated" 表示更新，"skipped" 表示跳过
         """
         n = (name or "").strip()
         tpid = (third_party_id or "").strip()
         src = (source or "").strip()
         if not n or not src:
-            return False
+            return "skipped"
 
         existing = self.get_or_none(name=n, third_party_id=tpid, source=src)
 
         if existing:
             if int(getattr(existing, "is_manual") or 0):
-                return True
+                return "skipped"
             if clean_name is not None:
                 setattr(existing, "clean_name", clean_name)
             if approval_date is not None:
@@ -262,7 +262,8 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             if category is not None:
                 setattr(existing, "category", category)
             setattr(existing, "is_manual", is_manual)
-            self.session.commit()
+            self._finalize(commit=True)
+            return "updated"
         else:
             self.session.add(
                 self.model(
@@ -281,5 +282,5 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
                     is_manual=is_manual,
                 )
             )
-            self.session.commit()
-        return True
+            self._finalize(commit=True)
+            return "inserted"

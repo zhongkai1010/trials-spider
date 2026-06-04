@@ -229,3 +229,7 @@ class NoneLangCleansingWorker(BaseWorker):
         # endregion
 
         return stats
+
+
+if __name__ == "__main__":
+    NoneLangCleansingWorker.main()

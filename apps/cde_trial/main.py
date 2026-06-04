@@ -1,14 +1,11 @@
+"""CDE 临床试验数据采集入口。
+
+依次执行 13 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
 """
-CDE 临床试验数据采集
 
-执行流程：依次创建各 Worker 实例并执行。
-"""
-
-import os
-import sys
-from pathlib import Path
-
-from apps.cde_trial.workers import (
+import database.models  # noqa: F401 — 注册 ORM 表元数据
+from common.runner import run_standard_pipeline
+from workers import (
     ArchiveWorker,
     CompareWorker,
     DrugWorker,
@@ -23,83 +20,22 @@ from apps.cde_trial.workers import (
     UnregisterWorker,
     UpdateWorker,
 )
-from common.config import load_config, load_database_config
-from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
-from common.log import setup_app_logger, setup_worker_logger
-from database import create_tables, init_db
 
-
-def main():
-    config_path = Path(__file__).parent / "config.ini"
-    config = load_config(config_path)
-
-    app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
-    logger = setup_app_logger(config)
-
-    logger.info("=" * 60)
-    logger.info(f"{app_name} 任务开始执行")
-    logger.info("=" * 60)
-
-    logger.info("  初始化数据库表结构")
-    db_cfg = load_database_config(config, logger)
-    init_db(db_cfg)
-    create_tables()
-    logger.info("  数据库表结构初始化完成")
-
-    worker_classes = [
-        ScraperWorker,
-        UpdateWorker,
-        ErratumWorker,
-        CompareWorker,
-        ParserWorker,
-        InstitutionWorker,
-        InvestigatorWorker,
-        SponsorWorker,
-        DrugWorker,
-        EthicsWorker,
-        StatisticsWorker,
-        ArchiveWorker,
-        UnregisterWorker,
-    ]
-
-    for worker_cls in worker_classes:
-        section = worker_cls.SECTION
-        name = config.get(section, "name", fallback=section)
-        enabled = config.getboolean(section, "enabled", fallback=True)
-        logger.info("")
-        logger.info("-" * 60)
-        logger.info("  [%s] %s", section, name)
-        logger.info("-" * 60)
-        if not enabled:
-            logger.info("  [%s] 已禁用，跳过", section)
-            continue
-        worker_logger = setup_worker_logger(config, section)
-        worker = worker_cls(config, worker_logger)
-        result = worker.execute()
-        ok = result.get("ok", False)
-        inserted = result.get("inserted", 0)
-        skipped = result.get("skipped", 0)
-        total = result.get("total", 0)
-        error = result.get("error", 0)
-        logger.info(
-            "  %s: %s — 新增 %d, 跳过 %d, 失败 %d",
-            name,
-            "成功" if ok else "部分失败",
-            inserted,
-            skipped,
-            error,
-        )
-        if total > 0 and total != inserted + skipped + error:
-            logger.info("    明细: 总 %d, 新增 %d, 跳过 %d, 错误 %d", total, inserted, skipped, error)
-
-    logger.info("=" * 60)
-    logger.info(f"{app_name} 任务结束执行")
-    logger.info("=" * 60)
-
+_WORKER_CLASSES = [
+    ScraperWorker,
+    UpdateWorker,
+    ErratumWorker,
+    CompareWorker,
+    ParserWorker,
+    InstitutionWorker,
+    InvestigatorWorker,
+    SponsorWorker,
+    DrugWorker,
+    EthicsWorker,
+    StatisticsWorker,
+    ArchiveWorker,
+    UnregisterWorker,
+]
 
 if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        sys.stderr.write("\n程序被用户中断\n")
-        os._exit(1)
+    run_standard_pipeline(_WORKER_CLASSES, __file__)

@@ -203,7 +203,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
         if specification is not None:
             setattr(row, "specification", specification)
         setattr(row, "is_manual", is_manual)
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     def update_clean_name_and_category(
@@ -223,7 +223,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
         if row:
             setattr(row, "clean_name", new_clean_name)
             setattr(row, "category", new_category)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def upsert(
         self,
@@ -240,7 +240,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
         event_date: str | None = None,
         event_summary: str | None = None,
         is_manual: int = 0,
-    ) -> bool:
+    ) -> str:
         """按 (name, third_party_id, source) upsert 药品名称.
 
         存在且 is_manual=1 则不覆盖手动数据；存在时更新可变字段，否则新增。
@@ -260,13 +260,13 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
             is_manual: 是否手动录入
 
         Returns:
-            True 表示 upsert 成功
+            "inserted" 表示新增，"updated" 表示更新，"skipped" 表示跳过
         """
         n = (name or "").strip()
         tpid = (third_party_id or "").strip()
         src = (source or "").strip()
         if not n or not src:
-            return False
+            return "skipped"
 
         existing = self.get_or_none(name=n, third_party_id=tpid, source=src)
         update_fields: dict[str, Any] = {
@@ -282,13 +282,13 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
 
         if existing:
             if int(getattr(existing, "is_manual") or 0):
-                return True
+                return "skipped"
             for field, value in update_fields.items():
                 if value is not None:
                     setattr(existing, field, value)
             setattr(existing, "is_manual", is_manual)
-            self.session.commit()
-            return True
+            self._finalize(commit=True)
+            return "updated"
 
         self.session.add(
             self.model(
@@ -307,8 +307,8 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
                 is_manual=is_manual,
             )
         )
-        self.session.commit()
-        return True
+        self._finalize(commit=True)
+        return "inserted"
 
     def batch_upsert(
         self,
@@ -329,7 +329,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
             return 0
         count = 0
         for rec in records:
-            ok = self.upsert(
+            result = self.upsert(
                 name=str(rec.get("name") or ""),
                 third_party_id=str(rec.get("third_party_id") or ""),
                 source=str(rec.get("source") or ""),
@@ -343,6 +343,6 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
                 event_summary=rec.get("event_summary"),
                 is_manual=is_manual,
             )
-            if ok:
+            if result in ("inserted", "updated"):
                 count += 1
         return count

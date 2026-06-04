@@ -106,14 +106,14 @@ class GroupMergeWorker(BaseWorker):
                         try:
                             # 标准表 name / clean_name 均取分组键；category 由 clean_name 计算
                             category = classify_name(clean_name)
-                            ok = standard_repo.upsert(
+                            result = standard_repo.upsert(
                                 name=clean_name,
                                 clean_name=clean_name,
                                 # aliases 为同组 trials_company_name.clean_name 去重列表
                                 aliases=info["aliases_json"] or None,
                                 category=category,
                             )
-                            if ok:
+                            if result in ("inserted", "updated"):
                                 inserted += 1
                             else:
                                 skipped += 1
@@ -133,3 +133,7 @@ class GroupMergeWorker(BaseWorker):
             total = inserted + skipped + error
 
         return self.make_result(total, inserted, skipped, error)
+
+
+if __name__ == "__main__":
+    GroupMergeWorker.main()

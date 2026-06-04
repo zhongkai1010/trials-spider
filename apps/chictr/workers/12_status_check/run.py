@@ -324,3 +324,7 @@ class StatusCheckWorker(BaseWorker):
             "skipped": not_found_count,
             "error": error_count,
         }
+
+
+if __name__ == "__main__":
+    StatusCheckWorker.main()

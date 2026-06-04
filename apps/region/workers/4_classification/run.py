@@ -345,3 +345,7 @@ class ClassificationWorker(BaseWorker):
                 updated_postal,
             )
             # endregion
+
+
+if __name__ == "__main__":
+    ClassificationWorker.main()

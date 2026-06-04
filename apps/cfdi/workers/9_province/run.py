@@ -293,3 +293,7 @@ class ProvinceWorker(BaseWorker):
             city,
             district,
         )
+
+
+if __name__ == "__main__":
+    ProvinceWorker.main()

@@ -296,3 +296,7 @@ class ParserWorker(BaseWorker):
             thread_pbar.close()
 
         return {"inserted": success_count, "skipped": 0, "error": error_count}
+
+
+if __name__ == "__main__":
+    ParserWorker.main()

@@ -96,7 +96,7 @@ class CDETrialInstitutionRepository(BaseRepository[CDETrialInstitution]):
             setattr(existing, "updated_at", func.current_timestamp())
 
             if commit:
-                self.session.commit()
+                self._finalize(commit=True)
         else:
             data = dict(
                 registration_number=rn,
@@ -111,7 +111,7 @@ class CDETrialInstitutionRepository(BaseRepository[CDETrialInstitution]):
             self.session.add(self.model(**data))
 
             if commit:
-                self.session.commit()
+                self._finalize(commit=True)
 
     def count_all(self) -> int:
         return super().count_all()

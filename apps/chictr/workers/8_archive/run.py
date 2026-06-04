@@ -292,3 +292,7 @@ class ArchiveWorker(BaseWorker):
             "skipped": 0,
             "error": error,
         }
+
+
+if __name__ == "__main__":
+    ArchiveWorker.main()

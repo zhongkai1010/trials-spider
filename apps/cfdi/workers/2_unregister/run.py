@@ -263,3 +263,7 @@ class UnregisterWorker(BaseWorker):
                 return marked_count, 0
         except Exception as exc:
             raise DatabaseError("注销记录检测数据库操作失败", cause=exc) from exc
+
+
+if __name__ == "__main__":
+    UnregisterWorker.main()

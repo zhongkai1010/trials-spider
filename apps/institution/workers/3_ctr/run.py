@@ -200,7 +200,7 @@ class CtrWorker(BaseWorker):
                             continue
                         category = classify_name(institution_name)
                         # upsert 机构名称映射
-                        ok = names_repo.upsert(
+                        result = names_repo.upsert(
                             name=institution_name,
                             clean_name=clean_name,
                             source="ctr_trial",
@@ -212,7 +212,7 @@ class CtrWorker(BaseWorker):
                             district=row.get("district"),
                             address=row.get("address"),
                         )
-                        if ok:
+                        if result in ("inserted", "updated"):
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -221,7 +221,7 @@ class CtrWorker(BaseWorker):
                         write_session.rollback()
                         # 对锁错误单次重试
                         try:
-                            ok = names_repo.upsert(
+                            result = names_repo.upsert(
                                 name=institution_name,
                                 clean_name=clean_name,
                                 source="ctr_trial",
@@ -233,7 +233,7 @@ class CtrWorker(BaseWorker):
                                 district=row.get("district"),
                                 address=row.get("address"),
                             )
-                            if ok:
+                            if result in ("inserted", "updated"):
                                 stats["inserted"] += 1
                             else:
                                 stats["skipped"] += 1
@@ -267,3 +267,7 @@ class CtrWorker(BaseWorker):
             pbar.close()
             # endregion
         return stats
+
+
+if __name__ == "__main__":
+    CtrWorker.main()

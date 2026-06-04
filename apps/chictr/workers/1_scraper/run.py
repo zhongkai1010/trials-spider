@@ -273,3 +273,7 @@ class ScraperWorker(BaseWorker):
 
         # endregion
         return inserted, skipped, error_count, exists_count
+
+
+if __name__ == "__main__":
+    ScraperWorker.main()

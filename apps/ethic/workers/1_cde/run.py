@@ -152,7 +152,7 @@ class CdeEthicWorker(BaseWorker):
                         continue
                     try:
                         # clean_name 暂取原始名称，后续由清洗 Worker 覆盖
-                        ok = repo.upsert(
+                        result = repo.upsert(
                             name=name,
                             clean_name=name,
                             category=classify_name(name),
@@ -161,7 +161,7 @@ class CdeEthicWorker(BaseWorker):
                             approval_date=row.get("approval_date"),
                             review_conclusion=row.get("review_conclusion"),
                         )
-                        if ok:
+                        if result in ("inserted", "updated"):
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -189,3 +189,7 @@ class CdeEthicWorker(BaseWorker):
             pbar.refresh()
             pbar.close()
         return stats
+
+
+if __name__ == "__main__":
+    CdeEthicWorker.main()

@@ -72,7 +72,7 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
         if inst:
             setattr(inst, "clean_name", clean_name)
             setattr(inst, "is_manual", 1)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def build_alias_to_clean_name_map(self) -> dict[str, str]:
         """构建 alias → clean_name 的映射表.
@@ -118,7 +118,7 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
         address: str | None = None,
         contacts_json: str | None = None,
         is_manual: int = 0,
-    ) -> bool:
+    ) -> str:
         """按 (name, clean_name) upsert 标准伦理委员会记录.
 
         如果记录已存在且 is_manual=1 则跳过（不覆盖手动维护的数据）。
@@ -138,18 +138,18 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
             is_manual: 是否手动录入（0/1）
 
         Returns:
-            True 表示 upsert 成功，False 表示 name 为空
+            "inserted" 表示新增，"updated" 表示更新，"skipped" 表示跳过
         """
         n = (name or "").strip()
         cn = (clean_name or "").strip()
         if not n:
-            return False
+            return "skipped"
 
         existing = self.get_or_none(name=n, clean_name=cn)
 
         if existing:
             if int(getattr(existing, "is_manual") or 0):
-                return True
+                return "skipped"
             if aliases is not None:
                 existing_aliases = getattr(existing, "aliases") or ""
                 new_list = self._parse_aliases_list(aliases)
@@ -170,7 +170,8 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
                 merged = self._merge_contacts(existing_contacts, contacts_json)
                 setattr(existing, "contacts", merged)
             setattr(existing, "is_manual", is_manual)
-            self.session.commit()
+            self._finalize(commit=True)
+            return "updated"
         else:
             self.session.add(
                 self.model(
@@ -185,8 +186,8 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
                     is_manual=is_manual,
                 )
             )
-            self.session.commit()
-        return True
+            self._finalize(commit=True)
+            return "inserted"
 
     @staticmethod
     def _parse_aliases_list(raw: str) -> list[str]:

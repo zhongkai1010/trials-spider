@@ -213,3 +213,7 @@ class ErratumWorker(BaseWorker):
                 pass
             pbar.close()
         return result
+
+
+if __name__ == "__main__":
+    ErratumWorker.main()

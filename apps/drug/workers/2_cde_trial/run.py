@@ -241,7 +241,7 @@ class CdeTrialDrugWorker(BaseWorker):
                         continue
 
                     for rec in upsert_records:
-                        ok = repo.upsert(
+                        result = repo.upsert(
                             name=rec["name"],
                             third_party_id=rec["third_party_id"],
                             source=rec["source"],
@@ -254,7 +254,7 @@ class CdeTrialDrugWorker(BaseWorker):
                             event_date=rec.get("event_date"),
                             event_summary=rec.get("event_summary"),
                         )
-                        if ok:
+                        if result in ("inserted", "updated"):
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -428,3 +428,7 @@ class CdeTrialDrugWorker(BaseWorker):
                 records.append(rec)
 
         return records
+
+
+if __name__ == "__main__":
+    CdeTrialDrugWorker.main()

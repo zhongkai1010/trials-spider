@@ -177,3 +177,7 @@ class InvestigatorWorker(BaseWorker):
         finally:
             pbar.close()
         return {"inserted": success_count, "skipped": 0, "error": error_count}
+
+
+if __name__ == "__main__":
+    InvestigatorWorker.main()

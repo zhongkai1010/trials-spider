@@ -127,7 +127,7 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
                 self.session.add(self.model(**data))
             written += 1
 
-        self.session.commit()
+        self._finalize(commit=True)
 
         return written, skipped
 
@@ -171,4 +171,4 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
             if field in payload:
                 setattr(existing, field, str(payload.get(field) or ""))
         setattr(existing, "is_downloaded", 1)
-        self.session.commit()
+        self._finalize(commit=True)

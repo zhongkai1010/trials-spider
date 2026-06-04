@@ -64,7 +64,7 @@ class CFDIInstitutionChangeRepository(BaseRepository[CFDIInstitutionChange]):
                 val = row.get(model_key)
                 if val is not None:
                     setattr(existing, model_key, val)
-            self.session.commit()
+            self._finalize(commit=True)
         else:
             kwargs = {"registration_number": rn, "source_time": st, "compare_time": ct}
             for model_key in field_map.values():
@@ -72,4 +72,4 @@ class CFDIInstitutionChangeRepository(BaseRepository[CFDIInstitutionChange]):
                 if val is not None:
                     kwargs[model_key] = val
             self.session.add(self.model(**kwargs))
-            self.session.commit()
+            self._finalize(commit=True)

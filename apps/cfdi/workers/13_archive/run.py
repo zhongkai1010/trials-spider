@@ -219,3 +219,7 @@ class ArchiveWorker(BaseWorker):
                 cause=exc,
             ) from exc
         return files_zipped
+
+
+if __name__ == "__main__":
+    ArchiveWorker.main()

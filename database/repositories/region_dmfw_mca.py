@@ -62,7 +62,7 @@ class RegionDmfwMcaRepository(BaseRepository[RegionDmfwMca]):
                 )
             )
             count += 1
-        self.session.commit()
+        self._finalize(commit=True)
         return count
 
     def upsert_many(self, rows: list[dict[str, Any]]) -> tuple[int, int]:
@@ -104,7 +104,7 @@ class RegionDmfwMcaRepository(BaseRepository[RegionDmfwMca]):
                     )
                 )
                 inserted += 1
-        self.session.commit()
+        self._finalize(commit=True)
         return inserted, updated
 
     def get_all_rows(self) -> list[dict[str, Any]]:

@@ -78,7 +78,7 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
                     )
                 )
                 inserted += 1
-        self.session.commit()
+        self._finalize(commit=True)
         return inserted, updated
 
     def count_all(self) -> int:

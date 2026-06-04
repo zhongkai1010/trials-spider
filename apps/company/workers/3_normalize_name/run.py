@@ -258,3 +258,7 @@ class NormalizeNameWorker(BaseWorker):
                 pbar.close()
 
         return stats
+
+
+if __name__ == "__main__":
+    NormalizeNameWorker.main()

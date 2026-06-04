@@ -10,7 +10,9 @@
 
 from __future__ import annotations
 
+import re
 import sys
+import threading
 from collections.abc import Generator
 from configparser import ConfigParser
 from contextlib import contextmanager
@@ -34,11 +36,14 @@ from common.constants import (
     LOG_SECTION,
 )
 
+_PRINTF_RE = re.compile(r'%[#0\-+ ]*[\d.]*[sdboxXeEfFgG%]')
+
 
 class Logger:
     """loguru 封装，兼容 ``logging.Logger`` 风格的 ``%`` 格式化与 ``exc_info``。
 
-    消息含 ``%`` 时按 printf 规则格式化；否则将额外参数交给 loguru 的 ``{}`` 占位。
+    消息含 ``%s`` / ``%d`` 等 printf 占位符时按 printf 规则格式化；
+    否则将额外参数交给 loguru 的 ``{}`` 占位。
     """
 
     __slots__ = ("_logger",)
@@ -90,7 +95,7 @@ class Logger:
         kwargs.pop("stackinfo", None)
         stacklevel = kwargs.pop("stacklevel", 1)
         target = self._resolve_logger(exc_info, stacklevel + 1)
-        if args and "%" in msg:
+        if args and _PRINTF_RE.search(msg):
             msg = self._format_message(msg, args)
             getattr(target, method_name)(msg, **kwargs)
         elif args:
@@ -171,10 +176,11 @@ class _Sinks:
     控制台全局仅一份；文件 sink 按 ``log_target`` 各注册一份，并用 filter 隔离写入。
     """
 
-    _FORMAT = "{time:YYYY-MM-DD HH:mm:ss} - {extra[display_name]} - {level} - {message}"
+    _FORMAT = "{time:YYYY-MM-DD HH:mm:ss} - {thread.name} - {extra[display_name]} - {level} - {message}"
     _console_id: int | None = None
     _file_ids: dict[str, int] = {}
     _default_removed = False
+    _lock = threading.Lock()
 
     @classmethod
     def install(cls, cfg: LogConfig) -> Logger:
@@ -202,19 +208,23 @@ class _Sinks:
         """确保存在且仅存在一条自定义 stderr sink。"""
         if not enabled or cls._console_id is not None:
             return
-        cls._drop_loguru_default()
-        cls._console_id = _loguru.add(sys.stderr, format=cls._FORMAT, level=level)
+        with cls._lock:
+            if cls._console_id is not None:
+                return
+            cls._drop_loguru_default()
+            cls._console_id = _loguru.add(sys.stderr, format=cls._FORMAT, level=level)
 
     @classmethod
     def remove_console(cls) -> None:
         """移除 stderr sink（tqdm 期间避免与进度条争抢输出）。"""
-        if cls._console_id is None:
-            return
-        try:
-            _loguru.remove(cls._console_id)
-        except ValueError:
-            pass
-        cls._console_id = None
+        with cls._lock:
+            if cls._console_id is None:
+                return
+            try:
+                _loguru.remove(cls._console_id)
+            except ValueError:
+                pass
+            cls._console_id = None
 
     @classmethod
     def _ensure_file(cls, cfg: LogConfig) -> None:
@@ -222,7 +232,8 @@ class _Sinks:
         if not cfg.file or not cfg.log_dir:
             return
         target = cfg.log_target
-        old_id = cls._file_ids.pop(target, None)
+        with cls._lock:
+            old_id = cls._file_ids.pop(target, None)
         if old_id is not None:
             try:
                 _loguru.remove(old_id)
@@ -236,14 +247,15 @@ class _Sinks:
         def _file_filter(record: dict, *, t: str = target) -> bool:
             return record["extra"].get("log_target") == t
 
-        cls._file_ids[target] = _loguru.add(
-            str(log_file),
-            format=cls._FORMAT,
-            level=cfg.level,
-            encoding=cfg.encoding,
-            mode=mode,
-            filter=_file_filter,
-        )
+        with cls._lock:
+            cls._file_ids[target] = _loguru.add(
+                str(log_file),
+                format=cls._FORMAT,
+                level=cfg.level,
+                encoding=cfg.encoding,
+                mode=mode,
+                filter=_file_filter,
+            )
 
     @classmethod
     def _drop_loguru_default(cls) -> None:
@@ -298,7 +310,7 @@ def load_log_config(config: ConfigParser, section: str | None = None) -> LogConf
             log_dir=config.get(LOG_SECTION, LOG_DIR, fallback=""),
             log_filename=log_filename,
             encoding=config.get(LOG_SECTION, LOG_ENCODING, fallback="utf-8"),
-            append_mode=config.getboolean(LOG_SECTION, LOG_APPEND_MODE, fallback=False),
+            append_mode=config.getboolean(LOG_SECTION, LOG_APPEND_MODE, fallback=True),
             display_name=display_name,
             log_target=log_target,
         )

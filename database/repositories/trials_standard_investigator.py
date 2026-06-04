@@ -83,7 +83,7 @@ class TrialsStandardInvestigatorRepository(BaseRepository[TrialStandardInvestiga
             if address is not None:
                 setattr(existing, "address", address)
 
-            self.session.commit()
+            self._finalize(commit=True)
 
             return "updated"
         else:
@@ -103,7 +103,7 @@ class TrialsStandardInvestigatorRepository(BaseRepository[TrialStandardInvestiga
                 )
             )
 
-            self.session.commit()
+            self._finalize(commit=True)
 
             return "inserted"
 
@@ -163,5 +163,5 @@ class TrialsStandardInvestigatorRepository(BaseRepository[TrialStandardInvestiga
             setattr(inst, "district", district)
         if address is not None:
             setattr(inst, "address", address)
-        self.session.commit()
+        self._finalize(commit=True)
         return True

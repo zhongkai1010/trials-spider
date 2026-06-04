@@ -193,3 +193,7 @@ class MatchEthicWorker(BaseWorker):
             with _lock:
                 pbar.close()
         return stats
+
+
+if __name__ == "__main__":
+    MatchEthicWorker.main()

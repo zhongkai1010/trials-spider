@@ -15,6 +15,7 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from database import BaseModel
+from database.utils import retry_on_database_lock
 
 M = TypeVar("M", bound="BaseModel")
 
@@ -52,6 +53,10 @@ class BaseRepository(Generic[M]):
     model: type[M]
 
     """子类必须指定此属性为对应的 Model 类。"""
+
+    # 数据库锁重试配置（子类可覆写）
+    _db_max_retries: int = 5
+    _db_retry_delay: float = 0.3
 
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -165,7 +170,7 @@ class BaseRepository(Generic[M]):
     # ── 写入操作 ──
 
     def _finalize(self, *, commit: bool) -> None:
-        """统一收尾：``commit=True`` 时提交，否则仅 ``flush``。
+        """统一收尾：``commit=True`` 时提交（含数据库锁重试），否则仅 ``flush``。
 
         允许调用方（如 ``session_scope`` 块）传 ``commit=False`` 以由外层
         统一提交，从而保证整块写操作的事务原子性。
@@ -174,7 +179,12 @@ class BaseRepository(Generic[M]):
             commit: 是否立即提交。
         """
         if commit:
-            self.session.commit()
+            retry_on_database_lock(
+                self.session.commit,
+                desc=getattr(self.model, "__tablename__", "db"),
+                max_retries=self._db_max_retries,
+                retry_delay=self._db_retry_delay,
+            )
         else:
             self.session.flush()
 

@@ -293,3 +293,7 @@ def _records_from_clinical_response(data: dict[str, Any]) -> list[dict[str, Any]
     if not isinstance(raw, list):
         return []
     return [r for r in raw if isinstance(r, dict)]
+
+
+if __name__ == "__main__":
+    DefaultWorker.main()

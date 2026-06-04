@@ -71,7 +71,7 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
             if address is not None:
                 setattr(existing, "address", address)
 
-            self.session.commit()
+            self._finalize(commit=True)
 
             return "updated"
         else:
@@ -89,7 +89,7 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
                 )
             )
 
-            self.session.commit()
+            self._finalize(commit=True)
 
             return "inserted"
 
@@ -177,7 +177,7 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
             setattr(inst, "aliases", aliases_json)
 
             if auto_commit:
-                self.session.commit()
+                self._finalize(commit=True)
 
     def fetch_all(self) -> list[dict[str, Any]]:
         """TBD."""
@@ -350,7 +350,7 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
                 self.session.delete(r)
                 deleted += 1
 
-        self.session.commit()
+        self._finalize(commit=True)
         return {"merged": merged, "deleted": deleted}
 
     def build_alias_to_clean_name_map(self) -> dict[str, str]:

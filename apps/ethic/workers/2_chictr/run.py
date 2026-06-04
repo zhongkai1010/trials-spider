@@ -195,7 +195,7 @@ class ChictrEthicWorker(BaseWorker):
                         continue
                     registration_number = (row.get("registration_number") or "").strip()
                     try:
-                        ok = repo.upsert(
+                        result = repo.upsert(
                             name=name,
                             clean_name=name,
                             category=classify_name(name),
@@ -209,7 +209,7 @@ class ChictrEthicWorker(BaseWorker):
                             contact_email=row.get("ethic_committee_contact_email"),
                             contact_address=row.get("ethic_committee_contact_address"),
                         )
-                        if ok:
+                        if result in ("inserted", "updated"):
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -223,9 +223,12 @@ class ChictrEthicWorker(BaseWorker):
                             exc_info=True,
                         )
                     pbar.update(1)
+            # endregion
+        # endregion
+        # region 3. 提交并统计
         except Exception as exc:
             logger.error(
-                "CTR 伦理表子线程处理失败: start=%d end=%d, error=%s",
+                "ChiCTR 伦理委员会子线程处理失败: start=%d end=%d, error=%s",
                 start_idx,
                 end_idx,
                 exc,
@@ -233,8 +236,10 @@ class ChictrEthicWorker(BaseWorker):
             )
             stats["error"] += 1
         finally:
+            # region 4. 关闭进度条
             pbar.refresh()
             pbar.close()
+            # endregion
         return stats
 
     @staticmethod
@@ -270,7 +275,7 @@ class ChictrEthicWorker(BaseWorker):
                         continue
                     registration_number = (row.get("registration_number") or "").strip()
                     try:
-                        ok = repo.upsert(
+                        result = repo.upsert(
                             name=name,
                             clean_name=name,
                             category=classify_name(name),
@@ -284,7 +289,7 @@ class ChictrEthicWorker(BaseWorker):
                             contact_email=row.get("ethic_committee_contact_email"),
                             contact_address=row.get("ethic_committee_contact_address"),
                         )
-                        if ok:
+                        if result in ("inserted", "updated"):
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -311,3 +316,7 @@ class ChictrEthicWorker(BaseWorker):
             pbar.refresh()
             pbar.close()
         return stats
+
+
+if __name__ == "__main__":
+    ChictrEthicWorker.main()

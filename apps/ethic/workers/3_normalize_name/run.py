@@ -196,3 +196,7 @@ class NormalizeNameWorker(BaseWorker):
         result = to_lowercase(result)
 
         return result.strip()
+
+
+if __name__ == "__main__":
+    NormalizeNameWorker.main()

@@ -318,3 +318,7 @@ class DownloadWorker(BaseWorker):
             # endregion
 
         return {"inserted": inserted, "skipped": 0, "error": error}
+
+
+if __name__ == "__main__":
+    DownloadWorker.main()

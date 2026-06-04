@@ -285,3 +285,7 @@ class ChangeWorker(BaseWorker):
             pbar.close()
 
         return written, errors
+
+
+if __name__ == "__main__":
+    ChangeWorker.main()

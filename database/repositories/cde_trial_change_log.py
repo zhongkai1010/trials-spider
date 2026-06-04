@@ -83,14 +83,14 @@ class CDETrialChangeLogRepository(BaseRepository[CDETrialChangeLog]):
                 if hasattr(existing, k):
                     setattr(existing, k, v)
 
-            self.session.commit()
+            self._finalize(commit=True)
 
             return existing
         instance = self.model(**row)
 
         self.session.add(instance)
 
-        self.session.commit()
+        self._finalize(commit=True)
 
         return instance
 
@@ -116,4 +116,4 @@ class CDETrialChangeLogRepository(BaseRepository[CDETrialChangeLog]):
                 self.session.add(self.model(**row))
             has_row = True
         if has_row:
-            self.session.commit()
+            self._finalize(commit=True)

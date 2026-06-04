@@ -231,3 +231,7 @@ class CnApiWorker(BaseWorker):
         # endregion
 
         return stats
+
+
+if __name__ == "__main__":
+    CnApiWorker.main()

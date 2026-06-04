@@ -234,3 +234,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
             stats["error"] += max(len(rows or []) - processed, 0)
 
         return stats
+
+
+if __name__ == "__main__":
+    CnEngMixedCleansingWorker.main()

@@ -233,3 +233,7 @@ class InstitutionNameWorker(BaseWorker):
             pbar.close()
             # endregion
         return stats
+
+
+if __name__ == "__main__":
+    InstitutionNameWorker.main()

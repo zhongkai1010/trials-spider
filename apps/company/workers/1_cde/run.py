@@ -941,3 +941,7 @@ class CdeCompanyWorker(BaseWorker):
                 }
             )
         return records
+
+
+if __name__ == "__main__":
+    CdeCompanyWorker.main()

@@ -188,3 +188,7 @@ class GenerateWorker(BaseWorker):
                 context={"path": str(output_path), "section": self.section},
                 cause=exc,
             ) from exc
+
+
+if __name__ == "__main__":
+    GenerateWorker.main()

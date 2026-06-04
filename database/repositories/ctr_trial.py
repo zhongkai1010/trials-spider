@@ -145,7 +145,7 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
                 history_url=history_url or None,
             )
         )
-        self.session.commit()
+        self._finalize(commit=True)
 
     def update_by_registration_number(
         self,
@@ -181,7 +181,7 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
             return
         for key, value in values.items():
             setattr(existing, key, value)
-        self.session.commit()
+        self._finalize(commit=True)
 
     def set_is_update(self, row_id: int, is_update: int = 1) -> int:
 
@@ -189,7 +189,7 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
         if not existing:
             return 0
         setattr(existing, "is_update", is_update)
-        self.session.commit()
+        self._finalize(commit=True)
         return 1
 
     def batch_set_is_update(self, ids: list[int], is_update: int = 1) -> int:
@@ -202,7 +202,7 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
             if existing:
                 setattr(existing, "is_update", is_update)
                 count += 1
-        self.session.commit()
+        self._finalize(commit=True)
         return count
 
     def batch_update_is_download_by_trial_id(self, trial_ids: list[str], is_download: int = 1) -> int:
@@ -215,7 +215,7 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
             if existing:
                 setattr(existing, "is_download", is_download)
                 count += 1
-        self.session.commit()
+        self._finalize(commit=True)
         return count
 
     def set_delete_status(self, row_id: int, delete_status: int) -> int:
@@ -224,12 +224,12 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
         if not existing:
             return 0
         setattr(existing, "delete_status", delete_status)
-        self.session.commit()
+        self._finalize(commit=True)
         return 1
 
     def reset_all_is_update_to_zero(self) -> int:
         """TBD."""
         count = self.session.query(self.model).count()
         self.session.query(self.model).update({"is_update": 0})
-        self.session.commit()
+        self._finalize(commit=True)
         return count

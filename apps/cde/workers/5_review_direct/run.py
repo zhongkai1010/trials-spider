@@ -148,3 +148,7 @@ class ReviewDirectWorker(BaseWorker):
                 )
         except Exception:
             raise
+
+
+if __name__ == "__main__":
+    ReviewDirectWorker.main()

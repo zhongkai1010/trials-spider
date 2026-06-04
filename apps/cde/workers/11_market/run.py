@@ -488,3 +488,7 @@ def _records_from_post_market_response(data: dict[str, Any]) -> list[dict[str, A
     if not isinstance(raw, list):
         return []
     return [r for r in raw if isinstance(r, dict)]
+
+
+if __name__ == "__main__":
+    MarketWorker.main()

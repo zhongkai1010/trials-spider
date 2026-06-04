@@ -63,7 +63,7 @@ class RegionXzqhMcaRepository(BaseRepository[RegionXzqhMca]):
                 )
             )
             count += 1
-        self.session.commit()
+        self._finalize(commit=True)
         return count
 
     def get_distinct_provinces(self) -> list[dict[str, Any]]:

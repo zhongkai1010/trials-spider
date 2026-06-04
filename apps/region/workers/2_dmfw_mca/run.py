@@ -235,3 +235,7 @@ class DmfwMcaWorker(BaseWorker):
                 context={"level": level, "section": self.section},
                 cause=exc,
             ) from exc
+
+
+if __name__ == "__main__":
+    DmfwMcaWorker.main()

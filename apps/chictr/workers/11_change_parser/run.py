@@ -334,3 +334,7 @@ class ChangeParserWorker(BaseWorker):
             "skipped": skipped,
             "error": error,
         }
+
+
+if __name__ == "__main__":
+    ChangeParserWorker.main()

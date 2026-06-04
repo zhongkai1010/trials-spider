@@ -55,7 +55,7 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
             else:
                 self.session.add(self.model(**data))
             written += 1
-        self.session.commit()
+        self._finalize(commit=True)
         return written, skipped
 
     @staticmethod
@@ -100,7 +100,7 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
             return 0, 1
         for k, v in data.items():
             setattr(existing, k, v)
-        self.session.commit()
+        self._finalize(commit=True)
         return 1, 0
 
     def mark_downloaded(self, id_code: str) -> tuple[int, int]:
@@ -111,7 +111,7 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
         if not existing:
             return 0, 1
         setattr(existing, "is_downloaded", 1)
-        self.session.commit()
+        self._finalize(commit=True)
         return 1, 0
 
     def count_pending_details(self) -> int:

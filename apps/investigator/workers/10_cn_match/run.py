@@ -284,3 +284,7 @@ class CnMatchWorker(BaseWorker):
         # endregion
 
         return stats
+
+
+if __name__ == "__main__":
+    CnMatchWorker.main()

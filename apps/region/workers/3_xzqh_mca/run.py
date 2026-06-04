@@ -222,3 +222,7 @@ class XzqhMcaWorker(BaseWorker):
                 context={"section": self.section},
                 cause=exc,
             ) from exc
+
+
+if __name__ == "__main__":
+    XzqhMcaWorker.main()

@@ -215,3 +215,7 @@ class DrugWorker(BaseWorker):
             "skipped": 0,
             "error": error_trials,
         }
+
+
+if __name__ == "__main__":
+    DrugWorker.main()

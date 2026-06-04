@@ -165,3 +165,7 @@ class ReviewNewWorker(BaseWorker):
                 )
         except Exception:
             raise
+
+
+if __name__ == "__main__":
+    ReviewNewWorker.main()

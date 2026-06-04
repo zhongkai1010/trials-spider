@@ -184,7 +184,7 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
         for f in _CTR_TRIALS_DETAILS_FIELDS:
             kwargs[f] = data.get(f, "") or ""
         self.session.add(self.model(**kwargs))
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     def update_is_parsed(self, registration_number: str, is_parsed: int = 1) -> None:
@@ -192,13 +192,13 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
         existing = self.get_or_none(registration_number=registration_number)
         if existing:
             setattr(existing, "is_parsed", is_parsed)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def reset_all_is_parsed(self) -> int:
         """TBD."""
         cnt = self.session.query(self.model).filter(self.model.is_parsed == 1).count()
         self.session.query(self.model).filter(self.model.is_parsed == 1).update({"is_parsed": 0})
-        self.session.commit()
+        self._finalize(commit=True)
         return cnt
 
     def fetch_parsed_recruitment_range(self, limit: int, offset: int) -> list[tuple[str, str]]:

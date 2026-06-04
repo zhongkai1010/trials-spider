@@ -309,3 +309,7 @@ class MaterialCertificateWorker(BaseWorker):
                 return repo.upsert_batch(records)
         except Exception:
             raise
+
+
+if __name__ == "__main__":
+    MaterialCertificateWorker.main()

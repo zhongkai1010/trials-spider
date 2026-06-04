@@ -26,7 +26,7 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
         aliases: str | None = None,
         category: str | None = None,
         is_manual: int = 0,
-    ) -> bool:
+    ) -> str:
         """按 (name, clean_name) upsert 标准企业记录.
 
         存在时合并 aliases（去重追加），is_manual=1 时跳过。
@@ -40,18 +40,18 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
             is_manual: 是否手动录入（0/1）
 
         Returns:
-            True 表示 upsert 成功，False 表示 name 为空
+            "inserted" 表示新增，"updated" 表示更新，"skipped" 表示跳过
         """
         n = (name or "").strip()
         cn = (clean_name or "").strip()
         if not n:
-            return False
+            return "skipped"
 
         existing = self.get_or_none(name=n, clean_name=cn)
 
         if existing:
             if int(getattr(existing, "is_manual") or 0):
-                return True
+                return "skipped"
             if aliases is not None:
                 existing_aliases = getattr(existing, "aliases") or ""
                 merged = existing_aliases
@@ -61,7 +61,8 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
             if category is not None:
                 setattr(existing, "category", category)
             setattr(existing, "is_manual", is_manual)
-            self.session.commit()
+            self._finalize(commit=True)
+            return "updated"
         else:
             self.session.add(
                 self.model(
@@ -72,8 +73,8 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
                     is_manual=is_manual,
                 )
             )
-            self.session.commit()
-        return True
+            self._finalize(commit=True)
+            return "inserted"
 
     def count_cn_match_candidates(
         self,
@@ -169,7 +170,7 @@ class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
         if matched:
             setattr(row, "clean_name", matched)
             setattr(row, "is_manual", 1)
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     @staticmethod

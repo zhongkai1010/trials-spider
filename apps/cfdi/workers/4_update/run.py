@@ -319,3 +319,7 @@ class UpdateWorker(BaseWorker):
                 pbar.close()
 
         return {"inserted": inserted, "skipped": 0, "error": error}
+
+
+if __name__ == "__main__":
+    UpdateWorker.main()

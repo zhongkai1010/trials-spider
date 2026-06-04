@@ -430,3 +430,7 @@ class StandardWorker(BaseWorker):
 
         logger.info("  处理条数: %d", len(grouped_by_clean))
         return inserted, updated, skipped, error, len(grouped_by_clean)
+
+
+if __name__ == "__main__":
+    StandardWorker.main()

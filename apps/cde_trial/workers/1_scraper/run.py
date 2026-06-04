@@ -323,3 +323,7 @@ class ScraperWorker(BaseWorker):
         finally:
             pbar.close()
         return result
+
+
+if __name__ == "__main__":
+    ScraperWorker.main()

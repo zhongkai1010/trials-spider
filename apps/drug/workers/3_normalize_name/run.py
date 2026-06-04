@@ -239,3 +239,7 @@ class NormalizeNameWorker(BaseWorker):
         # 英文 → 小写
         result = to_lowercase(result)
         return result.strip()
+
+
+if __name__ == "__main__":
+    NormalizeNameWorker.main()

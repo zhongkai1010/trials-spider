@@ -630,3 +630,7 @@ class CnPureCleansingWorker(BaseWorker):
                 pbar.close()
             # endregion
         return stats
+
+
+if __name__ == "__main__":
+    CnPureCleansingWorker.main()

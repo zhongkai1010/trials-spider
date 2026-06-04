@@ -267,3 +267,7 @@ class CdeTrialWorker(BaseWorker):
             pbar.close()
             # endregion
         return stats
+
+
+if __name__ == "__main__":
+    CdeTrialWorker.main()

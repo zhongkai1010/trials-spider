@@ -242,3 +242,7 @@ class NameNoiseWorker(BaseWorker):
                 pbar.close()
 
         return stats
+
+
+if __name__ == "__main__":
+    NameNoiseWorker.main()

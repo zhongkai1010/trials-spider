@@ -335,3 +335,7 @@ class ChangeDownloadWorker(BaseWorker):
             "skipped": 0,
             "error": total_error,
         }
+
+
+if __name__ == "__main__":
+    ChangeDownloadWorker.main()

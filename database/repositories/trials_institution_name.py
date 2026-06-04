@@ -188,7 +188,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
             setattr(inst, "city", city)
         if district is not None:
             setattr(inst, "district", district)
-        self.session.commit()
+        self._finalize(commit=True)
         return 1
 
     def update_name_clean_name(self, record_id: int, clean_name: str) -> None:
@@ -196,14 +196,14 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         inst = self.session.get(self.model, record_id)
         if inst:
             setattr(inst, "clean_name", clean_name)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def update_name_category(self, record_id: int, category: str) -> None:
 
         inst = self.session.get(self.model, record_id)
         if inst:
             setattr(inst, "category", category)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def update_name_clean_name_and_manual(self, record_id: int, clean_name: str, is_manual: int = 1) -> None:
 
@@ -211,7 +211,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         if inst:
             setattr(inst, "clean_name", clean_name)
             setattr(inst, "is_manual", is_manual)
-            self.session.commit()
+            self._finalize(commit=True)
 
     def update_name_location_and_manual(
         self,
@@ -242,7 +242,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         if address is not None:
             setattr(inst, "address", address)
         setattr(inst, "is_manual", is_manual)
-        self.session.commit()
+        self._finalize(commit=True)
 
     def bulk_update_by_clean_name(
         self,
@@ -285,7 +285,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
                 setattr(inst, "address", address)
             setattr(inst, "is_manual", is_manual)
             count += 1
-        self.session.commit()
+        self._finalize(commit=True)
         return count
 
     def update_names_by_clean_name_to_standard(
@@ -326,19 +326,23 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         district: Optional[str] = None,
         address: Optional[str] = None,
         is_manual: int = 0,
-    ) -> bool:
+    ) -> str:
         """按 (name, third_party_id, source) upsert.
 
         is_manual=1 的已有记录不会自动覆盖.
+
+        Returns:
+            "inserted" 表示新增记录，"updated" 表示更新已有记录，
+            "skipped" 表示 name 为空或遇到 is_manual=1 的记录
         """
         n = (name or "").strip()
         if not n:
-            return False
+            return "skipped"
         existing = self.get_or_none(name=n, third_party_id=third_party_id, source=source)
 
         if existing:
             if int(getattr(existing, "is_manual") or 0):
-                return True  # 不覆盖手动维护的记录
+                return "skipped"  # 不覆盖手动维护的记录
 
             if clean_name is not None:
                 setattr(existing, "clean_name", clean_name)
@@ -362,7 +366,8 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
                 setattr(existing, "address", address)
             setattr(existing, "is_manual", is_manual)
 
-            self.session.commit()
+            self._finalize(commit=True)
+            return "updated"
         else:
             self.session.add(
                 self.model(
@@ -380,6 +385,5 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
                 )
             )
 
-            self.session.commit()
-
-        return True
+            self._finalize(commit=True)
+            return "inserted"

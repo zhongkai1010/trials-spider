@@ -206,3 +206,7 @@ class ArchiveWorker(BaseWorker):
             self.logger.info("  归档失败数: %d", error_count)
 
         return self.make_result(archived_count, archived_count, 0, error_count)
+
+
+if __name__ == "__main__":
+    ArchiveWorker.main()

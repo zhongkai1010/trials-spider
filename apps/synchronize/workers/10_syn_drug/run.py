@@ -105,3 +105,7 @@ class SynDrugWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 1)
 
         return run_sqlite_mysql_table_sync(self, cfg, source_db, self._TABLES)
+
+
+if __name__ == "__main__":
+    SynDrugWorker.main()

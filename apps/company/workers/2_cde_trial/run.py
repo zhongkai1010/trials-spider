@@ -355,3 +355,7 @@ class CdeTrialCompanyWorker(BaseWorker):
             )
             stats["error"] += 1
         return stats
+
+
+if __name__ == "__main__":
+    CdeTrialCompanyWorker.main()

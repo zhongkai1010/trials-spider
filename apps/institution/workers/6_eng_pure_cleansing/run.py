@@ -230,3 +230,7 @@ class EngPureCleansingWorker(BaseWorker):
                 pbar.close()
             # endregion
         return stats
+
+
+if __name__ == "__main__":
+    EngPureCleansingWorker.main()

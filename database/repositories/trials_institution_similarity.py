@@ -63,7 +63,7 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
         """清空表并返回删除前的记录数."""
         count = self.count_all()
         self.session.query(self.model).delete()
-        self.session.commit()
+        self._finalize(commit=True)
         return count
 
     def insert_similarity_rows(
@@ -103,5 +103,5 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
         if not objs:
             return 0
         self.session.add_all(objs)
-        self.session.commit()
+        self._finalize(commit=True)
         return len(objs)

@@ -293,3 +293,7 @@ class AcceptReviewWorker(BaseWorker):
                 return repo.upsert(record)
         except Exception:
             raise
+
+
+if __name__ == "__main__":
+    AcceptReviewWorker.main()

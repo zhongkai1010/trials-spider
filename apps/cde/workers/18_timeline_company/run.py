@@ -453,3 +453,7 @@ def _build_default_event_date_map(cfg) -> dict[str, str]:
         except (ValueError, IndexError):
             pass
     return result
+
+
+if __name__ == "__main__":
+    CompanyTimelineWorker.main()

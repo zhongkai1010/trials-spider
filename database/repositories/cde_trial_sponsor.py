@@ -66,7 +66,7 @@ class CDETrialSponsorRepository(BaseRepository[CDETrialSponsor]):
                 setattr(existing, "contact_postal_code", contact_postal_code)
 
             if commit:
-                self.session.commit()
+                self._finalize(commit=True)
         else:
             data = dict(
                 registration_number=rn,
@@ -82,4 +82,4 @@ class CDETrialSponsorRepository(BaseRepository[CDETrialSponsor]):
             self.session.add(self.model(**data))
 
             if commit:
-                self.session.commit()
+                self._finalize(commit=True)

@@ -208,3 +208,7 @@ class EthicsWorker(BaseWorker):
         if v is None:
             return None
         return val(str(v))
+
+
+if __name__ == "__main__":
+    EthicsWorker.main()

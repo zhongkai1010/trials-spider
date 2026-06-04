@@ -276,3 +276,7 @@ class CompareWorker(BaseWorker):
                 pbar.close()
             except Exception:
                 pass
+
+
+if __name__ == "__main__":
+    CompareWorker.main()

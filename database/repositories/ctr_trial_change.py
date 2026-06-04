@@ -62,7 +62,7 @@ class CTRTrialChangeRepository(BaseRepository[CTRTrialChange]):
                 is_download=is_download,
             )
         )
-        self.session.commit()
+        self._finalize(commit=True)
         return True
 
     def get_undownloaded(self, limit: int, offset: int = 0) -> list[dict[str, Any]]:
@@ -91,5 +91,5 @@ class CTRTrialChangeRepository(BaseRepository[CTRTrialChange]):
         if not existing:
             return 0
         setattr(existing, "is_download", is_download)
-        self.session.commit()
+        self._finalize(commit=True)
         return 1

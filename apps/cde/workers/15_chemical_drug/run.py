@@ -578,3 +578,7 @@ class ChemicalDrugWorker(BaseWorker):
                 return repo.mark_downloaded(id_code)
         except Exception:
             raise
+
+
+if __name__ == "__main__":
+    ChemicalDrugWorker.main()

@@ -546,3 +546,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             "updates": updates,
             "visited": visited,
         }
+
+
+if __name__ == "__main__":
+    CnBaiduBaikeWorker.main()

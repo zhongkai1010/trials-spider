@@ -86,3 +86,7 @@ class EngPureCleansingWorker(BaseWorker):
         # endregion
 
         return self.make_result(total_rows, 0, total_rows, 0)
+
+
+if __name__ == "__main__":
+    EngPureCleansingWorker.main()

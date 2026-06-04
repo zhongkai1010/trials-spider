@@ -203,3 +203,7 @@ class EthicsWorker(BaseWorker):
             pbar.close()
 
         return {"inserted": inserted, "skipped": skipped, "error": error}
+
+
+if __name__ == "__main__":
+    EthicsWorker.main()

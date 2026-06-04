@@ -104,12 +104,12 @@ class GroupMergeWorker(BaseWorker):
                     standard_repo = TrialStandardDrugRepository(session)
                     for clean_name, info in group_items:
                         try:
-                            ok = standard_repo.upsert(
+                            result = standard_repo.upsert(
                                 name=clean_name,
                                 clean_name=clean_name,
                                 aliases=info["aliases_json"] or None,
                             )
-                            if ok:
+                            if result in ("inserted", "updated"):
                                 inserted += 1
                             else:
                                 skipped += 1
@@ -129,3 +129,7 @@ class GroupMergeWorker(BaseWorker):
             total = inserted + skipped + error
 
         return self.make_result(total, inserted, skipped, error)
+
+
+if __name__ == "__main__":
+    GroupMergeWorker.main()

@@ -169,3 +169,7 @@ class ReviewSupplementWorker(BaseWorker):
                 )
         except Exception:
             raise
+
+
+if __name__ == "__main__":
+    ReviewSupplementWorker.main()

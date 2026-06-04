@@ -207,3 +207,7 @@ class SynRegionWorker(BaseWorker):
             )
 
         return self.make_result(total_all, inserted_all, skipped_all, error_all)
+
+
+if __name__ == "__main__":
+    SynRegionWorker.main()
