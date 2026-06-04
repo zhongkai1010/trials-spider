@@ -24,7 +24,7 @@ class TrialInstitutionName(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name = Column(String, nullable=False, comment="机构名称")
     clean_name = Column(String, comment="清洗后名称")
     category = Column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
@@ -53,7 +53,7 @@ class TrialStandardInstitution(BaseModel):
         Index("idx_trials_standard_institution_region", "country", "province", "city", "district"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name = Column(String, nullable=False, comment="机构名称")
     clean_name = Column(String, comment="清洗后名称")
     aliases = Column(Text, comment="别名列表")
@@ -76,7 +76,7 @@ class TrialInstitutionSimilarity(BaseModel):
         Index("idx_trials_institution_similarity_third_party_id", "third_party_id"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     source_name = Column(String, nullable=False, comment="源名称")
     source_name_len = Column(Integer, comment="源名称长度")
     source_province = Column(String, comment="源省份")

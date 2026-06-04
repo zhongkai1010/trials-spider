@@ -20,4 +20,9 @@ class BaseModel(DeclarativeBase):
     )
     is_deleted = Column(Integer, nullable=False, server_default=text("0"), default=0, comment="是否删除")
     created_at = Column(DateTime, server_default=func.current_timestamp(), comment="创建时间")
-    updated_at = Column(DateTime, server_default=func.current_timestamp(), comment="更新时间")
+    updated_at = Column(
+        DateTime,
+        server_default=func.current_timestamp(),
+        onupdate=func.current_timestamp(),
+        comment="更新时间",
+    )

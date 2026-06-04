@@ -11,15 +11,20 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from common.constants import (
+    BROWSER_DEVICE_MEMORY_GB,
+    BROWSER_GEOLOCATION,
+    BROWSER_HARDWARE_CONCURRENCY,
     BROWSER_HEADLESS,
     BROWSER_IGNORE_HTTPS_ERRORS,
     BROWSER_LOCALE,
+    BROWSER_OS_PLATFORM,
     BROWSER_PAGE_TIMEOUT,
     BROWSER_PERMISSIONS,
     BROWSER_SECTION,
     BROWSER_SLOW_MO,
     BROWSER_TIMEZONE,
     BROWSER_USER_AGENT,
+    BROWSER_VERSION,
     BROWSER_VIEWPORT_HEIGHT,
     BROWSER_VIEWPORT_WIDTH,
 )
@@ -1642,6 +1647,22 @@ def load_browser_config(config: ConfigParser, logger: logging.Logger | None = No
     browser_config.timezone = config.get(BROWSER_SECTION, BROWSER_TIMEZONE, fallback="Asia/Shanghai")
     _perms = config.get(BROWSER_SECTION, BROWSER_PERMISSIONS, fallback="geolocation")
     browser_config.permissions = [s.strip() for s in _perms.split(",") if s.strip()] if _perms else ["geolocation"]
+    # 指纹相关字段：os_platform / browser_version / 硬件档位，影响 UA 与 Client Hints 一致性
+    browser_config.os_platform = config.get(
+        BROWSER_SECTION, BROWSER_OS_PLATFORM, fallback=browser_config.os_platform,
+    )
+    browser_config.browser_version = config.get(
+        BROWSER_SECTION, BROWSER_VERSION, fallback=browser_config.browser_version,
+    )
+    browser_config.hardware_concurrency = config.getint(
+        BROWSER_SECTION, BROWSER_HARDWARE_CONCURRENCY, fallback=browser_config.hardware_concurrency,
+    )
+    browser_config.device_memory_gb = config.getint(
+        BROWSER_SECTION, BROWSER_DEVICE_MEMORY_GB, fallback=browser_config.device_memory_gb,
+    )
+    browser_config.geolocation = _parse_geolocation_config(
+        config.get(BROWSER_SECTION, BROWSER_GEOLOCATION, fallback=""), logger,
+    )
     browser_config.user_agent = config.get(BROWSER_SECTION, BROWSER_USER_AGENT, fallback="")
     if not (browser_config.user_agent or "").strip():
         bv = (browser_config.browser_version or "120.0.0.0").strip()
@@ -1658,11 +1679,42 @@ def load_browser_config(config: ConfigParser, logger: logging.Logger | None = No
         logger.info("  语言区域: %s", browser_config.locale)
         logger.info("  时区: %s", browser_config.timezone)
         logger.info("  权限: %s", browser_config.permissions)
+        logger.info("  系统平台: %s", browser_config.os_platform)
+        logger.info("  浏览器版本: %s", browser_config.browser_version)
         ua = browser_config.user_agent or ""
         logger.info("  User-Agent: %s", ua[:80] + "..." if len(ua) > 80 else ua)
         logger.info("  地理位置: %s", browser_config.geolocation)
 
     return browser_config
+
+
+def _parse_geolocation_config(
+    raw: str,
+    logger: logging.Logger | None = None,
+) -> dict[str, Any] | None:
+    """解析 config.ini 中的 geolocation JSON 字符串为坐标 dict。
+
+    Args:
+        raw: config.ini 的 geolocation 原始字符串；为空时返回 None。
+        logger: 可选日志记录器，解析失败时告警。
+
+    Returns:
+        含 latitude/longitude（及可选 accuracy）的 dict；无效或为空时返回 None。
+    """
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError):
+        if logger:
+            logger.warning("  geolocation 配置解析失败，已忽略: %s", text)
+        return None
+    if not isinstance(data, dict):
+        return None
+    if data.get("latitude") is None or data.get("longitude") is None:
+        return None
+    return data
 
 
 # endregion

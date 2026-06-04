@@ -1,7 +1,7 @@
 """使用 Playwright (Firefox) 打开 NMPA 数据查询首页 (药品分类 hash).
 
 目标: https://www.nmpa.gov.cn/datasearch/home-index.html#category=yp
-浏览器创建走 ``common.browser_firefox_sync`` (Playwright Firefox).
+浏览器创建走 ``common.browser_sync`` (Playwright Chromium).
 按 Enter 后关闭浏览器, 便于本地人工查看页面与反爬表现.
 """
 

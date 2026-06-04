@@ -20,7 +20,7 @@ class CFDIInstitution(BaseModel):
         Index("idx_cfdi_institution_province", "province"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, unique=True, comment="登记号")
     institution_name = Column(String, comment="机构名称")
     institution_level = Column(String, comment="机构级别")
@@ -52,7 +52,7 @@ class CFDIInvestigator(BaseModel):
         Index("idx_cfdi_investigator_registration_number", "registration_number"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, comment="机构名称")
     specialty_name = Column(String, nullable=False, comment="专业名称")
@@ -70,7 +70,7 @@ class CFDIInspection(BaseModel):
         Index("idx_cfdi_inspection_registration_number", "registration_number"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="登记号")
     institution_name = Column(String, comment="机构名称")
     inspection_date = Column(String, nullable=False, comment="检查日期")
@@ -95,7 +95,7 @@ class CFDIInstitutionChange(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="登记号")
     original_path_file = Column(String, comment="原路径文件")
     compare_path_file = Column(String, comment="比较路径文件")

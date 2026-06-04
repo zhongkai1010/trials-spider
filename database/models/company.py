@@ -29,7 +29,7 @@ class TrialCompanyName(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name = Column(String, nullable=False, comment="企业名称")
     clean_name = Column(String, comment="清洗后名称")
     category = Column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
@@ -65,7 +65,7 @@ class TrialStandardCompany(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name = Column(String, nullable=False, comment="企业名称")
     clean_name = Column(String, comment="清洗后名称")
     category = Column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")

@@ -8,15 +8,32 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any, Generic, TypeVar
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from database import BaseModel
 
 M = TypeVar("M", bound="BaseModel")
+
+# 单次 IN 查询的最大参数个数，避免 SQLite 变量上限（默认约 999）
+_IN_QUERY_CHUNK = 500
+
+
+def _chunked(items: list[Any], size: int) -> Iterator[list[Any]]:
+    """将列表按固定大小切片，用于分批 IN 查询。
+
+    Args:
+        items: 待切片的列表。
+        size: 每片最大元素数。
+
+    Yields:
+        子列表，最后一片可能不足 size。
+    """
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
 
 
 class BaseRepository(Generic[M]):
@@ -147,10 +164,25 @@ class BaseRepository(Generic[M]):
 
     # ── 写入操作 ──
 
-    def create(self, **kwargs: Any) -> M:
-        """创建一条新记录并提交。
+    def _finalize(self, *, commit: bool) -> None:
+        """统一收尾：``commit=True`` 时提交，否则仅 ``flush``。
+
+        允许调用方（如 ``session_scope`` 块）传 ``commit=False`` 以由外层
+        统一提交，从而保证整块写操作的事务原子性。
 
         Args:
+            commit: 是否立即提交。
+        """
+        if commit:
+            self.session.commit()
+        else:
+            self.session.flush()
+
+    def create(self, *, commit: bool = True, **kwargs: Any) -> M:
+        """创建一条新记录。
+
+        Args:
+            commit: 是否立即提交，默认 ``True``；传 ``False`` 仅 flush 由外层提交。
             **kwargs: 模型字段名=值的键值对。
 
         Returns:
@@ -160,30 +192,32 @@ class BaseRepository(Generic[M]):
 
         self.session.add(instance)
 
-        self.session.commit()
+        self._finalize(commit=commit)
 
         return instance
 
-    def create_batch(self, instances: Sequence[M]) -> list[M]:
-        """批量创建记录并提交。
+    def create_batch(self, instances: Sequence[M], *, commit: bool = True) -> list[M]:
+        """批量创建记录。
 
         Args:
             instances: 模型实例的可迭代序列。
+            commit: 是否立即提交，默认 ``True``。
 
         Returns:
             已持久化的模型实例列表。
         """
         self.session.add_all(instances)
 
-        self.session.commit()
+        self._finalize(commit=commit)
 
         return list(instances)
 
-    def update(self, instance: M, **kwargs: Any) -> M:
-        """更新已存在记录的指定字段并提交。
+    def update(self, instance: M, *, commit: bool = True, **kwargs: Any) -> M:
+        """更新已存在记录的指定字段。
 
         Args:
             instance: 需更新的模型实例（必须已持久化）。
+            commit: 是否立即提交，默认 ``True``。
             **kwargs: 要更新的字段名=新值。
 
         Returns:
@@ -192,24 +226,26 @@ class BaseRepository(Generic[M]):
         for k, v in kwargs.items():
             setattr(instance, k, v)
 
-        self.session.commit()
+        self._finalize(commit=commit)
 
         return instance
 
-    def delete(self, instance: M) -> None:
-        """删除一条记录并提交。
+    def delete(self, instance: M, *, commit: bool = True) -> None:
+        """删除一条记录。
 
         Args:
             instance: 需删除的模型实例（必须已持久化）。
+            commit: 是否立即提交，默认 ``True``。
         """
         self.session.delete(instance)
-        self.session.commit()
+        self._finalize(commit=commit)
 
-    def delete_by_id(self, obj_id: int) -> bool:
-        """按主键 ID 删除记录并提交。
+    def delete_by_id(self, obj_id: int, *, commit: bool = True) -> bool:
+        """按主键 ID 删除记录。
 
         Args:
             obj_id: 主键值。
+            commit: 是否立即提交，默认 ``True``。
 
         Returns:
             删除成功返回 ``True``，ID 不存在返回 ``False``。
@@ -220,13 +256,13 @@ class BaseRepository(Generic[M]):
             return False
 
         self.session.delete(instance)
-        self.session.commit()
+        self._finalize(commit=commit)
 
         return True
 
     # ── 批量 upsert ──
 
-    def upsert(self, model_instance: M) -> M:
+    def upsert(self, model_instance: M, *, commit: bool = True) -> M:
         """按主键插入或更新一条记录（``session.merge``）。
 
         注意：``merge`` 仅按**主键**匹配。若业务唯一键不是主键，
@@ -234,13 +270,14 @@ class BaseRepository(Generic[M]):
 
         Args:
             model_instance: 待持久化的模型实例（含主键）。
+            commit: 是否立即提交，默认 ``True``。
 
         Returns:
             合并后的模型实例。
         """
         merged = self.session.merge(model_instance)
 
-        self.session.commit()
+        self._finalize(commit=commit)
 
         return merged
 
@@ -266,22 +303,69 @@ class BaseRepository(Generic[M]):
         Returns:
             ``(written, skipped)`` — written 为新增+更新行数，skipped 为跳过行数。
         """
-        written, skipped = 0, 0
-        for data in data_list:
-            if data is None:
-                skipped += 1
+        valid_rows = [data for data in data_list if data is not None]
+        skipped = len(data_list) - len(valid_rows)
+
+        # 一次性批量加载已存在行，避免逐行 SELECT 的 N+1 查询
+        existing_map = self._load_existing_for_upsert(valid_rows, unique_keys)
+
+        written = 0
+        for data in valid_rows:
+            if not all(k in data for k in unique_keys):
+                # 缺少唯一键无法定位，按新增处理
+                self.session.add(self.model(**data))
+                written += 1
                 continue
-            filters = {k: data[k] for k in unique_keys if k in data}
-            existing = self.get_or_none(**filters)
-            if existing:
+            key = tuple(data[k] for k in unique_keys)
+            existing = existing_map.get(key)
+            if existing is not None:
                 for k, v in data.items():
                     setattr(existing, k, v)
             else:
                 instance = self.model(**data)
                 self.session.add(instance)
-                if not commit:
-                    self.session.flush()
+                # 缓存本批新增实例，使同批次重复唯一键合并到同一行
+                existing_map[key] = instance
             written += 1
-        if commit:
-            self.session.commit()
+
+        self._finalize(commit=commit)
         return written, skipped
+
+    def _load_existing_for_upsert(
+        self,
+        rows: list[dict[str, Any]],
+        unique_keys: list[str],
+    ) -> dict[tuple[Any, ...], M]:
+        """按业务唯一键批量加载已存在行，构建 ``key 元组 -> 实例`` 映射。
+
+        Args:
+            rows: 已剔除 None 的数据行列表。
+            unique_keys: 业务唯一键字段名列表。
+
+        Returns:
+            以唯一键值元组为键的已存在实例字典；无可定位行时返回空字典。
+        """
+        keys = {
+            tuple(data[k] for k in unique_keys)
+            for data in rows
+            if all(k in data and data[k] is not None for k in unique_keys)
+        }
+        if not keys:
+            return {}
+
+        result: dict[tuple[Any, ...], M] = {}
+        if len(unique_keys) == 1:
+            col = getattr(self.model, unique_keys[0])
+            values = [key[0] for key in keys]
+            for chunk in _chunked(values, _IN_QUERY_CHUNK):
+                stmt = select(self.model).where(col.in_(chunk))
+                for inst in self.session.execute(stmt).scalars().all():
+                    result[(getattr(inst, unique_keys[0]),)] = inst
+            return result
+
+        cols = [getattr(self.model, k) for k in unique_keys]
+        for chunk in _chunked(list(keys), _IN_QUERY_CHUNK):
+            stmt = select(self.model).where(tuple_(*cols).in_(chunk))
+            for inst in self.session.execute(stmt).scalars().all():
+                result[tuple(getattr(inst, k) for k in unique_keys)] = inst
+        return result

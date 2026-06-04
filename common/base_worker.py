@@ -410,7 +410,8 @@ class BaseWorker(ABC):
             start_index: 起始索引偏移量，默认 0。
 
         Returns:
-            任务区间列表，每项为 ``(start, end)`` 含头不含尾。
+            任务区间列表，每项为 ``(start, end)`` 闭区间（含起止）；
+            提交线程任务时通常按 ``end + 1`` 转为半开区间使用。
         """
         return split_tasks(total_count, thread_count, start_index=start_index)
 

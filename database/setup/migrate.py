@@ -93,11 +93,12 @@ def migrate_drop_obsolete_indexes(engine: Engine, tables: Sequence[Table]) -> No
     table_by_name = {table.name: table for table in tables}
     dropped_total = 0
 
-    rows = list(
-        engine.connect()
-        .execute(text("SELECT name, tbl_name FROM sqlite_master WHERE type='index'"))
-        .fetchall()
-    )
+    with engine.connect() as conn:
+        rows = list(
+            conn.execute(
+                text("SELECT name, tbl_name FROM sqlite_master WHERE type='index'"),
+            ).fetchall()
+        )
     for index_name, tbl_name in rows:
         if index_name.startswith("sqlite_autoindex"):
             continue

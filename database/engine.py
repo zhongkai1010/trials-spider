@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -39,6 +40,12 @@ _SQLITE_BUSY_TIMEOUT_MS: int = 30000
 engine: Engine | None = None
 
 SessionLocal: sessionmaker[Session] | None = None
+
+# session_scope 的进程内 Engine 缓存：按规范化后的 db_path 复用 Engine，
+# 避免每次 with session_scope(path) 都 create_engine + dispose 的反复开销。
+_SCOPE_ENGINES: dict[str, Engine] = {}
+
+_SCOPE_ENGINES_LOCK = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -111,11 +118,44 @@ def init_db(
 
     echo = _ECHO_SQL if echo is None else echo
 
+    # 切换数据库路径或重复初始化时，先释放旧引擎的连接池，避免连接泄漏
+    if engine is not None:
+        engine.dispose()
+
     sync_url = make_sqlite_url(db_path, async_mode=False)
     engine = _create_sqlite_engine(sync_url, echo=echo)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
     logger.info("SQLAlchemy 引擎已初始化: %s", sync_url)
+
+
+def _get_scoped_engine(db_path: str) -> Engine:
+    """获取（或惰性创建并缓存）指定路径的 Engine，供 ``session_scope`` 复用。
+
+    Args:
+        db_path: 已 strip 的 SQLite 数据库文件路径。
+
+    Returns:
+        绑定该路径的 Engine（进程内按路径缓存）。
+    """
+    cached = _SCOPE_ENGINES.get(db_path)
+    if cached is not None:
+        return cached
+    with _SCOPE_ENGINES_LOCK:
+        cached = _SCOPE_ENGINES.get(db_path)
+        if cached is None:
+            sync_url = make_sqlite_url(db_path, async_mode=False)
+            cached = _create_sqlite_engine(sync_url, echo=_ECHO_SQL)
+            _SCOPE_ENGINES[db_path] = cached
+    return cached
+
+
+def dispose_scoped_engines() -> None:
+    """释放 ``session_scope`` 缓存的全部 Engine（进程退出或测试清理时调用）。"""
+    with _SCOPE_ENGINES_LOCK:
+        for eng in _SCOPE_ENGINES.values():
+            eng.dispose()
+        _SCOPE_ENGINES.clear()
 
 
 def get_session_local() -> sessionmaker[Session]:
@@ -144,11 +184,12 @@ def session_scope(db_path: str) -> Generator[Session, None, None]:
     Yields:
         绑定该路径的 SQLAlchemy ``Session``。
     """
-    if not (db_path or "").strip():
+    path = (db_path or "").strip()
+    if not path:
         raise ValueError("db_path 不能为空")
 
-    sync_url = make_sqlite_url(db_path.strip(), async_mode=False)
-    local_engine = _create_sqlite_engine(sync_url, echo=_ECHO_SQL)
+    # 复用按路径缓存的 Engine（不再每次 create + dispose），仅会话随上下文创建/关闭
+    local_engine = _get_scoped_engine(path)
     local_session = sessionmaker(autocommit=False, autoflush=False, bind=local_engine)
     session = local_session()
     try:
@@ -159,4 +200,3 @@ def session_scope(db_path: str) -> Generator[Session, None, None]:
         raise
     finally:
         session.close()
-        local_engine.dispose()

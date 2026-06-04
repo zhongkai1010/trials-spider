@@ -18,11 +18,10 @@ class CTRTrial(BaseModel):
     __table_args__ = (
         Index("idx_ctr_trial_delete_status", "delete_status"),
         Index("idx_ctr_trial_is_download", "is_download"),
-        Index("idx_ctr_trial_registration_number", "registration_number"),
         Index("idx_ctr_trial_registration_number_unique", "registration_number", unique=True),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="注册号")
     research_title = Column(String, comment="研究标题")
     institution = Column(String, comment="研究机构")
@@ -39,9 +38,17 @@ class CTRTrialEthic(BaseModel):
     """ChiCTR 伦理委员会表"""
 
     __tablename__ = "ctr_trial_ethic"
-    __table_args__ = (Index("idx_ctr_trial_ethic_registration_number", "registration_number"),)
+    __table_args__ = (
+        Index("idx_ctr_trial_ethic_registration_number", "registration_number"),
+        Index(
+            "idx_ctr_trial_ethic_unique",
+            "registration_number",
+            "ethic_committee_name",
+            unique=True,
+        ),
+    )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="注册号")
     ethic_committee_name = Column(String, comment="伦理委员会名称(中文)")
     ethic_committee_name_en = Column(String, comment="伦理委员会名称(英文)")
@@ -62,9 +69,17 @@ class CTRTrialDisease(BaseModel):
     """ChiCTR 目标疾病表"""
 
     __tablename__ = "ctr_trial_disease"
-    __table_args__ = (Index("idx_ctr_trial_disease_registration_number", "registration_number"),)
+    __table_args__ = (
+        Index("idx_ctr_trial_disease_registration_number", "registration_number"),
+        Index(
+            "idx_ctr_trial_disease_unique",
+            "registration_number",
+            "target_disease",
+            unique=True,
+        ),
+    )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="注册号")
     target_disease = Column(String, comment="目标疾病(中文)")
     target_disease_en = Column(String, comment="目标疾病(英文)")
@@ -86,7 +101,7 @@ class CTRTrialDetail(BaseModel):
         Index("idx_ctr_trial_detail_registration_number_unique", "registration_number", unique=True),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="注册号")
     last_refreshed_date = Column(String, comment="最后刷新日期")
     registration_date = Column(String, comment="注册日期")
@@ -198,7 +213,7 @@ class CTRTrialInstitution(BaseModel):
         Index("idx_ctr_trial_institution_unique", "registration_number", "institution_name", unique=True),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="注册号")
     institution_name = Column(String, nullable=False, comment="机构名称")
     organization_level = Column(String, comment="机构级别")
@@ -226,7 +241,7 @@ class CTRTrialInvestigator(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="注册号")
     institution_name = Column(String, comment="机构名称")
     investigator_name = Column(String, comment="研究者姓名")
@@ -256,7 +271,7 @@ class CTRTrialChangeDetail(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="注册号")
     last_refreshed_date = Column(String, comment="最后刷新日期")
     registration_date = Column(String, comment="注册日期")
@@ -366,7 +381,7 @@ class CTRTrialChange(BaseModel):
         Index("idx_ctr_trial_change_unique", "registration_number", "version_time", unique=True),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="注册号")
     version_time = Column(String, comment="版本时间")
     is_download = Column(Integer, nullable=False, default=0, comment="是否已下载")

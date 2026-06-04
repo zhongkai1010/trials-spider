@@ -29,12 +29,15 @@ def _request(
     request_params = params.copy() if params else {}
     request_data = data.copy() if data else {}
 
-    logger.info("  准备发送 %s 请求", method)
-    logger.info("  URL: %s", url)
-    logger.info("  参数: %s", request_params)
+    logger.debug(
+        "准备发送 %s 请求: url=%s, params=%s, retry=%d",
+        method,
+        url,
+        request_params,
+        retry_count,
+    )
     if request_data:
-        logger.info("  数据: %s", request_data)
-    logger.info("  重试次数: %d", retry_count)
+        logger.debug("  数据: %s", request_data)
 
     last_exception: Optional[Exception] = None
 
@@ -68,11 +71,15 @@ def _request(
             response.raise_for_status()
 
             content_type = response.headers.get("Content-Type", "unknown")
-            logger.info("  %s 请求成功", method)
-            logger.info("  url=%s", url)
-            logger.info("  status_code=%s", response.status_code)
-            logger.info("  content_type=%s", content_type)
-            logger.info("  attempt=%d/%d", attempt + 1, retry_count + 1)
+            logger.debug(
+                "%s 请求成功: url=%s, status=%s, content_type=%s, attempt=%d/%d",
+                method,
+                url,
+                response.status_code,
+                content_type,
+                attempt + 1,
+                retry_count + 1,
+            )
 
             return response
 

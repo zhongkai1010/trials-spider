@@ -52,7 +52,7 @@ class TrialStandardDrug(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name = Column(String, nullable=False, comment="药品名称")
     clean_name = Column(String, comment="清洗后名称")
     aliases = Column(Text, comment="别名列表")

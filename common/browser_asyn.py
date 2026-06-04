@@ -187,6 +187,31 @@ async def create_context_and_goto(
     return context, page, result
 
 
+async def close_browser(
+    browser: Browser | None = None,
+    context: BrowserContext | None = None,
+) -> None:
+    """安全关闭 context 和 browser（异步），忽略异常。
+
+    与 ``browser_sync.close_browser`` 对应，供 cde_trial 等异步 worker 复用，
+    避免在各 worker 内重复实现 ``_close_browser``。
+
+    Args:
+        browser: 待关闭的 Browser，可为 None。
+        context: 待关闭的 BrowserContext，可为 None。
+    """
+    try:
+        if context:
+            await context.close()
+    except Exception:
+        pass
+    try:
+        if browser:
+            await browser.close()
+    except Exception:
+        pass
+
+
 # endregion
 
 # region 模块导出（单核主键）
@@ -196,6 +221,7 @@ __all__ = (
     "create_browser_context",
     "create_browser_page",
     "create_context_and_goto",
+    "close_browser",
 )
 # 与 __all__ 内容一致的单核主键元组（独立字面量，避免 __all__ = __PRIMARY_API__ 等反向引用触发告警）
 __PRIMARY_API__: tuple[str, ...] = (
@@ -203,5 +229,6 @@ __PRIMARY_API__: tuple[str, ...] = (
     "create_browser_context",
     "create_browser_page",
     "create_context_and_goto",
+    "close_browser",
 )
 # endregion

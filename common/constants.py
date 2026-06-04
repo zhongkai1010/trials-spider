@@ -48,7 +48,11 @@ BROWSER_LOCALE = "locale"  # 语言环境
 BROWSER_TIMEZONE = "timezone"  # 时区
 BROWSER_PERMISSIONS = "permissions"  # 权限列表（逗号分隔）
 BROWSER_USER_AGENT = "user_agent"  # 用户代理
-BROWSER_GEOLOCATION = "geolocation"  # 地理位置信息
+BROWSER_OS_PLATFORM = "os_platform"  # 操作系统平台（用于 UA / Client Hints）
+BROWSER_VERSION = "browser_version"  # 浏览器版本（用于 UA / Client Hints）
+BROWSER_HARDWARE_CONCURRENCY = "hardware_concurrency"  # 逻辑 CPU 核数
+BROWSER_DEVICE_MEMORY_GB = "device_memory_gb"  # navigator.deviceMemory 档位（GB）
+BROWSER_GEOLOCATION = "geolocation"  # 地理位置信息（JSON 字符串）
 BROWSER_IGNORE_HTTPS_ERRORS = "ignore_https_errors"  # 是否忽略 HTTPS 证书错误（如证书过期）
 
 # 数据库配置相关常量

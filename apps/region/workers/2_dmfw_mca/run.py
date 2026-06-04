@@ -7,6 +7,12 @@ from datetime import date
 from pathlib import Path
 from typing import Any, ClassVar
 
+from apps.region.utils.dmfw_scraper import (
+    ROOT_PATH,
+    children_to_rows,
+    fetch_level_children,
+    save_root_response,
+)
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ScrapeError
 from common.http import get_request
@@ -14,8 +20,6 @@ from database import get_session_local, init_db
 from database.repositories.region_dmfw_mca import RegionDmfwMcaRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-
-from .task import ROOT_PATH, save_root_response, task
 
 
 @dataclass
@@ -124,7 +128,8 @@ class DmfwMcaWorker(BaseWorker):
             try:
                 with get_session_local()() as session:
                     repo = RegionDmfwMcaRepository(session)
-                    n = task(children=children, parent_path=ROOT_PATH, repo=repo)
+                    rows = children_to_rows(children, ROOT_PATH)
+                    n = repo.upsert_many(rows)[0] if rows else 0
                     inserted_total += n
                     if n:
                         self.logger.info("  一级批量写入 %d 条", n)
@@ -207,14 +212,16 @@ class DmfwMcaWorker(BaseWorker):
             with get_session_local()() as session:
                 repo = RegionDmfwMcaRepository(session)
                 with self.tqdm_console_guard():
-                    n = task(
-                        level=level,
-                        get_list_url=get_list_url,
-                        repo=repo,
-                        logger=self.logger,
-                        progress_desc=progress_desc,
-                        batch_count=cfg.batch_count,
-                        download_dir=download_dir,
+                    parents = repo.get_rows_by_level(level)
+                    n = fetch_level_children(
+                        parents,
+                        get_list_url,
+                        repo,
+                        self.logger,
+                        progress_desc,
+                        cfg.batch_count,
+                        level,
+                        download_dir,
                     )
                     if n:
                         self.logger.info("  批量写入 %d 条", n)

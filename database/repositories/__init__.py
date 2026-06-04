@@ -47,15 +47,23 @@ from .ctr_trial import CTRTrialRepository
 from .ctr_trial_change import CTRTrialChangeRepository
 from .ctr_trial_change_detail import CTRTrialChangeDetailRepository
 from .ctr_trial_detail import CTRTrialDetailRepository
+from .ctr_trial_disease import CTRTrialDiseaseRepository
+from .ctr_trial_ethic import CTRTrialEthicRepository
 from .ctr_trial_institution import CTRTrialInstitutionRepository
 from .ctr_trial_investigator import CTRTrialInvestigatorRepository
 from .region_country_code import RegionCountryCodeRepository
 from .region_dmfw_mca import RegionDmfwMcaRepository
 from .region_standard_flat import RegionStandardFlatRepository
 from .region_xzqh_mca import RegionXzqhMcaRepository
+from .trials_company_name import TrialsCompanyNameRepository
+from .trials_drug_name import TrialsDrugNameRepository
+from .trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
 from .trials_institution_name import TrialsInstitutionNameRepository
 from .trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from .trials_investigator_name import TrialsInvestigatorNameRepository
+from .trials_standard_company import TrialStandardCompanyRepository
+from .trials_standard_drug import TrialStandardDrugRepository
+from .trials_standard_ethic_committee import TrialStandardEthicCommitteeRepository
 from .trials_standard_institution import TrialsStandardInstitutionRepository
 from .trials_standard_investigator import TrialsStandardInvestigatorRepository
 
@@ -93,15 +101,23 @@ __all__ = [
     "CTRTrialChangeDetailRepository",
     "CTRTrialChangeRepository",
     "CTRTrialDetailRepository",
+    "CTRTrialDiseaseRepository",
+    "CTRTrialEthicRepository",
     "CTRTrialInstitutionRepository",
     "CTRTrialInvestigatorRepository",
     "RegionCountryCodeRepository",
     "RegionDmfwMcaRepository",
     "RegionStandardFlatRepository",
     "RegionXzqhMcaRepository",
+    "TrialsCompanyNameRepository",
+    "TrialsDrugNameRepository",
+    "TrialsEthicCommitteeApprovalRepository",
     "TrialsInstitutionNameRepository",
     "TrialsInstitutionSimilarityRepository",
     "TrialsInvestigatorNameRepository",
+    "TrialStandardCompanyRepository",
+    "TrialStandardDrugRepository",
+    "TrialStandardEthicCommitteeRepository",
     "TrialsStandardInstitutionRepository",
     "TrialsStandardInvestigatorRepository",
 ]

@@ -27,7 +27,7 @@ class TrialInvestigatorName(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name = Column(String, nullable=False, comment="研究者姓名")
     clean_name = Column(String, comment="清洗后姓名")
     institution_name = Column(String, comment="机构名称")
@@ -66,7 +66,7 @@ class TrialStandardInvestigator(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name = Column(String, nullable=False, comment="研究者姓名")
     clean_name = Column(String, comment="清洗后姓名")
     institution_name = Column(String, comment="机构名称")

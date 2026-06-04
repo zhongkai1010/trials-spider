@@ -13,21 +13,18 @@ __all__ = ["DatabaseConfig", "get_config_worker_name", "load_config", "load_data
 
 
 def load_config(config_path: Path, encoding: str = "utf-8") -> configparser.ConfigParser:
-    """从配置文件路径加载并解析为字典格式
+    """从配置文件路径加载并解析为 ``ConfigParser`` 对象。
 
     Args:
-        config_path: 配置文件路径（相对路径或绝对路径）
+        config_path: 配置文件路径（相对路径或绝对路径）。
+        encoding: 文件编码，默认 ``utf-8``。
 
     Returns:
-        嵌套字典，格式为 {'section': {'key': value, ...}, ...}
+        已读取配置内容的 ``configparser.ConfigParser`` 实例，
+        可通过 ``config.get(section, key)`` 等方法访问。
 
-    Example:
-        >>> result = load_config_file_to_dict('config.ini')
-        >>> print(result)
-        {
-            'log': {'level': 'INFO', 'log_dir': 'D:\\projects\\trials\\trials-spider\\logs'},
-            'browser': {'headless': True}
-        }
+    Raises:
+        FileNotFoundError: 配置文件不存在时抛出。
     """
     config = configparser.ConfigParser(interpolation=None)
 

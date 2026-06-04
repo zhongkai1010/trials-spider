@@ -15,6 +15,7 @@
 
 from database.engine import (
     SessionLocal,
+    dispose_scoped_engines,
     engine,
     get_session_local,
     init_db,
@@ -28,6 +29,7 @@ __all__ = [
     "BaseModel",
     "SessionLocal",
     "create_tables",
+    "dispose_scoped_engines",
     "engine",
     "get_session_local",
     "init_db",

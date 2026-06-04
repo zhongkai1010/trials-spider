@@ -121,8 +121,24 @@ def _register_chromium_cdp_on_each_page(
 
 
 # region 对外 API
-def create_browser(playwright: Playwright, browser_config: BrowserConfig) -> Browser:
-    """使用 BrowserConfig 创建浏览器实例。"""
+def create_browser(
+    playwright: Playwright,
+    browser_config: BrowserConfig,
+    *,
+    channel: Optional[str] = None,
+) -> Browser:
+    """使用 BrowserConfig 创建浏览器实例。
+
+    Args:
+        playwright: 已启动的同步 Playwright 实例。
+        browser_config: 浏览器配置。
+        channel: Chromium 渠道；为 ``None`` 时使用 Playwright 内置 Chromium，
+            传 ``"msedge"`` / ``"chrome"`` 等可启动本机对应内核（替代旧
+            ``browser_edge_sync.create_browser``）。
+
+    Returns:
+        已对齐 UA 的 Browser 实例。
+    """
     launch_args = [
         "--disable-blink-features=AutomationControlled",
         "--disable-dev-shm-usage",
@@ -133,13 +149,16 @@ def create_browser(playwright: Playwright, browser_config: BrowserConfig) -> Bro
     loc = (browser_config.locale or "").strip()
     if loc:
         launch_args.append(f"--lang={loc}")
+    launch_kwargs: dict[str, Any] = {
+        "headless": browser_config.headless,
+        "slow_mo": browser_config.slow_mo,
+        "args": launch_args,
+        "ignore_default_args": list(CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS),
+    }
+    if channel:
+        launch_kwargs["channel"] = channel
     # 启动 Chromium（含指纹相关 launch 参数与去自动化默认项）
-    browser = playwright.chromium.launch(
-        headless=browser_config.headless,
-        slow_mo=browser_config.slow_mo,
-        args=launch_args,
-        ignore_default_args=list(CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS),
-    )
+    browser = playwright.chromium.launch(**launch_kwargs)
     # 将 cfg 中 UA / browser_version 与当前 Playwright 内核主版本对齐
     align_browser_config_to_chromium_engine(browser, browser_config)
     return browser

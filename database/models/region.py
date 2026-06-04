@@ -16,7 +16,7 @@ class RegionXzqhMca(BaseModel):
         Index("idx_region_xzqh_mca_admin_division_code", "admin_division_code"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     province = Column(String, comment="省")
     prefecture = Column(String, comment="地")
     county = Column(String, comment="县")
@@ -38,7 +38,7 @@ class RegionDmfwMca(BaseModel):
         Index("idx_region_dmfw_mca_province_city_district", "province", "city", "district"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     code = Column(String, unique=True, comment="行政区划代码")
     level = Column(String, comment="级别")
     type = Column(String, comment="类型")
@@ -57,7 +57,7 @@ class RegionCountryCode(BaseModel):
         Index("idx_region_country_code_numeric_code", "numeric_code"),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name_zh = Column(String, comment="中文简称")
     name_en = Column(String, comment="英文简称")
     iso2 = Column(String, unique=True, comment="ISO 双字母代码")
@@ -85,7 +85,7 @@ class RegionStandardFlat(BaseModel):
         ),
     )
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     target_name = Column(String, comment="目标名称")
     target_level = Column(String, comment="目标级别")
     ad_code = Column(String, comment="行政区划代码")
