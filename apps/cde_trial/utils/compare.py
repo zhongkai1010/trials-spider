@@ -466,9 +466,9 @@ def compare_single_file_to_row(
     compare_file_path = compare_dir / f"{compare_stem}.html"
 
     try:
-        logger.info("  比较文件: {}", reg_no)
-        logger.info("    源文件路径: {}", source_file_path)
-        logger.info("    比较文件路径: {}", compare_file_path)
+        logger.debug("  比较文件: {}", reg_no)
+        logger.debug("    源文件路径: {}", source_file_path)
+        logger.debug("    比较文件路径: {}", compare_file_path)
 
         old_data = parse_dir_html(source_dir, reg_no, source_stem)
         new_data = parse_dir_html(compare_dir, reg_no, compare_stem)

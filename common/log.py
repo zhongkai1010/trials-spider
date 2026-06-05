@@ -22,10 +22,12 @@ from pathlib import Path
 from loguru import logger as _loguru
 
 from common.constants import (
+    CONFIG_MAIN_FALLBACK_NAME,
     CONFIG_MAIN_NAME,
     CONFIG_MAIN_PREFIX,
     CONFIG_MAIN_SECTION,
     LOG_APPEND_MODE,
+    LOG_COLORIZE,
     LOG_CONSOLE,
     LOG_DIR,
     LOG_ENCODING,
@@ -52,6 +54,7 @@ class LogConfig:
     append_mode: bool  # True 追加，False 覆盖
     display_name: str  # 日志行中显示的应用名
     log_target: str  # 文件 sink 路由键，隔离多 logger
+    colorize: bool = True  # 控制台是否启用 markup 颜色
 
 
 class _Sinks:
@@ -81,12 +84,15 @@ class _Sinks:
         """
         if not cfg.log_dir and cfg.file:
             raise ValueError("log_dir 未配置")
-        cls._ensure_console(cfg.level, cfg.console)
+        cls._ensure_console(cfg.level, cfg.console, cfg.colorize)
         cls._ensure_file(cfg)
-        return _loguru.bind(display_name=cfg.display_name, log_target=cfg.log_target)
+        logger = _loguru
+        if cfg.colorize:
+            logger = logger.opt(colors=True)
+        return logger.bind(display_name=cfg.display_name, log_target=cfg.log_target)
 
     @classmethod
-    def _ensure_console(cls, level: str, enabled: bool) -> None:
+    def _ensure_console(cls, level: str, enabled: bool, colorize: bool = True) -> None:
         """确保存在且仅存在一条自定义 stderr sink。"""
         if not enabled or cls._console_id is not None:
             return
@@ -96,7 +102,7 @@ class _Sinks:
             cls._drop_loguru_default()
             _loguru.configure(extra={"display_name": "system", "log_target": "system"})
             if sys.stderr is not None:
-                cls._console_id = _loguru.add(sys.stderr, format=cls._FORMAT, level=level)
+                cls._console_id = _loguru.add(sys.stderr, format=cls._FORMAT, level=level, colorize=colorize)
             else:
                 cls._console_id = -1  # pythonw 无控制台，占位避免重复尝试
 
@@ -169,7 +175,7 @@ def load_log_config(config: ConfigParser, section: str | None = None) -> LogConf
         ValueError: ``[main]`` / ``[log]`` 缺失或字段无效。
     """
     try:
-        app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app").strip()
+        app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback=CONFIG_MAIN_FALLBACK_NAME).strip()
         prefix = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_PREFIX, fallback="").strip()
         if not app_name:
             raise ValueError("name 不能为空")
@@ -192,11 +198,12 @@ def load_log_config(config: ConfigParser, section: str | None = None) -> LogConf
             name=log_target,
             level=config.get(LOG_SECTION, LOG_LEVEL, fallback="INFO"),
             console=config.getboolean(LOG_SECTION, LOG_CONSOLE, fallback=True),
+            colorize=config.getboolean(LOG_SECTION, LOG_COLORIZE, fallback=True),
             file=config.getboolean(LOG_SECTION, LOG_FILE, fallback=True),
             log_dir=config.get(LOG_SECTION, LOG_DIR, fallback=""),
             log_filename=log_filename,
             encoding=config.get(LOG_SECTION, LOG_ENCODING, fallback="utf-8"),
-            append_mode=config.getboolean(LOG_SECTION, LOG_APPEND_MODE, fallback=True),
+            append_mode=config.getboolean(LOG_SECTION, LOG_APPEND_MODE, fallback=False),
             display_name=display_name,
             log_target=log_target,
         )
@@ -249,4 +256,4 @@ def tqdm_console_guard(log_config: LogConfig) -> Generator[None, None, None]:
     try:
         yield
     finally:
-        _Sinks._ensure_console(log_config.level, log_config.console)
+        _Sinks._ensure_console(log_config.level, log_config.console, log_config.colorize)

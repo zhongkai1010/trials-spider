@@ -114,11 +114,7 @@ class UpdateWorker(BaseWorker):
         )
 
     def execute(self) -> dict[str, Any]:
-        self.logger.info("=" * 60)
-        try:
-            return asyncio.run(self._execute_async())
-        finally:
-            self.logger.info("=" * 60)
+        return asyncio.run(self._execute_async())
 
     async def _execute_async(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):

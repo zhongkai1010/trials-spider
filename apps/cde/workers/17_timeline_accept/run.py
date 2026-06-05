@@ -16,6 +16,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from threading import Lock
 from typing import Any, ClassVar
 
 import sqlalchemy as sa
@@ -49,6 +50,7 @@ class AcceptTimelineWorker(BaseWorker):
     """受理号时间线聚合 Worker：从 CDE 各业务表读取数据，统一写入 cde_timeline_accept。"""
 
     SECTION: ClassVar[str] = "accept_timeline"
+    _commit_lock: ClassVar[Lock] = Lock()
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
@@ -166,7 +168,8 @@ class AcceptTimelineWorker(BaseWorker):
                         all_records.extend(records)
                 if all_records:
                     session.execute(sa.insert(CDETimelineAccept), all_records)
-                    session.commit()
+                    with AcceptTimelineWorker._commit_lock:
+                        session.commit()
                 count = len(all_records)
                 self.logger.info("  写入 {} 条", count)
                 return count, 0

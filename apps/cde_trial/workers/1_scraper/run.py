@@ -1,30 +1,26 @@
 """数据抓取 run 模块。
 
 步骤1: 加载配置和初始化
-步骤2: 获取当前最新总记录数
-步骤3: 获取历史总记录数
-步骤4: 计算需要处理的记录范围
-步骤5: 任务分配
-步骤6: 并发执行抓取任务
-步骤7: 结果汇总和统计
+步骤2: 确定处理范围
+步骤3: 任务分配
+步骤4: 并发执行抓取任务
+步骤5: 结果汇总和统计
 """
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import asdict, dataclass
-from pathlib import Path
 from typing import Any, ClassVar
 
 from playwright.async_api import async_playwright
 
-from apps.cde_trial.constants import APP_NAME, TOTAL_ITEMS_KEY, get_target_url
+from apps.cde_trial.constants import APP_NAME, get_target_url
 from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_total_items
 from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
-from common.file import read_status_value
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
@@ -73,8 +69,6 @@ class ScraperConfig(BrowserConfig, DatabaseConfig):
     max_refresh_retries: int = 5
     db_batch_size: int = 100
     max_quantity: int = -1
-    download_dir: str = ""
-    status_file: str = ""
 
 
 class ScraperWorker(BaseWorker):
@@ -94,8 +88,6 @@ class ScraperWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=10)
         db_batch_size = self.config.getint(sec, "db_batch_size", fallback=100)
         max_quantity = self.config.getint(sec, "max_quantity", fallback=-1)
-        download_dir = self.config.get("cde", "download_dir", fallback="")
-        status_file = self.config.get("cde", "status_file", fallback="status.json")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  目标网址: {}", target_url or "(未配置)")
@@ -114,16 +106,10 @@ class ScraperWorker(BaseWorker):
             max_refresh_retries=max_refresh_retries,
             db_batch_size=db_batch_size,
             max_quantity=max_quantity,
-            download_dir=download_dir,
-            status_file=status_file,
         )
 
     def execute(self) -> dict[str, Any]:
-        self.logger.info("=" * 60)
-        try:
-            return asyncio.run(self._execute_async())
-        finally:
-            self.logger.info("=" * 60)
+        return asyncio.run(self._execute_async())
 
     async def _execute_async(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
@@ -131,33 +117,21 @@ class ScraperWorker(BaseWorker):
             self.require_str(cfg.target_url, "target_url")
             init_db(cfg)
 
-        with self.step(2, "获取当前最新总记录数"):
-            total_items = await get_trial_total_items(
-                cfg.target_url,
-                cfg,
-                self.logger,
-                max_refresh_retries=cfg.max_refresh_retries,
-            )
-            self.logger.info("  总记录数获取成功: {}", total_items)
-
-        with self.step(3, "获取历史总记录数"):
-            status_file_path = Path(cfg.download_dir) / cfg.status_file
-            history_total_items = read_status_value(status_file_path, TOTAL_ITEMS_KEY, self.logger, "历史总记录数")
-            if history_total_items is None:
-                self.logger.info("  历史总记录数为空，使用处理最大页数: {}", cfg.max_quantity)
-            else:
-                self.logger.info("  历史总记录数: {}", history_total_items)
-
-        with self.step(4, "计算需要处理的页数"):
-            if history_total_items is None:
-                handle_total_items = cfg.max_quantity
-            else:
-                handle_total_items = total_items - history_total_items
-            if handle_total_items == -1:
+        with self.step(2, "确定处理范围"):
+            if cfg.max_quantity == -1:
+                total_items = await get_trial_total_items(
+                    cfg.target_url,
+                    cfg,
+                    self.logger,
+                    max_refresh_retries=cfg.max_refresh_retries,
+                )
                 handle_total_items = total_items
-            self.logger.info("  需要处理的页数: {}", handle_total_items)
+                self.logger.info("  动态获取总记录数: {}", handle_total_items)
+            else:
+                handle_total_items = cfg.max_quantity
+                self.logger.info("  使用配置 max_quantity: {}", handle_total_items)
 
-        with self.step(5, "任务分配"):
+        with self.step(3, "任务分配"):
             task_ranges: list[tuple[int, int]] = self.split_task_ranges(handle_total_items, cfg.thread_count, start_index=1)
             self.logger.info("  并发数: {}", cfg.thread_count)
             self.logger.info("  处理总个数: {}", handle_total_items)
@@ -165,7 +139,7 @@ class ScraperWorker(BaseWorker):
             for i, (start_page, end_page) in enumerate(task_ranges, 1):
                 self.logger.info("    任务 {}: start_page={}, end_page={}", i, start_page, end_page)
 
-        with self.step(6, "并发执行抓取任务"):
+        with self.step(4, "并发执行抓取任务"):
             total_processed = 0
             total_success = 0
             total_error = 0
@@ -208,7 +182,7 @@ class ScraperWorker(BaseWorker):
                             total_error += task_error_count
                             self.logger.exception("  任务 [{}-{}] 执行失败: {}", start_page, end_page, res)
 
-        with self.step(7, "结果汇总和统计", end_division=False):
+        with self.step(5, "结果汇总和统计", end_division=False):
             self.logger.info("  总处理页数: {}", total_processed)
             self.logger.info("  成功页数: {}", total_success)
             self.logger.info("  失败页数: {}", total_error)
@@ -227,6 +201,7 @@ class ScraperWorker(BaseWorker):
         position: int,
         db_write_lock: asyncio.Lock,
     ) -> dict[str, int]:
+        # region 1. 初始化结果变量和进度条
         result: dict[str, int] = {"processed": 0, "success": 0, "error": 0}
         range_id = f"{start_page}-{end_page}"
         total_count = end_page - start_page + 1
@@ -238,10 +213,17 @@ class ScraperWorker(BaseWorker):
             unit="页",
             position=position,
         )
+        # endregion
+
         try:
+            # region 2. 创建浏览器实例
             browser = await create_browser(playwright, config)
+            # endregion
+
             try:
+                # region 3. 创建页面上下文并导航到目标URL
                 context, page, response = await create_context_and_goto(browser, config, config.target_url)
+                # endregion
             except Exception as e:
                 logger.exception("任务 {}: 创建上下文并打开页面失败，错误 = {}", range_id, e)
                 if browser is not None:
@@ -249,11 +231,14 @@ class ScraperWorker(BaseWorker):
                 result["error"] = total_count
                 pbar.update(total_count)
                 return result
+
             page_timeout = config.page_timeout
             max_refresh_retries = config.max_refresh_retries
             db_batch_size = config.db_batch_size
             data_buffer: list[dict] = []
+
             try:
+                # region 4. 逐页抓取并批量写库
                 for page_num in range(start_page, end_page + 1):
                     try:
                         (
@@ -295,10 +280,15 @@ class ScraperWorker(BaseWorker):
                         )
                         pbar.set_postfix(页=page_num, 文件="异常")
                     pbar.update(1)
+                # endregion
+
+                # region 5. 尾批提交
                 if data_buffer:
                     await _flush_cde_trial_batch(data_buffer, db_write_lock)
                     data_buffer.clear()
+                # endregion
             finally:
+                # region 6. 清理浏览器资源
                 try:
                     if context is not None:
                         await context.close()
@@ -309,6 +299,7 @@ class ScraperWorker(BaseWorker):
                         await browser.close()
                 except Exception:
                     pass
+                # endregion
         finally:
             pbar.close()
         return result

@@ -23,6 +23,7 @@ from typing import Any, ClassVar, TypeVar
 
 from common.config import get_config_worker_name, load_config
 from common.constants import (
+    CONFIG_FILE,
     RESULT_ERROR,
     RESULT_INSERTED,
     RESULT_OK,
@@ -96,7 +97,7 @@ class BaseWorker(ABC):
     @classmethod
     def default_config_path(cls) -> Path:
         """默认 config.ini：``apps/<app>/workers/<worker>/`` 上溯三级。"""
-        return Path(inspect.getfile(cls)).resolve().parent.parent.parent / "config.ini"
+        return Path(inspect.getfile(cls)).resolve().parent.parent.parent / CONFIG_FILE
 
     @classmethod
     def load_runtime(
@@ -263,16 +264,16 @@ class BaseWorker(ABC):
             desc: 步骤描述文本。
             end_division: 退出上下文时是否打印 ``----`` 分隔线，默认 True。
         """
-        self.logger.info("步骤{}: {}", n, desc)
+        self.logger.info("<yellow>步骤{}: {}</yellow>", n, desc)
         try:
             yield
         finally:
             if end_division:
-                self.logger.info("-" * 60)
+                self.logger.info("<yellow>" + "-" * 60 + "</yellow>")
 
     def log_division(self) -> None:
         """打印步骤分隔线（``with self.step(...)`` 已集成，仅特殊场景手动调用）。"""
-        self.logger.info("-" * 60)
+        self.logger.info("<yellow>" + "-" * 60 + "</yellow>")
 
     def log_worker_error(self, exc: WorkerError) -> None:
         """按结构化格式记录 ``WorkerError``。

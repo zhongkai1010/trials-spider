@@ -5,11 +5,25 @@ from __future__ import annotations
 import configparser
 from pathlib import Path
 
-from common.constants import WORKER_NAME
+from common.constants import (
+    CONFIG_MAIN_FALLBACK_NAME,
+    CONFIG_MAIN_NAME,
+    CONFIG_MAIN_SECTION,
+    WORKER_ENABLED,
+    WORKER_NAME,
+)
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
-__all__ = ["DatabaseConfig", "get_config_worker_name", "load_config", "load_database_config"]
+__all__ = [
+    "DatabaseConfig",
+    "get_app_name",
+    "get_config_worker_name",
+    "get_worker_display_name",
+    "is_worker_enabled",
+    "load_config",
+    "load_database_config",
+]
 
 
 def load_config(config_path: Path, encoding: str = "utf-8") -> configparser.ConfigParser:
@@ -34,6 +48,57 @@ def load_config(config_path: Path, encoding: str = "utf-8") -> configparser.Conf
     config.read(config_path, encoding=encoding)
 
     return config
+
+
+def get_app_name(config: configparser.ConfigParser) -> str:
+    """从 ``[main]`` 节读取应用显示名称。
+
+    Args:
+        config: 配置文件对象。
+
+    Returns:
+        应用名称；缺省为 ``CONFIG_MAIN_FALLBACK_NAME``。
+    """
+    name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback=CONFIG_MAIN_FALLBACK_NAME).strip()
+    return name or CONFIG_MAIN_FALLBACK_NAME
+
+
+def get_worker_display_name(
+    config: configparser.ConfigParser,
+    section: str,
+    *,
+    fallback: str | None = None,
+) -> str:
+    """从 worker 配置节读取显示名称。
+
+    Args:
+        config: 配置文件对象。
+        section: Worker 配置节名。
+        fallback: 缺省名称；为 None 时使用 ``section``。
+
+    Returns:
+        Worker 显示名称。
+    """
+    return config.get(section, WORKER_NAME, fallback=fallback or section)
+
+
+def is_worker_enabled(
+    config: configparser.ConfigParser,
+    section: str,
+    *,
+    default: bool = True,
+) -> bool:
+    """判断 worker 配置节是否启用。
+
+    Args:
+        config: 配置文件对象。
+        section: Worker 配置节名。
+        default: ``enabled`` 缺失时的默认值。
+
+    Returns:
+        是否启用该 Worker。
+    """
+    return config.getboolean(section, WORKER_ENABLED, fallback=default)
 
 
 def get_config_worker_name(section: str, config: configparser.ConfigParser) -> str:

@@ -91,7 +91,7 @@ def init_db(
 
     _SQLITE_USE_WAL_MODE = db_cfg.use_wal_mode
     _SQLITE_BUSY_TIMEOUT_MS = max(0, db_cfg.busy_timeout_ms)
-    logger.info(
+    logger.debug(
         "SQLite PRAGMA: WAL={}, busy_timeout={}ms",
         _SQLITE_USE_WAL_MODE,
         _SQLITE_BUSY_TIMEOUT_MS,
@@ -124,7 +124,7 @@ def init_db(
     engine = _create_sqlite_engine(sync_url, echo=echo)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-    logger.info("SQLAlchemy 引擎已初始化: {}", sync_url)
+    logger.debug("SQLAlchemy 引擎已初始化: {}", sync_url)
 
 
 def _get_scoped_engine(db_path: str) -> Engine:

@@ -7,9 +7,8 @@
 步骤5: 结果汇总和统计
 """
 
-from __future__ import annotations
-
 from dataclasses import asdict, dataclass
+from threading import Lock
 from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME
@@ -41,6 +40,7 @@ class EthicsWorker(BaseWorker):
     """伦理委员会提取 Worker：多线程从 cde_trial 提取伦理信息到 cde_trial_ethic。"""
 
     SECTION: ClassVar[str] = "ethics"
+    _commit_lock: ClassVar[Lock] = Lock()
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
@@ -167,7 +167,8 @@ class EthicsWorker(BaseWorker):
                     success_trials += 1
                     trials_since_commit += 1
                     if trials_since_commit >= batch_size:
-                        session.commit()
+                        with EthicsWorker._commit_lock:
+                            session.commit()
                         trials_since_commit = 0
                 except Exception as e:
                     error_trials += 1
@@ -176,7 +177,8 @@ class EthicsWorker(BaseWorker):
                 pbar.update(1)
 
             if trials_since_commit > 0:
-                session.commit()
+                with EthicsWorker._commit_lock:
+                    session.commit()
             logger.info(
                 "线程 {}: 范围 [{}-{}] 完成，成功试验={}，失败试验={}，写入伦理明细行={}",
                 process_id,

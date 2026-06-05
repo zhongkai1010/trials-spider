@@ -1,7 +1,9 @@
 # 主配置相关常量
+CONFIG_FILE = "config.ini"  # 应用配置文件名（位于 apps/<app>/ 目录）
 CONFIG_MAIN_SECTION = "main"  # 主配置节点
 CONFIG_MAIN_NAME = "name"  # 主配置名称
 CONFIG_MAIN_PREFIX = "prefix"  # 应用前缀
+CONFIG_MAIN_FALLBACK_NAME = "app"  # [main] name 缺省值
 
 # 日志配置相关常量
 LOG_SECTION = "log"  # 日志配置节点
@@ -11,7 +13,8 @@ LOG_CONSOLE = "console"  # 是否输出到控制台
 LOG_FILE = "file"  # 是否输出到文件
 LOG_DIR = "log_dir"  # 日志目录
 LOG_ENCODING = "encoding"  # 日志文件编码
-LOG_APPEND_MODE = "append_mode"  # 文件处理器是否使用追加模式。默认为 True（追加模式）。
+LOG_APPEND_MODE = "append_mode"  # 文件处理器是否使用追加模式。默认为 False（同日期覆盖）。
+LOG_COLORIZE = "colorize"  # 控制台是否启用 markup 颜色，默认 true
 LOG_CLEAR_ALL = "clear_all"  # 是否在恢复前清除所有现有的 handler。默认为 True。
 
 # 任务结果相关常量

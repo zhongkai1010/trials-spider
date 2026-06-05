@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from threading import Lock
 from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME
@@ -41,6 +42,7 @@ class InvestigatorWorker(BaseWorker):
     """研究者提取 Worker：多线程从 cde_trial 提取研究者信息到 cde_trial_investigator。"""
 
     SECTION: ClassVar[str] = "investigator"
+    _commit_lock: ClassVar[Lock] = Lock()
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
@@ -153,7 +155,8 @@ class InvestigatorWorker(BaseWorker):
                     success_count += 1
                     trials_since_commit += 1
                     if trials_since_commit >= batch_size:
-                        session.commit()
+                        with InvestigatorWorker._commit_lock:
+                            session.commit()
                         trials_since_commit = 0
                 except Exception as e:
                     error_count += 1
@@ -164,7 +167,8 @@ class InvestigatorWorker(BaseWorker):
                 pbar.update(1)
 
             if trials_since_commit > 0:
-                session.commit()
+                with InvestigatorWorker._commit_lock:
+                    session.commit()
             logger.info(
                 "线程 {}: 范围 [{}-{}] 完成，成功={}，失败={}",
                 process_id,

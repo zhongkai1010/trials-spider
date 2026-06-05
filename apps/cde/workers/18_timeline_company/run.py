@@ -16,6 +16,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from threading import Lock
 from typing import Any, ClassVar
 
 import sqlalchemy as sa
@@ -49,6 +50,7 @@ class CompanyTimelineWorker(BaseWorker):
     """企业时间线聚合 Worker：从 CDE 各业务表读取数据，统一写入 cde_timeline_company。"""
 
     SECTION: ClassVar[str] = "company_timeline"
+    _commit_lock: ClassVar[Lock] = Lock()
 
     _SOURCE_META: ClassVar[dict[str, tuple]] = {
         "cde_accept": ("受理", "申请企业"),
@@ -87,7 +89,8 @@ class CompanyTimelineWorker(BaseWorker):
             init_db(cfg)
             with get_session_local()() as session:
                 session.query(CDETimelineCompany).delete()
-                session.commit()
+                with CompanyTimelineWorker._commit_lock:
+                    session.commit()
             self.logger.info("  cde_timeline_company 表已清空")
 
         total = 0
@@ -169,7 +172,8 @@ class CompanyTimelineWorker(BaseWorker):
                         all_records.extend(records)
                 if all_records:
                     session.execute(sa.insert(CDETimelineCompany), all_records)
-                    session.commit()
+                    with CompanyTimelineWorker._commit_lock:
+                        session.commit()
                 count = len(all_records)
                 self.logger.info("  写入 {} 条", count)
                 return count, 0

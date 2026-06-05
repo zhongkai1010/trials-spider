@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 
-from loguru import logger
+from database.setup.migrate import create_missing_tables, validate_schema_against_models
 
 
 def create_tables(
     db_path: str | None = None,
     modules: Sequence[str] | None = None,
 ) -> None:
-    """按数据库文件或 models 子模块创建表（非全库全表）.
+    """按 ORM 模型创建缺失表并校验结构（不做自动迁移）.
 
     默认使用 ``init_db`` 时绑定的路径与模块；也可显式传入 ``db_path`` / ``modules``。
 
@@ -24,6 +23,7 @@ def create_tables(
     Raises:
         RuntimeError: 未调用 ``init_db``。
         ValueError: 无法推断模块且未显式指定 ``modules``。
+        SchemaMismatchError: 已有库结构与模型不一致。
     """
     _engine_mod = sys.modules.get("database.engine")
     if _engine_mod is None or _engine_mod.engine is None:
@@ -43,35 +43,5 @@ def create_tables(
         raise ValueError("无法确定要创建的表：请先 init_db(有效 db_path)，或对 create_tables(modules=('region',)) 显式指定 models 子模块。")
 
     tables = get_tables_for_modules(module_names)
-    table_names = [t.name for t in tables]
-
-    from database.setup.migrate import (
-        create_missing_tables,
-        migrate_all_tables_missing_is_deleted,
-        migrate_cfdi_legacy_schema,
-        migrate_drop_obsolete_indexes,
-        migrate_missing_columns,
-        migrate_missing_indexes,
-        migrate_trials_spider_legacy_schema,
-    )
-
-    if "cfdi" in module_names:
-        migrate_cfdi_legacy_schema(_engine_mod.engine)
-
-    trials_modules = {"institution", "investigator", "company", "drug", "ethic_committee"}
-    if trials_modules.intersection(module_names):
-        migrate_trials_spider_legacy_schema(_engine_mod.engine)
-
     create_missing_tables(_engine_mod.engine, tables)
-    migrate_missing_columns(_engine_mod.engine, tables)
-    migrate_drop_obsolete_indexes(_engine_mod.engine, tables)
-    migrate_missing_indexes(_engine_mod.engine, tables)
-    migrate_all_tables_missing_is_deleted(_engine_mod.engine)
-
-    logger.info(
-        "表已创建/验证完成（库={}，模块={}，共 {} 张: {}）",
-        Path(path).name if path else "?",
-        ",".join(module_names),
-        len(table_names),
-        ", ".join(table_names),
-    )
+    validate_schema_against_models(_engine_mod.engine, tables)
