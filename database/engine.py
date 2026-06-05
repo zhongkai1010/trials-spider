@@ -8,20 +8,18 @@
 
 from __future__ import annotations
 
-import logging
 import os
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
+from loguru import logger
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from database.types import DatabaseConfig
 from database.utils import make_sqlite_url
-
-logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # 全局状态

@@ -12,7 +12,6 @@
 
 import asyncio
 import json
-import logging
 import os
 import re
 import shutil
@@ -20,6 +19,8 @@ from pathlib import Path
 from typing import Optional
 
 import aiofiles
+
+from common.log import Logger
 
 # ---------------------------------------------------------------------------
 # 路径解析
@@ -179,7 +180,7 @@ def get_file_content(file_path: str, encoding: str = "utf-8") -> str:
 def read_status_value(
     status_file: Path,
     key: str,
-    logger: logging.Logger,
+    logger: Logger,
     desc: str,
 ) -> Optional[int]:
     """从 JSON 状态文件中读取指定键的整数值。
@@ -216,7 +217,7 @@ def write_status_value(
     status_file: Path,
     key: str,
     value: int,
-    logger: logging.Logger,
+    logger: Logger,
     desc: str,
 ) -> bool:
     """向 JSON 状态文件写入指定键的整数值，保留其他键。
@@ -259,7 +260,7 @@ def write_status_value(
 def read_status_list(
     status_file: Path,
     key: str,
-    logger: logging.Logger,
+    logger: Logger,
     desc: str,
 ) -> list[str]:
     """从 JSON 状态文件中读取指定键的字符串列表。
@@ -294,7 +295,7 @@ def write_status_list(
     status_file: Path,
     key: str,
     value: list[str],
-    logger: logging.Logger,
+    logger: Logger,
     desc: str,
 ) -> bool:
     """向 JSON 状态文件写入指定键的字符串列表，保留其他键。
@@ -337,7 +338,7 @@ def write_status_list(
 def read_status_pairs(
     status_file: Path,
     key: str,
-    logger: logging.Logger,
+    logger: Logger,
     desc: str,
 ) -> set[tuple[str, str]]:
     """从 JSON 状态文件中读取指定键的 (str, str) 对集合（如 pairs: [[a,b], ...]）。
@@ -376,7 +377,7 @@ def write_status_pairs(
     status_file: Path,
     key: str,
     value: set[tuple[str, str]],
-    logger: logging.Logger,
+    logger: Logger,
     desc: str,
 ) -> bool:
     """向 JSON 状态文件写入指定键的 (str, str) 对列表，保留其他键。
@@ -420,7 +421,7 @@ def append_status_pair_to_list_key(
     status_file: Path,
     key: str,
     pair: tuple[str, str],
-    logger: logging.Logger,
+    logger: Logger,
     desc: str,
 ) -> bool:
     """向 JSON 状态文件指定键下的 [[a,b],...] 列表追加一对；已存在则不变，其它键保留。
@@ -594,7 +595,7 @@ def handle_file_after_parsing(
     file: Path,
     delete_source_file: bool,
     save_dir: Optional[str] = None,
-    logger: Optional[logging.Logger] = None,
+    logger: Optional[Logger] = None,
 ) -> None:
     """解析后处理：可选备份到 save_dir，按配置删除源文件。"""
     try:
@@ -823,7 +824,7 @@ def sort_file_list(
 
 def process_and_validate_file_list(
     file_list: Optional[list[Path]],
-    logger: logging.Logger,
+    logger: Logger,
     sort_by: str = "name",
     sort_order: str = "asc",
 ) -> Optional[list[Path]]:
@@ -852,7 +853,7 @@ def process_and_validate_file_list(
 async def read_files_batch_async(
     files: list[Path],
     encoding: str,
-    logger: logging.Logger,
+    logger: Logger,
     process_id: int,
 ) -> dict[Path, str]:
     """使用 aiofiles 异步批量读取文件内容。
@@ -876,7 +877,7 @@ async def read_files_batch_async(
 async def flush_file_buffer(
     buffer: list[tuple[str, str]],
     save_dir: Path,
-    logger: logging.Logger,
+    logger: Logger,
     range_id: str,
 ) -> None:
     """使用 aiofiles 将缓冲中的文件批量写入磁盘。

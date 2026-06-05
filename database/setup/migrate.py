@@ -5,17 +5,15 @@
 
 from __future__ import annotations
 
-import logging
 import time
 import uuid
 from collections.abc import Sequence
 
+from loguru import logger
 from sqlalchemy import Table, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.schema import CreateColumn, CreateIndex
-
-logger = logging.getLogger(__name__)
 
 _CFDI_TABLE_RENAMES: dict[str, str] = {
     "cfdi_institutions": "cfdi_institution",

@@ -9,12 +9,12 @@
 from __future__ import annotations
 
 import json
-import logging
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from common.address_types import RegionIndexes, RegionJson, RegionMeta, RegionNode
+from common.log import Logger
 
 
 def _ensure_list(val: Any) -> list[str]:
@@ -33,9 +33,7 @@ def _ensure_list(val: Any) -> list[str]:
     return [str(val)]
 
 
-def build_region_json_structure(
-    rows: list[dict[str, Any]], total: int, logger: logging.Logger | None = None
-) -> RegionJson:
+def build_region_json_structure(rows: list[dict[str, Any]], total: int, logger: Logger | None = None) -> RegionJson:
     """根据 region_standard_flat 原始行构建 RegionJson 结构（provinces + indexes）。"""
     if logger:
         logger.info("步骤3: 构建层级 JSON 结构")

@@ -19,15 +19,13 @@ from database import create_tables, init_db
 __all__ = ["run_standard_pipeline"]
 
 
-def _init_database(config: ConfigParser, logger, *, silent: bool = False) -> None:
+def _init_database(config: ConfigParser, logger) -> None:
     """初始化数据库表结构。"""
     db_cfg = load_database_config(config, logger)
-    if not silent:
-        logger.info("  初始化数据库表结构")
+    logger.info("  初始化数据库表结构")
     init_db(db_cfg)
     create_tables()
-    if not silent:
-        logger.info("  数据库表结构初始化完成")
+    logger.info("  数据库表结构初始化完成")
 
 
 def _run_workers(config: ConfigParser, logger, worker_classes: list[type]) -> None:
@@ -60,7 +58,10 @@ def _run_workers(config: ConfigParser, logger, worker_classes: list[type]) -> No
         if total > 0 and total != inserted + skipped + error:
             logger.info(
                 "    明细: 总 {}, 新增 {}, 跳过 {}, 错误 {}",
-                total, inserted, skipped, error,
+                total,
+                inserted,
+                skipped,
+                error,
             )
         logger.info("")
 
@@ -68,8 +69,6 @@ def _run_workers(config: ConfigParser, logger, worker_classes: list[type]) -> No
 def run_standard_pipeline(
     worker_classes: list[type],
     caller_file: str | None = None,
-    *,
-    init_db_before_logger: bool = False,
 ) -> None:
     """标准应用管道：配置 → 日志 → 数据库 → Worker 遍历。
 
@@ -78,16 +77,11 @@ def run_standard_pipeline(
                        且继承自 ``BaseWorker``。
         caller_file: 调用方 ``__file__``，用于定位同目录下的 ``config.ini``。
                      为 ``None`` 时使用当前工作目录。
-        init_db_before_logger: 是否在初始化 logger 之前先初始化数据库。
-                               仅 ``cde`` 应用需要（历史遗留，计划修复）。
     """
     config_path = Path(caller_file).parent / "config.ini" if caller_file else Path("config.ini")
     config = load_config(config_path)
 
     app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="app")
-
-    if init_db_before_logger:
-        _init_database(config, None, silent=True)
 
     logger = setup_app_logger(config)
 
@@ -95,8 +89,7 @@ def run_standard_pipeline(
     logger.info("{} 任务开始执行", app_name)
     logger.info("=" * 60)
 
-    if not init_db_before_logger:
-        _init_database(config, logger)
+    _init_database(config, logger)
 
     _run_workers(config, logger, worker_classes)
 

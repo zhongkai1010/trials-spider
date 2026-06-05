@@ -4,7 +4,6 @@ from __future__ import annotations
 # region 导入与依赖
 import asyncio
 import json
-import logging
 import re
 from configparser import ConfigParser
 from dataclasses import dataclass, field
@@ -28,6 +27,8 @@ from common.constants import (
     BROWSER_VIEWPORT_HEIGHT,
     BROWSER_VIEWPORT_WIDTH,
 )
+
+from common.log import Logger
 
 # endregion
 
@@ -1634,7 +1635,7 @@ ANTIDETECT_INIT_SCRIPT = build_antidetect_init_script_from_config(BrowserConfig(
 
 
 # region config.ini 加载 BrowserConfig
-def load_browser_config(config: ConfigParser, logger: logging.Logger | None = None) -> BrowserConfig:
+def load_browser_config(config: ConfigParser, logger: Logger | None = None) -> BrowserConfig:
     """从 ConfigParser 构建 BrowserConfig，用于兼容传入 ConfigParser 的调用方。"""
     browser_config = BrowserConfig()
     browser_config.headless = config.getboolean(BROWSER_SECTION, BROWSER_HEADLESS, fallback=True)
@@ -1649,19 +1650,28 @@ def load_browser_config(config: ConfigParser, logger: logging.Logger | None = No
     browser_config.permissions = [s.strip() for s in _perms.split(",") if s.strip()] if _perms else ["geolocation"]
     # 指纹相关字段：os_platform / browser_version / 硬件档位，影响 UA 与 Client Hints 一致性
     browser_config.os_platform = config.get(
-        BROWSER_SECTION, BROWSER_OS_PLATFORM, fallback=browser_config.os_platform,
+        BROWSER_SECTION,
+        BROWSER_OS_PLATFORM,
+        fallback=browser_config.os_platform,
     )
     browser_config.browser_version = config.get(
-        BROWSER_SECTION, BROWSER_VERSION, fallback=browser_config.browser_version,
+        BROWSER_SECTION,
+        BROWSER_VERSION,
+        fallback=browser_config.browser_version,
     )
     browser_config.hardware_concurrency = config.getint(
-        BROWSER_SECTION, BROWSER_HARDWARE_CONCURRENCY, fallback=browser_config.hardware_concurrency,
+        BROWSER_SECTION,
+        BROWSER_HARDWARE_CONCURRENCY,
+        fallback=browser_config.hardware_concurrency,
     )
     browser_config.device_memory_gb = config.getint(
-        BROWSER_SECTION, BROWSER_DEVICE_MEMORY_GB, fallback=browser_config.device_memory_gb,
+        BROWSER_SECTION,
+        BROWSER_DEVICE_MEMORY_GB,
+        fallback=browser_config.device_memory_gb,
     )
     browser_config.geolocation = _parse_geolocation_config(
-        config.get(BROWSER_SECTION, BROWSER_GEOLOCATION, fallback=""), logger,
+        config.get(BROWSER_SECTION, BROWSER_GEOLOCATION, fallback=""),
+        logger,
     )
     browser_config.user_agent = config.get(BROWSER_SECTION, BROWSER_USER_AGENT, fallback="")
     if not (browser_config.user_agent or "").strip():
@@ -1690,7 +1700,7 @@ def load_browser_config(config: ConfigParser, logger: logging.Logger | None = No
 
 def _parse_geolocation_config(
     raw: str,
-    logger: logging.Logger | None = None,
+    logger: Logger | None = None,
 ) -> dict[str, Any] | None:
     """解析 config.ini 中的 geolocation JSON 字符串为坐标 dict。
 

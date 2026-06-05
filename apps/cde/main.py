@@ -48,4 +48,4 @@ _WORKER_CLASSES = [
 ]
 
 if __name__ == "__main__":
-    run_standard_pipeline(_WORKER_CLASSES, __file__, init_db_before_logger=True)
+    run_standard_pipeline(_WORKER_CLASSES, __file__)

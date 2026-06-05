@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import logging
 import sqlite3
 import time
 from configparser import ConfigParser
@@ -13,6 +12,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable, Union
 
+from loguru import logger
 from sqlalchemy.exc import OperationalError as SAOperationalError
 
 from common.constants import (
@@ -24,9 +24,6 @@ from common.constants import (
     DATABASE_SECTION,
     DATABASE_USE_WAL_MODE,
 )
-
-logger = logging.getLogger(__name__)
-
 
 # ---------------------------------------------------------------------------
 # 日期解析
@@ -107,7 +104,7 @@ def retry_on_database_lock(
 # ---------------------------------------------------------------------------
 
 
-def load_database_config(config: ConfigParser, logger: logging.Logger | None = None):
+def load_database_config(config: ConfigParser, logger=None):
     """从配置文件中加载数据库配置。返回 ``DatabaseConfig``（延迟导入以避免循环）。"""
     from database.types import DatabaseConfig
 

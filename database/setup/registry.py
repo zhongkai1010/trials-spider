@@ -7,17 +7,15 @@
 from __future__ import annotations
 
 import importlib
-import logging
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import cast
 
+from loguru import logger
 from sqlalchemy import Table
 from sqlalchemy.orm import DeclarativeBase
 
 from database.model import BaseModel
-
-logger = logging.getLogger(__name__)
 
 DB_BASENAME_TO_MODULES: dict[str, tuple[str, ...]] = {
     "spider-region.db": ("region",),
