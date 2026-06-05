@@ -26,7 +26,7 @@ from common.constants import (
     RESULT_SKIPPED,
     RESULT_TOTAL,
 )
-from common.log import setup_app_logger, setup_worker_logger
+from common.log import close_file_sink, load_log_config, setup_app_logger, setup_worker_logger
 from database import create_tables, init_db
 
 __all__ = ["run_standard_pipeline"]
@@ -57,9 +57,15 @@ def _run_workers(config: ConfigParser, logger, worker_classes: list[type]) -> No
         logger.info("<blue>{}</blue>", "=" * 60)
         logger.info("<blue>[{}] Worker 开始执行 </blue>", name)
         logger.info("<blue>{}</blue>", "=" * 60)
+        log_cfg = load_log_config(config, section)
         worker_logger = setup_worker_logger(config, section)
         worker = worker_cls(config, worker_logger)
-        result = worker.execute()
+        result = worker.empty_result()
+        try:
+            result = worker.execute()
+            worker.log_execute_summary(result)
+        finally:
+            close_file_sink(log_cfg.log_target)
         ok = result.get(RESULT_OK, False)
         inserted = result.get(RESULT_INSERTED, 0)
         skipped = result.get(RESULT_SKIPPED, 0)

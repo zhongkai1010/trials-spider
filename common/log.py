@@ -34,6 +34,7 @@ from common.constants import (
     LOG_FILE,
     LOG_LEVEL,
     LOG_SECTION,
+    WORKER_LOG_FILENAME,
 )
 
 # 类型别名：对外暴露，保持 Logger 兼容
@@ -183,11 +184,16 @@ def load_log_config(config: ConfigParser, section: str | None = None) -> LogConf
             raise ValueError("prefix 不能为空")
 
         if section is None:
+            # 应用编排日志固定为 {prefix}.log，与 [log] 节 log_filename 解耦
             log_filename = f"{prefix}.log"
             log_target = app_name
             display_name = app_name
         else:
-            log_filename = f"{prefix}_{section}.log"
+            log_filename = config.get(
+                section,
+                WORKER_LOG_FILENAME,
+                fallback=f"{prefix}_{section}.log",
+            )
             log_target = f"{app_name}_{section}"
             display_name = app_name
 
@@ -222,6 +228,24 @@ def setup_app_logger(config: ConfigParser) -> Logger:
         绑定应用 ``log_target`` 的 logger，文件为 ``{prefix}.log``。
     """
     return _Sinks.install(load_log_config(config, section=None))
+
+
+def close_file_sink(log_target: str) -> None:
+    """关闭并移除指定 ``log_target`` 的文件 sink，确保日志落盘。
+
+    Args:
+        log_target: ``load_log_config`` 返回的 ``LogConfig.log_target``。
+    """
+    if not log_target or not log_target.strip():
+        return
+    target = log_target.strip()
+    with _Sinks._lock:
+        old_id = _Sinks._file_ids.pop(target, None)
+    if old_id is not None:
+        try:
+            _loguru.remove(old_id)
+        except ValueError:
+            pass
 
 
 def setup_worker_logger(config: ConfigParser, section: str) -> Logger:

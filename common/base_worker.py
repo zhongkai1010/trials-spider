@@ -170,22 +170,7 @@ class BaseWorker(ABC):
         result = self.empty_result()
         try:
             result = self.execute()
-            status = "成功" if result.get(RESULT_OK, False) else "异常"
-            total = result.get(RESULT_TOTAL, 0)
-            inserted = result.get(RESULT_INSERTED, 0)
-            skipped = result.get(RESULT_SKIPPED, 0)
-            error = result.get(RESULT_ERROR, 0)
-            success_rate = ((inserted / total) * 100) if total > 0 else 0.0
-
-            self.logger.info("-" * 60)
-            self.logger.info("[{}] 执行完成", name)
-            self.logger.info("-" * 60)
-            self.logger.info("  执行状态: {}", status)
-            self.logger.info("  总任务数: {}", total)
-            self.logger.info("  成功处理: {}", inserted)
-            self.logger.info("  跳过处理: {}", skipped)
-            self.logger.info("  处理失败: {}", error)
-            self.logger.info("  成功率: {:.2f}%", success_rate)
+            self.log_execute_summary(result)
         except KeyboardInterrupt:
             self.logger.warning("[{}] 收到用户中断信号", name)
             sys.stderr.write(f"[{name}] 程序被用户中断\n")
@@ -198,12 +183,35 @@ class BaseWorker(ABC):
             self.logger.exception("[{}] 执行错误: {}", name, exc)
             sys.stderr.write(f"[{name}] 执行错误: {exc}\n")
             sys.exit(1)
-        finally:
-            self.logger.info("=" * 60)
-            self.logger.info("[{}] worker 结束", name)
-            self.logger.info("=" * 60)
 
         return result
+
+    def log_execute_summary(self, result: dict[str, Any]) -> None:
+        """输出 ``execute()`` 完成后的统计摘要（``run()`` 与 ``runner`` 共用）。
+
+        Args:
+            result: ``execute()`` 返回的标准结果 dict。
+        """
+        name = self.worker_name
+        status = "成功" if result.get(RESULT_OK, False) else "部分失败"
+        total = result.get(RESULT_TOTAL, 0)
+        inserted = result.get(RESULT_INSERTED, 0)
+        skipped = result.get(RESULT_SKIPPED, 0)
+        error = result.get(RESULT_ERROR, 0)
+        success_rate = ((inserted / total) * 100) if total > 0 else 0.0
+
+        self.logger.info("-" * 60)
+        self.logger.info("[{}] 执行完成", name)
+        self.logger.info("-" * 60)
+        self.logger.info("  执行状态: {}", status)
+        self.logger.info("  总任务数: {}", total)
+        self.logger.info("  新增: {}", inserted)
+        self.logger.info("  跳过: {}", skipped)
+        self.logger.info("  失败: {}", error)
+        self.logger.info("  成功率: {:.2f}%", success_rate)
+        self.logger.info("=" * 60)
+        self.logger.info("[{}] worker 结束", name)
+        self.logger.info("=" * 60)
 
     @abstractmethod
     def load_config(self) -> Any:
