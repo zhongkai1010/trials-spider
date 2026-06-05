@@ -151,7 +151,7 @@ class GeocoderWorker(BaseWorker):
                                 "  地址补全异常: registration_number={}, address={}, error={}",
                                 registration_number,
                                 address,
-                                exc
+                                exc,
                             )
                         pbar.update(1)
                         if cfg.request_delay > 0:

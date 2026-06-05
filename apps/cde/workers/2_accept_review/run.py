@@ -249,7 +249,7 @@ class AcceptReviewWorker(BaseWorker):
                             this_page,
                             exc,
                             restart_count + 1,
-                            max_restarts
+                            max_restarts,
                         )
                         close_browser(browser, context)
                         browser, context, page = None, None, None

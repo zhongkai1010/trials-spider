@@ -232,17 +232,12 @@ class CnMatchWorker(BaseWorker):
                             "CN_MATCH 处理失败: id={}, clean_name={}, error={}",
                             row.get("id"),
                             row.get("clean_name"),
-                            exc
+                            exc,
                         )
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "CN_MATCH 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CN_MATCH 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             with _lock:

@@ -22,13 +22,8 @@ from database.repositories.trials_standard_company import TrialStandardCompanyRe
 
 # region NMPA 页面常量与选择器
 NMPA_TARGET_URL = "https://www.nmpa.gov.cn/datasearch/home-index.html#category=yp"
-NMPA_RESULT_SEARCH_INPUT_SELECTOR = (
-    "#home > div.container > div:nth-child(1) > div.search-input.myselselect > div.sousuo.putongsousuo > div > input"
-)
-NMPA_RESULT_SEARCH_BUTTON_SELECTOR = (
-    "#home > div.container > div:nth-child(1) > div.search-input.myselselect "
-    "> div.sousuo.putongsousuo > div > div > button"
-)
+NMPA_RESULT_SEARCH_INPUT_SELECTOR = "#home > div.container > div:nth-child(1) > div.search-input.myselselect > div.sousuo.putongsousuo > div > input"
+NMPA_RESULT_SEARCH_BUTTON_SELECTOR = "#home > div.container > div:nth-child(1) > div.search-input.myselselect > div.sousuo.putongsousuo > div > div > button"
 NMPA_COUNT_NUMS_API_PATTERN = "**/datasearch/data/nmpadata/countNums**"
 NMPA_SEARCH_API_PATTERN = "**/datasearch/data/nmpadata/search?*"
 NMPA_CONFIG_API_GLOB = "**/datasearch/config/*.json"

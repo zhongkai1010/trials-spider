@@ -40,10 +40,7 @@ def create_tables(
     elif path and path != ":memory:":
         module_names = resolve_modules_for_db_path(path)
     else:
-        raise ValueError(
-            "无法确定要创建的表：请先 init_db(有效 db_path)，"
-            "或对 create_tables(modules=('region',)) 显式指定 models 子模块。"
-        )
+        raise ValueError("无法确定要创建的表：请先 init_db(有效 db_path)，或对 create_tables(modules=('region',)) 显式指定 models 子模块。")
 
     tables = get_tables_for_modules(module_names)
     table_names = [t.name for t in tables]

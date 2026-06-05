@@ -496,9 +496,7 @@ class CDETimelineAccept(BaseModel):
     drug_name = Column(String, comment="药品名称")
     drug_type = Column(String, comment="药品类型（中药/化药/生物制品）")
     company_name = Column(String, comment="企业名称（申请单位/注册申请人）")
-    event_type = Column(
-        String, comment="事件类型：受理/审评进度/新报公示/补充申请/直接审批/优先审评/突破性治疗/默示许可/上市药品"
-    )
+    event_type = Column(String, comment="事件类型：受理/审评进度/新报公示/补充申请/直接审批/优先审评/突破性治疗/默示许可/上市药品")
     event_date = Column(String, comment="事件日期")
     event_status = Column(String, comment="事件状态/结论（如审评状态、公示类型等）")
     source_table = Column(String, comment="数据来源表名")

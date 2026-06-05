@@ -118,7 +118,10 @@ def parse_standard_rows_from_xlsx(
         return [], 0
     except Exception as e:  # noqa: BLE001
         if logger:
-            logger.exception("  读取标准机构 xlsx 失败: {}", e, )
+            logger.exception(
+                "  读取标准机构 xlsx 失败: {}",
+                e,
+            )
         return [], 1
     # endregion
 

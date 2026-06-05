@@ -429,12 +429,8 @@ def parse_from_html(html_content: str) -> dict:
             province_en = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4) > p")
             city = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(6) > p")
             city_en = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(6) > p")
-            institution_hospital = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2) > p"
-            )
-            institution_hospital_en = _get_text_from_selector(
-                table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p"
-            )
+            institution_hospital = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2) > p")
+            institution_hospital_en = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p")
             address = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4) > p")
             address_en = _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(4) > p")
 
@@ -602,31 +598,17 @@ def parse_from_html(html_content: str) -> dict:
 
     # 干预措施（JSON 格式，需要解析多个表格）
     try:
-        intervention_tables = tree.css(
-            "html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(7) > table > tbody > tr > td:nth-of-type(2) > table"
-        )
+        intervention_tables = tree.css("html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(7) > table > tbody > tr > td:nth-of-type(2) > table")
         interventions = []
         for table in intervention_tables:
             table_tree = HTMLParser(str(table.html))
             intervention = {
-                "group": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2) > p"
-                ).strip(),
-                "group_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2)"
-                ).strip(),
-                "sample_size": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4)"
-                ).strip(),
-                "intervention": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2) > p"
-                ).strip(),
-                "intervention_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p"
-                ).strip(),
-                "intervention_code": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4)"
-                ).strip(),
+                "group": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2) > p").strip(),
+                "group_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2)").strip(),
+                "sample_size": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4)").strip(),
+                "intervention": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2) > p").strip(),
+                "intervention_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p").strip(),
+                "intervention_code": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4)").strip(),
             }
             interventions.append(intervention)
         data["interventions"] = json.dumps(interventions, ensure_ascii=False)
@@ -635,23 +617,15 @@ def parse_from_html(html_content: str) -> dict:
 
     # 研究实施地点（JSON 格式，需要解析多个表格）
     try:
-        location_tables = tree.css(
-            "html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(8) > table > tbody > tr > td:nth-of-type(2) > table"
-        )
+        location_tables = tree.css("html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(8) > table > tbody > tr > td:nth-of-type(2) > table")
         recruitment_locations = []
         for table in location_tables:
             table_tree = HTMLParser(str(table.html))
             location = {
                 "country": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2)").strip(),
-                "country_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p"
-                ).strip(),
-                "province": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4)"
-                ).strip(),
-                "province_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4) > p"
-                ).strip(),
+                "country_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p").strip(),
+                "province": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4)").strip(),
+                "province_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4) > p").strip(),
                 "city": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(6)").strip(),
                 "city_en": _get_text_from_selector(
                     table_tree,
@@ -662,12 +636,8 @@ def parse_from_html(html_content: str) -> dict:
                     table_tree,
                     "tbody > tr:nth-of-type(4) > td:nth-of-type(4) > p:nth-of-type(1)",
                 ).strip(),
-                "institution_hospital": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2)"
-                ).strip(),
-                "institution_hospital_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p"
-                ).strip(),
+                "institution_hospital": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2)").strip(),
+                "institution_hospital_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p").strip(),
             }
             recruitment_locations.append(location)
         data["recruitment_locations"] = json.dumps(recruitment_locations, ensure_ascii=False)
@@ -676,37 +646,19 @@ def parse_from_html(html_content: str) -> dict:
 
     # 测量指标（JSON 格式，需要解析多个表格）
     try:
-        outcome_tables = tree.css(
-            "html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(9) > table > tbody > tr > td:nth-of-type(2) > div > table"
-        )
+        outcome_tables = tree.css("html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(9) > table > tbody > tr > td:nth-of-type(2) > div > table")
         outcomes = []
         for table in outcome_tables:
             table_tree = HTMLParser(str(table.html))
             outcome = {
-                "outcome": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2) > p"
-                ).strip(),
-                "outcome_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p"
-                ).strip(),
-                "type": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4) > p"
-                ).strip(),
-                "type_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4) > p"
-                ).strip(),
-                "measure_time_point": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2) > p"
-                ).strip(),
-                "measure_time_point_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p"
-                ).strip(),
-                "measure_method": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4) > p"
-                ).strip(),
-                "measure_method_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(4) > p"
-                ).strip(),
+                "outcome": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2) > p").strip(),
+                "outcome_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p").strip(),
+                "type": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4) > p").strip(),
+                "type_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4) > p").strip(),
+                "measure_time_point": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2) > p").strip(),
+                "measure_time_point_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p").strip(),
+                "measure_method": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4) > p").strip(),
+                "measure_method_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(4) > p").strip(),
             }
             outcomes.append(outcome)
         data["outcomes"] = json.dumps(outcomes, ensure_ascii=False)
@@ -715,29 +667,17 @@ def parse_from_html(html_content: str) -> dict:
 
     # 采集人体标本（JSON 格式，需要解析多个表格）
     try:
-        sample_tables = tree.css(
-            "html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(9) > table > tbody > tr > td:nth-of-type(2) > div > table"
-        )
+        sample_tables = tree.css("html > body > div:nth-of-type(1) > div > div:nth-of-type(3) > div:nth-of-type(9) > table > tbody > tr > td:nth-of-type(2) > div > table")
         samples = []
         for table in sample_tables:
             table_tree = HTMLParser(str(table.html))
             sample = {
-                "sample_name": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2) > p"
-                ).strip(),
-                "sample_name_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p"
-                ).strip(),
+                "sample_name": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(2) > p").strip(),
+                "sample_name_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(2) > p").strip(),
                 "tissue": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(1) > td:nth-of-type(4)").strip(),
-                "tissue_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4)"
-                ).strip(),
-                "fate_of_sample": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2)"
-                ).strip(),
-                "fate_of_sample_en": _get_text_from_selector(
-                    table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p"
-                ).strip(),
+                "tissue_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(2) > td:nth-of-type(4)").strip(),
+                "fate_of_sample": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(2)").strip(),
+                "fate_of_sample_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(2) > p").strip(),
                 "note": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(3) > td:nth-of-type(4)").strip(),
                 "note_en": _get_text_from_selector(table_tree, "tbody > tr:nth-of-type(4) > td:nth-of-type(4)").strip(),
             }

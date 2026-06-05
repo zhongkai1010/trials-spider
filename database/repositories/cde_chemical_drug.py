@@ -124,14 +124,7 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
         offset: int = 0,
         limit: int = 100,
     ) -> list[str]:
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_downloaded == 0)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_downloaded == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         result_list: list[str] = []
 
         for r in rows:

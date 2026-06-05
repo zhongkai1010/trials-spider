@@ -130,9 +130,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    grouped_rows = TrialsInstitutionNameRepository(session).fetch_grouped_clean_names(
-                        category="cn_pure", is_manual=0
-                    )
+                    grouped_rows = TrialsInstitutionNameRepository(session).fetch_grouped_clean_names(category="cn_pure", is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询分组数据失败",
@@ -142,9 +140,7 @@ class CnBaiduBaikeWorker(BaseWorker):
 
             if ignore_set:
                 original_count = len(grouped_rows)
-                grouped_rows = [
-                    row for row in grouped_rows if str(row.get("clean_name") or "").strip() not in ignore_set
-                ]
+                grouped_rows = [row for row in grouped_rows if str(row.get("clean_name") or "").strip() not in ignore_set]
                 self.logger.info(
                     "  根据忽略文件过滤分组: 原始={}, 过滤后={}",
                     original_count,
@@ -509,7 +505,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                                     thread_id,
                                     clean_name,
                                     url,
-                                    exc
+                                    exc,
                                 )
                             finally:
                                 if page is not None:
@@ -525,13 +521,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                     browser.close()
         except Exception as exc:
             error += 1
-            logger.exception(
-                "  线程{}: 启动或使用浏览器时发生异常: start={} end={}, error={}",
-                thread_id,
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("  线程{}: 启动或使用浏览器时发生异常: start={} end={}, error={}", thread_id, start_idx, end_idx, exc)
         finally:
             with _lock:
                 pbar.close()

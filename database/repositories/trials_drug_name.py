@@ -52,11 +52,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
         Returns:
             符合条件的记录总数
         """
-        return (
-            self.session.query(self.model)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .count()
-        )
+        return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).count()
 
     def fetch_non_manual_entities_range(
         self,
@@ -72,14 +68,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
         Returns:
             ``TrialDrugName`` 实体列表，按 id 升序
         """
-        return (
-            self.session.query(self.model)
-            .filter(self.model.is_manual == 0)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        return self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
 
     def fetch_candidate_entities_range(
         self,
@@ -100,14 +89,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
         Returns:
             ``TrialDrugName`` 实体列表，按 id 升序
         """
-        return (
-            self.session.query(self.model)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
 
     def fetch_all_non_manual_range(
         self,
@@ -123,14 +105,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
         Returns:
             字典列表，每条包含 id、name 和 clean_name 字段
         """
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_manual == 0)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": int(getattr(r, "id") or 0),

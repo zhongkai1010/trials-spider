@@ -231,10 +231,7 @@ class StandardWorker(BaseWorker):
                         }
                 except Exception:
                     error_cfdi += 1
-                    logger.exception(
-                        "  CFDI 合并失败: institution_name={}",
-                        row.get("institution_name")
-                    )
+                    logger.exception("  CFDI 合并失败: institution_name={}", row.get("institution_name"))
             # endregion
         except Exception as exc:
             error_cfdi += 1
@@ -419,11 +416,7 @@ class StandardWorker(BaseWorker):
                         skipped += 1
                 except Exception as exc:
                     error += 1
-                    logger.exception(
-                        "  写入失败 (clean_name={}): {}",
-                        item.get("clean_name"),
-                        exc
-                    )
+                    logger.exception("  写入失败 (clean_name={}): {}", item.get("clean_name"), exc)
             # endregion
 
         logger.info("  处理条数: {}", len(grouped_by_clean))

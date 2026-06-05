@@ -18,9 +18,7 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
 
     def list_by_source_name(self, name: str, limit: int = 20) -> list[TrialInstitutionSimilarity]:
 
-        stmt = (
-            select(self.model).where(self.model.source_name == name).order_by(self.model.similarity.desc()).limit(limit)
-        )
+        stmt = select(self.model).where(self.model.source_name == name).order_by(self.model.similarity.desc()).limit(limit)
 
         return list(self.session.execute(stmt).scalars().all())
 

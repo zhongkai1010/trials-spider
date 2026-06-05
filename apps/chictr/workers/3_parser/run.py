@@ -221,12 +221,7 @@ class ParserWorker(BaseWorker):
                         error += 1
                         pbar.set_postfix(异常=(str(exc))[:40])
                     except Exception as exc:
-                        logger.exception(
-                            "  线程 {} 文件 {} 异常: {}",
-                            thread_id,
-                            fn,
-                            exc
-                        )
+                        logger.exception("  线程 {} 文件 {} 异常: {}", thread_id, fn, exc)
                         error += 1
                         pbar.set_postfix(异常=(str(exc))[:40])
 

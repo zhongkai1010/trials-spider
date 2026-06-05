@@ -30,22 +30,11 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
 
     def count_candidates(self, *, category: str, is_manual: int = 0) -> int:
         """按 category 与 is_manual 统计候选记录数."""
-        return (
-            self.session.query(self.model)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .count()
-        )
+        return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).count()
 
     def fetch_all_names_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
 
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_manual == 0)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": int(getattr(r, "id") or 0),
@@ -85,14 +74,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         Returns:
             记录列表
         """
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
 
         return [
             {

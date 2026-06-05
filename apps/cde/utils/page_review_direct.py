@@ -69,9 +69,7 @@ def get_splxtype_app_options(content: Locator) -> list[dict[str, str]]:
     """读取 ``#splxtypeApp`` 下拉选项。"""
     splx_select = content.locator("select#splxtypeApp")
     splx_select.wait_for(state="attached", timeout=10000)
-    options = splx_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    options = splx_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
     return options
 
 
@@ -146,9 +144,7 @@ def scrape_review_direct_list_batches(
 
             for opt in splx_options:
                 logger.info("-" * 60)
-                records = set_splxtype_app_option_and_fetch_records(
-                    content, page, opt, timeout_ms=timeout_ms, logger=logger
-                )
+                records = set_splxtype_app_option_and_fetch_records(content, page, opt, timeout_ms=timeout_ms, logger=logger)
                 batches.append(({"publicity_type": opt["text"]}, records))
         finally:
             context.close()

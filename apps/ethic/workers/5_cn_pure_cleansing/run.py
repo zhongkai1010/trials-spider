@@ -68,9 +68,7 @@ class CnPureCleansingWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsEthicCommitteeApprovalRepository(session).count_candidates(
-                        category=_CATEGORY, is_manual=0
-                    )
+                    total_rows = TrialsEthicCommitteeApprovalRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询纯中文伦理委员会名称记录总数失败",
@@ -164,17 +162,12 @@ class CnPureCleansingWorker(BaseWorker):
                             "CN_PURE 处理失败: id={}, clean_name={}, error={}",
                             row.get("id"),
                             row.get("clean_name"),
-                            exc
+                            exc,
                         )
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "CN_PURE 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CN_PURE 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             with _lock:

@@ -106,10 +106,7 @@ def verify_click_drug_manufacturer(page: Page) -> None:
     wait_ms = 30_000
 
     # 点开 banner 分类下拉
-    trigger = page.locator(
-        "#home > main > div.banner > div.banner-search.hidden-xs-only > div "
-        "> div.el-select.search-select > div.el-input.el-input--suffix > span"
-    ).first
+    trigger = page.locator("#home > main > div.banner > div.banner-search.hidden-xs-only > div > div.el-select.search-select > div.el-input.el-input--suffix > span").first
     trigger.wait_for(state="visible", timeout=wait_ms)
     trigger.click(timeout=wait_ms)
     print("  已点击 banner 分类下拉")

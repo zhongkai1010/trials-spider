@@ -26,9 +26,7 @@ class CDEDefaultRepository(BaseRepository[CDEDefault]):
         return self.get_or_none(accept_id=accept_id)
 
     @staticmethod
-    def _record_to_data(
-        record: dict[str, Any], *, drug_type: str = "", acceptid_code: str = ""
-    ) -> Optional[dict[str, Any]]:
+    def _record_to_data(record: dict[str, Any], *, drug_type: str = "", acceptid_code: str = "") -> Optional[dict[str, Any]]:
         """将 API record 转为 model kwargs;受理号或 nidCODE 为空返回 None."""
         accept_id = str(record.get("acceptid") or "").strip()
         nid_code = str(record.get("nidCODE") or "").strip()

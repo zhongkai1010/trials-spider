@@ -110,9 +110,7 @@ def load_database_config(config: ConfigParser, logger=None):
 
     database_config = DatabaseConfig()
     database_config.database_path = config.get(DATABASE_SECTION, DATABASE_PATH, fallback="")
-    database_config.create_if_not_exists = config.getboolean(
-        DATABASE_SECTION, DATABASE_CREATE_IF_NOT_EXISTS, fallback=True
-    )
+    database_config.create_if_not_exists = config.getboolean(DATABASE_SECTION, DATABASE_CREATE_IF_NOT_EXISTS, fallback=True)
     database_config.use_wal_mode = config.getboolean(DATABASE_SECTION, DATABASE_USE_WAL_MODE, fallback=True)
     database_config.busy_timeout_ms = config.getint(DATABASE_SECTION, DATABASE_BUSY_TIMEOUT_MS, fallback=30000)
     database_config.db_max_retries = config.getint(DATABASE_SECTION, DATABASE_DB_MAX_RETRIES, fallback=5)

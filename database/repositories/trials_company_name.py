@@ -81,11 +81,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         Returns:
             符合条件的记录总数
         """
-        return (
-            self.session.query(self.model)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .count()
-        )
+        return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).count()
 
     def fetch_all_non_manual_range(
         self,
@@ -103,14 +99,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         Returns:
             字典列表，每条包含 id、name 和 clean_name 字段
         """
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_manual == 0)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": int(getattr(r, "id") or 0),
@@ -134,14 +123,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         Returns:
             ``TrialCompanyName`` 实体列表，按 id 升序
         """
-        return (
-            self.session.query(self.model)
-            .filter(self.model.is_manual == 0)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        return self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
 
     def fetch_candidates_range(
         self,
@@ -162,14 +144,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         Returns:
             字典列表，每条包含 id/name/clean_name/category/source/third_party_id/is_manual
         """
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": int(getattr(r, "id") or 0),
@@ -202,14 +177,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         Returns:
             ``TrialCompanyName`` 实体列表，按 id 升序
         """
-        return (
-            self.session.query(self.model)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
 
     def fetch_all_candidates(self) -> list[dict[str, Any]]:
         """查询所有已清洗的候选记录（is_manual=0 且 clean_name 非空）.

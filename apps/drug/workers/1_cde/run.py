@@ -384,7 +384,7 @@ class CdeDrugWorker(BaseWorker):
                 table_name,
                 start_idx,
                 end_idx,
-                exc
+                exc,
             )
             stats["error"] += 1
         return stats

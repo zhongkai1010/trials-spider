@@ -124,12 +124,7 @@ class ArchiveWorker(BaseWorker):
                                 copy_count += 1
                             except OSError as e:
                                 copy_error_count += 1
-                                self.logger.exception(
-                                    "  复制失败: {} -> {}, 错误: {}",
-                                    file_path.name,
-                                    dest_file.name,
-                                    e
-                                )
+                                self.logger.exception("  复制失败: {} -> {}, 错误: {}", file_path.name, dest_file.name, e)
                             finally:
                                 pbar.update(1)
                     finally:
@@ -176,11 +171,7 @@ class ArchiveWorker(BaseWorker):
                                         success_paths.append(file_path)
                                     except OSError as e:
                                         error_count += 1
-                                        self.logger.exception(
-                                            "  打包失败: {}, 错误: {}",
-                                            file_path.name,
-                                            e
-                                        )
+                                        self.logger.exception("  打包失败: {}, 错误: {}", file_path.name, e)
                                     finally:
                                         pbar.update(1)
                         finally:

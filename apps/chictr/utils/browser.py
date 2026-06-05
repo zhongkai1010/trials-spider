@@ -92,9 +92,7 @@ def get_table_rows_from_page(
 
             if title_anchor:
                 # 优先使用 a 标签的 title 属性, 否则退回文本内容
-                research_title = (
-                    title_anchor.get_attribute("title") or title_anchor.inner_text() or ""
-                ).strip() or None
+                research_title = (title_anchor.get_attribute("title") or title_anchor.inner_text() or "").strip() or None
             else:
                 research_title = (title_cell.inner_text() or "").strip() or None
 
@@ -207,9 +205,7 @@ def open_batch_tabs(
             pass
 
     with ThreadPoolExecutor(max_workers=len(pages_with_rows)) as executor:
-        futures = {
-            executor.submit(_wait_networkidle, page, page_timeout_ms): (_row, page) for _row, page in pages_with_rows
-        }
+        futures = {executor.submit(_wait_networkidle, page, page_timeout_ms): (_row, page) for _row, page in pages_with_rows}
         for future in as_completed(futures):
             try:
                 future.result()

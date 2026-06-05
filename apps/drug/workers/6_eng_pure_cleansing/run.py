@@ -131,12 +131,7 @@ class EngPureCleansingWorker(BaseWorker):
             setattr(row, "clean_name", new_clean_name)
             return "inserted"
         except Exception as exc:
-            logger.exception(
-                "ENG_PURE 处理失败: id={}, clean_name={}, error={}",
-                record_id,
-                old_clean_name,
-                exc
-            )
+            logger.exception("ENG_PURE 处理失败: id={}, clean_name={}, error={}", record_id, old_clean_name, exc)
             return "error"
 
     @staticmethod
@@ -171,12 +166,7 @@ class EngPureCleansingWorker(BaseWorker):
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "ENG_PURE 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("ENG_PURE 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             with _lock:

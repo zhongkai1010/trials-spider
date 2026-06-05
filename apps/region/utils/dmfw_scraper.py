@@ -275,7 +275,14 @@ def fetch_level_children(
                 for start in range(0, total, batch_size):
                     batch = parents[start : start + batch_size]
                     inserted_total += await _fetch_batch_and_write(
-                        session, get_list_url, batch, repo, pbar, logger, parent_level, download_dir,
+                        session,
+                        get_list_url,
+                        batch,
+                        repo,
+                        pbar,
+                        logger,
+                        parent_level,
+                        download_dir,
                     )
         finally:
             pbar.close()

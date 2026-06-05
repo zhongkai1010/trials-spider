@@ -439,7 +439,7 @@ class CdeCompanyWorker(BaseWorker):
                 table_name,
                 start_idx,
                 end_idx,
-                exc
+                exc,
             )
             stats["error"] += 1
         return stats
@@ -757,11 +757,7 @@ class CdeCompanyWorker(BaseWorker):
             chunk_size = 500
             for i in range(0, len(accept_ids_list), chunk_size):
                 chunk = accept_ids_list[i : i + chunk_size]
-                rows = (
-                    session.query(CDEAccept.accept_id, CDEAccept.acceptance_date)
-                    .filter(CDEAccept.accept_id.in_(chunk))
-                    .all()
-                )
+                rows = session.query(CDEAccept.accept_id, CDEAccept.acceptance_date).filter(CDEAccept.accept_id.in_(chunk)).all()
                 for aid, date_val in rows:
                     aid_str = (aid or "").strip()
                     date_str = (date_val or "").strip()

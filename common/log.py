@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import re
 import sys
 import threading
 from collections.abc import Generator
@@ -19,7 +18,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 from loguru import logger as _loguru
 
@@ -36,122 +34,8 @@ from common.constants import (
     LOG_SECTION,
 )
 
-_PRINTF_RE = re.compile(r'%[#0\-+ ]*[\d.]*[sdboxXeEfFgG%]')
-
-
-class Logger:
-    """loguru 封装，兼容 ``logging.Logger`` 风格的 ``%`` 格式化与 ``exc_info``。
-
-    消息含 ``%s`` / ``%d`` 等 printf 占位符时按 printf 规则格式化；
-    否则将额外参数交给 loguru 的 ``{}`` 占位。
-    """
-
-    __slots__ = ("_logger",)
-
-    def __init__(self, logger: Any) -> None:
-        """包装 loguru 绑定实例。
-
-        Args:
-            logger: ``loguru.Logger`` 或已 ``bind`` 的子实例。
-        """
-        self._logger = logger
-
-    def bind(self, **kwargs: Any) -> Logger:
-        """绑定 extra 字段并返回新的 ``Logger``。
-
-        Args:
-            **kwargs: 透传给 ``loguru.Logger.bind`` 的 extra 字段。
-
-        Returns:
-            绑定后的新 ``Logger`` 实例。
-        """
-        return Logger(self._logger.bind(**kwargs))
-
-    def _format_message(self, msg: str, args: tuple[Any, ...]) -> str:
-        """将 ``msg % args`` 格式化为最终字符串。"""
-        if not args:
-            return msg
-        try:
-            return msg % args
-        except (TypeError, ValueError):
-            return f"{msg} {args!r}"
-
-    def _resolve_logger(self, exc_info: object, stacklevel: int) -> Any:
-        """按 ``exc_info`` / ``stacklevel`` 选择实际写入的 loguru 实例。"""
-        log = self._logger
-        if stacklevel > 1:
-            log = log.opt(depth=stacklevel - 1)
-        if not exc_info:
-            return log
-        if exc_info is True:
-            return log.opt(exception=True)
-        if isinstance(exc_info, BaseException):
-            return log.opt(exception=exc_info)
-        return log.opt(exception=True)
-
-    def _emit(self, method_name: str, msg: str, *args: Any, **kwargs: Any) -> None:
-        """统一分发到 loguru 对应级别方法。"""
-        exc_info = kwargs.pop("exc_info", None)
-        kwargs.pop("stackinfo", None)
-        stacklevel = kwargs.pop("stacklevel", 1)
-        target = self._resolve_logger(exc_info, stacklevel + 1)
-        if args and _PRINTF_RE.search(msg):
-            msg = self._format_message(msg, args)
-            getattr(target, method_name)(msg, **kwargs)
-        elif args:
-            getattr(target, method_name)(msg, *args, **kwargs)
-        else:
-            getattr(target, method_name)(msg, **kwargs)
-
-    def trace(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 TRACE 级别日志。"""
-        self._emit("trace", msg, *args, **kwargs)
-
-    def debug(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 DEBUG 级别日志。"""
-        self._emit("debug", msg, *args, **kwargs)
-
-    def info(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 INFO 级别日志。"""
-        self._emit("info", msg, *args, **kwargs)
-
-    def success(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 SUCCESS 级别日志。"""
-        self._emit("success", msg, *args, **kwargs)
-
-    def warning(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 WARNING 级别日志。"""
-        self._emit("warning", msg, *args, **kwargs)
-
-    def error(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 ERROR 级别日志；```` 时附带异常栈。"""
-        self._emit("error", msg, *args, **kwargs)
-
-    def critical(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 CRITICAL 级别日志。"""
-        self._emit("critical", msg, *args, **kwargs)
-
-    def exception(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        """记录 ERROR 并自动附带当前异常栈（等同 ````）。"""
-        kwargs.setdefault("exc_info", True)
-        self.error(msg, *args, **kwargs)
-
-    def log(self, level: int | str, msg: str, *args: Any, **kwargs: Any) -> None:
-        """按指定级别记录日志。
-
-        Args:
-            level: 级别名（``"info"``）或 ``logging`` 模块整型常量。
-            msg: 消息模板。
-            *args: 格式化参数。
-            **kwargs: 透传 ``exc_info`` 等关键字参数。
-        """
-        if isinstance(level, int):
-            import logging
-
-            level_name = logging.getLevelName(level).lower()
-        else:
-            level_name = str(level).lower()
-        self._emit(level_name, msg, *args, **kwargs)
+# 类型别名：对外暴露，保持 Logger 兼容
+Logger = type(_loguru)
 
 
 @dataclass
@@ -199,9 +83,7 @@ class _Sinks:
             raise ValueError("log_dir 未配置")
         cls._ensure_console(cfg.level, cfg.console)
         cls._ensure_file(cfg)
-        return Logger(
-            _loguru.bind(display_name=cfg.display_name, log_target=cfg.log_target),
-        )
+        return _loguru.bind(display_name=cfg.display_name, log_target=cfg.log_target)
 
     @classmethod
     def _ensure_console(cls, level: str, enabled: bool) -> None:
@@ -212,7 +94,11 @@ class _Sinks:
             if cls._console_id is not None:
                 return
             cls._drop_loguru_default()
-            cls._console_id = _loguru.add(sys.stderr, format=cls._FORMAT, level=level)
+            _loguru.configure(extra={"display_name": "system", "log_target": "system"})
+            if sys.stderr is not None:
+                cls._console_id = _loguru.add(sys.stderr, format=cls._FORMAT, level=level)
+            else:
+                cls._console_id = -1  # pythonw 无控制台，占位避免重复尝试
 
     @classmethod
     def remove_console(cls) -> None:

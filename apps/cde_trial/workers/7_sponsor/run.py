@@ -157,12 +157,7 @@ class SponsorWorker(BaseWorker):
                         trials_since_commit = 0
                 except Exception as e:
                     error_count += 1
-                    logger.exception(
-                        "线程 {}: registration_number={} 处理失败: {}",
-                        process_id,
-                        reg,
-                        e
-                    )
+                    logger.exception("线程 {}: registration_number={} 处理失败: {}", process_id, reg, e)
                 pbar.set_postfix(注册号=reg[:20] if reg else "")
                 pbar.update(1)
 

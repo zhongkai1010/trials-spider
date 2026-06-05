@@ -153,11 +153,7 @@ class CnApiWorker(BaseWorker):
                             error += int(one.get("error", 0))
                         except Exception as exc:
                             api_error += 1
-                            self.logger.exception(
-                                "  API 调用失败 clean_name={}, error={}",
-                                clean_name,
-                                exc
-                            )
+                            self.logger.exception("  API 调用失败 clean_name={}, error={}", clean_name, exc)
                         finally:
                             pbar.update(1)
                     # endregion

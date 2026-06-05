@@ -60,10 +60,18 @@ def call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10) -
         logger.warning("API 请求超时: address={}, timeout={}", address, timeout)
         return None
     except requests.exceptions.RequestException as e:
-        logger.exception("API 请求失败: address={}, error={}", address, e, )
+        logger.exception(
+            "API 请求失败: address={}, error={}",
+            address,
+            e,
+        )
         return None
     except Exception as e:
-        logger.exception("解析 API 响应失败: address={}, error={}", address, e, )
+        logger.exception(
+            "解析 API 响应失败: address={}, error={}",
+            address,
+            e,
+        )
         return None
 
 

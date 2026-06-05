@@ -48,12 +48,8 @@ class CFDIInstitutionChangeRepository(BaseRepository[CFDIInstitutionChange]):
             "registration_time_new": "registration_time_new",
             "registration_status_old": "registration_status_old",
             "registration_status_new": "registration_status_new",
-            "registered_specialty_and_principal_investigator_old": (
-                "registered_specialty_and_principal_investigator_old"
-            ),
-            "registered_specialty_and_principal_investigator_new": (
-                "registered_specialty_and_principal_investigator_new"
-            ),
+            "registered_specialty_and_principal_investigator_old": ("registered_specialty_and_principal_investigator_old"),
+            "registered_specialty_and_principal_investigator_new": ("registered_specialty_and_principal_investigator_new"),
             "supervision_inspection_info_old": "supervision_inspection_info_old",
             "supervision_inspection_info_new": "supervision_inspection_info_new",
         }

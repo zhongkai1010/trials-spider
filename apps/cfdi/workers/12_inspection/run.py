@@ -167,11 +167,7 @@ class InspectionWorker(BaseWorker):
                         success_count += 1
                     except Exception as exc:
                         error_count += 1
-                        logger.exception(
-                            "  监督检查数据同步失败: registration_number={}, error={}",
-                            registration_number,
-                            exc
-                        )
+                        logger.exception("  监督检查数据同步失败: registration_number={}, error={}", registration_number, exc)
                     pbar.update(1)
         finally:
             pbar.close()

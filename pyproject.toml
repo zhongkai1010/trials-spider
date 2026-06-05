@@ -37,15 +37,12 @@ include = ["common*", "apps*", "database*", "playwright*"]
 exclude = ["tests*", "docs*", "scripts*"]
 
 [tool.ruff]
-line-length = 120
+line-length = 180
 target-version = "py39"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]  # pycodestyle errors, pyflakes, isort, pyupgrade
-ignore = [
-    "E501",  # 爬虫/配置中长 URL、SQL、日志模板较多，行宽不做硬性限制
-    "UP031",  # 存量 worker 仍用 logger.info("… %s", x)；common.log.Logger 兼容 % 与 {} 两种写法
-]
+ignore = []
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/**" = ["E402"]  # 脚本需先调整 sys.path 再导入项目模块

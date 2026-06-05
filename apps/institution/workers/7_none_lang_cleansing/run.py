@@ -70,9 +70,7 @@ class NoneLangCleansingWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(
-                        category=_CATEGORY, is_manual=0
-                    )
+                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询 NONE_LANG 名称记录总数失败",
@@ -208,17 +206,12 @@ class NoneLangCleansingWorker(BaseWorker):
                             "  NONE_LANG clean_name 处理失败: id={}, clean_name={}, error={}",
                             row.get("id"),
                             row.get("clean_name"),
-                            exc
+                            exc,
                         )
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "NONE_LANG 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("NONE_LANG 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             # 无论成功或异常均关闭进度条

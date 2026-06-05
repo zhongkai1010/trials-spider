@@ -184,12 +184,7 @@ class NormalizeNameWorker(BaseWorker):
             setattr(row, "category", new_category)
             return "inserted"
         except Exception as exc:
-            logger.exception(
-                "NORMALIZE 处理失败: id={}, name={}, error={}",
-                record_id,
-                getattr(row, "name", ""),
-                exc
-            )
+            logger.exception("NORMALIZE 处理失败: id={}, name={}, error={}", record_id, getattr(row, "name", ""), exc)
             return "error"
 
     @staticmethod
@@ -244,12 +239,7 @@ class NormalizeNameWorker(BaseWorker):
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "NORMALIZE 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("NORMALIZE 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             with _lock:

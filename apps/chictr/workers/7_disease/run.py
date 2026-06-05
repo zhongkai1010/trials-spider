@@ -136,13 +136,7 @@ class DiseaseWorker(BaseWorker):
             with get_session_local()() as session:
                 rows = CTRTrialDetailRepository(session).fetch_parsed_disease_range(limit, offset)
         except Exception as exc:
-            logger.exception(
-                "  线程 {} 查询 ctr_trial_detail 失败（offset={}, limit={}）: {}",
-                thread_id,
-                offset,
-                limit,
-                exc
-            )
+            logger.exception("  线程 {} 查询 ctr_trial_detail 失败（offset={}, limit={}）: {}", thread_id, offset, limit, exc)
             return {"inserted": 0, "skipped": 0, "error": limit}
 
         pbar = create_tqdm(
@@ -188,7 +182,7 @@ class DiseaseWorker(BaseWorker):
                                 "  线程 {} registration_number={} 写入异常（同线程后续失败仅计数）: {}",
                                 thread_id,
                                 registration_number,
-                                exc
+                                exc,
                             )
                             logged_write_error = True
                         elif error <= 3:

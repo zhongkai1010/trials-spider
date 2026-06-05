@@ -162,12 +162,7 @@ class ProblemWorker(BaseWorker):
                 err = 0
                 break  # 完整成功，退出重试循环
             except Exception as exc:
-                self.logger.exception(
-                    "  共性问题流程异常 (第 {}/{} 次): {}",
-                    attempt,
-                    max_attempts,
-                    exc
-                )
+                self.logger.exception("  共性问题流程异常 (第 {}/{} 次): {}", attempt, max_attempts, exc)
                 if attempt >= max_attempts:
                     err = 1
                 else:

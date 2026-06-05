@@ -33,14 +33,8 @@ def get_year_dropdown_options(content: Locator) -> list[dict[str, str]]:
     """
     year_select = content.locator("#year")
     year_select.wait_for(state="attached", timeout=10000)
-    options = year_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
-    return [
-        {"value": str(option.get("value") or ""), "text": str(option.get("text") or "")}
-        for option in options
-        if isinstance(option, dict)
-    ]
+    options = year_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
+    return [{"value": str(option.get("value") or ""), "text": str(option.get("text") or "")} for option in options if isinstance(option, dict)]
 
 
 def ensure_year_dropdown_option(
@@ -248,5 +242,8 @@ def get_accepted_total_count(
             logger.info("  获取受理品种总页数完成: {}", pages)
             return pages
     except Exception as e:
-        logger.exception("  获取受理品种总页数失败: {}", e, )
+        logger.exception(
+            "  获取受理品种总页数失败: {}",
+            e,
+        )
         return 0

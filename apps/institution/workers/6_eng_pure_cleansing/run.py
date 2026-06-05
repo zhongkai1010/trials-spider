@@ -73,9 +73,7 @@ class EngPureCleansingWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(
-                        category=_CATEGORY, is_manual=0
-                    )
+                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询 ENG_PURE 名称记录总数失败",
@@ -209,18 +207,13 @@ class EngPureCleansingWorker(BaseWorker):
                             "  ENG_PURE clean_name 处理失败: id={}, clean_name={}, error={}",
                             row.get("id"),
                             row.get("clean_name"),
-                            exc
+                            exc,
                         )
                     with _lock:
                         pbar.update(1)
             # endregion
         except Exception as exc:
-            logger.exception(
-                "ENG_PURE 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("ENG_PURE 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             # region 3. 关闭进度条

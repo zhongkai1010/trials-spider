@@ -126,14 +126,7 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
         Returns:
             每行为伦理委员会相关字段的 dict。
         """
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_parsed == 1)
-            .order_by(self.model.registration_number)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_parsed == 1).order_by(self.model.registration_number).offset(offset).limit(limit).all()
         return [
             {
                 "registration_number": r.registration_number,
@@ -203,14 +196,7 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
 
     def fetch_parsed_recruitment_range(self, limit: int, offset: int) -> list[tuple[str, str]]:
         """TBD."""
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_parsed == 1)
-            .order_by(self.model.registration_number)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_parsed == 1).order_by(self.model.registration_number).offset(offset).limit(limit).all()
         return [
             (
                 str(getattr(r, "registration_number") or ""),
@@ -221,14 +207,7 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
 
     def fetch_parsed_ethics_range(self, limit: int, offset: int) -> list[tuple[str, ...]]:
         """获取已解析详情中伦理委员会字段的分页数据。"""
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_parsed == 1)
-            .order_by(self.model.registration_number)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_parsed == 1).order_by(self.model.registration_number).offset(offset).limit(limit).all()
         return [
             (
                 str(getattr(r, "registration_number") or ""),
@@ -251,14 +230,7 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
 
     def fetch_parsed_disease_range(self, limit: int, offset: int) -> list[tuple[str, ...]]:
         """获取已解析详情中目标疾病字段的分页数据。"""
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_parsed == 1)
-            .order_by(self.model.registration_number)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_parsed == 1).order_by(self.model.registration_number).offset(offset).limit(limit).all()
         return [
             (
                 str(getattr(r, "registration_number") or ""),
@@ -272,14 +244,7 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
 
     def fetch_parsed_investigator_range(self, limit: int, offset: int) -> list[tuple[str, ...]]:
         """TBD."""
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_parsed == 1)
-            .order_by(self.model.registration_number)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_parsed == 1).order_by(self.model.registration_number).offset(offset).limit(limit).all()
         return [
             (
                 str(getattr(r, "registration_number") or ""),

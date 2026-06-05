@@ -135,9 +135,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         if not regs:
             return 0
 
-        result = self.session.execute(
-            update(self.model).where(self.model.registration_number.in_(regs)).values(is_deleted=1)
-        )
+        result = self.session.execute(update(self.model).where(self.model.registration_number.in_(regs)).values(is_deleted=1))
         self._finalize(commit=True)
         return int(getattr(result, "rowcount", 0) or 0)
 
@@ -235,9 +233,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             for r in rows
         ]
 
-    def get_undownloaded_data_medical_device(
-        self, limit: Optional[int] = None, offset: int = 0
-    ) -> list[tuple[str, str]]:
+    def get_undownloaded_data_medical_device(self, limit: Optional[int] = None, offset: int = 0) -> list[tuple[str, str]]:
         """查询未下载的医疗器械数据."""
         q = (
             self.session.query(self.model)
@@ -267,9 +263,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
 
     def update_download_status(self, reg: str, is_download: int = 1) -> None:
 
-        self.session.execute(
-            update(self.model).where(self.model.registration_number == reg).values(is_download=is_download)
-        )
+        self.session.execute(update(self.model).where(self.model.registration_number == reg).values(is_download=is_download))
 
         self._finalize(commit=True)
 
@@ -361,25 +355,17 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
 
     def update_institution_is_update(self, reg: str, is_update: int = 1) -> None:
 
-        self.session.execute(
-            update(self.model).where(self.model.registration_number == reg).values(is_update=is_update)
-        )
+        self.session.execute(update(self.model).where(self.model.registration_number == reg).values(is_update=is_update))
         self._finalize(commit=True)
 
     def update_institution_is_parsed(self, reg: str, is_parsed: int = 1) -> None:
 
-        self.session.execute(
-            update(self.model).where(self.model.registration_number == reg).values(is_parsed=is_parsed)
-        )
+        self.session.execute(update(self.model).where(self.model.registration_number == reg).values(is_parsed=is_parsed))
         self._finalize(commit=True)
 
     def reset_all_institutions_is_update(self) -> int:
         """重置所有未删除机构的 is_update、is_parsed 为 0."""
-        result = self.session.execute(
-            update(self.model)
-            .where((self.model.is_deleted.is_(None)) | (self.model.is_deleted != 1))
-            .values(is_update=0, is_parsed=0)
-        )
+        result = self.session.execute(update(self.model).where((self.model.is_deleted.is_(None)) | (self.model.is_deleted != 1)).values(is_update=0, is_parsed=0))
         self._finalize(commit=True)
         return int(getattr(result, "rowcount", 0) or 0)
 

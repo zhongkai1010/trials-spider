@@ -158,9 +158,7 @@ class ScraperWorker(BaseWorker):
             self.logger.info("  需要处理的页数: {}", handle_total_items)
 
         with self.step(5, "任务分配"):
-            task_ranges: list[tuple[int, int]] = self.split_task_ranges(
-                handle_total_items, cfg.thread_count, start_index=1
-            )
+            task_ranges: list[tuple[int, int]] = self.split_task_ranges(handle_total_items, cfg.thread_count, start_index=1)
             self.logger.info("  并发数: {}", cfg.thread_count)
             self.logger.info("  处理总个数: {}", handle_total_items)
             self.logger.info("  任务数: {}", len(task_ranges))
@@ -208,12 +206,7 @@ class ScraperWorker(BaseWorker):
                         else:
                             task_error_count = end_page - start_page + 1
                             total_error += task_error_count
-                            self.logger.exception(
-                                "  任务 [{}-{}] 执行失败: {}",
-                                start_page,
-                                end_page,
-                                res
-                            )
+                            self.logger.exception("  任务 [{}-{}] 执行失败: {}", start_page, end_page, res)
 
         with self.step(7, "结果汇总和统计", end_division=False):
             self.logger.info("  总处理页数: {}", total_processed)
@@ -287,9 +280,7 @@ class ScraperWorker(BaseWorker):
                     except RuntimeError as e:
                         result["processed"] += 1
                         result["error"] += 1
-                        logger.error(
-                            "  任务 {} 范围 [{}-{}]: 第 {} 页失败，{}", range_id, start_page, end_page, page_num, str(e)
-                        )
+                        logger.error("  任务 {} 范围 [{}-{}]: 第 {} 页失败，{}", range_id, start_page, end_page, page_num, str(e))
                         pbar.set_postfix(页=page_num, 文件=str(e) or "失败")
                     except Exception as e:
                         result["processed"] += 1
@@ -300,7 +291,7 @@ class ScraperWorker(BaseWorker):
                             start_page,
                             end_page,
                             page_num,
-                            e
+                            e,
                         )
                         pbar.set_postfix(页=page_num, 文件="异常")
                     pbar.update(1)

@@ -293,11 +293,7 @@ class ChangeDownloadWorker(BaseWorker):
                                         total_error += 1
                                         pbar.set_postfix(异常=(str(exc))[:20])
                                     except Exception as exc:
-                                        logger.exception(
-                                            "  登记号={} 异常: {}",
-                                            reg_num,
-                                            exc
-                                        )
+                                        logger.exception("  登记号={} 异常: {}", reg_num, exc)
                                         total_error += 1
                                         pbar.set_postfix(异常=(str(exc))[:20])
                                     finally:

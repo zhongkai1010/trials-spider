@@ -33,42 +33,12 @@ def _get_domestic_and_foreign(value: str) -> tuple[str, str]:
         # 分割字符串
         parts = value.split("；")
         if len(parts) >= 2:
-            domestic_value = (
-                parts[0]
-                .replace("登记人暂未填写该信息", "")
-                .replace("国内", "")
-                .replace(":", "")
-                .replace("：", "")
-                .replace("；", "")
-                .strip()
-            )
-            foreign_value = (
-                parts[1]
-                .replace("登记人暂未填写该信息", "")
-                .replace("国际", "")
-                .replace(":", "")
-                .replace("：", "")
-                .replace("；", "")
-                .strip()
-            )
+            domestic_value = parts[0].replace("登记人暂未填写该信息", "").replace("国内", "").replace(":", "").replace("：", "").replace("；", "").strip()
+            foreign_value = parts[1].replace("登记人暂未填写该信息", "").replace("国际", "").replace(":", "").replace("：", "").replace("；", "").strip()
     elif has_domestic:
-        domestic_value = (
-            value.replace("登记人暂未填写该信息", "")
-            .replace("国内", "")
-            .replace(":", "")
-            .replace("：", "")
-            .replace("；", "")
-            .strip()
-        )
+        domestic_value = value.replace("登记人暂未填写该信息", "").replace("国内", "").replace(":", "").replace("：", "").replace("；", "").strip()
     elif has_foreign:
-        foreign_value = (
-            value.replace("登记人暂未填写该信息", "")
-            .replace("国际", "")
-            .replace(":", "")
-            .replace("：", "")
-            .replace("；", "")
-            .strip()
-        )
+        foreign_value = value.replace("登记人暂未填写该信息", "").replace("国际", "").replace(":", "").replace("：", "").replace("；", "").strip()
 
     return domestic_value, foreign_value
 
@@ -1476,9 +1446,7 @@ def create_project(tree: HTMLParser) -> dict:
     project["principal_investigator_info"] = orjson.dumps(get_principal_investigator_information(tree)).decode("utf-8")
 
     # 2. 各参加机构信息
-    project["participating_institutions_info"] = orjson.dumps(
-        get_information_on_participating_institutions(tree)
-    ).decode("utf-8")
+    project["participating_institutions_info"] = orjson.dumps(get_information_on_participating_institutions(tree)).decode("utf-8")
 
     # （五）伦理委员会信息
     project["ethics_committee_info"] = orjson.dumps(get_ethics_committee_information(tree)).decode("utf-8")
@@ -1500,31 +1468,19 @@ def create_project(tree: HTMLParser) -> dict:
     project["target_enrollment_foreign"] = _get_try_integer(participants_number["target_enrollment_foreign"])
     project["current_enrollment_domestic"] = _get_try_integer(participants_number["current_enrollment_domestic"])
     project["current_enrollment_foreign"] = _get_try_integer(participants_number["current_enrollment_foreign"])
-    project["total_actual_enrollment_domestic"] = _get_try_integer(
-        participants_number["total_actual_enrollment_domestic"]
-    )
-    project["total_actual_enrollment_foreign"] = _get_try_integer(
-        participants_number["total_actual_enrollment_foreign"]
-    )
+    project["total_actual_enrollment_domestic"] = _get_try_integer(participants_number["total_actual_enrollment_domestic"])
+    project["total_actual_enrollment_foreign"] = _get_try_integer(participants_number["total_actual_enrollment_foreign"])
 
     # 3. 受试者招募及试验完成日期
     trial_completion_date = get_subject_recruitment_and_trial_completion_date(tree)
     first_consent_date_domestic_dt = _get_try_datetime(trial_completion_date["first_consent_date_domestic"])
-    project["first_consent_date_domestic"] = (
-        first_consent_date_domestic_dt.isoformat() if first_consent_date_domestic_dt else ""
-    )
+    project["first_consent_date_domestic"] = first_consent_date_domestic_dt.isoformat() if first_consent_date_domestic_dt else ""
     first_consent_date_foreign_dt = _get_try_datetime(trial_completion_date["first_consent_date_foreign"])
-    project["first_consent_date_foreign"] = (
-        first_consent_date_foreign_dt.isoformat() if first_consent_date_foreign_dt else ""
-    )
+    project["first_consent_date_foreign"] = first_consent_date_foreign_dt.isoformat() if first_consent_date_foreign_dt else ""
     first_enrollment_date_domestic_dt = _get_try_datetime(trial_completion_date["first_enrollment_date_domestic"])
-    project["first_enrollment_date_domestic"] = (
-        first_enrollment_date_domestic_dt.isoformat() if first_enrollment_date_domestic_dt else ""
-    )
+    project["first_enrollment_date_domestic"] = first_enrollment_date_domestic_dt.isoformat() if first_enrollment_date_domestic_dt else ""
     first_enrollment_date_foreign_dt = _get_try_datetime(trial_completion_date["first_enrollment_date_foreign"])
-    project["first_enrollment_date_foreign"] = (
-        first_enrollment_date_foreign_dt.isoformat() if first_enrollment_date_foreign_dt else ""
-    )
+    project["first_enrollment_date_foreign"] = first_enrollment_date_foreign_dt.isoformat() if first_enrollment_date_foreign_dt else ""
     completion_date_domestic_dt = _get_try_datetime(trial_completion_date["completion_date_domestic"])
     project["completion_date_domestic"] = completion_date_domestic_dt.isoformat() if completion_date_domestic_dt else ""
     completion_date_foreign_dt = _get_try_datetime(trial_completion_date["completion_date_foreign"])

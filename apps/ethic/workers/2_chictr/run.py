@@ -219,19 +219,14 @@ class ChictrEthicWorker(BaseWorker):
                             "CTR 伦理表写入失败: registration_number={}, name={}, error={}",
                             registration_number,
                             name,
-                            exc
+                            exc,
                         )
                     pbar.update(1)
             # endregion
         # endregion
         # region 3. 提交并统计
         except Exception as exc:
-            logger.exception(
-                "ChiCTR 伦理委员会子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("ChiCTR 伦理委员会子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             # region 4. 关闭进度条
@@ -297,16 +292,11 @@ class ChictrEthicWorker(BaseWorker):
                             "CTR 详情表写入失败: registration_number={}, name={}, error={}",
                             registration_number,
                             name,
-                            exc
+                            exc,
                         )
                     pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "CTR 详情表子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CTR 详情表子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             pbar.refresh()

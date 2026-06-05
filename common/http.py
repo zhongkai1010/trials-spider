@@ -123,19 +123,9 @@ def _request(
 
         except Exception as e:
             last_exception = e
-            logger.exception(
-                "未知错误: url={}, attempt={}/{}, error={}",
-                url,
-                attempt + 1,
-                retry_count + 1,
-                e
-            )
+            logger.exception("未知错误: url={}, attempt={}/{}, error={}", url, attempt + 1, retry_count + 1, e)
 
-    error_msg = "请求失败，已重试 %d 次: url=%s, error=%s" % (
-        retry_count + 1,
-        url,
-        last_exception,
-    )
+    error_msg = f"请求失败，已重试 {retry_count + 1} 次: url={url}, error={last_exception}"
     logger.error(error_msg)
     if last_exception:
         raise last_exception

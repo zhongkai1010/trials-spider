@@ -124,9 +124,7 @@ _TRIALS_SPIDER_TABLE_RENAMES: dict[str, str] = {
     "trials_standard_investigators": "trials_standard_investigator",
 }
 
-_TRIALS_SPIDER_DROP_TABLES: tuple[str, ...] = (
-    "trials_standard_institutions_copy1",
-)
+_TRIALS_SPIDER_DROP_TABLES: tuple[str, ...] = ("trials_standard_institutions_copy1",)
 
 
 def migrate_trials_spider_legacy_schema(engine: Engine) -> None:
@@ -198,38 +196,22 @@ def migrate_missing_columns(engine: Engine, tables: Sequence[Table]) -> None:
                 added_total += 1
 
                 if column.name == "sync_guid":
-                    rows = conn.execute(
-                        text(f'SELECT rowid FROM "{table.name}" WHERE "sync_guid" IS NULL')
-                    )
+                    rows = conn.execute(text(f'SELECT rowid FROM "{table.name}" WHERE "sync_guid" IS NULL'))
                     for (rowid,) in rows:
                         conn.execute(
-                            text(
-                                f'UPDATE "{table.name}" SET "sync_guid" = :guid WHERE rowid = :rowid'
-                            ),
+                            text(f'UPDATE "{table.name}" SET "sync_guid" = :guid WHERE rowid = :rowid'),
                             {"guid": str(uuid.uuid4()), "rowid": rowid},
                         )
 
                 if column.name in ("created_at", "updated_at"):
-                    conn.execute(
-                        text(
-                            f'UPDATE "{table.name}" SET "{column.name}" = CURRENT_TIMESTAMP '
-                            f'WHERE "{column.name}" IS NULL'
-                        )
-                    )
+                    conn.execute(text(f'UPDATE "{table.name}" SET "{column.name}" = CURRENT_TIMESTAMP WHERE "{column.name}" IS NULL'))
 
                 if column.name == "is_deleted":
-                    conn.execute(
-                        text(f'UPDATE "{table.name}" SET "is_deleted" = 0 WHERE "is_deleted" IS NULL')
-                    )
+                    conn.execute(text(f'UPDATE "{table.name}" SET "is_deleted" = 0 WHERE "is_deleted" IS NULL'))
 
                 if column.unique:
                     idx = f"uq_{table.name}_{column.name}"
-                    conn.execute(
-                        text(
-                            f'CREATE UNIQUE INDEX IF NOT EXISTS "{idx}" '
-                            f'ON "{table.name}" ("{column.name}")'
-                        )
-                    )
+                    conn.execute(text(f'CREATE UNIQUE INDEX IF NOT EXISTS "{idx}" ON "{table.name}" ("{column.name}")'))
                     logger.info("  创建唯一索引: {}", idx)
 
     if added_total:
@@ -242,10 +224,7 @@ def migrate_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
     added_total = 0
 
     with engine.begin() as conn:
-        existing = {
-            row[0]
-            for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='index'"))
-        }
+        existing = {row[0] for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='index'"))}
         for table in tables:
             if not inspector.has_table(table.name):
                 continue
@@ -269,10 +248,7 @@ def migrate_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
                 idx_name = f"uq_{table.name}_{column.name}"
                 if idx_name in existing:
                     continue
-                ddl = (
-                    f'CREATE UNIQUE INDEX IF NOT EXISTS "{idx_name}" '
-                    f'ON "{table.name}" ("{column.name}")'
-                )
+                ddl = f'CREATE UNIQUE INDEX IF NOT EXISTS "{idx_name}" ON "{table.name}" ("{column.name}")'
                 logger.info("  补齐唯一索引: {}", ddl)
                 conn.execute(text(ddl))
                 existing.add(idx_name)

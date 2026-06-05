@@ -355,11 +355,7 @@ class BaseRepository(Generic[M]):
         Returns:
             以唯一键值元组为键的已存在实例字典；无可定位行时返回空字典。
         """
-        keys = {
-            tuple(data[k] for k in unique_keys)
-            for data in rows
-            if all(k in data and data[k] is not None for k in unique_keys)
-        }
+        keys = {tuple(data[k] for k in unique_keys) for data in rows if all(k in data and data[k] is not None for k in unique_keys)}
         if not keys:
             return {}
 

@@ -83,9 +83,7 @@ class ParserWorker(BaseWorker):
 
         with self.step(2, "判断 last_updated_count 是否为 0"):
             status_file_path = Path(cfg.download_dir) / cfg.status_file
-            last_updated_count = read_status_value(
-                status_file_path, LAST_UPDATED_COUNT_KEY, self.logger, "最后更新的记录个数"
-            )
+            last_updated_count = read_status_value(status_file_path, LAST_UPDATED_COUNT_KEY, self.logger, "最后更新的记录个数")
             if last_updated_count is None:
                 self.logger.info("  last_updated_count 缺失，跳过本 worker")
                 return self.make_result(0, 0, 0, 0)
@@ -119,9 +117,7 @@ class ParserWorker(BaseWorker):
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
-    def _run_thread_parse(
-        self, cfg: ParserConfig, file_list_str: list[str], task_ranges: list[tuple[int, int]]
-    ) -> list[dict[str, int]]:
+    def _run_thread_parse(self, cfg: ParserConfig, file_list_str: list[str], task_ranges: list[tuple[int, int]]) -> list[dict[str, int]]:
         """在线程池中提交并收集各线程的 HTML 解析结果。
 
         Args:
@@ -177,9 +173,7 @@ class ParserWorker(BaseWorker):
                 while current <= end_index and current < len(file_list_paths):
                     file_batch_end = min(current + config.file_batch_size - 1, end_index, len(file_list_paths) - 1)
                     file_batch_paths = [file_list_paths[i] for i in range(current, file_batch_end + 1)]
-                    read_result = asyncio.run(
-                        read_files_batch_async(file_batch_paths, FILE_ENCODING, logger, process_id)
-                    )
+                    read_result = asyncio.run(read_files_batch_async(file_batch_paths, FILE_ENCODING, logger, process_id))
                     for file in file_batch_paths:
                         if file not in read_result:
                             error_count += 1
@@ -207,7 +201,10 @@ class ParserWorker(BaseWorker):
                         except Exception as e:
                             error_count += 1
                             logger.exception(
-                                "线程 {}: 文件 {} 解析或入库失败，错误: {}", process_id, file, e, 
+                                "线程 {}: 文件 {} 解析或入库失败，错误: {}",
+                                process_id,
+                                file,
+                                e,
                             )
                             pbar.set_postfix(文件="异常")
                         finally:

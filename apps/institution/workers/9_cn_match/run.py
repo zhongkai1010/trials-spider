@@ -122,9 +122,7 @@ class CnMatchWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(
-                        category="cn_pure", is_manual=0
-                    )
+                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(category="cn_pure", is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询候选记录总数失败",
@@ -277,21 +275,11 @@ class CnMatchWorker(BaseWorker):
                                 stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.exception(
-                            "CN_MATCH 处理失败: id={}, name={}, error={}",
-                            row.get("id"),
-                            row.get("name"),
-                            exc
-                        )
+                        logger.exception("CN_MATCH 处理失败: id={}, name={}, error={}", row.get("id"), row.get("name"), exc)
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "CN_MATCH 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CN_MATCH 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             with _lock:

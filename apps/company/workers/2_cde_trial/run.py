@@ -169,9 +169,7 @@ class CdeTrialCompanyWorker(BaseWorker):
         Returns:
             ``(CDETrialSponsor, first_public_info_date, drug_name, professional_title)`` 元组列表
         """
-        start_id = (
-            read_session.query(CDETrialSponsor.id).order_by(CDETrialSponsor.id).offset(start_idx).limit(1).scalar()
-        )
+        start_id = read_session.query(CDETrialSponsor.id).order_by(CDETrialSponsor.id).offset(start_idx).limit(1).scalar()
         if start_id is None:
             return []
         return (
@@ -345,13 +343,7 @@ class CdeTrialCompanyWorker(BaseWorker):
                 stats["skipped"],
             )
         except Exception as exc:
-            logger.exception(
-                "CDE_TRIAL_COMPANY 线程{} 处理失败: start={} end={}, error={}",
-                thread_id,
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CDE_TRIAL_COMPANY 线程{} 处理失败: start={} end={}, error={}", thread_id, start_idx, end_idx, exc)
             stats["error"] += 1
         return stats
 

@@ -222,11 +222,7 @@ class StandardWorker(BaseWorker):
                         standard_institution_rows,
                         institution_name,
                     )
-                    canonical_institution_name = (
-                        str(sync_payload.get("institution_clean_name") or "").strip()
-                        if sync_payload
-                        else institution_name
-                    )
+                    canonical_institution_name = str(sync_payload.get("institution_clean_name") or "").strip() if sync_payload else institution_name
                     country = sync_payload.get("country") if sync_payload else None
                     province = sync_payload.get("province") if sync_payload else None
                     city = sync_payload.get("city") if sync_payload else None
@@ -258,17 +254,12 @@ class StandardWorker(BaseWorker):
                             "  写入失败: principal_investigator={}, institution_name={}, err={}",
                             principal_investigator,
                             institution_name,
-                            exc
+                            exc,
                         )
                     pbar.update(1)
             # endregion
         except Exception as exc:
-            logger.exception(
-                "标准研究者子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("标准研究者子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             # region 4. 关闭进度条

@@ -9,12 +9,12 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name import classify_name
 
 
 @dataclass
@@ -210,20 +210,11 @@ class ClassifyWorker(BaseWorker):
                         stats["error"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.exception(
-                            "  分类处理失败 id={}: {}",
-                            row.get("id"),
-                            exc
-                        )
+                        logger.exception("  分类处理失败 id={}: {}", row.get("id"), exc)
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "  分类子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("  分类子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             with _lock:

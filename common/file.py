@@ -209,7 +209,10 @@ def read_status_value(
         logger.warning("  状态文件中缺少 {} 字段({})", desc, key)
         return None
     except (json.JSONDecodeError, ValueError, OSError) as e:
-        logger.exception("  读取状态文件失败: {}", e, )
+        logger.exception(
+            "  读取状态文件失败: {}",
+            e,
+        )
         return None
 
 
@@ -253,7 +256,10 @@ def write_status_value(
         logger.info("  写入状态文件成功，{}: {}", desc, value)
         return True
     except (OSError, ValueError) as e:
-        logger.exception("  写入状态文件失败: {}", e, )
+        logger.exception(
+            "  写入状态文件失败: {}",
+            e,
+        )
         return False
 
 
@@ -331,7 +337,10 @@ def write_status_list(
         logger.info("  写入状态文件成功，{}: {} 项", desc, len(data[key]))
         return True
     except (OSError, ValueError) as e:
-        logger.exception("  写入状态文件失败: {}", e, )
+        logger.exception(
+            "  写入状态文件失败: {}",
+            e,
+        )
         return False
 
 
@@ -413,7 +422,10 @@ def write_status_pairs(
         logger.info("  写入状态文件成功，{}: {} 对", desc, len(data[key]))
         return True
     except (OSError, ValueError) as e:
-        logger.exception("  写入状态文件失败: {}", e, )
+        logger.exception(
+            "  写入状态文件失败: {}",
+            e,
+        )
         return False
 
 
@@ -483,7 +495,10 @@ def append_status_pair_to_list_key(
             json.dump(data, f, ensure_ascii=False, indent=2)
         return True
     except (OSError, ValueError, TypeError) as e:
-        logger.exception("  追加状态对失败: {}", e, )
+        logger.exception(
+            "  追加状态对失败: {}",
+            e,
+        )
         return False
 
 

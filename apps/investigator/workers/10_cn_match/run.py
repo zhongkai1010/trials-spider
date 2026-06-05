@@ -261,20 +261,11 @@ class CnMatchWorker(BaseWorker):
                         stats["error"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.exception(
-                            "  中文匹配处理失败 id={}: {}",
-                            row.get("id"),
-                            exc
-                        )
+                        logger.exception("  中文匹配处理失败 id={}: {}", row.get("id"), exc)
                     with _lock:
                         pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "  中文匹配子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("  中文匹配子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             with _lock:

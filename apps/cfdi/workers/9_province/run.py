@@ -229,11 +229,7 @@ class ProvinceWorker(BaseWorker):
                         success_count += 1
                     except Exception as exc:
                         error_count += 1
-                        logger.exception(
-                            "  地址补全失败: registration_number={}, error={}",
-                            row.get("registration_number"),
-                            exc
-                        )
+                        logger.exception("  地址补全失败: registration_number={}, error={}", row.get("registration_number"), exc)
                     pbar.update(1)
         finally:
             pbar.close()

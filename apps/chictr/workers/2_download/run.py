@@ -248,11 +248,7 @@ class DownloadWorker(BaseWorker):
                                     error += 1
                                     last_error = (str(exc))[:50]
                                 except Exception as exc:
-                                    logger.exception(
-                                        "  登记号={} 保存异常: {}",
-                                        reg_num,
-                                        exc
-                                    )
+                                    logger.exception("  登记号={} 保存异常: {}", reg_num, exc)
                                     error += 1
                                     last_error = (str(exc))[:50]
                             except PlaywrightTimeoutError as exc:
@@ -260,11 +256,7 @@ class DownloadWorker(BaseWorker):
                                 error += 1
                                 last_error = "加载超时"
                             except Exception as exc:
-                                logger.exception(
-                                    "  trial_id={} 异常: {}",
-                                    trial_id,
-                                    exc
-                                )
+                                logger.exception("  trial_id={} 异常: {}", trial_id, exc)
                                 error += 1
                                 last_error = (str(exc))[:50]
                             finally:

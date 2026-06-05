@@ -89,9 +89,7 @@ class CDETrialChangeLog(BaseModel):
     """临床试验变更日志表"""
 
     __tablename__ = "cde_trial_change_log"
-    __table_args__ = (
-        Index("idx_cde_trial_change_log_unique", "registration_number", "source_date", "compare_date", unique=True),
-    )
+    __table_args__ = (Index("idx_cde_trial_change_log_unique", "registration_number", "source_date", "compare_date", unique=True),)
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number = Column(String, nullable=False, comment="登记号")

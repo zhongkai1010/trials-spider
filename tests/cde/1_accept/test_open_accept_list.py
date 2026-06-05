@@ -31,9 +31,7 @@ def get_year_dropdown_options(content: Locator) -> list[dict]:
     """在 content 下获取 id=year 下拉选项，返回 [{value, text}, ...]。"""
     year_select = content.locator("#year")
     year_select.wait_for(state="attached", timeout=10000)
-    return year_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    return year_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
 
 
 def set_year_dropdown(content: Locator, value: str) -> None:

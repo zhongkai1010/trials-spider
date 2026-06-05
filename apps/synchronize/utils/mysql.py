@@ -33,10 +33,7 @@ def table_exists(conn: Any, table_name: str) -> bool:
     Returns:
         表存在返回 True
     """
-    sql = (
-        "SELECT 1 FROM information_schema.TABLES "
-        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s LIMIT 1"
-    )
+    sql = "SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s LIMIT 1"
     with conn.cursor() as cur:
         cur.execute(sql, (table_name,))
         return cur.fetchone() is not None

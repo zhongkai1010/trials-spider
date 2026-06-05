@@ -28,10 +28,7 @@ class UpdateConfig(DatabaseConfig):
     base_url: str = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do"
     retry_count: int = 3
     timeout: float = 30.0
-    user_agent: str = (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    )
+    user_agent: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     referer: str = "https://beian.cfdi.org.cn/"
     request_delay: float = 1.0
     name: str = "数据更新"

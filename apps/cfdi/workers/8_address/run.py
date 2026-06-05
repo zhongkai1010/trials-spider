@@ -266,11 +266,7 @@ class AddressWorker(BaseWorker):
                         success_count += 1
                     except Exception as exc:
                         error_count += 1
-                        logger.exception(
-                            "  地址解析失败: registration_number={}, error={}",
-                            row["registration_number"],
-                            exc
-                        )
+                        logger.exception("  地址解析失败: registration_number={}, error={}", row["registration_number"], exc)
                     thread_pbar.update(1)
         finally:
             thread_pbar.close()

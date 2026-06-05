@@ -87,9 +87,7 @@ def get_public_type_options(content: Locator) -> list[dict[str, str]]:
     """
     public_type_select = content.locator("select#splxtype")
     public_type_select.wait_for(state="attached", timeout=10000)
-    options = public_type_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    options = public_type_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
     return options
 
 
@@ -166,9 +164,7 @@ def get_review_task_type_options(content: Locator, public_type_option: dict[str,
     container, select_id = get_review_task_type_container(content, public_type_option)
     task_type_select = container.locator(f"select#{select_id}")
     task_type_select.wait_for(state="attached", timeout=10000)
-    options = task_type_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    options = task_type_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
     return options
 
 
@@ -209,9 +205,7 @@ def get_drugtype_new_report_options(content: Locator) -> list[dict[str, str]]:
     drug_wrap.wait_for(state="visible", timeout=10000)
     drug_select = drug_wrap.locator(f"select#{DRUGTYPE_SELECT_ID}")
     drug_select.wait_for(state="attached", timeout=10000)
-    options = drug_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    options = drug_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
     return options
 
 
@@ -247,9 +241,7 @@ def get_andatag_new_report_options(content: Locator) -> list[dict[str, str]]:
     andatag_wrap.wait_for(state="visible", timeout=10000)
     andatag_select = andatag_wrap.locator(f"select#{ANDATAG_SELECT_ID}")
     andatag_select.wait_for(state="attached", timeout=10000)
-    options = andatag_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    options = andatag_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
     return options
 
 

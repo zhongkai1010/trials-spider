@@ -132,12 +132,7 @@ class CDETrialRepository(BaseRepository[CDETrial]):
 
     def list_registration_numbers_delete_status_zero(self) -> list[str]:
         """按登记号排序返回 delete_status=0 的全部登记号."""
-        rows = (
-            self.session.query(self.model.registration_number)
-            .filter(self.model.delete_status == 0)
-            .order_by(self.model.registration_number)
-            .all()
-        )
+        rows = self.session.query(self.model.registration_number).filter(self.model.delete_status == 0).order_by(self.model.registration_number).all()
         return [(r[0] or "").strip() for r in rows if (r[0] or "").strip()]
 
     def fetch_for_compare(
@@ -184,14 +179,7 @@ class CDETrialRepository(BaseRepository[CDETrial]):
                 "principal_investigator_info",
                 "participating_institutions_info",
             ]
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_parsed == 1)
-            .order_by(self.model.registration_number)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_parsed == 1).order_by(self.model.registration_number).offset(offset).limit(limit).all()
 
         return [{k: getattr(r, k, None) for k in columns} for r in rows]
 
@@ -204,9 +192,7 @@ class CDETrialRepository(BaseRepository[CDETrial]):
         rn = (reg or "").strip()
         if not rn:
             return
-        self.session.execute(
-            update(self.model).where(self.model.registration_number == rn).values(delete_status=status)
-        )
+        self.session.execute(update(self.model).where(self.model.registration_number == rn).values(delete_status=status))
         self._finalize(commit=True)
 
     def upsert_detail(self, data: dict[str, Any]) -> CDETrial:

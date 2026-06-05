@@ -42,14 +42,7 @@ class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCom
         Returns:
             字典列表，每条包含 id 和 clean_name 字段
         """
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_manual == 0)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": int(getattr(r, "id") or 0),

@@ -1,4 +1,5 @@
 """为所有 spider SQLite 库补齐 is_deleted 列。"""
+
 from __future__ import annotations
 
 import logging

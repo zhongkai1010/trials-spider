@@ -67,14 +67,7 @@ class CTRTrialChangeRepository(BaseRepository[CTRTrialChange]):
 
     def get_undownloaded(self, limit: int, offset: int = 0) -> list[dict[str, Any]]:
         """TBD."""
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_download == 0)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_download == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": r.id,

@@ -108,11 +108,9 @@ class CompareWorker(BaseWorker):
             done_set = done_pairs or set()
             pending: list[tuple[str, str]] = [(n, o) for n, o in all_pairs if (n, o) not in done_set]
             skipped = len(all_pairs) - len(pending)
-            self.logger.info(
-                "  相邻日期对总数: {}（已过滤已记录 {} 对，待处理 {} 对）", len(all_pairs), skipped, len(pending)
-            )
+            self.logger.info("  相邻日期对总数: {}（已过滤已记录 {} 对，待处理 {} 对）", len(all_pairs), skipped, len(pending))
 
-        with self.step(4, "循环处理待比对日期对（共 %d 对）" % len(pending)):
+        with self.step(4, f"循环处理待比对日期对（共 {len(pending)} 对）"):
             pair_failures = 0
             change_logs_written = 0
             compare_file_errors = 0
@@ -147,9 +145,7 @@ class CompareWorker(BaseWorker):
                 self.logger.info("  主目录 HTML 数量: {}", main_file_count)
                 compare_by_reg = build_reg_no_html_path_index(compare_dir)
                 self.logger.info("  对比目录已索引注册号 {} 个", len(compare_by_reg))
-                self.logger.info(
-                    "  按注册号对齐并解析比对（每批主文件数: {}，线程数: {}）", cfg.batch_size, cfg.thread_count
-                )
+                self.logger.info("  按注册号对齐并解析比对（每批主文件数: {}，线程数: {}）", cfg.batch_size, cfg.thread_count)
                 res = CompareWorker._process_pair(
                     cfg,
                     main_dir,

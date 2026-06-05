@@ -269,13 +269,7 @@ class CdeTrialDrugWorker(BaseWorker):
                 stats["skipped"],
             )
         except Exception as exc:
-            logger.exception(
-                "CDE_TRIAL_DRUG 线程{} 处理失败: start={} end={}, error={}",
-                thread_id,
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CDE_TRIAL_DRUG 线程{} 处理失败: start={} end={}, error={}", thread_id, start_idx, end_idx, exc)
             stats["error"] += 1
         return stats
 

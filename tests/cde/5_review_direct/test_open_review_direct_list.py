@@ -120,9 +120,7 @@ def get_splxtype_app_options(content: Locator) -> list[dict[str, str]]:
     """
     splx_select = content.locator("select#splxtypeApp")
     splx_select.wait_for(state="attached", timeout=10000)
-    options = splx_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    options = splx_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
     return options
 
 

@@ -69,9 +69,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    raw_rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
-                        category=_CATEGORY_CN_ENG_MIXED
-                    )
+                    raw_rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_ENG_MIXED)
                 total = len(raw_rows or [])
             except Exception as exc:
                 raise DatabaseError(
@@ -222,11 +220,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.exception(
-                            "  同步 clean_name 失败 id={}: {}",
-                            row.get("id"),
-                            exc
-                        )
+                        logger.exception("  同步 clean_name 失败 id={}: {}", row.get("id"), exc)
                 # endregion
         except Exception as exc:
             logger.exception("  批量同步 clean_name 失败: {}", exc)

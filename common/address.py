@@ -84,9 +84,7 @@ def build_region_json_structure(rows: list[dict[str, Any]], total: int, logger: 
                     "full_path": full_path or f"{country_name}/{province_name}".strip("/"),
                     "children": [],
                 }
-            provinces_map[node_key]["aliases"] = sorted(
-                list({*provinces_map[node_key].get("aliases", []), province_name, *aliases})
-            )
+            provinces_map[node_key]["aliases"] = sorted(list({*provinces_map[node_key].get("aliases", []), province_name, *aliases}))
             for name in [province_name, *aliases]:
                 if name:
                     province_names[name] = node_key

@@ -449,11 +449,7 @@ class BaseWorker(ABC):
 
         workers = thread_count or len(task_ranges)
         results: list[ThreadResult] = []
-        with (
-            self.tqdm_console_guard()
-            if use_section_handlers
-            else _tqdm_console_guard(load_log_config(self.config, self.section))
-        ):
+        with self.tqdm_console_guard() if use_section_handlers else _tqdm_console_guard(load_log_config(self.config, self.section)):
             with ThreadPoolExecutor(max_workers=workers) as executor:
                 futures: list[Future] = []
                 for i, task_range in enumerate(task_ranges, 1):

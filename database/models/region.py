@@ -34,9 +34,7 @@ class RegionDmfwMca(BaseModel):
     """行政区划表（代码范围民政部数据）"""
 
     __tablename__ = "region_dmfw_mca"
-    __table_args__ = (
-        Index("idx_region_dmfw_mca_province_city_district", "province", "city", "district"),
-    )
+    __table_args__ = (Index("idx_region_dmfw_mca_province_city_district", "province", "city", "district"),)
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     code = Column(String, unique=True, comment="行政区划代码")

@@ -148,9 +148,7 @@ class DmfwMcaWorker(BaseWorker):
         # region 步骤3: 获取并写入二级数据
         with self.step(3, "获取二级数据"):
             try:
-                inserted_total += self._run_level_task(
-                    cfg, get_list_url, download_dir, level=1, progress_desc="level=1 children"
-                )
+                inserted_total += self._run_level_task(cfg, get_list_url, download_dir, level=1, progress_desc="level=1 children")
             except DatabaseError as exc:
                 return self.on_step_error(exc)
         # endregion
@@ -158,9 +156,7 @@ class DmfwMcaWorker(BaseWorker):
         # region 步骤4: 获取并写入三级数据
         with self.step(4, "获取三级数据"):
             try:
-                inserted_total += self._run_level_task(
-                    cfg, get_list_url, download_dir, level=2, progress_desc="level=2 children"
-                )
+                inserted_total += self._run_level_task(cfg, get_list_url, download_dir, level=2, progress_desc="level=2 children")
             except DatabaseError as exc:
                 return self.on_step_error(exc)
         # endregion
@@ -168,9 +164,7 @@ class DmfwMcaWorker(BaseWorker):
         # region 步骤5: 获取并写入四级数据
         with self.step(5, "获取四级数据"):
             try:
-                inserted_total += self._run_level_task(
-                    cfg, get_list_url, download_dir, level=3, progress_desc="level=3 children"
-                )
+                inserted_total += self._run_level_task(cfg, get_list_url, download_dir, level=3, progress_desc="level=3 children")
             except DatabaseError as exc:
                 return self.on_step_error(exc)
         # endregion

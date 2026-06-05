@@ -127,11 +127,7 @@ class GroupMergeWorker(BaseWorker):
                                 skipped += 1
                         except Exception as exc:
                             error += 1
-                            self.logger.exception(
-                                "写入标准伦理委员会失败: clean_name={}, error={}",
-                                clean_name,
-                                exc
-                            )
+                            self.logger.exception("写入标准伦理委员会失败: clean_name={}, error={}", clean_name, exc)
                         pbar.update(1)
             finally:
                 pbar.close()

@@ -202,9 +202,7 @@ class SynCFDIWorker(BaseWorker):
 
         summary_step = len(self._TABLES) + 3
         with self.step(summary_step, "汇总结果", end_division=False):
-            self.logger.info(
-                "  总待处理: {}, 插入: {}, 跳过: {}, 失败: {}", total_all, inserted_all, skipped_all, error_all
-            )
+            self.logger.info("  总待处理: {}, 插入: {}, 跳过: {}, 失败: {}", total_all, inserted_all, skipped_all, error_all)
 
         return self.make_result(total_all, inserted_all, skipped_all, error_all)
 

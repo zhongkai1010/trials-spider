@@ -137,9 +137,7 @@ def scrape_postmarket_detail_fields(
         except Exception as exc:  # noqa: BLE001
             logger.debug("  解析附件链接跳过: {}", exc)
     out["attachment"] = json.dumps(links, ensure_ascii=False)
-    logger.debug(
-        "  详情解析 drgnamecn={} 公示日期={} 附件数={}", out["drgnamecn"], out["public_notice_date"], len(links)
-    )
+    logger.debug("  详情解析 drgnamecn={} 公示日期={} 附件数={}", out["drgnamecn"], out["public_notice_date"], len(links))
     return out
 
 
@@ -270,5 +268,8 @@ def get_market_pagination_meta(
                 context.close()
                 browser.close()
     except Exception as exc:
-        logger.exception("  获取上市后变更分页信息失败: {}", exc, )
+        logger.exception(
+            "  获取上市后变更分页信息失败: {}",
+            exc,
+        )
         return 0, 0

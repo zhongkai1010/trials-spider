@@ -178,9 +178,7 @@ def _is_province_consistent(
     return single_name in province_names
 
 
-def parse_address_with_region_json(
-    address: str, data: RegionJson
-) -> tuple[str | None, str | None, str | None]:
+def parse_address_with_region_json(address: str, data: RegionJson) -> tuple[str | None, str | None, str | None]:
     """使用 address.json 的索引解析地址文本，返回 (省名, 市名, 区名)。"""
     # 0) 输入校验：空地址直接返回空三元组
     if not address or not address.strip():
@@ -238,9 +236,7 @@ def parse_address_with_region_json(
 
         # 2.4) 若仍多候选，再用 province 候选做二次收敛
         if province_codes:
-            district_codes = [
-                c for c in district_codes if idx.parent_code.get(idx.parent_code.get(c, ""), "") in province_codes
-            ]
+            district_codes = [c for c in district_codes if idx.parent_code.get(idx.parent_code.get(c, ""), "") in province_codes]
 
         # 2.5) 仍冲突则稳定选一条
         picked_district = _pick_one(district_codes)

@@ -131,6 +131,6 @@ def download_and_save_page(
             thread_id,
             registration_number,
             company_id,
-            e
+            e,
         )
         return False

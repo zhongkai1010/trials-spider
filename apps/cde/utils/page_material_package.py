@@ -180,5 +180,8 @@ def get_material_package_pagination_meta(
                 context.close()
                 browser.close()
     except Exception as exc:
-        logger.exception("  获取药包材分页信息失败: {}", exc, )
+        logger.exception(
+            "  获取药包材分页信息失败: {}",
+            exc,
+        )
         return 0, 0

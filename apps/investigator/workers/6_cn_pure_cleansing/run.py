@@ -143,17 +143,13 @@ class CnPureCleansingWorker(BaseWorker):
         # region 步骤4: 按分隔符多轮拆分 clean_name 并 upsert 新记录
         with self.step(
             4,
-            "按配置依次拆分 clean_name 并重建记录（"
-            + "、".join(s.log_label for s in CN_PURE_CLEAN_NAME_SPLIT_SPECS)
-            + "）",
+            "按配置依次拆分 clean_name 并重建记录（" + "、".join(s.log_label for s in CN_PURE_CLEAN_NAME_SPLIT_SPECS) + "）",
         ):
             split_pass_total = len(CN_PURE_CLEAN_NAME_SPLIT_SPECS)
             for pass_idx, spec in enumerate(CN_PURE_CLEAN_NAME_SPLIT_SPECS, start=1):
                 self.logger.info("  子轮次 {}/{}: {}", pass_idx, split_pass_total, spec.log_label)
                 with session_scope(database_path) as session:
-                    rows_split = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
-                        category=_CATEGORY_CN_PURE
-                    )
+                    rows_split = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
                 ranges_split = self.split_task_ranges(len(rows_split or []), cfg.thread_count)
                 results_split = self._run_thread_on_rows(
                     cfg,
@@ -349,11 +345,7 @@ class CnPureCleansingWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.exception(
-                            "  规范化 clean_name 失败 id={}: {}",
-                            item.get("id"),
-                            exc
-                        )
+                        logger.exception("  规范化 clean_name 失败 id={}: {}", item.get("id"), exc)
                     with _lock:
                         pbar.update(1)
             # endregion
@@ -452,11 +444,7 @@ class CnPureCleansingWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.exception(
-                            "  清除 clean_name 杂符号失败 id={}: {}",
-                            item.get("id"),
-                            exc
-                        )
+                        logger.exception("  清除 clean_name 杂符号失败 id={}: {}", item.get("id"), exc)
                     with _lock:
                         pbar.update(1)
             # endregion
@@ -609,12 +597,7 @@ class CnPureCleansingWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.exception(
-                            "  {}拆分处理失败 id={}: {}",
-                            log_label,
-                            row.get("id"),
-                            exc
-                        )
+                        logger.exception("  {}拆分处理失败 id={}: {}", log_label, row.get("id"), exc)
                     with _lock:
                         pbar.update(1)
             # endregion

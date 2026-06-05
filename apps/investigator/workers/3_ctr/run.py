@@ -8,13 +8,13 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name import classify_name
 
 
 @dataclass
@@ -257,17 +257,12 @@ class CtrWorker(BaseWorker):
                             row.get("registration_number"),
                             row.get("institution_name"),
                             row.get("investigator_name"),
-                            exc
+                            exc,
                         )
                     pbar.update(1)
             # endregion
         except Exception as exc:
-            logger.exception(
-                "CTR 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CTR 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             # region 4. 关闭进度条

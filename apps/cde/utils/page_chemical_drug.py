@@ -124,7 +124,10 @@ def get_drug_list_total_pages(
             return pages_i
     except Exception as e:
         if logger:
-            logger.exception("  获取药品目录总页数失败: {}", e, )
+            logger.exception(
+                "  获取药品目录总页数失败: {}",
+                e,
+            )
         return 0
 
 

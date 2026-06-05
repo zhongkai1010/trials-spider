@@ -52,11 +52,7 @@ def resolve_modules_for_db_path(db_path: str) -> tuple[str, ...]:
     if modules is not None:
         return modules
 
-    raise ValueError(
-        f"无法根据数据库文件 '{basename}' 推断 ORM 模型模块；"
-        f"已知库文件: {', '.join(KNOWN_DB_BASENAMES)}。"
-        f"请使用 create_tables(modules=('region',)) 等方式显式指定。"
-    )
+    raise ValueError(f"无法根据数据库文件 '{basename}' 推断 ORM 模型模块；已知库文件: {', '.join(KNOWN_DB_BASENAMES)}。请使用 create_tables(modules=('region',)) 等方式显式指定。")
 
 
 def _iter_model_classes(module_name: str) -> Iterable[type[DeclarativeBase]]:
@@ -66,12 +62,7 @@ def _iter_model_classes(module_name: str) -> Iterable[type[DeclarativeBase]]:
         if attr_name.startswith("_"):
             continue
         obj = getattr(mod, attr_name)
-        if (
-            isinstance(obj, type)
-            and issubclass(obj, BaseModel)
-            and obj is not BaseModel
-            and hasattr(obj, "__tablename__")
-        ):
+        if isinstance(obj, type) and issubclass(obj, BaseModel) and obj is not BaseModel and hasattr(obj, "__tablename__"):
             yield obj
 
 

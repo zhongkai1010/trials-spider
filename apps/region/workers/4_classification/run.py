@@ -75,9 +75,7 @@ class ClassificationWorker(BaseWorker):
             try:
                 init_db(classification_config)
             except Exception as exc:
-                return self.on_step_error(
-                    DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc)
-                )
+                return self.on_step_error(DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc))
             self.logger.info("  归类线程数: {}", classification_config.thread_count)
         # endregion
 

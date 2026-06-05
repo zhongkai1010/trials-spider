@@ -68,9 +68,7 @@ class EngPureCleansingWorker(BaseWorker):
         with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_ENG_PURE}）"):
             try:
                 with session_scope(database_path) as session:
-                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(
-                        category=_CATEGORY_ENG_PURE
-                    )
+                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(category=_CATEGORY_ENG_PURE)
             except Exception as exc:
                 raise DatabaseError(
                     "查询 ENG_PURE 研究者记录总数失败",

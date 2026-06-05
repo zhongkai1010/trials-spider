@@ -33,9 +33,7 @@ async def _close_browser(context: BrowserContext | None, browser: Browser | None
         pass
 
 
-async def _open_browser(
-    playwright: Any, config: UpdateConfig, url: str, logger: Logger, range_id: str
-) -> tuple[Browser, BrowserContext, Page] | None:
+async def _open_browser(playwright: Any, config: UpdateConfig, url: str, logger: Logger, range_id: str) -> tuple[Browser, BrowserContext, Page] | None:
     browser: Browser | None = None
     try:
         browser = await create_browser(playwright, config)
@@ -156,9 +154,7 @@ class UpdateWorker(BaseWorker):
             self.logger.info("  当前总记录数: {}，本次上限: {}", total_items, max_items)
 
         with self.step(3, "获取最后更新记录个数"):
-            last_updated_count = read_status_value(
-                status_file_path, LAST_UPDATED_COUNT_KEY, self.logger, "最后更新的记录个数"
-            )
+            last_updated_count = read_status_value(status_file_path, LAST_UPDATED_COUNT_KEY, self.logger, "最后更新的记录个数")
             if last_updated_count is None:
                 self.logger.info("  last_updated_count 缺失，将重新全量下载")
                 last_updated_count = 0
@@ -179,9 +175,7 @@ class UpdateWorker(BaseWorker):
             self.logger.info("  记录范围: {} -> {}", start_page, end_page)
 
         with self.step(6, "任务分配"):
-            task_ranges: list[tuple[int, int]] = self.split_task_ranges(
-                need_download, cfg.thread_count, start_index=start_page
-            )
+            task_ranges: list[tuple[int, int]] = self.split_task_ranges(need_download, cfg.thread_count, start_index=start_page)
             self.logger.info("  并发数: {}，任务数: {}", cfg.thread_count, len(task_ranges))
             for i, (s, e) in enumerate(task_ranges, 1):
                 self.logger.info("    任务 {}: start_page={}, end_page={}", i, s, e)
@@ -335,14 +329,7 @@ class UpdateWorker(BaseWorker):
                     result["processed"] += 1
                     result["error"] += 1
                     error_count += 1
-                    logger.exception(
-                        "任务 {} 范围 [{}-{}]: 处理第 {} 页异常，错误 = {}",
-                        range_id,
-                        start_page,
-                        end_page,
-                        page_num,
-                        e
-                    )
+                    logger.exception("任务 {} 范围 [{}-{}]: 处理第 {} 页异常，错误 = {}", range_id, start_page, end_page, page_num, e)
                     pbar.set_postfix(页=page_num, 文件="异常")
                 pbar.update(1)
                 if max_errors != -1 and error_count >= max_errors:

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
-from common.log import setup_app_logger, setup_worker_logger
+from common.log import setup_app_logger
 from workers import (
     SynCDETrialWorker,
     SynCDEWorker,

@@ -101,11 +101,7 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
 
             if city:
                 setattr(existing, "city", city)
-            new_pi = (
-                1
-                if (int(getattr(existing, "is_principal_investigator") or 0) == 1 or is_principal_investigator == 1)
-                else 0
-            )
+            new_pi = 1 if (int(getattr(existing, "is_principal_investigator") or 0) == 1 or is_principal_investigator == 1) else 0
             setattr(existing, "is_principal_investigator", new_pi)
             if commit:
                 self._finalize(commit=True)
@@ -146,14 +142,7 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
 
     def fetch_processable_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
         """分页读取可处理的 CDE 研究者记录."""
-        rows = (
-            self.session.query(self.model)
-            .filter(*self._processable_filter())
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(*self._processable_filter()).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": r.id,

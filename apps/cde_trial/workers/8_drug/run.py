@@ -187,12 +187,7 @@ class DrugWorker(BaseWorker):
                     error_trials += 1
                     session.rollback()
                     trials_since_commit = 0
-                    logger.exception(
-                        "线程 {}: registration_number={} 处理失败: {}",
-                        process_id,
-                        reg,
-                        e
-                    )
+                    logger.exception("线程 {}: registration_number={} 处理失败: {}", process_id, reg, e)
                 pbar.set_postfix(注册号=reg[:20] if reg else "")
                 pbar.update(1)
 

@@ -50,11 +50,7 @@ def load_mysql_column_names(conn: PyMySQLConnection, table_name: str) -> list[st
     Returns:
         列名列表，顺序与 ``ORDINAL_POSITION`` 一致。
     """
-    sql = (
-        "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
-        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s "
-        "ORDER BY ORDINAL_POSITION"
-    )
+    sql = "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s ORDER BY ORDINAL_POSITION"
     with conn.cursor() as cur:
         cur.execute(sql, (table_name,))
         rows = cur.fetchall()

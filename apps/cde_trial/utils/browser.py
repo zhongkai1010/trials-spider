@@ -307,17 +307,17 @@ async def get_trial_total_items(
                                 selector,
                             )
                     except Exception as e:
-                        logger.exception(
-                            "get_trial_total_items: 获取总记录数失败，错误 = {}",
-                            e
-                        )
+                        logger.exception("get_trial_total_items: 获取总记录数失败，错误 = {}", e)
                         if attempt >= max_refresh_retries:
                             break
             finally:
                 await browser.close()
 
     except Exception as e:
-        logger.exception("get_trial_total_items: 获取总记录数过程失败，错误 = {}", e, )
+        logger.exception(
+            "get_trial_total_items: 获取总记录数过程失败，错误 = {}",
+            e,
+        )
 
     return total_pages
 

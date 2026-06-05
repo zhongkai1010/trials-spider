@@ -1,5 +1,3 @@
-
-
 def split_tasks(total_count: int, thread_count: int, start_index: int = 0) -> list[tuple[int, int]]:
     """
     按总数量和并发数智能分配任务区间。

@@ -87,9 +87,7 @@ class RegionXzqhMcaRepository(BaseRepository[RegionXzqhMca]):
         )
         return [{"prefecture": r[0]} for r in rows if r[0]]
 
-    def get_distinct_counties_by_province_prefecture(
-        self, province_raw: str, prefecture_raw: str
-    ) -> list[dict[str, Any]]:
+    def get_distinct_counties_by_province_prefecture(self, province_raw: str, prefecture_raw: str) -> list[dict[str, Any]]:
         from sqlalchemy import distinct
 
         rows = (

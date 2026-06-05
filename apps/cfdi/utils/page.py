@@ -261,6 +261,4 @@ def parse_from_html(html_content: str, registration_number: str) -> dict[str, st
     elif registration_number.startswith("械临机构备"):
         return parse_medical_device_from_html(html_content)
     else:
-        raise ValueError(
-            f"无法识别备案号类型: {registration_number}。支持的备案号前缀: '药临床机构备字' 或 '械临机构备'"
-        )
+        raise ValueError(f"无法识别备案号类型: {registration_number}。支持的备案号前缀: '药临床机构备字' 或 '械临机构备'")

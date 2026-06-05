@@ -64,9 +64,7 @@ class CnSimilarityWorker(BaseWorker):
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         min_similarity_to_insert = self.config.getfloat(sec, "min_similarity_to_insert", fallback=0.0)
         similarity_use_province_bucket = self.config.getboolean(sec, "similarity_use_province_bucket", fallback=True)
-        similarity_fallback_all_when_bucket_empty = self.config.getboolean(
-            sec, "similarity_fallback_all_when_bucket_empty", fallback=True
-        )
+        similarity_fallback_all_when_bucket_empty = self.config.getboolean(sec, "similarity_fallback_all_when_bucket_empty", fallback=True)
         cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")
         cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
@@ -151,9 +149,7 @@ class CnSimilarityWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(
-                        category="cn_pure", is_manual=0
-                    )
+                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(category="cn_pure", is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询候选记录总数失败",
@@ -373,9 +369,7 @@ class CnSimilarityWorker(BaseWorker):
                             best_target = ""
 
                         if best_target:
-                            target_id, target_province, target_city, target_district = standard_region_by_name.get(
-                                best_target, (None, "", "", "")
-                            )
+                            target_id, target_province, target_city, target_district = standard_region_by_name.get(best_target, (None, "", "", ""))
                             insert_batch.append(
                                 (
                                     clean_name,
@@ -401,12 +395,7 @@ class CnSimilarityWorker(BaseWorker):
                             stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
-                        logger.exception(
-                            "CN_SIMILARITY 处理失败: id={}, name={}, error={}",
-                            row.get("id"),
-                            row.get("name"),
-                            exc
-                        )
+                        logger.exception("CN_SIMILARITY 处理失败: id={}, name={}, error={}", row.get("id"), row.get("name"), exc)
                     with _lock:
                         pbar.update(1)
 
@@ -414,12 +403,7 @@ class CnSimilarityWorker(BaseWorker):
                 if insert_batch:
                     stats["inserted"] += similarity_repo.insert_similarity_rows(insert_batch)
         except Exception as exc:
-            logger.exception(
-                "CN_SIMILARITY 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CN_SIMILARITY 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             with _lock:

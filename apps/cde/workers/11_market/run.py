@@ -331,9 +331,7 @@ class MarketWorker(BaseWorker):
                         # 从响应中提取 record 列表
                         records = _records_from_post_market_response(data)
                         # 逐条打开详情页抓取字段，与列表数据合并后再写入数据库
-                        enriched_records = MarketWorker._enrich_records_with_details(
-                            context, records, thread_id, timeout_ms, logger
-                        )
+                        enriched_records = MarketWorker._enrich_records_with_details(context, records, thread_id, timeout_ms, logger)
                         inc, skp = MarketWorker._upsert_list_batch(cfg, enriched_records, logger)
                         inserted += inc
                         skipped += skp
@@ -349,7 +347,7 @@ class MarketWorker(BaseWorker):
                             this_page,
                             exc,
                             restart_count + 1,
-                            max_restarts
+                            max_restarts,
                         )
                         close_browser(browser, context)
                         browser, context, page = None, None, None

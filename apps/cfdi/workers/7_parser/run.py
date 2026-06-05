@@ -285,11 +285,7 @@ class ParserWorker(BaseWorker):
                             logger.error("  处理失败: registration_number={}", reg_no)
                     except Exception as exc:
                         error_count += 1
-                        logger.exception(
-                            "  处理异常: registration_number={}, error={}",
-                            reg_no,
-                            exc
-                        )
+                        logger.exception("  处理异常: registration_number={}, error={}", reg_no, exc)
                     thread_pbar.update(1)
         finally:
             thread_pbar.close()

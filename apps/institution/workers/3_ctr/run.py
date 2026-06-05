@@ -247,17 +247,12 @@ class CtrWorker(BaseWorker):
                             "CTR 写入失败: registration_number={}, name={}, error={}",
                             registration_number,
                             institution_name,
-                            exc
+                            exc,
                         )
                     pbar.update(1)
             # endregion
         except Exception as exc:
-            logger.exception(
-                "CTR 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CTR 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             # region 4. 关闭进度条

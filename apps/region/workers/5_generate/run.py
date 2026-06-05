@@ -44,9 +44,7 @@ class GenerateWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="生成地址 JSON")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         log_filename = self.config.get(sec, "log_filename", fallback="region_generate_address.log")
-        output_path = self.config.get(
-            sec, "output_path", fallback=str(data_dir() / "region_standard_flat" / "address.json")
-        )
+        output_path = self.config.get(sec, "output_path", fallback=str(data_dir() / "region_standard_flat" / "address.json"))
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  日志文件名: {}", log_filename)
@@ -75,9 +73,7 @@ class GenerateWorker(BaseWorker):
             try:
                 init_db(generate_config)
             except Exception as exc:
-                return self.on_step_error(
-                    DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc)
-                )
+                return self.on_step_error(DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc))
 
             output_path = self._resolve_output_path(self.require_str(generate_config.output_path, "output_path"))
             self.logger.info("  address.json 输出路径: {}", output_path)
@@ -101,9 +97,7 @@ class GenerateWorker(BaseWorker):
             try:
                 region_data = build_region_json_structure(rows, total, self.logger)
             except Exception as exc:
-                return self.on_step_error(
-                    ScrapeError("构建 address.json 数据结构失败", context={"section": self.section}, cause=exc)
-                )
+                return self.on_step_error(ScrapeError("构建 address.json 数据结构失败", context={"section": self.section}, cause=exc))
         # endregion
 
         # region 步骤4: 写入 address.json

@@ -100,9 +100,7 @@ def get_public_type_add_options(content: Locator) -> list[dict[str, str]]:
     root.wait_for(state="visible", timeout=10000)
     splx_select = root.locator("select#splxtypeAdd")
     splx_select.wait_for(state="attached", timeout=10000)
-    options = splx_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    options = splx_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
     return options
 
 
@@ -125,9 +123,7 @@ def get_drugtype_add_info_options(content: Locator) -> list[dict[str, str]]:
     drug_wrap.wait_for(state="visible", timeout=10000)
     drug_select = drug_wrap.locator(f"select#{DRUGTYPE_ADD_INFO_SELECT_ID}")
     drug_select.wait_for(state="attached", timeout=10000)
-    options = drug_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    options = drug_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
     return options
 
 
@@ -175,9 +171,7 @@ def get_department_add_info_options(content: Locator, public_type_option: dict[s
     dept_wrap.wait_for(state="visible", timeout=10000)
     dept_select = dept_wrap.locator("select[name='department']")
     dept_select.wait_for(state="attached", timeout=10000)
-    options = dept_select.locator("option").evaluate_all(
-        "nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))"
-    )
+    options = dept_select.locator("option").evaluate_all("nodes => nodes.map(n => ({ value: n.value, text: n.textContent?.trim() || '' }))")
     return options
 
 

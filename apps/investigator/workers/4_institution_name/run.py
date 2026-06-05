@@ -220,11 +220,7 @@ class InstitutionNameWorker(BaseWorker):
                         stats["skipped"] += 1
                 # endregion
         except Exception:
-            logger.exception(
-                "task_institution 区间[{}-{}] 执行异常",
-                start_idx,
-                end_idx
-            )
+            logger.exception("task_institution 区间[{}-{}] 执行异常", start_idx, end_idx)
             stats["error"] += 1
         finally:
             # region 4. 关闭进度条

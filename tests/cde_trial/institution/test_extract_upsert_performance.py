@@ -121,11 +121,7 @@ def test_extract_upsert_single_row_timing():
     time_per_round_ms = (elapsed / n_rounds) * 1000
 
     print(
-        f"  [单条 row 重复 {n_rounds} 次] "
-        f"总耗时={elapsed:.3f}s, "
-        f"每轮(条 cde_trial)={time_per_round_ms:.2f}ms, "
-        f"每机构(extract+upsert)={time_per_row_ms:.2f}ms, "
-        f"每轮机构数={count}"
+        f"  [单条 row 重复 {n_rounds} 次] 总耗时={elapsed:.3f}s, 每轮(条 cde_trial)={time_per_round_ms:.2f}ms, 每机构(extract+upsert)={time_per_row_ms:.2f}ms, 每轮机构数={count}"
     )
     # 每机构 extract+upsert 通常 < 5ms（内存库），放宽到 20ms
     assert time_per_row_ms < 20.0, f"每机构 extract+upsert 耗时异常: {time_per_row_ms:.2f}ms"
@@ -154,12 +150,7 @@ def test_extract_upsert_multi_row_timing():
     time_per_trial_ms = (elapsed / len(rows)) * 1000
     time_per_inst_ms = (elapsed / total_inst) * 1000 if total_inst else 0
 
-    print(
-        f"  [100 条 cde_trial，共 {total_inst} 次 upsert] "
-        f"总耗时={elapsed:.3f}s, "
-        f"每条 trial={time_per_trial_ms:.2f}ms, "
-        f"每机构={time_per_inst_ms:.2f}ms"
-    )
+    print(f"  [100 条 cde_trial，共 {total_inst} 次 upsert] 总耗时={elapsed:.3f}s, 每条 trial={time_per_trial_ms:.2f}ms, 每机构={time_per_inst_ms:.2f}ms")
     assert elapsed < 10.0, f"100 条 trial 总耗时异常: {elapsed:.3f}s"
 
 

@@ -172,16 +172,11 @@ class CdeEthicWorker(BaseWorker):
                             "CDE 伦理委员会写入失败: registration_number={}, name={}, error={}",
                             registration_number,
                             name,
-                            exc
+                            exc,
                         )
                     pbar.update(1)
         except Exception as exc:
-            logger.exception(
-                "CDE 伦理委员会子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CDE 伦理委员会子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
         finally:
             pbar.refresh()

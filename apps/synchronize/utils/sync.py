@@ -11,7 +11,7 @@ from .mysql import (
     build_common_columns,
     connect_web_mysql,
     fetch_existing_sync_guids,
-    insert_rows,
+    insert_rows_ignore,
     load_columns as load_mysql_columns,
 )
 from .sqlite import count_table_rows, fetch_rows, load_columns as load_sqlite_columns, open_sqlite
@@ -82,14 +82,9 @@ def sync_one_table(
                     try:
                         guids = [str(r.get("sync_guid") or "").strip() for r in batch]
                         existing = fetch_existing_sync_guids(mcur, target_table, guids)
-                        to_insert = [
-                            r
-                            for r in batch
-                            if str(r.get("sync_guid") or "").strip()
-                            and str(r.get("sync_guid") or "").strip() not in existing
-                        ]
+                        to_insert = [r for r in batch if str(r.get("sync_guid") or "").strip() and str(r.get("sync_guid") or "").strip() not in existing]
                         skipped_in_batch = len(batch) - len(to_insert)
-                        inserted = insert_rows(mcur, target_table, col_list, common_cols, to_insert)
+                        inserted = insert_rows_ignore(mcur, target_table, col_list, common_cols, to_insert)
                     finally:
                         mcur.close()
 

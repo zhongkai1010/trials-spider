@@ -246,10 +246,7 @@ class PriorityWorker(BaseWorker):
                             timeout_ms=timeout_ms,
                             logger=logger,
                         )
-                        merged = [
-                            CDEPriorityRepository.merge_list_and_detail(records[i], detail_payloads[i])
-                            for i in range(len(detail_payloads))
-                        ]
+                        merged = [CDEPriorityRepository.merge_list_and_detail(records[i], detail_payloads[i]) for i in range(len(detail_payloads))]
                         inc, skp = PriorityWorker._upsert_batch(cfg, merged, logger)
                         inserted += inc
                         skipped += skp
@@ -265,7 +262,7 @@ class PriorityWorker(BaseWorker):
                             this_page,
                             exc,
                             restart_count + 1,
-                            max_restarts
+                            max_restarts,
                         )
                         close_browser(browser, context)
                         browser, context, page = None, None, None

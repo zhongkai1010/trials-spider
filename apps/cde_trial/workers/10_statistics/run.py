@@ -338,9 +338,7 @@ class StatisticsWorker(BaseWorker):
         result["foreign_center_count"] = foreign_centers
 
         # 国内单中心平均入组人数
-        result["avg_enrollment_per_center_domestic"] = (
-            round(actual_dom / domestic_centers, 2) if actual_dom and domestic_centers else None
-        )
+        result["avg_enrollment_per_center_domestic"] = round(actual_dom / domestic_centers, 2) if actual_dom and domestic_centers else None
         result["avg_enrollment_per_center_foreign"] = None
 
         # ========================
@@ -399,9 +397,7 @@ class StatisticsWorker(BaseWorker):
             result["domestic_contribution_index"] = None
 
         # 试验复杂度指数 = 纳入标准数 + 排除标准数 + 次要终点数 + 参与中心数
-        result["complexity_index"] = round(
-            inc_count + exc_count + result["secondary_endpoint_count"] + total_centers, 2
-        )
+        result["complexity_index"] = round(inc_count + exc_count + result["secondary_endpoint_count"] + total_centers, 2)
 
         result["calc_version"] = "1.0"
 
@@ -528,12 +524,7 @@ class StatisticsWorker(BaseWorker):
                     error_trials += 1
                     session.rollback()
                     trials_since_commit = 0
-                    logger.exception(
-                        "线程 {}: registration_number={} 处理失败: {}",
-                        process_id,
-                        reg,
-                        e
-                    )
+                    logger.exception("线程 {}: registration_number={} 处理失败: {}", process_id, reg, e)
                 # 更新进度条显示当前处理的登记号（截取前 20 字符）
                 pbar.set_postfix(注册号=reg[:20] if reg else "")
                 pbar.update(1)

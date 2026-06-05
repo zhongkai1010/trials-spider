@@ -283,12 +283,7 @@ class CnMatchWorker(BaseWorker):
             # endregion
         except Exception as exc:
             # region 6. 子线程整体异常
-            logger.exception(
-                "CN_MATCH 子线程处理失败: start={} end={}, error={}",
-                start_idx,
-                end_idx,
-                exc
-            )
+            logger.exception("CN_MATCH 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1
             # endregion
         finally:
@@ -338,7 +333,7 @@ class CnMatchWorker(BaseWorker):
                 record_id,
                 clean_name,
                 matched_f0 or "",
-                exc
+                exc,
             )
             return "error"
         # endregion
@@ -443,11 +438,7 @@ class CnMatchWorker(BaseWorker):
                         try:
                             session = _open_session()
                         except Exception as exc:
-                            logger.exception(
-                                "  [线程{}] 浏览器启动失败: {}",
-                                thread_id,
-                                exc
-                            )
+                            logger.exception("  [线程{}] 浏览器启动失败: {}", thread_id, exc)
                             stats["error"] += len(rows) - row_index
                             break
                     # endregion

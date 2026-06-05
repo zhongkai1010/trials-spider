@@ -39,14 +39,9 @@ from common.config import load_config  # noqa: E402
 TARGET_URL = "https://www.nmpa.gov.cn/datasearch/home-index.html#category=yp"
 PAGE_TIMEOUT_MS = 120_000
 # 新标签页内普通搜索输入框（切换到最后一个标签页后使用）
-RESULT_SEARCH_INPUT_SELECTOR = (
-    "#home > div.container > div:nth-child(1) > div.search-input.myselselect > div.sousuo.putongsousuo > div > input"
-)
+RESULT_SEARCH_INPUT_SELECTOR = "#home > div.container > div:nth-child(1) > div.search-input.myselselect > div.sousuo.putongsousuo > div > input"
 # 新标签页内普通搜索按钮
-RESULT_SEARCH_BUTTON_SELECTOR = (
-    "#home > div.container > div:nth-child(1) > div.search-input.myselselect "
-    "> div.sousuo.putongsousuo > div > div > button"
-)
+RESULT_SEARCH_BUTTON_SELECTOR = "#home > div.container > div:nth-child(1) > div.search-input.myselselect > div.sousuo.putongsousuo > div > div > button"
 # 点击首页搜索按钮后触发的 NMPA 统计接口
 NMPA_COUNT_NUMS_API_PATTERN = "**/datasearch/data/nmpadata/countNums**"
 # 点击搜索后触发的 NMPA 查询接口

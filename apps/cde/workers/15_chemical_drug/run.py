@@ -293,9 +293,7 @@ class ChemicalDrugWorker(BaseWorker):
         except Exception as exc:
             raise DatabaseError("解析详情入库失败", context={"save_dir": save_dir_s}, cause=exc) from exc
 
-        self.logger.info(
-            "  详情 HTML 入库完成: 文件数={}, 更新={}, 跳过={}, 失败={}", len(paths), inserted, skipped, err
-        )
+        self.logger.info("  详情 HTML 入库完成: 文件数={}, 更新={}, 跳过={}, 失败={}", len(paths), inserted, skipped, err)
         return {"inserted": inserted, "skipped": skipped, "error": err}
 
     @staticmethod
@@ -380,7 +378,7 @@ class ChemicalDrugWorker(BaseWorker):
                             current_page,
                             exc,
                             restart_count + 1,
-                            max_restarts
+                            max_restarts,
                         )
                         close_browser(browser, context)
                         browser, context, page = None, None, None
@@ -483,9 +481,7 @@ class ChemicalDrugWorker(BaseWorker):
         try:
             with sync_playwright() as playwright:
                 while batch_start < len(id_codes):
-                    chunk = id_codes[
-                        batch_start : batch_start + DETAIL_PAGE_BATCH_SIZE
-                    ]  # 每批最多 DETAIL_PAGE_BATCH_SIZE 条
+                    chunk = id_codes[batch_start : batch_start + DETAIL_PAGE_BATCH_SIZE]  # 每批最多 DETAIL_PAGE_BATCH_SIZE 条
                     try:
                         if browser is None:
                             browser, context, reuse_list_page = restart_browser(
@@ -535,7 +531,7 @@ class ChemicalDrugWorker(BaseWorker):
                             len(chunk),
                             exc,
                             restart_count + 1,
-                            max_restarts
+                            max_restarts,
                         )
                         close_browser(browser, context)
                         browser, context = None, None

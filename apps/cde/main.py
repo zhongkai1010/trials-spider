@@ -6,24 +6,24 @@
 import database.models  # noqa: F401 — 注册 ORM 表元数据
 from common.runner import run_standard_pipeline
 from workers import (
-    AcceptWorker,
     AcceptReviewWorker,
-    ReviewNewWorker,
-    ReviewSupplementWorker,
-    ReviewDirectWorker,
-    ConsultationWorker,
-    PriorityWorker,
+    AcceptTimelineWorker,
+    AcceptWorker,
     BreakthroughWorker,
-    ProblemWorker,
+    ChemicalDrugWorker,
+    CompanyTimelineWorker,
+    ConditionalWorker,
+    ConsultationWorker,
     DefaultWorker,
     MarketWorker,
     MaterialApiWorker,
     MaterialCertificateWorker,
     MaterialPackageWorker,
-    ChemicalDrugWorker,
-    ConditionalWorker,
-    AcceptTimelineWorker,
-    CompanyTimelineWorker,
+    PriorityWorker,
+    ProblemWorker,
+    ReviewDirectWorker,
+    ReviewNewWorker,
+    ReviewSupplementWorker,
 )
 
 _WORKER_CLASSES = [

@@ -75,9 +75,7 @@ def main() -> None:
         location = props.get("Location", "")
         alignment = props.get("Alignment", "")
         coords = geom.get("coordinates") or []
-        print(
-            f"  [{i}] NAME={name!r} QUHUADAIMA={quhua} Location={location} Alignment={alignment} coordinates={coords}"
-        )
+        print(f"  [{i}] NAME={name!r} QUHUADAIMA={quhua} Location={location} Alignment={alignment} coordinates={coords}")
 
 
 if __name__ == "__main__":

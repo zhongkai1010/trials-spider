@@ -72,14 +72,7 @@ class CTRTrialInvestigatorRepository(BaseRepository[CTRTrialInvestigator]):
 
     def fetch_processable_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
         """分页读取可处理的 CTR 研究者记录."""
-        rows = (
-            self.session.query(self.model)
-            .filter(*self._processable_filter())
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(*self._processable_filter()).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": r.id,

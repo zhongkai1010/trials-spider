@@ -29,11 +29,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
 
     def count_candidates(self, *, category: str, is_manual: int = 0) -> int:
         """按 category 与 is_manual 统计候选记录数."""
-        return (
-            self.session.query(self.model)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .count()
-        )
+        return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).count()
 
     def fetch_candidates_range(
         self,
@@ -44,14 +40,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         is_manual: int = 0,
     ) -> list[dict[str, Any]]:
         """按条件分页查询候选记录."""
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
         return [{c.key: getattr(r, c.key) for c in self.model.__table__.columns} for r in rows]
 
     def upsert(
@@ -165,9 +154,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
     def fetch_for_classify_range(self, *, offset: int, limit: int) -> list[dict[str, Any]]:
 
         rows = self.session.query(self.model).order_by(self.model.id).offset(offset).limit(limit).all()
-        return [
-            {"id": r.id, "clean_name": r.clean_name, "category": r.category, "is_manual": r.is_manual} for r in rows
-        ]
+        return [{"id": r.id, "clean_name": r.clean_name, "category": r.category, "is_manual": r.is_manual} for r in rows]
 
     def fetch_for_cn_match_range(self, *, offset: int, limit: int) -> list[dict[str, Any]]:
 
@@ -261,8 +248,6 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
 
         if clean_name is None:
             return 0
-        count = (
-            self.session.query(self.model).filter(self.model.category == category).update({"clean_name": clean_name})
-        )
+        count = self.session.query(self.model).filter(self.model.category == category).update({"clean_name": clean_name})
         self._finalize(commit=True)
         return count

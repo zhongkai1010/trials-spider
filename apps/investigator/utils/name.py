@@ -137,16 +137,7 @@ def process_name_for_cn_eng_mixed_cleansing(clean_name: str) -> str:
     return s.strip()
 
 
-_CLEAN_NAME_SPECIAL_SYMBOLS_RE = re.compile(
-    "["
-    "\u003f\uff1f"
-    "\u003a\uff1a"
-    "\u003b\uff1b"
-    "\u0022\u201c\u201d\u301d\u301e\uff02"
-    "\u0027\u2018\u2019\uff07\u201b"
-    "\u2460-\u2473\u24ea"
-    "]"
-)
+_CLEAN_NAME_SPECIAL_SYMBOLS_RE = re.compile("[\u003f\uff1f\u003a\uff1a\u003b\uff1b\u0022\u201c\u201d\u301d\u301e\uff02\u0027\u2018\u2019\uff07\u201b\u2460-\u2473\u24ea]")
 
 
 def strip_clean_name_special_symbols(text: str) -> str:

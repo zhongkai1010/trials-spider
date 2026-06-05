@@ -27,7 +27,6 @@ from common.constants import (
     BROWSER_VIEWPORT_HEIGHT,
     BROWSER_VIEWPORT_WIDTH,
 )
-
 from common.log import Logger
 
 # endregion
@@ -319,10 +318,7 @@ class BrowserConfig:
     browser_version: str = "120.0.0.0"
 
     """用户代理（默认与 os_platform / browser_version 默认值一致）"""
-    user_agent: str = (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/120.0.0.0 Safari/537.36"
-    )
+    user_agent: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
     """逻辑 CPU 数, 与 device_memory_gb 搭配宜合理 (如 8 核 + 8GB)"""
     hardware_concurrency: int = 8
@@ -905,10 +901,7 @@ def align_browser_config_to_chromium_engine(browser: Any, cfg: BrowserConfig) ->
     if cur == pw_major and (cfg.browser_version or "").strip() == desired_bv:
         return
     cfg.browser_version = desired_bv
-    cfg.user_agent = (
-        f"Mozilla/5.0 ({cfg.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) "
-        f"Chrome/{cfg.browser_version} Safari/537.36"
-    )
+    cfg.user_agent = f"Mozilla/5.0 ({cfg.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{cfg.browser_version} Safari/537.36"
 
 
 def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> dict[str, Any]:
@@ -1623,10 +1616,7 @@ if ('WebDriver' in navigator) {
 """
 
     inner = webdriver_block + fingerprint
-    return (
-        "(function() {\n"
-        "    if (typeof window === 'undefined' || typeof document === 'undefined') { return; }\n" + inner + "\n})();"
-    )
+    return "(function() {\n    if (typeof window === 'undefined' || typeof document === 'undefined') { return; }\n" + inner + "\n})();"
 
 
 ANTIDETECT_INIT_SCRIPT = build_antidetect_init_script_from_config(BrowserConfig())
@@ -1676,10 +1666,7 @@ def load_browser_config(config: ConfigParser, logger: Logger | None = None) -> B
     browser_config.user_agent = config.get(BROWSER_SECTION, BROWSER_USER_AGENT, fallback="")
     if not (browser_config.user_agent or "").strip():
         bv = (browser_config.browser_version or "120.0.0.0").strip()
-        browser_config.user_agent = (
-            f"Mozilla/5.0 ({browser_config.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) "
-            f"Chrome/{bv} Safari/537.36"
-        )
+        browser_config.user_agent = f"Mozilla/5.0 ({browser_config.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{bv} Safari/537.36"
     browser_config.ignore_https_errors = config.getboolean(BROWSER_SECTION, BROWSER_IGNORE_HTTPS_ERRORS, fallback=False)
     if logger:
         logger.info("  无头模式: {}", browser_config.headless)

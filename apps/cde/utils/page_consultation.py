@@ -224,7 +224,10 @@ def get_consultation_pagination_meta(
                 context.close()
                 browser.close()
     except Exception as exc:
-        logger.exception("  获取沟通交流分页信息失败: {}", exc, )
+        logger.exception(
+            "  获取沟通交流分页信息失败: {}",
+            exc,
+        )
         return 0, 0
 
 
