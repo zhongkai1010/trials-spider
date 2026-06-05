@@ -69,7 +69,7 @@ def create_tables(
     migrate_all_tables_missing_is_deleted(_engine_mod.engine)
 
     logger.info(
-        "表已创建/验证完成（库=%s，模块=%s，共 %d 张: %s）",
+        "表已创建/验证完成（库={}，模块={}，共 {} 张: {}）",
         Path(path).name if path else "?",
         ",".join(module_names),
         len(table_names),

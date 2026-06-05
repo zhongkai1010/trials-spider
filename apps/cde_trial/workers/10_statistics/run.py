@@ -111,7 +111,7 @@ class StatisticsWorker(BaseWorker):
             self.logger.info("  跳过数: {}", agg["skipped"])
             self.logger.info("  失败试验: {}", agg["error"])
             if total > 0:
-                self.logger.info("  成功率: %.2f%%", agg["inserted"] / total * 100)
+                self.logger.info("  成功率: {:.2f}%", agg["inserted"] / total * 100)
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 

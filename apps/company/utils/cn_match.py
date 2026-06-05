@@ -395,7 +395,7 @@ class NmpaDatasearchBrowser:
 
     def _open_target_page(self) -> None:
         """导航到 NMPA 首页并等待 config 接口与页面加载."""
-        self._log("  正在打开: %s", NMPA_TARGET_URL)
+        self._log("  正在打开: {}", NMPA_TARGET_URL)
 
         # region 1. goto 并等待 config 响应
         try:
@@ -405,7 +405,7 @@ class NmpaDatasearchBrowser:
             ) as response_info:
                 self.page.goto(NMPA_TARGET_URL, timeout=self.browser_config.page_timeout)
             response = response_info.value
-            self._log("  打开页面时已收到 config 响应, HTTP 状态: %s", response.status)
+            self._log("  打开页面时已收到 config 响应, HTTP 状态: {}", response.status)
         except PlaywrightTimeoutError:
             self._log("  打开页面时未同步捕获 config 响应")
         # endregion
@@ -446,7 +446,7 @@ class NmpaDatasearchBrowser:
             ) as response_info:
                 link.first.click(timeout=self._wait_ms)
             response = response_info.value
-            self._log("  已收到 config 响应, HTTP 状态: %s", response.status)
+            self._log("  已收到 config 响应, HTTP 状态: {}", response.status)
         except PlaywrightTimeoutError as exc:
             raise RuntimeError("点击药品生产企业后未捕获 config 响应 HTTP 200") from exc
         # endregion
@@ -470,7 +470,7 @@ class NmpaDatasearchBrowser:
             ) as response_info:
                 button.click(timeout=self._wait_ms)
             response = response_info.value
-            self._log("  已收到 countNums 响应, HTTP 状态: %s", response.status)
+            self._log("  已收到 countNums 响应, HTTP 状态: {}", response.status)
         except PlaywrightTimeoutError:
             self._log("  点击搜索后未同步捕获 countNums 响应 HTTP 200")
         # endregion
@@ -488,7 +488,7 @@ class NmpaDatasearchBrowser:
             try:
                 tab.wait_for_load_state("networkidle", timeout=self._wait_ms)
             except PlaywrightTimeoutError:
-                self._log("    标签页 %d networkidle 超时 (可忽略)", idx)
+                self._log("    标签页 {} networkidle 超时 (可忽略)", idx)
         # endregion
 
     def _wait_all_tabs_loaded_and_switch_to_last(self) -> Page:
@@ -497,7 +497,7 @@ class NmpaDatasearchBrowser:
             raise RuntimeError("浏览器上下文内无标签页")
 
         # region 1. 等待全部标签页加载
-        self._log("  当前标签页数量: %d", len(self.context.pages))
+        self._log("  当前标签页数量: {}", len(self.context.pages))
         self._wait_all_tabs_loaded()
         # endregion
 

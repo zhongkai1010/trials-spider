@@ -236,7 +236,7 @@ class UpdateWorker(BaseWorker):
             total_processed = total_success + total_error
             self.logger.info("  下载: 成功={}，失败={}", total_success, total_error)
             if total_processed > 0:
-                self.logger.info("  成功率: %.2f%%", total_success / total_processed * 100)
+                self.logger.info("  成功率: {:.2f}%", total_success / total_processed * 100)
 
         return self.make_result(need_download, total_success, 0, total_error)
 

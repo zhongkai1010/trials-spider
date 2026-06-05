@@ -213,7 +213,7 @@ class ScraperWorker(BaseWorker):
             self.logger.info("  成功页数: {}", total_success)
             self.logger.info("  失败页数: {}", total_error)
             if total_processed > 0:
-                self.logger.info("  成功率: %.2f%%", total_success / total_processed * 100)
+                self.logger.info("  成功率: {:.2f}%", total_success / total_processed * 100)
 
         return self.make_result(handle_total_items, total_success, 0, total_error)
 

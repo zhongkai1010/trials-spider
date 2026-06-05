@@ -113,7 +113,7 @@ class ParserWorker(BaseWorker):
             total = agg["inserted"] + agg["error"]
             self.logger.info("  解析任务: 成功={}，失败={}", agg["inserted"], agg["error"])
             if total > 0:
-                self.logger.info("  总成功率: %.2f%%", agg["inserted"] / total * 100)
+                self.logger.info("  总成功率: {:.2f}%", agg["inserted"] / total * 100)
 
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 

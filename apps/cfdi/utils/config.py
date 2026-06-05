@@ -70,8 +70,8 @@ def load_api_config(
     if logger:
         logger.info("  基础URL: {}", base_url)
         logger.info("  重试次数: {}", retry_count)
-        logger.info("  超时时间: %.1f 秒", timeout)
-        logger.info("  请求间隔: %.1f 秒", request_delay)
+        logger.info("  超时时间: {:.1f} 秒", timeout)
+        logger.info("  请求间隔: {:.1f} 秒", request_delay)
         logger.info("  User-Agent: {}", user_agent)
         logger.info("  Referer: {}", referer)
     return APIConfig(

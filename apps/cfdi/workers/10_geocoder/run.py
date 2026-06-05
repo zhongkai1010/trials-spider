@@ -82,7 +82,7 @@ class GeocoderWorker(BaseWorker):
             total = success + error
             rate = (success / total * 100) if total > 0 else 0.0
             self.logger.info("  总处理数: {}", total)
-            self.logger.info("  总成功率: %.2f%%", rate)
+            self.logger.info("  总成功率: {:.2f}%", rate)
 
         return self.make_result(success + error, success, 0, error)
 
