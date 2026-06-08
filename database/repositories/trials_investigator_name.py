@@ -64,6 +64,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         district: Optional[str] = None,
         address: Optional[str] = None,
         is_manual: int = 0,
+        commit: bool = True,
     ) -> str:
         """按 (name, institution_name, source, third_party_id) upsert.
 
@@ -129,7 +130,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
                 )
             )
 
-            self._finalize(commit=True)
+            self._finalize(commit=commit)
 
             return "inserted"
 

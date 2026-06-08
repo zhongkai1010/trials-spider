@@ -1,4 +1,4 @@
-"""synchronize Workers 包。
+"""syn_mysql Workers 包。
 
 目录按执行顺序命名，通过此文件保持统一导入路径：
 1. syn_region — 区域数据

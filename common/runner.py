@@ -54,9 +54,9 @@ def _run_workers(
             logger.warning("<blue>[{}] 已禁用，跳过</blue>", name)
             logger.info("<blue>{}</blue>", "=" * 60)
             continue
-        logger.info("<blue>{}</blue>", "=" * 60)
-        logger.info("<blue>[{}] Worker 开始执行 </blue>", name)
-        logger.info("<blue>{}</blue>", "=" * 60)
+        # logger.info("<blue>{}</blue>", "=" * 60)
+        # logger.info("<blue>[{}] Worker 开始执行 </blue>", name)
+        # logger.info("<blue>{}</blue>", "=" * 60)
         log_cfg = load_log_config(config, section)
         worker_logger = setup_worker_logger(config, section)
         worker = worker_cls(config, worker_logger)

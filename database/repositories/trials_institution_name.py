@@ -316,6 +316,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         district: Optional[str] = None,
         address: Optional[str] = None,
         is_manual: int = 0,
+        commit: bool = True,
     ) -> str:
         """按 (name, third_party_id, source) upsert.
 
@@ -356,7 +357,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
                 setattr(existing, "address", address)
             setattr(existing, "is_manual", is_manual)
 
-            self._finalize(commit=True)
+            self._finalize(commit=commit)
             return "updated"
         else:
             self.session.add(
@@ -375,5 +376,5 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
                 )
             )
 
-            self._finalize(commit=True)
+            self._finalize(commit=commit)
             return "inserted"

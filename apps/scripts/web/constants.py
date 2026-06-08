@@ -1,6 +1,6 @@
 """Web 业务 MySQL 连接常量。
 
-与 ``apps/synchronize/config.ini`` 的 ``[database]`` 及 ``.cursor/mcp.json`` 中
+与 ``apps/syn_mysql/config.ini`` 的 ``[database]`` 及 ``.cursor/mcp.json`` 中
 ``mcp-mysql-web-db`` 默认值对齐；可通过环境变量 ``WEB_MYSQL_*`` 覆盖。
 """
 

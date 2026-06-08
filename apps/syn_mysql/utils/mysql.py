@@ -1,4 +1,4 @@
-"""synchronize 共享 MySQL 辅助函数。"""
+"""syn_mysql 共享 MySQL 辅助函数。"""
 
 from __future__ import annotations
 

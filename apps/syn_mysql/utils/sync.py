@@ -1,4 +1,4 @@
-"""synchronize 共享同步函数：SQLite → MySQL 批量同步。"""
+"""syn_mysql 共享同步函数：SQLite → MySQL 批量同步。"""
 
 from __future__ import annotations
 
