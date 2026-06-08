@@ -10,6 +10,7 @@ from common.tqdm import create_tqdm
 from .mysql import (
     build_common_columns,
     connect_web_mysql,
+    fetch_existing_column_values,
     fetch_existing_sync_guids,
     insert_rows_ignore,
     load_columns as load_mysql_columns,
@@ -31,6 +32,7 @@ def sync_one_table(
     logger: logging.Logger,
     pbar_desc: str,
     chunk_size: int = CHUNK_SIZE,
+    skip_if_columns: list[str] | None = None,
 ) -> dict[str, int]:
     """通用同步：源 SQLite → 目标 MySQL（按 sync_guid 去重）。
 
@@ -44,6 +46,9 @@ def sync_one_table(
         target_table: 目标 MySQL 表名。
         logger: 日志记录器。
         pbar_desc: 进度条描述文本。
+        chunk_size: 每批处理行数。
+        skip_if_columns: 额外去重列名列表，若这些列的值已在目标表中存在则跳过该行。
+            例如 trials_standard_institution 需传入 ["name"]。
 
     Returns:
         {"processed": int, "inserted": int, "skipped": int, "error": int}
@@ -61,6 +66,13 @@ def sync_one_table(
                 target_table,
             )
             return {"processed": 0, "inserted": 0, "skipped": 0, "error": 1}
+
+        extra_cols = [c for c in (skip_if_columns or []) if c in common_cols]
+        if skip_if_columns and not extra_cols:
+            logger.warning(
+                "  skip_if_columns 中指定的列不在公共列中，将忽略: {}",
+                skip_if_columns,
+            )
 
         col_list = ", ".join(common_cols)
         stats = _empty_result()
@@ -82,7 +94,29 @@ def sync_one_table(
                     try:
                         guids = [str(r.get("sync_guid") or "").strip() for r in batch]
                         existing = fetch_existing_sync_guids(mcur, target_table, guids)
-                        to_insert = [r for r in batch if str(r.get("sync_guid") or "").strip() and str(r.get("sync_guid") or "").strip() not in existing]
+
+                        # 额外去重列：检查这些列的值是否已存在于目标表中
+                        extra_existing: dict[str, set[str]] = {}
+                        for col in extra_cols:
+                            col_vals = [str(r.get(col) or "").strip() for r in batch]
+                            extra_existing[col] = fetch_existing_column_values(mcur, target_table, col, col_vals)
+
+                        to_insert: list[dict[str, Any]] = []
+                        for r in batch:
+                            guid = str(r.get("sync_guid") or "").strip()
+                            if not guid or guid in existing:
+                                continue
+                            # 检查额外去重列
+                            extra_skip = False
+                            for col in extra_cols:
+                                val = str(r.get(col) or "").strip()
+                                if val and val in extra_existing.get(col, set()):
+                                    extra_skip = True
+                                    break
+                            if extra_skip:
+                                continue
+                            to_insert.append(r)
+
                         skipped_in_batch = len(batch) - len(to_insert)
                         inserted = insert_rows_ignore(mcur, target_table, col_list, common_cols, to_insert)
                     finally:

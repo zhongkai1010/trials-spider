@@ -64,7 +64,7 @@ class CdeEthicWorker(BaseWorker):
 
         with self.step(2, "获取 cde_trial_ethic 中需要处理的记录总数"):
             try:
-                with session_scope(cde_trial_db_path) as session:
+                with session_scope(DatabaseConfig(database_path=cde_trial_db_path)) as session:
                     total_rows = CDETrialEthicRepository(session).count_all()
             except Exception as exc:
                 raise DatabaseError(
@@ -135,12 +135,12 @@ class CdeEthicWorker(BaseWorker):
         )
         try:
             # ── 阶段1：从 CDE 库按索引区间读取 ──
-            with session_scope(cfg.cde_trial_db_path) as read_session:
+            with session_scope(DatabaseConfig(database_path=cfg.cde_trial_db_path, use_wal_mode=cfg.use_wal_mode, busy_timeout_ms=cfg.busy_timeout_ms)) as read_session:
                 cde_repo = CDETrialEthicRepository(read_session)
                 rows = cde_repo.fetch_range(start_idx, total)
 
             # ── 阶段2：写入本地汇总库（含 is_manual 保护） ──
-            with session_scope(cfg.database_path) as write_session:
+            with session_scope(cfg) as write_session:
                 repo = TrialsEthicCommitteeApprovalRepository(write_session)
                 for row in rows:
                     # cde_trial_ethic.name 可能为空/NULL，需跳过

@@ -76,7 +76,7 @@ class StandardWorker(BaseWorker):
         # region 步骤2: 查询标准机构基础数据
         with self.step(2, "查询 trials_standard_institution 基础数据"):
             try:
-                with session_scope(cfg.database_path) as session:
+                with session_scope(cfg) as session:
                     base_rows = TrialsStandardInstitutionRepository(session).fetch_all()
             except Exception as exc:
                 raise DatabaseError(
@@ -90,7 +90,7 @@ class StandardWorker(BaseWorker):
         # region 步骤3: 统计 CFDI 研究者分组总数
         with self.step(3, "从配置获取 cfdi_db_path 并查询待处理总数"):
             try:
-                with session_scope(cfdi_db_path) as session:
+                with session_scope(DatabaseConfig(database_path=cfdi_db_path)) as session:
                     cfdi_repo = CFDIInvestigatorRepository(session)
                     sample_rows = cfdi_repo.fetch_group_sample(limit=5)
                     total_groups = cfdi_repo.count_groups()
@@ -198,12 +198,12 @@ class StandardWorker(BaseWorker):
         # endregion
         try:
             # region 2. 从 CFDI 库按区间拉取分组记录
-            with session_scope(cfg.cfdi_db_path) as read_session:
+            with session_scope(DatabaseConfig(database_path=cfg.cfdi_db_path, use_wal_mode=cfg.use_wal_mode, busy_timeout_ms=cfg.busy_timeout_ms)) as read_session:
                 rows = CFDIInvestigatorRepository(read_session).fetch_groups_range(start_idx, limit)
             # endregion
 
             # region 3. 匹配标准机构并 upsert 标准研究者表
-            with session_scope(cfg.database_path) as write_session:
+            with session_scope(cfg) as write_session:
                 investigators_repo = TrialsStandardInvestigatorRepository(write_session)
                 for row in rows or []:
                     institution_name = str(row.get("institution_name") or "").strip()

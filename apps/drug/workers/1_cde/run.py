@@ -330,7 +330,7 @@ class CdeDrugWorker(BaseWorker):
         limit = end_idx - start_idx + 1
 
         try:
-            with session_scope(cde_db_path) as read_session, session_scope(cfg.database_path) as write_session:
+            with session_scope(DatabaseConfig(database_path=cde_db_path)) as read_session, session_scope(cfg) as write_session:
                 repo = TrialsDrugNameRepository(write_session)
                 rows = read_session.query(model_cls).order_by(model_cls.id).offset(start_idx).limit(limit).all()
                 pbar = create_tqdm(

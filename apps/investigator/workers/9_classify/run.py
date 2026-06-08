@@ -66,7 +66,7 @@ class ClassifyWorker(BaseWorker):
 
         with self.step(2, "查询 trials_investigator_name 总数"):
             try:
-                with session_scope(database_path) as session:
+                with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     total_rows = TrialsInvestigatorNameRepository(session).count_all_names()
             except Exception as exc:
                 raise DatabaseError(
@@ -175,7 +175,7 @@ class ClassifyWorker(BaseWorker):
 
         # region 2. 拉取记录并逐条分类写库
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsInvestigatorNameRepository(session)
                 rows = repo.fetch_for_classify_range(offset=start_idx, limit=limit)
                 for row in rows or []:

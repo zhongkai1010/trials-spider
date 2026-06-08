@@ -68,7 +68,7 @@ class NoneLangCleansingWorker(BaseWorker):
         # region 步骤2: 统计 none_lang 记录总数
         with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_NONE_LANG}）"):
             try:
-                with session_scope(database_path) as session:
+                with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     total_rows = TrialsInvestigatorNameRepository(session).count_by_category(category=_CATEGORY_NONE_LANG)
             except Exception as exc:
                 raise DatabaseError(
@@ -89,7 +89,7 @@ class NoneLangCleansingWorker(BaseWorker):
         # region 步骤3: 批量将 clean_name 写为 N/A
         with self.step(3, f"批量更新 clean_name 为 {_NA_VALUE}"):
             try:
-                with session_scope(database_path) as session:
+                with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     inserted = TrialsInvestigatorNameRepository(session).update_clean_name_by_category(
                         category=_CATEGORY_NONE_LANG,
                         clean_name=_NA_VALUE,

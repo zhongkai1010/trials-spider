@@ -170,7 +170,7 @@ class InstitutionNameWorker(BaseWorker):
         )
         # endregion
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 names_repo = TrialsInvestigatorNameRepository(session)
                 inst_repo = TrialsInstitutionNameRepository(session)
                 # region 2. 按区间拉取研究者名称记录

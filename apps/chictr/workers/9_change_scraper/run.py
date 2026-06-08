@@ -123,7 +123,7 @@ class ChangeScraperWorker(BaseWorker):
         # region 步骤2: 统计 is_update=0 并确定处理条数
         with self.step(2, "统计 is_update=0 并确定处理条数"):
             try:
-                with session_scope(cfg.database_path) as session:
+                with session_scope(cfg) as session:
                     trials_repo = CTRTrialRepository(session)
                     total_unupdated = trials_repo.count_is_update_zero()
             except Exception as exc:
@@ -161,7 +161,7 @@ class ChangeScraperWorker(BaseWorker):
         # region 步骤5: 检查并重置 is_update 状态
         with self.step(5, "检查并重置 is_update 状态"):
             try:
-                with session_scope(cfg.database_path) as session:
+                with session_scope(cfg) as session:
                     trials_repo = CTRTrialRepository(session)
                     count = trials_repo.count_is_update_one_and_delete_status_not_two()
                     self.logger.info(
@@ -306,7 +306,7 @@ class ChangeScraperWorker(BaseWorker):
         page_timeout_ms = getattr(cfg, "page_timeout", 60000) or 60000
 
         # region 1. 按偏移查询 is_update=0 的试验记录
-        with session_scope(cfg.database_path) as session:
+        with session_scope(cfg) as session:
             trials_repo = CTRTrialRepository(session)
             changes_repo = CTRTrialChangeRepository(session)
             try:

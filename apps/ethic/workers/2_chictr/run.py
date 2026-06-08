@@ -66,7 +66,7 @@ class ChictrEthicWorker(BaseWorker):
         # ====== ctr_trial_ethic ======
         with self.step(2, "获取 ctr_trial_ethic 中需要处理的记录总数"):
             try:
-                with session_scope(ctr_db_path) as session:
+                with session_scope(DatabaseConfig(database_path=ctr_db_path)) as session:
                     ethic_total_rows = CTRTrialEthicRepository(session).count_all()
             except Exception as exc:
                 raise DatabaseError(
@@ -94,7 +94,7 @@ class ChictrEthicWorker(BaseWorker):
         # ====== ctr_trial_detail ======
         with self.step(5, "获取 ctr_trial_detail 中需要处理的记录总数"):
             try:
-                with session_scope(ctr_db_path) as session:
+                with session_scope(DatabaseConfig(database_path=ctr_db_path)) as session:
                     detail_total_rows = CTRTrialDetailRepository(session).count_all()
             except Exception as exc:
                 raise DatabaseError(
@@ -181,11 +181,11 @@ class ChictrEthicWorker(BaseWorker):
             position=position,
         )
         try:
-            with session_scope(cfg.ctr_db_path) as read_session:
+            with session_scope(DatabaseConfig(database_path=cfg.ctr_db_path, use_wal_mode=cfg.use_wal_mode, busy_timeout_ms=cfg.busy_timeout_ms)) as read_session:
                 ctr_repo = CTRTrialEthicRepository(read_session)
                 rows = ctr_repo.fetch_range(start_idx, total)
 
-            with session_scope(cfg.database_path) as write_session:
+            with session_scope(cfg) as write_session:
                 repo = TrialsEthicCommitteeApprovalRepository(write_session)
                 for row in rows:
                     name = (row.get("ethic_committee_name") or "").strip()
@@ -254,11 +254,11 @@ class ChictrEthicWorker(BaseWorker):
             position=position,
         )
         try:
-            with session_scope(cfg.ctr_db_path) as read_session:
+            with session_scope(DatabaseConfig(database_path=cfg.ctr_db_path, use_wal_mode=cfg.use_wal_mode, busy_timeout_ms=cfg.busy_timeout_ms)) as read_session:
                 detail_repo = CTRTrialDetailRepository(read_session)
                 rows = detail_repo.fetch_range(start_idx, total)
 
-            with session_scope(cfg.database_path) as write_session:
+            with session_scope(cfg) as write_session:
                 repo = TrialsEthicCommitteeApprovalRepository(write_session)
                 for row in rows:
                     name = (row.get("ethic_committee_name") or "").strip()

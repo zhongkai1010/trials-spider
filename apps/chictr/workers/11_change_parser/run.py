@@ -278,7 +278,7 @@ class ChangeParserWorker(BaseWorker):
 
         # region 2. 逐文件读取、解析并 upsert 到 ctr_trial_change_detail
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 details_repo = CTRTrialChangeDetailRepository(session)
                 for i in range(start_index, end_clamped + 1):
                     total_processed += 1

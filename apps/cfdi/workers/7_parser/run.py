@@ -112,7 +112,7 @@ class ParserWorker(BaseWorker):
         # region 步骤2: 检查是否可执行
         with self.step(2, "检查是否可执行（is_update=1 且 is_deleted=0 的数量须为 0）"):
             try:
-                with session_scope(cfg.database_path) as session:
+                with session_scope(cfg) as session:
                     pending_count = CFDIInstitutionRepository(session).count_not_updated_not_deleted()
             except Exception as exc:
                 raise DatabaseError(
@@ -264,7 +264,7 @@ class ParserWorker(BaseWorker):
             leave=False,
         )
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = CFDIInstitutionRepository(session)
                 for reg_no in slice_regs:
                     try:

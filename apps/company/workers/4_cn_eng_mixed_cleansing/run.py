@@ -164,7 +164,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         )
         try:
             # session_scope 退出时统一 commit，替代逐条 update + commit
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsCompanyNameRepository(session)
                 # 一次查询拿到 ORM 实体，避免 update 时再 SELECT
                 entities = repo.fetch_candidate_entities_range(start_idx, total, category=_CATEGORY, is_manual=0)

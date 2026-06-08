@@ -74,7 +74,7 @@ class CtrWorker(BaseWorker):
         # region 步骤2: 统计待处理记录总数
         with self.step(2, "获取 ctr_trial_detail 中需要处理的记录总数"):
             try:
-                with session_scope(ctr_db_path) as session:
+                with session_scope(DatabaseConfig(database_path=ctr_db_path)) as session:
                     total_rows = CTRTrialInstitutionRepository(session).count_all()
             except Exception as exc:
                 raise DatabaseError(
@@ -174,13 +174,13 @@ class CtrWorker(BaseWorker):
         # endregion
         try:
             # region 2. 从 CTR 库按区间拉取记录
-            with session_scope(cfg.ctr_db_path) as read_session:
+            with session_scope(DatabaseConfig(database_path=cfg.ctr_db_path, use_wal_mode=cfg.use_wal_mode, busy_timeout_ms=cfg.busy_timeout_ms)) as read_session:
                 ctr_repo = CTRTrialInstitutionRepository(read_session)
                 rows = ctr_repo.fetch_range(start_idx, total)
             # endregion
 
             # region 3. 清洗名称并 upsert 到机构名称表
-            with session_scope(cfg.database_path) as write_session:
+            with session_scope(cfg) as write_session:
                 names_repo = TrialsInstitutionNameRepository(write_session)
                 for row in rows:
                     registration_number = row.get("registration_number") or ""

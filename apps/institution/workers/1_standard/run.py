@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
-from pathlib import Path
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
-from common.exceptions import ValidationError
 from common.log import Logger
 from database import get_session_local, init_db, session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
@@ -18,8 +16,6 @@ from database.utils import load_database_config
 from utils.aliases import normalize_aliases
 from utils.name_cfdi import clean_name as clean_cfdi_name
 from utils.name_cfdi_aliases import split_name_to_aliases
-from utils.standard_export_xlsx import export_standard_institutions_by_province_xlsx
-from utils.standard_import_xlsx import parse_standard_rows_from_xlsx
 from utils.utils import _entry_key, _norm_str_or_none
 
 
@@ -30,10 +26,7 @@ class StandardConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    cde_trial_db_path: str = ""
     cfdi_db_path: str = ""
-    ctr_db_path: str = ""
-    standard_file: str = ""
 
 
 class StandardWorker(BaseWorker):
@@ -52,37 +45,27 @@ class StandardWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="标准机构名称基础数据")
         log_filename = self.config.get(sec, "log_filename", fallback="standard.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")
         cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
-        ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
-        standard_file = self.config.get("institution", "standard_file", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  日志文件名: {}", log_filename)
             self.logger.info("  启用状态: {}", enabled)
             self.logger.info("  CFDI数据库路径: {}", cfdi_db_path)
-            self.logger.info("  标准机构文件: {}", standard_file)
         return StandardConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
-            cde_trial_db_path=cde_trial_db_path,
             cfdi_db_path=cfdi_db_path,
-            ctr_db_path=ctr_db_path,
-            standard_file=standard_file,
         )
 
     def _execute_steps(self) -> dict[str, Any]:
-        """按步骤读取、合并并写入标准机构数据。
+        """从 CFDI 库读取机构数据并写入标准机构表。
 
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
         """
         error_cfdi = 0
-        error_step3 = 0
-        error_step4 = 0
-        error_export = 0
 
         # region 步骤1: 加载配置并校验数据库路径
         with self.step(1, "加载配置和初始化"):
@@ -93,8 +76,8 @@ class StandardWorker(BaseWorker):
 
         # region 步骤2: 从 CFDI 库读取并解析 standard_rows
         with self.step(2, "从 cfdi_institution 读取并解析 standard_rows"):
-            cfdi_rows, error_cfdi = StandardWorker._task_read_cfdi(cfg, self.logger)
-            self.logger.info("  CFDI 扩展条目数: {}", len(cfdi_rows))
+            standard_rows, error_cfdi = StandardWorker._task_read_cfdi(cfg, self.logger)
+            self.logger.info("  CFDI 扩展条目数: {}", len(standard_rows))
             if error_cfdi:
                 self.logger.warning(
                     "  CFDI 解析存在错误（error_cfdi={}），将尽量继续后续步骤。",
@@ -102,42 +85,8 @@ class StandardWorker(BaseWorker):
                 )
         # endregion
 
-        # region 步骤3: 从 xlsx 解析 standard_rows
-        with self.step(3, "从标准配置读取 xlsx 并解析 standard_rows"):
-            standard_file = str(cfg.standard_file or "").strip()
-            if not standard_file.lower().endswith(".xlsx"):
-                raise ValidationError(
-                    "standard_file 必须是 xlsx",
-                    context={"standard_file": standard_file},
-                )
-            xlsx_rows, error_step3 = parse_standard_rows_from_xlsx(
-                Path(standard_file),
-                logger=self.logger,
-            )
-            if error_step3:
-                # xlsx 解析失败则中止后续步骤
-                return self.empty_result(error=1)
-            self.logger.info("  xlsx 扩展条目数: {}", len(xlsx_rows))
-            self.logger.info("  xlsx 来源: {}", standard_file)
-        # endregion
-
-        # region 步骤4: 合并 CFDI 与 xlsx（同键以 xlsx 为准）
-        with self.step(4, "合并 CFDI 与 xlsx 的 standard_rows（以 xlsx 为准）"):
-            standard_rows, error_step4 = StandardWorker._task_merge_standard_rows_by_xlsx_priority(
-                cfdi_rows=cfdi_rows,
-                xlsx_rows=xlsx_rows,
-                logger=self.logger,
-            )
-            self.logger.info("  合并结果扩展条目数: {}（去重后）", len(standard_rows))
-            if error_step4:
-                self.logger.warning(
-                    "  步骤4 合并失败（error_step4={}），后续将按结果继续。",
-                    error_step4,
-                )
-        # endregion
-
-        # region 步骤5: upsert 写入 trials_standard_institution
-        with self.step(5, "写入 trials_standard_institution（upsert + aliases 合并）"):
+        # region 步骤3: upsert 写入 trials_standard_institution
+        with self.step(3, "写入 trials_standard_institution（upsert + aliases 合并）", end_division=False):
             inserted, updated, skipped, error, total_processed = StandardWorker._task_write_db(
                 cfg,
                 standard_rows,
@@ -155,20 +104,7 @@ class StandardWorker(BaseWorker):
             )
         # endregion
 
-        # region 步骤6: 从 DB 导出 xlsx 覆盖 standard_file
-        with self.step(6, "从 DB 导出最新 standard xlsx（覆盖 standard_file）", end_division=False):
-            try:
-                export_standard_institutions_by_province_xlsx(
-                    database_path=cfg.database_path,
-                    output_path=Path(standard_file),
-                )
-                self.logger.info("  导出成功: {}", standard_file)
-            except Exception as exc:
-                error_export = 1
-                self.logger.exception("  导出标准机构 xlsx 失败: {}", exc)
-        # endregion
-
-        total_error = error + error_cfdi + error_step4 + error_export
+        total_error = error + error_cfdi
         return self.make_result(total_processed, write_inserted, skipped, total_error)
 
     @staticmethod
@@ -191,7 +127,9 @@ class StandardWorker(BaseWorker):
 
         try:
             # region 1. 全量查询 cfdi_institution
-            with session_scope(standard_config.cfdi_db_path) as session:
+            with session_scope(
+                DatabaseConfig(database_path=standard_config.cfdi_db_path, use_wal_mode=standard_config.use_wal_mode, busy_timeout_ms=standard_config.busy_timeout_ms)
+            ) as session:
                 rows = CFDIInstitutionRepository(session).fetch_all()
             logger.info("  cfdi_institution 总记录数: {}", len(rows or []))
             # endregion
@@ -243,64 +181,6 @@ class StandardWorker(BaseWorker):
             error_cfdi,
         )
         return list(by_key.values()), error_cfdi
-
-    @staticmethod
-    def _task_merge_standard_rows_by_xlsx_priority(
-        *,
-        cfdi_rows: list[dict],
-        xlsx_rows: list[dict],
-        logger: Logger,
-    ) -> tuple[list[dict], int]:
-        """合并 CFDI 与 xlsx 的 standard_rows（同 name+raw_clean_name 以 xlsx 为准）。
-
-        Args:
-            cfdi_rows: 来自 CFDI 的 standard_rows 列表。
-            xlsx_rows: 来自 xlsx 的 standard_rows 列表。
-            logger: 用于记录合并失败的日志器。
-
-        Returns:
-            (去重合并后的 standard_rows 列表, 错误标志 0/1)。
-        """
-        try:
-            by_name_raw: dict[str, dict[str, dict]] = {}
-
-            # region 1. 先写入 CFDI 条目
-            for it in cfdi_rows:
-                if not isinstance(it, dict):
-                    continue
-                name = str(it.get("name") or "").strip()
-                raw = str(it.get("raw_clean_name") or "").strip()
-                if not name or not raw:
-                    continue
-                if name not in by_name_raw:
-                    by_name_raw[name] = {}
-                by_name_raw[name][raw] = dict(it)
-            # endregion
-
-            # region 2. 再以 xlsx 覆盖同键条目
-            for it in xlsx_rows:
-                if not isinstance(it, dict):
-                    continue
-                name = str(it.get("name") or "").strip()
-                raw = str(it.get("raw_clean_name") or "").strip()
-                if not name or not raw:
-                    continue
-                if name not in by_name_raw:
-                    by_name_raw[name] = {}
-                by_name_raw[name][raw] = dict(it)
-            # endregion
-
-            # region 3. 扁平化为去重列表
-            merged_by_key: dict[tuple[str, str], dict] = {}
-            for name, raw_map in by_name_raw.items():
-                for raw, row in raw_map.items():
-                    merged_by_key[_entry_key(name, raw)] = row
-            # endregion
-
-            return list(merged_by_key.values()), 0
-        except Exception as exc:
-            logger.exception("步骤4: 合并 standard_rows 失败: {}", exc)
-            return [], 1
 
     @staticmethod
     def _task_write_db(

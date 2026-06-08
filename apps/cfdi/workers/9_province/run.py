@@ -113,7 +113,7 @@ class ProvinceWorker(BaseWorker):
             待处理记录列表。
         """
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 return CFDIInstitutionRepository(session).list_without_province()
         except Exception as exc:
             raise DatabaseError(
@@ -221,7 +221,7 @@ class ProvinceWorker(BaseWorker):
             leave=False,
         )
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = CFDIInstitutionRepository(session)
                 for row in slice_rows:
                     try:

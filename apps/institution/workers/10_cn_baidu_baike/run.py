@@ -113,6 +113,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                     if ignore_path.exists():
                         with ignore_path.open("r", encoding="utf-8") as f:
                             lines = [line.strip() for line in f.readlines()]
+                        # 过滤空行
                         ignore_set = {line for line in lines if line}
                         self.logger.info(
                             "  忽略文件路径={}，忽略组名数量={}",
@@ -130,6 +131,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
+                    # 仅处理手动匹配为 0 的记录
                     grouped_rows = TrialsInstitutionNameRepository(session).fetch_grouped_clean_names(category="cn_pure", is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
@@ -140,6 +142,7 @@ class CnBaiduBaikeWorker(BaseWorker):
 
             if ignore_set:
                 original_count = len(grouped_rows)
+                # 过滤忽略文件中的组名
                 grouped_rows = [row for row in grouped_rows if str(row.get("clean_name") or "").strip() not in ignore_set]
                 self.logger.info(
                     "  根据忽略文件过滤分组: 原始={}, 过滤后={}",
@@ -448,7 +451,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                 browser = create_browser(playwright, cfg)
                 try:
                     context = create_browser_context(browser, cfg)
-                    with session_scope(cfg.database_path) as session:
+                    with session_scope(cfg) as session:
                         standard_repo = TrialsStandardInstitutionRepository(session)
                         slice_groups = list(groups[start_idx : end_idx + 1])
                         for row in slice_groups:
@@ -474,7 +477,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                                     with _lock:
                                         pbar.update(1)
                                     continue
-
+                                # 尝试标准名匹配
                                 standard_row = standard_repo.get_by_alias(alias=matched_name)
                                 if not standard_row:
                                     processed += 1

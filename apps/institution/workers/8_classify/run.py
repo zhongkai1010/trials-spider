@@ -175,7 +175,7 @@ class ClassifyWorker(BaseWorker):
 
         # region 2. 拉取记录并逐条分类写库
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsInstitutionNameRepository(session)
                 rows = repo.fetch_all_names_range(start_idx, total)
                 for row in rows:

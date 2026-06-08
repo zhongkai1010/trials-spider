@@ -14,6 +14,7 @@ from openpyxl.utils import get_column_letter
 
 from database import session_scope
 from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.types import DatabaseConfig
 
 
 def _normalize_sheet_title(raw_title: str, used_titles: set[str]) -> str:
@@ -133,7 +134,7 @@ def export_standard_institutions_by_province_xlsx(
         database_path: SQLite 数据库路径。
         output_path: 输出 xlsx 文件路径。
     """
-    with session_scope(database_path) as session:
+    with session_scope(DatabaseConfig(database_path=database_path)) as session:
         rows = TrialsStandardInstitutionRepository(session).fetch_all()
     export_headers = [
         "编号",

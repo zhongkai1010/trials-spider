@@ -271,7 +271,7 @@ class NameNoiseWorker(BaseWorker):
 
         try:
             # session_scope 退出时统一 commit，替代逐条 update + commit
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsCompanyNameRepository(session)
                 # 一次查询拿到 ORM 实体，避免 update 时再 SELECT
                 entities = repo.fetch_non_manual_entities_range(start_idx, total)

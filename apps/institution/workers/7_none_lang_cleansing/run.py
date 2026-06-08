@@ -177,7 +177,7 @@ class NoneLangCleansingWorker(BaseWorker):
 
         # region 2. 拉取候选记录并逐条清洗
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsInstitutionNameRepository(session)
                 rows = repo.fetch_candidates_range(start_idx, total, category=_CATEGORY, is_manual=0)
                 for row in rows:

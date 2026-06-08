@@ -212,7 +212,7 @@ class CdeTrialDrugWorker(BaseWorker):
         limit = end_idx - start_idx + 1
 
         try:
-            with session_scope(cde_trial_db_path) as read_session, session_scope(cfg.database_path) as write_session:
+            with session_scope(cde_trial_db_path) as read_session, session_scope(cfg) as write_session:
                 repo = TrialsDrugNameRepository(write_session)
                 rows = (
                     read_session.query(CDETrialDrug, CDETrial)

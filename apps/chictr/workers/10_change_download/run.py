@@ -117,7 +117,7 @@ class ChangeDownloadWorker(BaseWorker):
         # region 步骤2: 统计未下载历史版本条数
         with self.step(2, "统计未下载历史版本条数"):
             try:
-                with session_scope(cfg.database_path) as session:
+                with session_scope(cfg) as session:
                     changes_repo = CTRTrialChangeRepository(session)
                     total_count = changes_repo.count(
                         is_download=0,
@@ -226,7 +226,7 @@ class ChangeDownloadWorker(BaseWorker):
 
         try:
             # region 2. 查询未下载记录并初始化进度条
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 changes_repo = CTRTrialChangeRepository(session)
                 rows = changes_repo.get_undownloaded(limit=limit, offset=start_index)
                 if not rows:

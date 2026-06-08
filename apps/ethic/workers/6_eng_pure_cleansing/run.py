@@ -138,7 +138,7 @@ class EngPureCleansingWorker(BaseWorker):
             leave=False,
         )
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsEthicCommitteeApprovalRepository(session)
                 rows = repo.fetch_candidates_range(start_idx, total, category=_CATEGORY, is_manual=0)
                 for row in rows:

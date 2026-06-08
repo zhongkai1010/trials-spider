@@ -282,7 +282,7 @@ class CnSimilarityWorker(BaseWorker):
 
         # region 2. 拉取候选记录并计算相似度批量写入
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 names_repo = TrialsInstitutionNameRepository(session)
                 similarity_repo = TrialsInstitutionSimilarityRepository(session)
                 rows = names_repo.fetch_candidates_range(start_idx, total, category="cn_pure", is_manual=0)

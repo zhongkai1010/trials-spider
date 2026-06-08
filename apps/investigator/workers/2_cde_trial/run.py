@@ -73,7 +73,7 @@ class CdeTrialWorker(BaseWorker):
         # region 步骤2: 统计待处理记录总数
         with self.step(2, "查询 cde_trial_investigator 可处理记录总数"):
             try:
-                with session_scope(cde_trial_db_path) as session:
+                with session_scope(DatabaseConfig(database_path=cde_trial_db_path)) as session:
                     total_rows = CDETrialInvestigatorRepository(session).count_processable()
             except Exception as exc:
                 raise DatabaseError(
@@ -173,12 +173,12 @@ class CdeTrialWorker(BaseWorker):
         # endregion
         try:
             # region 2. 从 CDE 库按区间拉取可处理记录
-            with session_scope(cfg.cde_trial_db_path) as read_session:
+            with session_scope(DatabaseConfig(database_path=cfg.cde_trial_db_path, use_wal_mode=cfg.use_wal_mode, busy_timeout_ms=cfg.busy_timeout_ms)) as read_session:
                 rows = CDETrialInvestigatorRepository(read_session).fetch_processable_range(start_idx, total)
             # endregion
 
             # region 3. 清洗字段并 upsert 到研究者名称表
-            with session_scope(cfg.database_path) as write_session:
+            with session_scope(cfg) as write_session:
                 names_repo = TrialsInvestigatorNameRepository(write_session)
                 for row in rows:
                     registration_number = str(row.get("registration_number") or "").strip()

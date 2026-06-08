@@ -178,7 +178,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         # endregion
         try:
             # region 2. 按区间拉取 cn_eng_mixed 候选并逐条清洗
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsInstitutionNameRepository(session)
                 rows = repo.fetch_candidates_range(start_idx, total, category=_CATEGORY, is_manual=0)
                 for row in rows:

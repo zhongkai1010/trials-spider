@@ -110,7 +110,7 @@ class StatusCheckWorker(BaseWorker):
         # region 步骤2: 统计 delete_status=0 条数
         with self.step(2, "统计 delete_status=0 条数"):
             try:
-                with session_scope(cfg.database_path) as session:
+                with session_scope(cfg) as session:
                     total_count = CTRTrialRepository(session).count_delete_status_zero()
             except Exception as exc:
                 raise DatabaseError(
@@ -217,7 +217,7 @@ class StatusCheckWorker(BaseWorker):
         error_count = 0
         try:
             # region 1. 查询 delete_status=0 的试验并初始化进度条
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 trials_repo = CTRTrialRepository(session)
                 rows = trials_repo.get_unchecked_delete_status(limit=limit, offset=start_index)
                 if not rows:

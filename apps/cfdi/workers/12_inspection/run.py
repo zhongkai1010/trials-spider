@@ -101,7 +101,7 @@ class InspectionWorker(BaseWorker):
             (registration_number, institution_name, json_data) 元组列表。
         """
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 return CFDIInspectionRepository(session).list_institutions_with_inspections()
         except Exception as exc:
             raise DatabaseError(
@@ -154,7 +154,7 @@ class InspectionWorker(BaseWorker):
             leave=False,
         )
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = CFDIInspectionRepository(session)
                 for registration_number, institution_name, json_data in slice_rows:
                     institution_name = (institution_name or "").strip()

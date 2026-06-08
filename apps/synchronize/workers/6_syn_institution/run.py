@@ -105,7 +105,18 @@ class SynInstitutionWorker(BaseWorker):
                 self.logger.error("  trials 数据库不存在: {}", source_db)
                 return self.make_result(0, 0, 0, 1)
 
-        return run_sqlite_mysql_table_sync(self, cfg, source_db, self._TABLES)
+        skip_if_columns_by_table = {
+            "trials_standard_institution": ["name"],
+        }
+
+        return run_sqlite_mysql_table_sync(
+            self,
+            cfg,
+            source_db,
+            self._TABLES,
+            skip_if_columns_by_table=skip_if_columns_by_table,
+            clear_target_tables={"trials_institution_similarity"},
+        )
 
 
 if __name__ == "__main__":

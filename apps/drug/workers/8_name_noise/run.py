@@ -209,7 +209,7 @@ class NameNoiseWorker(BaseWorker):
         )
 
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsDrugNameRepository(session)
                 entities = repo.fetch_non_manual_entities_range(start_idx, total)
 

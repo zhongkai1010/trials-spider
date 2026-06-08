@@ -23,6 +23,23 @@ def load_columns(conn: Any, table_name: str) -> list[str]:
     return load_mysql_column_names(conn, table_name)
 
 
+def truncate_table(conn: Any, table_name: str) -> int:
+    """清空 MySQL 表所有数据。
+
+    Args:
+        conn: MySQL 连接。
+        table_name: 目标表名。
+
+    Returns:
+        删除的行数。
+    """
+    with conn.cursor() as cur:
+        cur.execute(f"DELETE FROM {table_name}")
+        deleted = int(cur.rowcount or 0)
+    conn.commit()
+    return deleted
+
+
 def table_exists(conn: Any, table_name: str) -> bool:
     """判断 MySQL 当前库中表是否存在.
 
@@ -85,6 +102,50 @@ def fetch_existing_sync_guids(
             guid = row.get("sync_guid") if isinstance(row, dict) else row[0]
             if guid:
                 existing.add(str(guid))
+    return existing
+
+
+def fetch_existing_column_values(
+    cursor: Any,
+    table_name: str,
+    column: str,
+    values: list[str],
+    *,
+    chunk_size: int = 900,
+) -> set[str]:
+    """批量查询 MySQL 目标表中指定列已存在的值（通用版）。
+
+    用于同步过程中检查除 sync_guid 外的其他列是否已有重复值，
+    例如 trials_standard_institution 的 name 列。
+
+    Args:
+        cursor: MySQL cursor。
+        table_name: 目标表名。
+        column: 要检查的列名。
+        values: 待检查的值列表。
+        chunk_size: IN 子句每批数量。
+
+    Returns:
+        已存在于目标表中的列值集合。
+    """
+    vals = [str(v).strip() for v in values if str(v or "").strip()]
+    if not vals:
+        return set()
+
+    existing: set[str] = set()
+    col = column.replace("`", "").replace("'", "").replace('"', "")
+    for i in range(0, len(vals), chunk_size):
+        chunk = vals[i : i + chunk_size]
+        placeholders = ", ".join(["%s"] * len(chunk))
+        cursor.execute(
+            f"SELECT `{col}` FROM {table_name} WHERE `{col}` IN ({placeholders})",
+            tuple(chunk),
+        )
+        rows = cursor.fetchall()
+        for row in rows:
+            val = row.get(col) if isinstance(row, dict) else row[0]
+            if val:
+                existing.add(str(val))
     return existing
 
 

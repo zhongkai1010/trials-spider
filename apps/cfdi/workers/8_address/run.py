@@ -129,7 +129,7 @@ class AddressWorker(BaseWorker):
         # region 步骤3: 读取待解析记录
         with self.step(3, "读取待解析记录"):
             try:
-                with session_scope(cfg.database_path) as session:
+                with session_scope(cfg) as session:
                     rows = CFDIInstitutionRepository(session).get_all_institutions_with_address()
             except Exception as exc:
                 raise DatabaseError(
@@ -242,7 +242,7 @@ class AddressWorker(BaseWorker):
             leave=False,
         )
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = CFDIInstitutionRepository(session)
                 for row in slice_rows:
                     try:

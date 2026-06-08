@@ -107,7 +107,7 @@ class CnPureCleansingWorker(BaseWorker):
         # region 步骤2: 统计 cn_pure 记录总数
         with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_CN_PURE}）"):
             try:
-                with session_scope(database_path) as session:
+                with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     total_rows = TrialsInvestigatorNameRepository(session).count_by_category(category=_CATEGORY_CN_PURE)
             except Exception as exc:
                 raise DatabaseError(
@@ -123,7 +123,7 @@ class CnPureCleansingWorker(BaseWorker):
 
         # region 步骤3: 多线程规范化 clean_name 并写库
         with self.step(3, "读取数据并多线程规范化+写库 clean_name"):
-            with session_scope(database_path) as session:
+            with session_scope(DatabaseConfig(database_path=database_path)) as session:
                 rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
             task_ranges = self.split_task_ranges(len(rows or []), cfg.thread_count)
             results = self._run_thread_on_rows(
@@ -148,7 +148,7 @@ class CnPureCleansingWorker(BaseWorker):
             split_pass_total = len(CN_PURE_CLEAN_NAME_SPLIT_SPECS)
             for pass_idx, spec in enumerate(CN_PURE_CLEAN_NAME_SPLIT_SPECS, start=1):
                 self.logger.info("  子轮次 {}/{}: {}", pass_idx, split_pass_total, spec.log_label)
-                with session_scope(database_path) as session:
+                with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     rows_split = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
                 ranges_split = self.split_task_ranges(len(rows_split or []), cfg.thread_count)
                 results_split = self._run_thread_on_rows(
@@ -168,7 +168,7 @@ class CnPureCleansingWorker(BaseWorker):
 
         # region 步骤5: 清除 clean_name 杂符号并写库
         with self.step(5, "清除 clean_name 杂符号并写库（问号、冒号、引号、带圈数字等）"):
-            with session_scope(database_path) as session:
+            with session_scope(DatabaseConfig(database_path=database_path)) as session:
                 rows_step5 = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
             ranges_step5 = self.split_task_ranges(len(rows_step5 or []), cfg.thread_count)
             results_step5 = self._run_thread_on_rows(
@@ -311,7 +311,7 @@ class CnPureCleansingWorker(BaseWorker):
         # endregion
         try:
             # region 2. 逐条规范化 clean_name 并写库
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsInvestigatorNameRepository(session)
                 for idx in range(safe_start, safe_end + 1):
                     item = dict(rows[idx])
@@ -409,7 +409,7 @@ class CnPureCleansingWorker(BaseWorker):
         # endregion
         try:
             # region 2. 逐条清除杂符号并写库
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsInvestigatorNameRepository(session)
                 for idx in range(safe_start, safe_end + 1):
                     item = dict(rows[idx])
@@ -514,7 +514,7 @@ class CnPureCleansingWorker(BaseWorker):
         # endregion
         try:
             # region 2. 逐条按分隔符拆分、upsert 分段并删除原记录
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsInvestigatorNameRepository(session)
                 for idx in range(safe_start, safe_end + 1):
                     row = dict(rows[idx])

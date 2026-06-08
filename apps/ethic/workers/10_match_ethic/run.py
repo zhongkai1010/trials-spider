@@ -147,7 +147,7 @@ class MatchEthicWorker(BaseWorker):
             leave=False,
         )
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsEthicCommitteeApprovalRepository(session)
                 rows = repo.fetch_all_non_manual_range(start_idx, total)
                 for row in rows:

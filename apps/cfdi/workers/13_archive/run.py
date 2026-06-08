@@ -106,7 +106,7 @@ class ArchiveWorker(BaseWorker):
     def _count_unupdated_not_deleted(self, cfg: ArchiveConfig) -> int:
         """统计未更新且未删除的机构数量。"""
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 return CFDIInstitutionRepository(session).count_unupdated_not_deleted()
         except Exception as exc:
             raise DatabaseError(
@@ -118,7 +118,7 @@ class ArchiveWorker(BaseWorker):
     def _reset_institution_flags(self, cfg: ArchiveConfig) -> int:
         """重置全部未删除机构的 is_update 与 is_parsed。"""
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 return CFDIInstitutionRepository(session).reset_all_institutions_is_update()
         except Exception as exc:
             raise DatabaseError(

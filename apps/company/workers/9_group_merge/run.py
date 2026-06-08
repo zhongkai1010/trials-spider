@@ -100,7 +100,7 @@ class GroupMergeWorker(BaseWorker):
                 unit="组",
             )
             try:
-                with session_scope(database_path) as session:
+                with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     standard_repo = TrialStandardCompanyRepository(session)
                     for clean_name, info in group_items:
                         try:

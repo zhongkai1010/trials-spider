@@ -158,7 +158,7 @@ class CnPureCleansingWorker(BaseWorker):
             leave=False,
         )
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsDrugNameRepository(session)
                 entities = repo.fetch_candidate_entities_range(start_idx, total, category=_CATEGORY, is_manual=0)
 

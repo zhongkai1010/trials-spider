@@ -224,7 +224,7 @@ class CnMatchWorker(BaseWorker):
 
         try:
             # region 2. 按区间从 DB 拉取 cn_match 候选记录
-            with session_scope(cfg.database_path) as db_session:
+            with session_scope(cfg) as db_session:
                 repo = TrialStandardCompanyRepository(db_session)
                 chunk = repo.fetch_cn_match_candidates_range(
                     start_idx,
@@ -320,7 +320,7 @@ class CnMatchWorker(BaseWorker):
         """
         # region 1. 回写 match_status 及可选 matched_f0
         try:
-            with session_scope(cfg.database_path) as db_session:
+            with session_scope(cfg) as db_session:
                 repo = TrialStandardCompanyRepository(db_session)
                 ok = apply_nmpa_company_match_result(
                     repo,

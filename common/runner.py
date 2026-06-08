@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -18,14 +19,7 @@ from common.config import (
     load_config,
     load_database_config,
 )
-from common.constants import (
-    CONFIG_FILE,
-    RESULT_ERROR,
-    RESULT_INSERTED,
-    RESULT_OK,
-    RESULT_SKIPPED,
-    RESULT_TOTAL,
-)
+from common.constants import CONFIG_FILE
 from common.log import close_file_sink, load_log_config, setup_app_logger, setup_worker_logger
 from database import create_tables, init_db
 
@@ -44,7 +38,13 @@ def _init_database(config: ConfigParser, logger) -> None:
     logger.info("  数据库表结构初始化完成")
 
 
-def _run_workers(config: ConfigParser, logger, worker_classes: list[type]) -> None:
+def _run_workers(
+    config: ConfigParser,
+    logger,
+    worker_classes: list[type],
+    *,
+    config_path: Path,
+) -> None:
     """遍历 worker 列表并依次执行。"""
     for worker_cls in worker_classes:
         section = worker_cls.SECTION
@@ -60,33 +60,14 @@ def _run_workers(config: ConfigParser, logger, worker_classes: list[type]) -> No
         log_cfg = load_log_config(config, section)
         worker_logger = setup_worker_logger(config, section)
         worker = worker_cls(config, worker_logger)
-        result = worker.empty_result()
+        worker.log_worker_start(config_path)
         try:
+            started = time.perf_counter()
             result = worker.execute()
-            worker.log_execute_summary(result)
+            elapsed_minutes = (time.perf_counter() - started) / 60
+            worker.log_execute_summary(result, elapsed_minutes=elapsed_minutes)
         finally:
             close_file_sink(log_cfg.log_target)
-        ok = result.get(RESULT_OK, False)
-        inserted = result.get(RESULT_INSERTED, 0)
-        skipped = result.get(RESULT_SKIPPED, 0)
-        total = result.get(RESULT_TOTAL, 0)
-        error = result.get(RESULT_ERROR, 0)
-        logger.info(
-            "  {}: {} — 新增 {}, 跳过 {}, 失败 {}",
-            name,
-            "成功" if ok else "部分失败",
-            inserted,
-            skipped,
-            error,
-        )
-        if total > 0 and total != inserted + skipped + error:
-            logger.info(
-                "    明细: 总 {}, 新增 {}, 跳过 {}, 错误 {}",
-                total,
-                inserted,
-                skipped,
-                error,
-            )
         logger.info("")
 
 
@@ -117,7 +98,7 @@ def run_standard_pipeline(
     _init_database(config, logger)
 
     # 执行 worker
-    _run_workers(config, logger, worker_classes)
+    _run_workers(config, logger, worker_classes, config_path=config_path)
 
     logger.info("<green>{}</green>", "=" * 60)
     logger.info("<green>{} 任务结束执行</green>", app_name)

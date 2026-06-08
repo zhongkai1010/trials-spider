@@ -170,7 +170,7 @@ class ArchiveWorker(BaseWorker):
             DatabaseError: 数据库更新失败时抛出。
         """
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 return CTRTrialDetailRepository(session).reset_all_is_parsed()
         except Exception as exc:
             raise DatabaseError(

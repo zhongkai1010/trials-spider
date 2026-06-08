@@ -13,6 +13,7 @@ from __future__ import annotations
 import inspect
 import os
 import sys
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -160,17 +161,15 @@ class BaseWorker(ABC):
             标准结果 dict。
         """
         path = config_path or self.default_config_path()
+        self.log_worker_start(path)
         name = self.worker_name
-
-        self.logger.info("=" * 60)
-        self.logger.info("[{}] worker 启动", name)
-        self.logger.info("=" * 60)
-        self.logger.info("配置文件路径: {}", path)
 
         result = self.empty_result()
         try:
+            started = time.perf_counter()
             result = self.execute()
-            self.log_execute_summary(result)
+            elapsed_minutes = (time.perf_counter() - started) / 60
+            self.log_execute_summary(result, elapsed_minutes=elapsed_minutes)
         except KeyboardInterrupt:
             self.logger.warning("[{}] 收到用户中断信号", name)
             sys.stderr.write(f"[{name}] 程序被用户中断\n")
@@ -186,11 +185,30 @@ class BaseWorker(ABC):
 
         return result
 
-    def log_execute_summary(self, result: dict[str, Any]) -> None:
+    def log_worker_start(self, config_path: Path | None = None) -> None:
+        """输出 worker 启动头（``run()`` 与 ``runner`` 共用）。
+
+        Args:
+            config_path: 配置文件路径；为 None 时使用 ``default_config_path()``。
+        """
+        path = config_path or self.default_config_path()
+        name = self.worker_name
+        self.logger.info("<blue>" + "=" * 60 + "</blue>")
+        self.logger.info("<blue>[{}] worker 启动</blue>", name)
+        self.logger.info("<blue>" + "=" * 60 + "</blue>")
+        self.logger.info("配置文件路径: {}", path)
+
+    def log_execute_summary(
+        self,
+        result: dict[str, Any],
+        *,
+        elapsed_minutes: float | None = None,
+    ) -> None:
         """输出 ``execute()`` 完成后的统计摘要（``run()`` 与 ``runner`` 共用）。
 
         Args:
             result: ``execute()`` 返回的标准结果 dict。
+            elapsed_minutes: ``execute()`` 耗时（分钟）；为 None 时不输出运行时间。
         """
         name = self.worker_name
         status = "成功" if result.get(RESULT_OK, False) else "部分失败"
@@ -200,18 +218,20 @@ class BaseWorker(ABC):
         error = result.get(RESULT_ERROR, 0)
         success_rate = ((inserted / total) * 100) if total > 0 else 0.0
 
-        self.logger.info("-" * 60)
-        self.logger.info("[{}] 执行完成", name)
-        self.logger.info("-" * 60)
+        self.logger.info("<yellow>" + "-" * 60 + "</yellow>")
+        self.logger.info("<yellow>[{}] 执行完成</yellow>", name)
+        self.logger.info("<yellow>" + "-" * 60 + "</yellow>")
         self.logger.info("  执行状态: {}", status)
         self.logger.info("  总任务数: {}", total)
         self.logger.info("  新增: {}", inserted)
         self.logger.info("  跳过: {}", skipped)
         self.logger.info("  失败: {}", error)
         self.logger.info("  成功率: {:.2f}%", success_rate)
-        self.logger.info("=" * 60)
-        self.logger.info("[{}] worker 结束", name)
-        self.logger.info("=" * 60)
+        if elapsed_minutes is not None:
+            self.logger.info("<red>  运行时间: {:.2f} 分钟</red>", elapsed_minutes)
+        self.logger.info("<blue>" + "=" * 60 + "</blue>")
+        self.logger.info("<blue>[{}] worker 结束</blue>", name)
+        self.logger.info("<blue>" + "=" * 60 + "</blue>")
 
     @abstractmethod
     def load_config(self) -> Any:

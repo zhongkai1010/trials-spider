@@ -67,7 +67,7 @@ class EngPureCleansingWorker(BaseWorker):
         # region 步骤2: 统计 eng_pure 记录总数
         with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_ENG_PURE}）"):
             try:
-                with session_scope(database_path) as session:
+                with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     total_rows = TrialsInvestigatorNameRepository(session).count_by_category(category=_CATEGORY_ENG_PURE)
             except Exception as exc:
                 raise DatabaseError(

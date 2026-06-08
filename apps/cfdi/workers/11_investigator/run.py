@@ -101,7 +101,7 @@ class InvestigatorWorker(BaseWorker):
             (registration_number, institution_name, json_data) 元组列表。
         """
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 return CFDIInvestigatorRepository(session).list_institutions_with_investigators()
         except Exception as exc:
             raise DatabaseError(
@@ -154,7 +154,7 @@ class InvestigatorWorker(BaseWorker):
             leave=False,
         )
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = CFDIInvestigatorRepository(session)
                 for registration_number, institution_name, json_data in slice_rows:
                     institution_name = (institution_name or "").strip()

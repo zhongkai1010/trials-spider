@@ -239,8 +239,9 @@ class CnMatchWorker(BaseWorker):
 
         # region 2. 拉取候选记录并逐条匹配
         try:
-            with session_scope(cfg.database_path) as session:
+            with session_scope(cfg) as session:
                 repo = TrialsInstitutionNameRepository(session)
+                # 仅处理手动匹配为 0 的记录
                 rows = repo.fetch_candidates_range(start_idx, total, category="cn_pure", is_manual=0)
 
                 for row in rows:
@@ -254,7 +255,7 @@ class CnMatchWorker(BaseWorker):
                             with _lock:
                                 pbar.update(1)
                             continue
-
+                        # 尝试标准名匹配
                         matched = apply_standard_match(repo, record_id, standard_index.get(clean_name))
                         # 标准名命中则计为 inserted
                         if matched:
