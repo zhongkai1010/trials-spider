@@ -1,7 +1,7 @@
 """CDE 公司名称收集 run 模块.
 
 从 spider-cde.db 各 CDE 业务表按企业维度写入
-trials-spider.db 的 trials_company_name 表。
+trials-spider-company.db 的 trials_company_name 表。
 
 流程（一表一步）：
 1. 加载配置和初始化

@@ -28,6 +28,7 @@ class StandardConfig(DatabaseConfig):
     enabled: bool = True
     thread_count: int = 10
     cfdi_db_path: str = ""
+    institution_database_path: str = ""
 
 
 class StandardWorker(BaseWorker):
@@ -48,9 +49,11 @@ class StandardWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=10)
         cfdi_db_path = self.config.get("investigator", "cfdi_db_path", fallback="")
+        institution_database_path = self.config.get(sec, "database_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  CFDI数据库路径: {}", cfdi_db_path)
+            self.logger.info("  机构库路径: {}", institution_database_path)
         return StandardConfig(
             **asdict(db_cfg),
             name=name,
@@ -58,6 +61,7 @@ class StandardWorker(BaseWorker):
             enabled=enabled,
             thread_count=max(1, thread_count),
             cfdi_db_path=cfdi_db_path,
+            institution_database_path=institution_database_path,
         )
 
     def _execute_steps(self) -> dict[str, Any]:
@@ -76,12 +80,17 @@ class StandardWorker(BaseWorker):
         # region 步骤2: 查询标准机构基础数据
         with self.step(2, "查询 trials_institution 基础数据"):
             try:
-                with session_scope(cfg) as session:
+                inst_cfg = DatabaseConfig(
+                    database_path=cfg.institution_database_path,
+                    use_wal_mode=cfg.use_wal_mode,
+                    busy_timeout_ms=cfg.busy_timeout_ms,
+                )
+                with session_scope(inst_cfg) as session:
                     base_rows = TrialInstitutionRepository(session).fetch_all()
             except Exception as exc:
                 raise DatabaseError(
                     "查询标准机构基础数据失败",
-                    context={"database_path": cfg.database_path},
+                    context={"institution_database_path": cfg.institution_database_path},
                     cause=exc,
                 ) from exc
             self.logger.info("  基础数据行数: {}", len(base_rows))

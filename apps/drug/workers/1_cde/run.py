@@ -1,7 +1,7 @@
 """CDE 药品名称收集 run 模块.
 
 从 spider-cde.db 各 CDE 业务表按药品维度写入
-trials-spider.db 的 trials_drug_name 表。
+trials-spider-drug.db 的 trials_drug_name 表。
 
 流程（一表一步，不含 cde_communication）：
 1. 加载配置和初始化

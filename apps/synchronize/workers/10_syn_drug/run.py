@@ -60,7 +60,7 @@ class SynDrugWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=False)
         thread_count = max(1, self.config.getint(sec, "thread_count", fallback=1))
 
-        trials_database_path = _g("trials_database_path", "")
+        trials_database_path = _g("trials_drug_database_path", "")
 
         web_db_host = _g("web_db_host", "127.0.0.1") or "127.0.0.1"
         web_db_port = self.config.getint(db_sec, "web_db_port", fallback=33061)

@@ -1,7 +1,7 @@
 """CDE临床试验申办方名称收集 run 模块.
 
 将 spider-cde-trial.db 的 cde_trial_sponsor 表按公司维度写入
-trials-spider.db 的 trials_company_name 表。
+trials-spider-company.db 的 trials_company_name 表。
 
 流程：
 1. 查源表记录总数

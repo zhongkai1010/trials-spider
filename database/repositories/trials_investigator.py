@@ -12,7 +12,7 @@ from database.models import TrialInvestigator
 from database.repositories.base import BaseRepository
 
 
-class TrialsStandardInvestigatorRepository(BaseRepository[TrialInvestigator]):
+class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
     model = TrialInvestigator
 
     def get_by_name(self, name: str) -> Optional[TrialInvestigator]:

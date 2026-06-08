@@ -22,7 +22,7 @@ def main() -> None:
     ]
 
     # 2'. 数据库模式（保留注释，按需切换）
-    db_path = data_dir() / "trials-spider.db"
+    db_path = data_dir() / "trials-spider-institution.db"
     conn = sqlite3.connect(db_path)
     try:
         conn.row_factory = sqlite3.Row

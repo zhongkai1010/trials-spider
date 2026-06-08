@@ -24,6 +24,7 @@ class InstitutionNameConfig(DatabaseConfig):
     log_filename: str = ""
     enabled: bool = True
     thread_count: int = 20
+    institution_database_path: str = ""
 
 
 class InstitutionNameWorker(BaseWorker):
@@ -43,16 +44,19 @@ class InstitutionNameWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="investigator.institution_name.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        institution_database_path = self.config.get(sec, "database_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  并发线程数: {}", max(1, thread_count))
             self.logger.info("  主库路径: {}", db_cfg.database_path)
+            self.logger.info("  机构库路径: {}", institution_database_path)
         return InstitutionNameConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
             thread_count=max(1, thread_count),
+            institution_database_path=institution_database_path,
         )
 
     def _execute_steps(self) -> dict[str, Any]:
@@ -172,53 +176,61 @@ class InstitutionNameWorker(BaseWorker):
         try:
             with session_scope(cfg) as session:
                 names_repo = TrialsInvestigatorNameRepository(session)
-                inst_repo = TrialsInstitutionNameRepository(session)
                 # region 2. 按区间拉取研究者名称记录
                 rows = names_repo.fetch_range(offset=start_idx, limit=limit)
                 # endregion
 
-                # region 3. 匹配机构名称并写回规范化字段
-                for row in rows or []:
-                    pbar.update(1)
-                    raw_id = row.get("id")
-                    if raw_id is None:
-                        # 无 id 跳过
-                        stats["skipped"] += 1
-                        continue
-                    try:
-                        row_id = int(raw_id)
-                    except (TypeError, ValueError):
-                        stats["error"] += 1
-                        continue
-                    if int(row.get("is_manual") or 0) == 1:
-                        # 手工记录跳过
-                        stats["skipped"] += 1
-                        continue
-                    inst = str(row.get("institution_name") or "").strip()
-                    if not inst:
-                        # 空机构名跳过
-                        stats["skipped"] += 1
-                        continue
-                    info = inst_repo.find_payload_by_name(name=inst)
-                    if not info:
-                        # 匹配失败跳过
-                        stats["skipped"] += 1
-                        continue
-                    # 写回机构规范化字段
-                    ok = names_repo.update_institution_by_id(
-                        row_id=row_id,
-                        institution_clean_name=info.get("institution_clean_name"),
-                        country=info.get("country"),
-                        province=info.get("province"),
-                        city=info.get("city"),
-                        district=info.get("district"),
-                        address=info.get("address"),
-                    )
-                    if ok:
-                        stats["inserted"] += 1
-                    else:
-                        stats["skipped"] += 1
-                # endregion
+                # 打开独立的机构数据库会话
+                inst_cfg = DatabaseConfig(
+                    database_path=cfg.institution_database_path,
+                    use_wal_mode=cfg.use_wal_mode,
+                    busy_timeout_ms=cfg.busy_timeout_ms,
+                )
+                with session_scope(inst_cfg) as inst_session:
+                    inst_repo = TrialsInstitutionNameRepository(inst_session)
+
+                    # region 3. 匹配机构名称并写回规范化字段
+                    for row in rows or []:
+                        pbar.update(1)
+                        raw_id = row.get("id")
+                        if raw_id is None:
+                            # 无 id 跳过
+                            stats["skipped"] += 1
+                            continue
+                        try:
+                            row_id = int(raw_id)
+                        except (TypeError, ValueError):
+                            stats["error"] += 1
+                            continue
+                        if int(row.get("is_manual") or 0) == 1:
+                            # 手工记录跳过
+                            stats["skipped"] += 1
+                            continue
+                        inst = str(row.get("institution_name") or "").strip()
+                        if not inst:
+                            # 空机构名跳过
+                            stats["skipped"] += 1
+                            continue
+                        info = inst_repo.find_payload_by_name(name=inst)
+                        if not info:
+                            # 匹配失败跳过
+                            stats["skipped"] += 1
+                            continue
+                        # 写回机构规范化字段
+                        ok = names_repo.update_institution_by_id(
+                            row_id=row_id,
+                            institution_clean_name=info.get("institution_clean_name"),
+                            country=info.get("country"),
+                            province=info.get("province"),
+                            city=info.get("city"),
+                            district=info.get("district"),
+                            address=info.get("address"),
+                        )
+                        if ok:
+                            stats["inserted"] += 1
+                        else:
+                            stats["skipped"] += 1
+                    # endregion
         except Exception:
             logger.exception("task_institution 区间[{}-{}] 执行异常", start_idx, end_idx)
             stats["error"] += 1

@@ -18,7 +18,7 @@ from sklearn.feature_extraction.text import CountVectorizer
 
 from common.paths import data_dir
 
-DB_PATH = str(data_dir() / "trials-spider.db")
+DB_PATH = str(data_dir() / "trials-spider-company.db")
 TABLE_NAME = "trials_company_name"
 COLUMN_NAME = "name"
 TOP_K = 20
