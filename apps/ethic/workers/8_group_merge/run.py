@@ -16,8 +16,8 @@ from common.exceptions import DatabaseError
 from common.json_utils import merge_aliases_cn_json
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
 from database.repositories.trials_ethic_committee import TrialEthicCommitteeRepository
+from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

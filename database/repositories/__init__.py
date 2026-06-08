@@ -55,17 +55,17 @@ from .region_country_code import RegionCountryCodeRepository
 from .region_dmfw_mca import RegionDmfwMcaRepository
 from .region_standard_flat import RegionStandardFlatRepository
 from .region_xzqh_mca import RegionXzqhMcaRepository
+from .trials_company import TrialCompanyRepository
 from .trials_company_name import TrialsCompanyNameRepository
+from .trials_drug import TrialDrugRepository
 from .trials_drug_name import TrialsDrugNameRepository
+from .trials_ethic_committee import TrialEthicCommitteeRepository
 from .trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
+from .trials_institution import TrialInstitutionRepository
 from .trials_institution_name import TrialsInstitutionNameRepository
 from .trials_institution_similarity import TrialsInstitutionSimilarityRepository
-from .trials_investigator_name import TrialsInvestigatorNameRepository
-from .trials_company import TrialCompanyRepository
-from .trials_drug import TrialDrugRepository
-from .trials_ethic_committee import TrialEthicCommitteeRepository
-from .trials_institution import TrialInstitutionRepository
 from .trials_investigator import TrialInvestigatorRepository
+from .trials_investigator_name import TrialsInvestigatorNameRepository
 
 __all__ = [
     "BaseRepository",

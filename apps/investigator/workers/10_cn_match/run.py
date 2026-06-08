@@ -11,8 +11,8 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.repositories.trials_investigator import TrialInvestigatorRepository
+from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
