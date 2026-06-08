@@ -1,21 +1,21 @@
-"""trials_standard_investigator -- Repository
+"""trials_investigator -- Repository
 
 标准研究者表 CRUD,查询,机构名称同步
 
-迁移自 ``apps/investigator/database/trials_standard_investigator.py``
+迁移自 ``apps/investigator/database/trials_investigator.py``
 
 """
 
 from typing import Any, Optional
 
-from database.models import TrialStandardInvestigator
+from database.models import TrialInvestigator
 from database.repositories.base import BaseRepository
 
 
-class TrialsStandardInvestigatorRepository(BaseRepository[TrialStandardInvestigator]):
-    model = TrialStandardInvestigator
+class TrialsStandardInvestigatorRepository(BaseRepository[TrialInvestigator]):
+    model = TrialInvestigator
 
-    def get_by_name(self, name: str) -> Optional[TrialStandardInvestigator]:
+    def get_by_name(self, name: str) -> Optional[TrialInvestigator]:
 
         return self.get_or_none(name=name)
 

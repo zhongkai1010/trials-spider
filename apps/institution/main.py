@@ -8,7 +8,6 @@ from common.runner import run_standard_pipeline
 from workers import (
     CdeTrialWorker,
     ClassifyWorker,
-    CnApiWorker,
     CnBaiduBaikeWorker,
     CnEngMixedCleansingWorker,
     CnMatchWorker,
@@ -17,6 +16,7 @@ from workers import (
     CtrWorker,
     EngPureCleansingWorker,
     NoneLangCleansingWorker,
+    NormalizeNameWorker,
     StandardWorker,
 )
 
@@ -24,6 +24,7 @@ _WORKER_CLASSES = [
     StandardWorker,
     CdeTrialWorker,
     CtrWorker,
+    NormalizeNameWorker,
     CnEngMixedCleansingWorker,
     CnPureCleansingWorker,
     EngPureCleansingWorker,
@@ -32,7 +33,6 @@ _WORKER_CLASSES = [
     CnMatchWorker,
     CnBaiduBaikeWorker,
     CnSimilarityWorker,
-    CnApiWorker,
 ]
 
 if __name__ == "__main__":

@@ -73,33 +73,33 @@ from .chictr import (
 
 # 企业标准化
 from .company import (
+    TrialCompany,
     TrialCompanyName,
-    TrialStandardCompany,
 )
 
 # 药品标准化
 from .drug import (
+    TrialDrug,
     TrialDrugName,
-    TrialStandardDrug,
 )
 
 # 伦理委员会标准化
 from .ethic_committee import (
+    TrialEthicCommittee,
     TrialEthicCommitteeApproval,
-    TrialStandardEthicCommittee,
 )
 
 # 机构标准?
 from .institution import (
+    TrialInstitution,
     TrialInstitutionName,
     TrialInstitutionSimilarity,
-    TrialStandardInstitution,
 )
 
 # 研究者标准化
 from .investigator import (
+    TrialInvestigator,
     TrialInvestigatorName,
-    TrialStandardInvestigator,
 )
 
 # 行政区划
@@ -154,21 +154,21 @@ __all__ = [
     "CTRTrialChangeDetail",
     "CTRTrialChange",
     # institution
+    "TrialInstitution",
     "TrialInstitutionName",
-    "TrialStandardInstitution",
     "TrialInstitutionSimilarity",
     # investigator
+    "TrialInvestigator",
     "TrialInvestigatorName",
-    "TrialStandardInvestigator",
     # company
+    "TrialCompany",
     "TrialCompanyName",
-    "TrialStandardCompany",
     # ethic_committee
+    "TrialEthicCommittee",
     "TrialEthicCommitteeApproval",
-    "TrialStandardEthicCommittee",
     # drug
+    "TrialDrug",
     "TrialDrugName",
-    "TrialStandardDrug",
     # region
     "RegionXzqhMca",
     "RegionDmfwMca",

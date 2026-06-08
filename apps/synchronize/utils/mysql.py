@@ -116,7 +116,7 @@ def fetch_existing_column_values(
     """批量查询 MySQL 目标表中指定列已存在的值（通用版）。
 
     用于同步过程中检查除 sync_guid 外的其他列是否已有重复值，
-    例如 trials_standard_institution 的 name 列。
+    例如 trials_institution 的 name 列。
 
     Args:
         cursor: MySQL cursor。

@@ -15,7 +15,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
-from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.cn_match import apply_standard_match, region_fallback_stats
@@ -93,7 +93,7 @@ class CnMatchWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    standard_list = TrialsStandardInstitutionRepository(session).fetch_all_for_cn_match()
+                    standard_list = TrialInstitutionRepository(session).fetch_all_for_cn_match()
                 self.logger.info("  预加载标准机构可匹配名称数: {}", len(standard_list))
                 standard_index = build_standard_index_for_cn_match(standard_list)
                 del standard_list

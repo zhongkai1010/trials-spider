@@ -1,6 +1,6 @@
 """机构名称清理与映射 Workers 包。
 
-目录按执行顺序命名（``1_standard`` ~ ``12_cn_api``），
+目录按执行顺序命名（``1_standard`` ~ ``12_cn_similarity``），
 通过此文件保持统一导入路径。
 """
 
@@ -11,21 +11,22 @@ _WORKER_DIRS = {
     "standard": "1_standard",
     "cde_trial": "2_cde_trial",
     "ctr": "3_ctr",
-    "cn_eng_mixed_cleansing": "4_cn_eng_mixed_cleansing",
-    "cn_pure_cleansing": "5_cn_pure_cleansing",
-    "eng_pure_cleansing": "6_eng_pure_cleansing",
-    "none_lang_cleansing": "7_none_lang_cleansing",
-    "classify": "8_classify",
-    "cn_match": "9_cn_match",
-    "cn_baidu_baike": "10_cn_baidu_baike",
-    "cn_similarity": "11_cn_similarity",
-    "cn_api": "12_cn_api",
+    "normalize_name": "4_normalize_name",
+    "cn_eng_mixed_cleansing": "5_cn_eng_mixed_cleansing",
+    "cn_pure_cleansing": "6_cn_pure_cleansing",
+    "eng_pure_cleansing": "7_eng_pure_cleansing",
+    "none_lang_cleansing": "8_none_lang_cleansing",
+    "classify": "9_classify",
+    "cn_match": "10_cn_match",
+    "cn_baidu_baike": "11_cn_baidu_baike",
+    "cn_similarity": "12_cn_similarity",
 }
 
 _WORKER_CLASSES = {
     "standard": "StandardWorker",
     "cde_trial": "CdeTrialWorker",
     "ctr": "CtrWorker",
+    "normalize_name": "NormalizeNameWorker",
     "cn_eng_mixed_cleansing": "CnEngMixedCleansingWorker",
     "cn_pure_cleansing": "CnPureCleansingWorker",
     "eng_pure_cleansing": "EngPureCleansingWorker",
@@ -34,7 +35,6 @@ _WORKER_CLASSES = {
     "cn_match": "CnMatchWorker",
     "cn_baidu_baike": "CnBaiduBaikeWorker",
     "cn_similarity": "CnSimilarityWorker",
-    "cn_api": "CnApiWorker",
 }
 
 
@@ -51,6 +51,7 @@ def _get_worker(name: str):
 StandardWorker = _get_worker("standard")
 CdeTrialWorker = _get_worker("cde_trial")
 CtrWorker = _get_worker("ctr")
+NormalizeNameWorker = _get_worker("normalize_name")
 CnEngMixedCleansingWorker = _get_worker("cn_eng_mixed_cleansing")
 CnPureCleansingWorker = _get_worker("cn_pure_cleansing")
 EngPureCleansingWorker = _get_worker("eng_pure_cleansing")
@@ -59,12 +60,12 @@ ClassifyWorker = _get_worker("classify")
 CnMatchWorker = _get_worker("cn_match")
 CnBaiduBaikeWorker = _get_worker("cn_baidu_baike")
 CnSimilarityWorker = _get_worker("cn_similarity")
-CnApiWorker = _get_worker("cn_api")
 
 __all__ = [
     "StandardWorker",
     "CdeTrialWorker",
     "CtrWorker",
+    "NormalizeNameWorker",
     "CnEngMixedCleansingWorker",
     "CnPureCleansingWorker",
     "EngPureCleansingWorker",
@@ -73,5 +74,4 @@ __all__ = [
     "CnMatchWorker",
     "CnBaiduBaikeWorker",
     "CnSimilarityWorker",
-    "CnApiWorker",
 ]

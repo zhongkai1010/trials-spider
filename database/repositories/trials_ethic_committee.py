@@ -1,4 +1,4 @@
-"""trials_standard_ethic_committee -- Repository
+"""trials_ethic_committee -- Repository
 
 标准伦理委员会表按 (name, clean_name) upsert
 """
@@ -9,17 +9,17 @@ import json
 from typing import Any
 
 from common.json_utils import merge_aliases_cn_json
-from database.models import TrialStandardEthicCommittee
+from database.models import TrialEthicCommittee
 from database.repositories.base import BaseRepository
 
 
-class TrialStandardEthicCommitteeRepository(BaseRepository[TrialStandardEthicCommittee]):
-    model = TrialStandardEthicCommittee
+class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
+    model = TrialEthicCommittee
 
     def count_all_non_manual(self) -> int:
         """统计 is_manual=0 的记录总数.
 
-        查询 trials_standard_ethic_committee 表中 is_manual == 0 的记录数。
+        查询 trials_ethic_committee 表中 is_manual == 0 的记录数。
 
         Returns:
             非手动记录总数

@@ -1,4 +1,4 @@
-"""trials_standard_company -- Repository
+"""trials_company -- Repository
 
 标准企业表按 (name, clean_name) upsert
 """
@@ -8,16 +8,16 @@ from __future__ import annotations
 from typing import Any
 
 from common.json_utils import merge_aliases_cn_json
-from database.models import TrialStandardCompany
+from database.models import TrialCompany
 from database.repositories.base import BaseRepository
 
 CN_MATCH_CATEGORIES: tuple[str, ...] = ("cn_pure", "cn_eng_mixed")
 
 
-class TrialStandardCompanyRepository(BaseRepository[TrialStandardCompany]):
+class TrialCompanyRepository(BaseRepository[TrialCompany]):
     """标准企业表 Repository."""
 
-    model = TrialStandardCompany
+    model = TrialCompany
 
     def upsert(
         self,

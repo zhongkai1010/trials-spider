@@ -3,7 +3,7 @@
 - ``NmpaDatasearchBrowser``：Playwright 打开 NMPA，搜索 clean_name，匹配最短 f0，保存详情 HTML
 - ``open_nmpa_datasearch_session`` / ``close_nmpa_datasearch_session``：基于 ``common.browser_sync`` 的会话开关
 - 详情文件命名：``{clean_name}-{匹配企业名称}.html``
-- ``apply_nmpa_company_match_result``：将匹配结果回写 ``trials_standard_company``
+- ``apply_nmpa_company_match_result``：将匹配结果回写 ``trials_company``
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from playwright.sync_api import BrowserContext, Page, Playwright, TimeoutError a
 
 from common.browser import BrowserConfig
 from common.browser_sync import close_browser, create_browser, create_browser_context, create_browser_page
-from database.repositories.trials_standard_company import TrialStandardCompanyRepository
+from database.repositories.trials_company import TrialCompanyRepository
 
 # region NMPA 页面常量与选择器
 NMPA_TARGET_URL = "https://www.nmpa.gov.cn/datasearch/home-index.html#category=yp"
@@ -124,12 +124,12 @@ def close_nmpa_datasearch_session(browser: Any, context: Any) -> None:
 
 
 def apply_nmpa_company_match_result(
-    repo: TrialStandardCompanyRepository,
+    repo: TrialCompanyRepository,
     *,
     record_id: int,
     matched_f0: str | None = None,
 ) -> bool:
-    """完成一次 cn_match 并回写 trials_standard_company.
+    """完成一次 cn_match 并回写 trials_company.
 
     无论是否匹配到 f0，均将 ``match_status`` 置 1；匹配成功时同时回写 ``clean_name``。
 

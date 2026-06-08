@@ -10,7 +10,7 @@ from common.base_worker import BaseWorker
 from common.log import Logger
 from database import get_session_local, init_db, session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
-from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.aliases import normalize_aliases
@@ -85,8 +85,8 @@ class StandardWorker(BaseWorker):
                 )
         # endregion
 
-        # region 步骤3: upsert 写入 trials_standard_institution
-        with self.step(3, "写入 trials_standard_institution（upsert + aliases 合并）", end_division=False):
+        # region 步骤3: upsert 写入 trials_institution
+        with self.step(3, "写入 trials_institution（upsert + aliases 合并）", end_division=False):
             inserted, updated, skipped, error, total_processed = StandardWorker._task_write_db(
                 cfg,
                 standard_rows,
@@ -188,7 +188,7 @@ class StandardWorker(BaseWorker):
         standard_rows: list[dict],
         logger: Logger,
     ) -> tuple[int, int, int, int, int]:
-        """按 standard_rows 聚合后写入 trials_standard_institution。
+        """按 standard_rows 聚合后写入 trials_institution。
 
         Args:
             standard_config: 含 database_path 的配置。
@@ -206,7 +206,7 @@ class StandardWorker(BaseWorker):
         grouped_by_clean: dict[str, dict] = {}
         init_db(standard_config)
         with get_session_local()() as session:
-            standard_repo = TrialsStandardInstitutionRepository(session)
+            standard_repo = TrialInstitutionRepository(session)
             # region 1. 按 clean_name 聚合 aliases 与地址字段
             for it in standard_rows:
                 if not isinstance(it, dict):

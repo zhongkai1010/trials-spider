@@ -14,7 +14,7 @@ from database.repositories.ctr_trial_institution import CTRTrialInstitutionRepos
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name import classify_name, normalize_name
+from utils.name import classify_name
 
 
 @dataclass
@@ -191,18 +191,10 @@ class CtrWorker(BaseWorker):
                         pbar.update(1)
                         continue
                     try:
-                        clean_name = normalize_name(institution_name)
-                        cn = "" if clean_name is None else str(clean_name).strip()
-                        if not cn or cn == "无":
-                            # 无效 clean_name 跳过
-                            stats["skipped"] += 1
-                            pbar.update(1)
-                            continue
                         category = classify_name(institution_name)
                         # upsert 机构名称映射
                         result = names_repo.upsert(
                             name=institution_name,
-                            clean_name=clean_name,
                             source="ctr_trial",
                             third_party_id=registration_number,
                             category=category,
@@ -223,7 +215,6 @@ class CtrWorker(BaseWorker):
                         try:
                             result = names_repo.upsert(
                                 name=institution_name,
-                                clean_name=clean_name,
                                 source="ctr_trial",
                                 third_party_id=registration_number,
                                 category=category,

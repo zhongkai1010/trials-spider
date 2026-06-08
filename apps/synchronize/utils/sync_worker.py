@@ -90,7 +90,7 @@ def run_sqlite_mysql_table_sync(
         source_db: 源 SQLite 库路径
         tables: (source_table, target_table) 列表
         skip_if_columns_by_table: 按源表名指定的额外去重列，
-            例如 {"trials_standard_institution": ["name"]}
+            例如 {"trials_institution": ["name"]}
         clear_target_tables: 同步前需清空目标表的源表名集合，
             例如 {"trials_institution_similarity"}
 

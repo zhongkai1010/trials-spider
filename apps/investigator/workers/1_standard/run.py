@@ -12,8 +12,8 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
-from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
-from database.repositories.trials_standard_investigator import TrialsStandardInvestigatorRepository
+from database.repositories.trials_institution import TrialInstitutionRepository
+from database.repositories.trials_investigator import TrialInvestigatorRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.standard_institutions import find_sync_payload_for_institution_name
@@ -74,10 +74,10 @@ class StandardWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 查询标准机构基础数据
-        with self.step(2, "查询 trials_standard_institution 基础数据"):
+        with self.step(2, "查询 trials_institution 基础数据"):
             try:
                 with session_scope(cfg) as session:
-                    base_rows = TrialsStandardInstitutionRepository(session).fetch_all()
+                    base_rows = TrialInstitutionRepository(session).fetch_all()
             except Exception as exc:
                 raise DatabaseError(
                     "查询标准机构基础数据失败",
@@ -204,7 +204,7 @@ class StandardWorker(BaseWorker):
 
             # region 3. 匹配标准机构并 upsert 标准研究者表
             with session_scope(cfg) as write_session:
-                investigators_repo = TrialsStandardInvestigatorRepository(write_session)
+                investigators_repo = TrialInvestigatorRepository(write_session)
                 for row in rows or []:
                     institution_name = str(row.get("institution_name") or "").strip()
                     principal_investigator = str(row.get("principal_investigator") or "").strip()

@@ -1,7 +1,7 @@
 """伦理委员会间匹配 run 模块.
 
 将 trials_ethic_committee_approval 中 is_manual=0 的记录
-与 trials_standard_ethic_committee 的 aliases 进行匹配，
+与 trials_ethic_committee 的 aliases 进行匹配，
 匹配成功则更新 clean_name 并标记 is_manual=1。
 """
 
@@ -17,7 +17,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
-from database.repositories.trials_standard_ethic_committee import TrialStandardEthicCommitteeRepository
+from database.repositories.trials_ethic_committee import TrialEthicCommitteeRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -77,7 +77,7 @@ class MatchEthicWorker(BaseWorker):
         with self.step(3, "构建伦理委员会别名 → clean_name 映射表"):
             try:
                 with get_session_local()() as session:
-                    alias_map = TrialStandardEthicCommitteeRepository(session).build_alias_to_clean_name_map()
+                    alias_map = TrialEthicCommitteeRepository(session).build_alias_to_clean_name_map()
             except Exception as exc:
                 raise DatabaseError(
                     "构建伦理委员会别名映射表失败",

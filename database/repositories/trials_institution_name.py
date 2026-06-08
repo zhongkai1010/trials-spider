@@ -32,6 +32,14 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         """按 category 与 is_manual 统计候选记录数."""
         return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).count()
 
+    def count_pending_normalize(self) -> int:
+        """统计待规范化的记录数（clean_name 为空且非手动录入）。
+
+        Returns:
+            待规范化记录总数。
+        """
+        return self.session.query(self.model).filter(self.model.clean_name == "", self.model.is_manual == 0).count()
+
     def fetch_all_names_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
 
         rows = self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()

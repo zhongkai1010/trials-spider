@@ -14,7 +14,7 @@ from common.base_worker import BaseWorker
 from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_sqlite_mysql_table_sync
 
 _ETHIC_TABLE_NAMES: tuple[str, ...] = (
-    "trials_standard_ethic_committee",
+    "trials_ethic_committee",
     "trials_ethic_committee_approval",
 )
 

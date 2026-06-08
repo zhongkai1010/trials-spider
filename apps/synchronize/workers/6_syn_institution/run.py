@@ -14,7 +14,7 @@ from common.base_worker import BaseWorker
 from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_sqlite_mysql_table_sync
 
 _INSTITUTION_TABLE_NAMES: tuple[str, ...] = (
-    "trials_standard_institution",
+    "trials_institution",
     "trials_institution_name",
     "trials_institution_similarity",
 )
@@ -106,7 +106,7 @@ class SynInstitutionWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 1)
 
         skip_if_columns_by_table = {
-            "trials_standard_institution": ["name"],
+            "trials_institution": ["name"],
         }
 
         return run_sqlite_mysql_table_sync(

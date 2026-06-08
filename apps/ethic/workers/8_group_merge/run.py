@@ -1,7 +1,7 @@
 """分组聚合伦理委员会标准表 run 模块.
 
 按 clean_name 对 trials_ethic_committee_approval 中的已清洗记录分组，
-将每组聚合后的 name、别名列表、联系人信息写入 trials_standard_ethic_committee。
+将每组聚合后的 name、别名列表、联系人信息写入 trials_ethic_committee。
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from common.json_utils import merge_aliases_cn_json
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
-from database.repositories.trials_standard_ethic_committee import TrialStandardEthicCommitteeRepository
+from database.repositories.trials_ethic_committee import TrialEthicCommitteeRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -97,7 +97,7 @@ class GroupMergeWorker(BaseWorker):
 
             self.logger.info("  clean_name 分组数: {}", len(groups))
 
-        with self.step(4, "写入 trials_standard_ethic_committee"):
+        with self.step(4, "写入 trials_ethic_committee"):
             inserted = 0
             skipped = 0
             error = 0
@@ -110,7 +110,7 @@ class GroupMergeWorker(BaseWorker):
             )
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    standard_repo = TrialStandardEthicCommitteeRepository(session)
+                    standard_repo = TrialEthicCommitteeRepository(session)
                     for clean_name, info in group_items:
                         try:
                             contacts = list(info["contacts_map"].values())

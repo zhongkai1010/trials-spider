@@ -20,7 +20,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
-from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.aliases import parse_aliases_json
@@ -172,7 +172,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                 self.logger.info("  待处理更新项数量: {}", len(updates))
                 init_db(cfg)
                 with get_session_local()() as session:
-                    standard_repo = TrialsStandardInstitutionRepository(session)
+                    standard_repo = TrialInstitutionRepository(session)
                     # region 逐条合并 old_clean_name 到标准机构 aliases
                     for item in updates:
                         standard_id_raw = item.get("standard_id")
@@ -236,7 +236,7 @@ class CnBaiduBaikeWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    latest_standard_list = TrialsStandardInstitutionRepository(session).fetch_all_for_cn_match()
+                    latest_standard_list = TrialInstitutionRepository(session).fetch_all_for_cn_match()
                 self.logger.info("  最新标准可匹配名称数: {}", len(latest_standard_list))
             except Exception as exc:
                 self.logger.exception("  获取最新标准机构列表失败: {}", exc)
@@ -452,7 +452,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                 try:
                     context = create_browser_context(browser, cfg)
                     with session_scope(cfg) as session:
-                        standard_repo = TrialsStandardInstitutionRepository(session)
+                        standard_repo = TrialInstitutionRepository(session)
                         slice_groups = list(groups[start_idx : end_idx + 1])
                         for row in slice_groups:
                             clean_name = str(row.get("clean_name") or "").strip()

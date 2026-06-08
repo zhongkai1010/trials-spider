@@ -1,4 +1,4 @@
-"""trials_standard_drug -- Repository
+"""trials_drug -- Repository
 
 标准药品表按 (name, clean_name) upsert
 """
@@ -8,14 +8,14 @@ from __future__ import annotations
 from typing import Any
 
 from common.json_utils import merge_aliases_cn_json
-from database.models import TrialStandardDrug
+from database.models import TrialDrug
 from database.repositories.base import BaseRepository
 
 
-class TrialStandardDrugRepository(BaseRepository[TrialStandardDrug]):
+class TrialDrugRepository(BaseRepository[TrialDrug]):
     """标准药品表 Repository."""
 
-    model = TrialStandardDrug
+    model = TrialDrug
 
     def upsert(
         self,

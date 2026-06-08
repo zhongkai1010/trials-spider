@@ -12,7 +12,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
-from database.repositories.trials_standard_investigator import TrialsStandardInvestigatorRepository
+from database.repositories.trials_investigator import TrialInvestigatorRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -64,10 +64,10 @@ class CnMatchWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "读取 trials_standard_investigator 全量标准数据"):
+        with self.step(2, "读取 trials_investigator 全量标准数据"):
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    standard_rows = TrialsStandardInvestigatorRepository(session).fetch_all_for_institution_name_sync()
+                    standard_rows = TrialInvestigatorRepository(session).fetch_all_for_institution_name_sync()
             except Exception as exc:
                 raise DatabaseError(
                     "读取标准研究者数据失败",
@@ -158,7 +158,7 @@ class CnMatchWorker(BaseWorker):
         """构建标准研究者匹配键集合 ``(clean_name, institution_clean_name)``。
 
         Args:
-            standard_rows: ``trials_standard_investigator`` 全量记录。
+            standard_rows: ``trials_investigator`` 全量记录。
 
         Returns:
             去重后的二元键集合；任一字段为空则跳过该行。

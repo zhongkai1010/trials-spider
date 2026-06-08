@@ -48,7 +48,7 @@ def sync_one_table(
         pbar_desc: 进度条描述文本。
         chunk_size: 每批处理行数。
         skip_if_columns: 额外去重列名列表，若这些列的值已在目标表中存在则跳过该行。
-            例如 trials_standard_institution 需传入 ["name"]。
+            例如 trials_institution 需传入 ["name"]。
 
     Returns:
         {"processed": int, "inserted": int, "skipped": int, "error": int}

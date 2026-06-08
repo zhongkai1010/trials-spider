@@ -61,11 +61,11 @@ from .trials_ethic_committee_approval import TrialsEthicCommitteeApprovalReposit
 from .trials_institution_name import TrialsInstitutionNameRepository
 from .trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from .trials_investigator_name import TrialsInvestigatorNameRepository
-from .trials_standard_company import TrialStandardCompanyRepository
-from .trials_standard_drug import TrialStandardDrugRepository
-from .trials_standard_ethic_committee import TrialStandardEthicCommitteeRepository
-from .trials_standard_institution import TrialsStandardInstitutionRepository
-from .trials_standard_investigator import TrialsStandardInvestigatorRepository
+from .trials_company import TrialCompanyRepository
+from .trials_drug import TrialDrugRepository
+from .trials_ethic_committee import TrialEthicCommitteeRepository
+from .trials_institution import TrialInstitutionRepository
+from .trials_investigator import TrialInvestigatorRepository
 
 __all__ = [
     "BaseRepository",
@@ -115,9 +115,9 @@ __all__ = [
     "TrialsInstitutionNameRepository",
     "TrialsInstitutionSimilarityRepository",
     "TrialsInvestigatorNameRepository",
-    "TrialStandardCompanyRepository",
-    "TrialStandardDrugRepository",
-    "TrialStandardEthicCommitteeRepository",
-    "TrialsStandardInstitutionRepository",
-    "TrialsStandardInvestigatorRepository",
+    "TrialCompanyRepository",
+    "TrialDrugRepository",
+    "TrialEthicCommitteeRepository",
+    "TrialInstitutionRepository",
+    "TrialInvestigatorRepository",
 ]

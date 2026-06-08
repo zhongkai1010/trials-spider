@@ -48,18 +48,18 @@ class TrialInvestigatorName(BaseModel):
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
 
 
-class TrialStandardInvestigator(BaseModel):
+class TrialInvestigator(BaseModel):
     """标准研究者表"""
 
-    __tablename__ = "trials_standard_investigator"
+    __tablename__ = "trials_investigator"
     __table_args__ = (
-        Index("idx_trials_standard_investigator_institution_clean_name", "institution_clean_name"),
-        Index("idx_trials_standard_investigator_institution_name", "institution_name"),
-        Index("idx_trials_standard_investigator_clean_name", "clean_name"),
-        Index("idx_trials_standard_investigator_is_manual", "is_manual"),
-        Index("idx_trials_standard_investigator_name", "name"),
+        Index("idx_trials_investigator_institution_clean_name", "institution_clean_name"),
+        Index("idx_trials_investigator_institution_name", "institution_name"),
+        Index("idx_trials_investigator_clean_name", "clean_name"),
+        Index("idx_trials_investigator_is_manual", "is_manual"),
+        Index("idx_trials_investigator_name", "name"),
         Index(
-            "uq_trials_standard_investigator_name_institution_name",
+            "uq_trials_investigator_name_institution_name",
             "name",
             "institution_name",
             unique=True,

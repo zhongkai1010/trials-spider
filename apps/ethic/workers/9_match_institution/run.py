@@ -1,7 +1,7 @@
 """伦理委员会匹配机构 run 模块.
 
-将 trials_standard_ethic_committee 中 is_manual=0 的记录
-与 trials_standard_institution 的 aliases 进行匹配，
+将 trials_ethic_committee 中 is_manual=0 的记录
+与 trials_institution 的 aliases 进行匹配，
 匹配成功则更新 clean_name 并标记 is_manual=1。
 """
 
@@ -16,8 +16,8 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_standard_ethic_committee import TrialStandardEthicCommitteeRepository
-from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.repositories.trials_ethic_committee import TrialEthicCommitteeRepository
+from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -59,11 +59,11 @@ class MatchInstitutionWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "获取 trials_standard_ethic_committee 中 is_manual=0 的记录总数"):
+        with self.step(2, "获取 trials_ethic_committee 中 is_manual=0 的记录总数"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialStandardEthicCommitteeRepository(session).count_all_non_manual()
+                    total_rows = TrialEthicCommitteeRepository(session).count_all_non_manual()
             except Exception as exc:
                 raise DatabaseError(
                     "查询伦理委员会标准表记录总数失败",
@@ -77,7 +77,7 @@ class MatchInstitutionWorker(BaseWorker):
         with self.step(3, "构建机构 alias → clean_name 映射表"):
             try:
                 with get_session_local()() as session:
-                    alias_map = TrialsStandardInstitutionRepository(session).build_alias_to_clean_name_map()
+                    alias_map = TrialInstitutionRepository(session).build_alias_to_clean_name_map()
             except Exception as exc:
                 raise DatabaseError(
                     "构建机构别名映射表失败",
@@ -148,7 +148,7 @@ class MatchInstitutionWorker(BaseWorker):
         )
         try:
             with session_scope(cfg) as session:
-                repo = TrialStandardEthicCommitteeRepository(session)
+                repo = TrialEthicCommitteeRepository(session)
                 rows = repo.fetch_all_non_manual_range(start_idx, total)
                 for row in rows:
                     try:

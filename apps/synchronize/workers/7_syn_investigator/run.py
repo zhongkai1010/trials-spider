@@ -14,7 +14,7 @@ from common.base_worker import BaseWorker
 from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_sqlite_mysql_table_sync
 
 _INVESTIGATOR_TABLE_NAMES: tuple[str, ...] = (
-    "trials_standard_investigator",
+    "trials_investigator",
     "trials_investigator_name",
 )
 

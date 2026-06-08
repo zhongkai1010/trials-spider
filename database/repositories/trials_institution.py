@@ -1,4 +1,4 @@
-"""trials_standard_institution -- Repository
+"""trials_institution -- Repository
 
 标准机构表 CRUD,alias 管理,平铺查询,去重合并
 
@@ -10,19 +10,33 @@
 import json
 from typing import Any, Optional
 
-from database.models import TrialStandardInstitution
+from database.models import TrialInstitution
 from database.repositories.base import BaseRepository
 
 
-class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitution]):
-    model = TrialStandardInstitution
+class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
+    model = TrialInstitution
 
-    def get_by_name(self, name: str) -> Optional[TrialStandardInstitution]:
+    def get_by_name(self, name: str) -> Optional[TrialInstitution]:
+        """按机构名称查询标准机构。
 
+        Args:
+            name: 机构名称。
+
+        Returns:
+            匹配的标准机构实例，不存在时返回 ``None``。
+        """
         return self.get_or_none(name=name)
 
     def name_exists(self, *, name: str) -> bool:
+        """判断机构名称是否已存在。
 
+        Args:
+            name: 机构名称。
+
+        Returns:
+            True 表示已存在。
+        """
         return self.exists(name=(name or "").strip())
 
     def upsert(
@@ -38,12 +52,23 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         district: Optional[str] = None,
         address: Optional[str] = None,
     ) -> str:
-        """按 (name, clean_name) upsert.
+        """按 (name, clean_name) upsert。
 
-        is_manual=1 时 province/city/district/address 不被覆盖.
+        is_manual=1 时 province/city/district/address 不被覆盖。
+
+        Args:
+            name: 机构名称。
+            clean_name: 清洗后名称，为 None 时使用空字符串。
+            aliases: 别名 JSON 字符串。
+            is_manual: 是否手动录入，默认 0。
+            country: 国家。
+            province: 省。
+            city: 市。
+            district: 区。
+            address: 地址。
 
         Returns:
-            inserted | updated | skipped
+            "inserted" | "updated" | "skipped"
         """
         n = (name or "").strip()
         cn = (clean_name or "").strip()
@@ -94,7 +119,14 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
             return "inserted"
 
     def get_by_name_full(self, *, name: str) -> Optional[dict[str, Any]]:
+        """按名称查询机构完整信息。
 
+        Args:
+            name: 机构名称。
+
+        Returns:
+            机构信息字典，不存在时返回 ``None``。
+        """
         inst = self.get_or_none(name=(name or "").strip())
         if not inst:
             return None
@@ -109,7 +141,14 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         }
 
     def get_by_id_full(self, *, standard_id: int) -> Optional[dict[str, Any]]:
+        """按 id 查询机构完整信息。
 
+        Args:
+            standard_id: 标准机构 id。
+
+        Returns:
+            机构信息字典，不存在时返回 ``None``。
+        """
         inst = self.session.get(self.model, standard_id)
         if not inst:
             return None
@@ -125,7 +164,14 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         }
 
     def get_by_alias(self, *, alias: str) -> Optional[dict[str, Any]]:
+        """按别名模糊查询机构。
 
+        Args:
+            alias: 别名关键词。
+
+        Returns:
+            机构信息字典，不存在时返回 ``None``。
+        """
         n = (alias or "").strip()
         if not n:
             return None
@@ -144,14 +190,28 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         }
 
     def find_address_by_clean_name(self, clean_name: str) -> Optional[dict[str, Any]]:
+        """按 clean_name 查询省/市/区。
 
+        Args:
+            clean_name: 清洗后名称。
+
+        Returns:
+            含 province、city、district 的字典，不存在时返回 ``None``。
+        """
         inst = self.get_or_none(clean_name=(clean_name or "").strip())
         if not inst:
             return None
         return {"province": inst.province, "city": inst.city, "district": inst.district}
 
     def get_aliases_by_id(self, *, standard_id: int) -> Optional[str]:
+        """按 id 查询别名 JSON。
 
+        Args:
+            standard_id: 标准机构 id。
+
+        Returns:
+            别名 JSON 字符串，不存在时返回 ``None``。
+        """
         inst = self.session.get(self.model, standard_id)
         if inst is None:
             return None
@@ -165,12 +225,12 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         aliases_json: Optional[str],
         auto_commit: bool = True,
     ) -> None:
-        """更新别名.
+        """更新别名。
 
         Args:
-            standard_id: 标准机构 id
-            aliases_json: 别名 JSON 字符串
-            auto_commit: 是否自动提交
+            standard_id: 标准机构 id。
+            aliases_json: 别名 JSON 字符串。
+            auto_commit: 是否自动提交。
         """
         inst = self.session.get(self.model, standard_id)
         if inst:
@@ -180,7 +240,11 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
                 self._finalize(commit=True)
 
     def fetch_all(self) -> list[dict[str, Any]]:
-        """TBD."""
+        """拉取全部记录。
+
+        Returns:
+            字典列表，每项含 id/name/clean_name/aliases/地区/address/is_manual。
+        """
         rows = self.session.query(self.model).all()
         return [
             {
@@ -199,7 +263,11 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         ]
 
     def fetch_all_clean_names(self) -> list[str]:
-        """TBD."""
+        """拉取去重后的 clean_name 列表。
+
+        Returns:
+            去重的 clean_name 字符串列表。
+        """
         pairs = self.fetch_all_names_with_region_and_id()
         seen: set[str] = set()
         result: list[str] = []
@@ -211,7 +279,11 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         return result
 
     def fetch_all_names_with_region_and_id(self) -> list[tuple[int, str, str, str, str]]:
-        """TBD."""
+        """拉取所有名称（含别名展开）并附带地区与 id。
+
+        Returns:
+            (id, province, city, district, name) 元组列表。
+        """
         rows = self.session.query(self.model).all()
         seen: set[tuple[int, str, str, str, str]] = set()
         result: list[tuple[int, str, str, str, str]] = []
@@ -252,7 +324,11 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         return result
 
     def fetch_all_for_cn_match(self) -> list[dict[str, Any]]:
-        """TBD."""
+        """拉取用于中文匹配的全部记录（含别名展开）。
+
+        Returns:
+            字典列表，每项含 name/clean_name/raw_clean_name/地区/address。
+        """
         rows = self.session.query(self.model).all()
         result: list[dict[str, Any]] = []
         for r in rows:
@@ -292,12 +368,16 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
         return result
 
     def fetch_by_id_map(self) -> dict[int, dict[str, Any]]:
-        """TBD."""
+        """拉取全部记录并以 id 为键构建映射。
+
+        Returns:
+            {id: 记录字典} 映射。
+        """
         rows = self.fetch_all()
         return {r["id"]: r for r in rows if r.get("id")}
 
     def merge_duplicates_by_clean_name(self) -> dict[str, int]:
-        """按 clean_name 合并重复记录, 保留最早的一条, 其余删除.
+        """按 clean_name 合并重复记录，保留最早的一条，其余删除。
 
         Returns:
             {"merged": 合并分组数, "deleted": 删除条数}
@@ -356,8 +436,11 @@ class TrialsStandardInstitutionRepository(BaseRepository[TrialStandardInstitutio
     def build_alias_to_clean_name_map(self) -> dict[str, str]:
         """构建 alias → clean_name 的映射表。
 
-        遍历所有 trials_standard_institution 记录，
+        遍历所有 trials_institution 记录，
         将 aliases JSON 数组中的每一项映射到其 clean_name。
+
+        Returns:
+            {alias: clean_name} 映射字典。
         """
         rows = self.session.query(self.model).all()
         mapping: dict[str, str] = {}

@@ -38,14 +38,14 @@ class TrialDrugName(BaseModel):
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
 
 
-class TrialStandardDrug(BaseModel):
+class TrialDrug(BaseModel):
     """标准药品表"""
 
-    __tablename__ = "trials_standard_drug"
+    __tablename__ = "trials_drug"
     __table_args__ = (
-        Index("idx_trials_standard_drug_clean_name", "clean_name"),
+        Index("idx_trials_drug_clean_name", "clean_name"),
         Index(
-            "uq_trials_standard_drug_name_clean_name",
+            "uq_trials_drug_name_clean_name",
             "name",
             "clean_name",
             unique=True,

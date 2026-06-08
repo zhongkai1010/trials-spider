@@ -1,6 +1,6 @@
 """申办方中文匹配 run 模块.
 
-对 ``trials_standard_company`` 中 ``category`` 为 ``cn_pure`` 或 ``cn_eng_mixed``、``match_status=0`` 的记录，
+对 ``trials_company`` 中 ``category`` 为 ``cn_pure`` 或 ``cn_eng_mixed``、``match_status=0`` 的记录，
 通过 NMPA 药品数据查询页面搜索匹配企业名称，保存详情 HTML 并将匹配到的 f0 回写 DB。
 每条记录仅尝试一次，完成后 ``match_status`` 置 1（无论是否匹配到）。
 
@@ -34,9 +34,9 @@ from common.log import Logger
 from common.paths import data_dir
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_standard_company import (
+from database.repositories.trials_company import (
     CN_MATCH_CATEGORIES,
-    TrialStandardCompanyRepository,
+    TrialCompanyRepository,
 )
 from database.types import DatabaseConfig
 from database.utils import load_database_config
@@ -130,7 +130,7 @@ class CnMatchWorker(BaseWorker):
         with self.step(2, "获取 cn_match 候选记录总数（category=cn_pure/cn_eng_mixed 且 match_status=0）"):
             try:
                 with get_session_local()() as session:
-                    total_rows = TrialStandardCompanyRepository(session).count_cn_match_candidates(
+                    total_rows = TrialCompanyRepository(session).count_cn_match_candidates(
                         is_manual=0,
                         match_status=0,
                         categories=CN_MATCH_CATEGORIES,
@@ -225,7 +225,7 @@ class CnMatchWorker(BaseWorker):
         try:
             # region 2. 按区间从 DB 拉取 cn_match 候选记录
             with session_scope(cfg) as db_session:
-                repo = TrialStandardCompanyRepository(db_session)
+                repo = TrialCompanyRepository(db_session)
                 chunk = repo.fetch_cn_match_candidates_range(
                     start_idx,
                     limit,
@@ -309,7 +309,7 @@ class CnMatchWorker(BaseWorker):
 
         Args:
             cfg: Worker 配置
-            record_id: trials_standard_company 记录 id
+            record_id: trials_company 记录 id
             clean_name: 原始 clean_name（仅用于日志）
             matched_f0: NMPA 匹配到的 f0；无匹配时为 None
             logger: 日志实例
@@ -321,7 +321,7 @@ class CnMatchWorker(BaseWorker):
         # region 1. 回写 match_status 及可选 matched_f0
         try:
             with session_scope(cfg) as db_session:
-                repo = TrialStandardCompanyRepository(db_session)
+                repo = TrialCompanyRepository(db_session)
                 ok = apply_nmpa_company_match_result(
                     repo,
                     record_id=record_id,

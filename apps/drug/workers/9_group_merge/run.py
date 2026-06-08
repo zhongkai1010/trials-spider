@@ -1,7 +1,7 @@
 """分组聚合药品标准表 run 模块.
 
 按 clean_name 对 trials_drug_name 中的已清洗记录分组，
-将每组聚合后的 name、别名列表写入 trials_standard_drug。
+将每组聚合后的 name、别名列表写入 trials_drug。
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from common.json_utils import merge_aliases_cn_json
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_drug_name import TrialsDrugNameRepository
-from database.repositories.trials_standard_drug import TrialStandardDrugRepository
+from database.repositories.trials_drug import TrialDrugRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -88,7 +88,7 @@ class GroupMergeWorker(BaseWorker):
 
             self.logger.info("  clean_name 分组数: {}", len(groups))
 
-        with self.step(4, "写入 trials_standard_drug"):
+        with self.step(4, "写入 trials_drug"):
             inserted = 0
             skipped = 0
             error = 0
@@ -101,7 +101,7 @@ class GroupMergeWorker(BaseWorker):
             )
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    standard_repo = TrialStandardDrugRepository(session)
+                    standard_repo = TrialDrugRepository(session)
                     for clean_name, info in group_items:
                         try:
                             result = standard_repo.upsert(

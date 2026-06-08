@@ -1,7 +1,7 @@
 """分组聚合公司标准表 run 模块.
 
 按 clean_name 对 trials_company_name 中的已清洗记录分组，
-根据 clean_name 计算 category，将标准名及同组 clean_name 别名列表写入 trials_standard_company。
+根据 clean_name 计算 category，将标准名及同组 clean_name 别名列表写入 trials_company。
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from common.str_utils import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_company_name import TrialsCompanyNameRepository
-from database.repositories.trials_standard_company import TrialStandardCompanyRepository
+from database.repositories.trials_company import TrialCompanyRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -88,7 +88,7 @@ class GroupMergeWorker(BaseWorker):
 
             self.logger.info("  clean_name 分组数: {}", len(groups))
 
-        with self.step(4, "写入 trials_standard_company"):
+        with self.step(4, "写入 trials_company"):
             inserted = 0
             skipped = 0
             error = 0
@@ -101,7 +101,7 @@ class GroupMergeWorker(BaseWorker):
             )
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    standard_repo = TrialStandardCompanyRepository(session)
+                    standard_repo = TrialCompanyRepository(session)
                     for clean_name, info in group_items:
                         try:
                             # 标准表 name / clean_name 均取分组键；category 由 clean_name 计算

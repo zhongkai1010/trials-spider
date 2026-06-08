@@ -17,7 +17,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_drug_name import TrialsDrugNameRepository
-from database.repositories.trials_standard_drug import TrialStandardDrugRepository
+from database.repositories.trials_drug import TrialDrugRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.cn_match import (
@@ -89,7 +89,7 @@ class CnMatchWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    standard_list = TrialStandardDrugRepository(session).fetch_all_for_cn_match()
+                    standard_list = TrialDrugRepository(session).fetch_all_for_cn_match()
                 self.logger.info("  预加载标准药品可匹配名称数: {}", len(standard_list))
                 standard_index = build_standard_index_for_cn_match(standard_list)
                 self.logger.info("  raw_clean_name 去重索引键数: {}", len(standard_index))

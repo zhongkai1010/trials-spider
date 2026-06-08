@@ -45,20 +45,20 @@ class TrialCompanyName(BaseModel):
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
 
 
-class TrialStandardCompany(BaseModel):
+class TrialCompany(BaseModel):
     """标准企业表"""
 
-    __tablename__ = "trials_standard_company"
+    __tablename__ = "trials_company"
     __table_args__ = (
-        Index("idx_trials_standard_company_name", "name"),
-        Index("idx_trials_standard_company_clean_name", "clean_name"),
-        Index("idx_trials_standard_company_category", "category"),
-        Index("idx_trials_standard_company_is_manual", "is_manual"),
-        Index("idx_trials_standard_company_match_status", "match_status"),
-        Index("idx_trials_standard_company_cn_match_pending", "category", "is_manual", "match_status"),
-        Index("idx_trials_standard_company_region", "country", "province", "city", "district"),
+        Index("idx_trials_company_name", "name"),
+        Index("idx_trials_company_clean_name", "clean_name"),
+        Index("idx_trials_company_category", "category"),
+        Index("idx_trials_company_is_manual", "is_manual"),
+        Index("idx_trials_company_match_status", "match_status"),
+        Index("idx_trials_company_cn_match_pending", "category", "is_manual", "match_status"),
+        Index("idx_trials_company_region", "country", "province", "city", "district"),
         Index(
-            "uq_trials_standard_company_name_clean_name",
+            "uq_trials_company_name_clean_name",
             "name",
             "clean_name",
             unique=True,

@@ -15,7 +15,7 @@ from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from database.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
-from database.repositories.trials_standard_institution import TrialsStandardInstitutionRepository
+from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.similarity import (
@@ -118,7 +118,7 @@ class CnSimilarityWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    standard_pairs = TrialsStandardInstitutionRepository(session).fetch_all_names_with_region_and_id()
+                    standard_pairs = TrialInstitutionRepository(session).fetch_all_names_with_region_and_id()
             except Exception as exc:
                 raise DatabaseError(
                     "预加载标准机构名称失败",
