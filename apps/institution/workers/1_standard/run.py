@@ -13,7 +13,7 @@ from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.aliases import normalize_aliases
+from common.json_utils import merge_aliases_cn_json, normalize_string_list
 from utils.name_cfdi import clean_name as clean_cfdi_name
 from utils.name_cfdi_aliases import split_name_to_aliases
 from utils.utils import _entry_key, _norm_str_or_none
@@ -271,7 +271,7 @@ class StandardWorker(BaseWorker):
                         skipped += 1
                         continue
 
-                    aliases_norm = normalize_aliases(item.get("aliases") or [])
+                    aliases_norm = normalize_string_list(item.get("aliases") or [])
                     aliases_sorted = sorted(aliases_norm, key=lambda x: (len(str(x)), str(x)))
                     aliases_json = json.dumps(aliases_sorted, ensure_ascii=False) if aliases_sorted else None
 

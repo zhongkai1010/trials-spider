@@ -23,7 +23,7 @@ from database.repositories.trials_institution import TrialInstitutionRepository
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.aliases import parse_aliases_json
+from common.json_utils import merge_aliases_cn_json
 from utils.page_baidu_baike import get_matched_name_from_page
 
 
@@ -191,13 +191,12 @@ class CnBaiduBaikeWorker(BaseWorker):
                         if aliases_raw is None:
                             continue
 
-                        aliases = parse_aliases_json(aliases_raw)
-                        if old_clean_name in set(aliases):
+                        merged_json = merge_aliases_cn_json(aliases_raw, old_clean_name)
+                        if merged_json == (aliases_raw or json.dumps([], ensure_ascii=False)):
                             continue
-                        aliases.append(old_clean_name)
                         standard_repo.update_aliases(
                             standard_id=standard_id,
-                            aliases_json=json.dumps(aliases, ensure_ascii=False),
+                            aliases_json=merged_json,
                         )
                         updated_alias_count += 1
                     # endregion

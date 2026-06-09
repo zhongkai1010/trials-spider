@@ -13,8 +13,8 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
 from common.str_utils import (
-    classify_name,
     collapse_whitespace,
     fullwidth_to_halfwidth,
     replace_symbols_with_space,

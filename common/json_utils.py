@@ -35,34 +35,75 @@ def loads_json_array_dict_items(raw: str | bytes | None) -> list[dict[str, Any]]
     return [el for el in data if isinstance(el, dict)]
 
 
-def merge_aliases_cn_json(existing_json: str | None, new_alias: str) -> str:
-    """合并 aliases_cn（JSON 数组字符串），去重且保持顺序。
+def loads_json_string_list(raw: object) -> list[str]:
+    """将 JSON 字符串数组（``list[str]``）解析为去空白后的字符串列表。
 
-    - existing_json 为空则初始化为 [new_alias]
-    - existing_json 非法/非数组时，兜底当作单个字符串别名
+    适用于数据库 TEXT 字段中存放的 ``["别名1", "别名2"]``；非 ``str`` 元素丢弃。
+
+    Args:
+        raw: 数据库单元格或 JSON 字符串；``None``、空串、解析失败或非数组时返回空列表。
+
+    Returns:
+        解析成功且为数组时，返回非空字符串项列表（保持原顺序）。
+    """
+    if raw is None or raw == "":
+        return []
+    s = str(raw).strip()
+    if not s:
+        return []
+    try:
+        parsed = json.loads(s)
+    except Exception:
+        return []
+    if not isinstance(parsed, list):
+        return []
+    result: list[str] = []
+    for item in parsed:
+        if not isinstance(item, str):
+            continue
+        text = item.strip()
+        if text:
+            result.append(text)
+    return result
+
+
+def normalize_string_list(items: list[str]) -> list[str]:
+    """去空白、去重（保持首次出现顺序），返回干净的字符串列表。"""
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in items:
+        text = (item or "").strip()
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        result.append(text)
+    return result
+
+
+def _loads_aliases_json_lenient(existing_json: str | None) -> list[str]:
+    """宽松解析 aliases JSON：兼容非法 JSON 或非数组内容。"""
+    if not existing_json:
+        return []
+    try:
+        data = json.loads(existing_json)
+        if isinstance(data, list):
+            return [str(x).strip() for x in data if str(x).strip()]
+        text = str(data).strip()
+        return [text] if text else []
+    except Exception:
+        text = str(existing_json).strip()
+        return [text] if text else []
+
+
+def merge_aliases_cn_json(existing_json: str | None, new_alias: str) -> str:
+    """合并 aliases（JSON 数组字符串），去重且保持顺序。
+
+    - ``existing_json`` 为空则初始化为 ``[new_alias]``
+    - ``existing_json`` 非法/非数组时，兜底当作单个字符串别名
     """
     alias = (new_alias or "").strip()
     if not alias:
         return existing_json or json.dumps([], ensure_ascii=False)
 
-    aliases: list[str] = []
-    if existing_json:
-        try:
-            data = json.loads(existing_json)
-            if isinstance(data, list):
-                aliases.extend([str(x).strip() for x in data if str(x).strip()])
-            else:
-                s = str(data).strip()
-                if s:
-                    aliases.append(s)
-        except Exception:
-            s = str(existing_json).strip()
-            if s:
-                aliases.append(s)
-
-    # 去重追加
-    seen: set[str] = set(aliases)
-    if alias not in seen:
-        aliases.append(alias)
-
-    return json.dumps(aliases, ensure_ascii=False)
+    merged = normalize_string_list([*_loads_aliases_json_lenient(existing_json), alias])
+    return json.dumps(merged, ensure_ascii=False)

@@ -14,7 +14,7 @@ from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name import classify_name, is_cn_and_parens_only
+from common.name_classify import classify_name, is_cn_and_parens_only
 
 
 @dataclass

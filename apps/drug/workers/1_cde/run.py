@@ -31,7 +31,7 @@ from sqlalchemy import func, select
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
-from common.str_utils import classify_name
+from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import (

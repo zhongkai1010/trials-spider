@@ -1,10 +1,10 @@
 """机构名称规范化 run 模块.
 
-将 trials_institution_name 中 is_manual=0 且 clean_name 为空的记录
+将 trials_institution_name 中 is_manual=0 的记录
 批量写入 clean_name 与 category。
 
 流程：
-1. 统计待规范化记录数
+1. 统计 is_manual=0 记录数
 2. 按 split_tasks 划分序号区间
 3. 多线程：keyset 分页读取 → 批量 update
 """
@@ -18,12 +18,13 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
+from common.name_normalize import normalize_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name import classify_name, normalize_name
 
 
 @dataclass
@@ -78,11 +79,11 @@ class NormalizeNameWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "获取 trials_institution_name 中待规范化记录总数"):
+        with self.step(2, "获取 trials_institution_name 中 is_manual=0 的记录总数"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_pending_normalize()
+                    total_rows = TrialsInstitutionNameRepository(session).count_auto_names()
             except Exception as exc:
                 raise DatabaseError(
                     "查询待规范化记录总数失败",
@@ -160,7 +161,7 @@ class NormalizeNameWorker(BaseWorker):
         worker_name: str = "名称规范化",
         pbar_lock: threading.Lock | None = None,
     ) -> dict[str, int]:
-        """处理指定序号区间：keyset 读待规范化记录 → 批量 update。"""
+        """处理指定序号区间：keyset 读 is_manual=0 记录 → 批量 update。"""
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         limit = end_idx - start_idx + 1
@@ -170,7 +171,7 @@ class NormalizeNameWorker(BaseWorker):
         try:
             with session_scope(cfg) as session:
                 repo = TrialsInstitutionNameRepository(session)
-                rows = repo.fetch_pending_normalize_keyset(start_idx, limit)
+                rows = repo.fetch_auto_names_keyset(start_idx, limit)
                 pbar = create_tqdm(
                     total=len(rows),
                     desc=f"{worker_name}-线程{thread_id}[{start_idx}-{end_idx}]",
@@ -199,7 +200,7 @@ class NormalizeNameWorker(BaseWorker):
                             {
                                 "id": record_id,
                                 "clean_name": cn,
-                                "category": classify_name(name),
+                                "category": classify_name(cn),
                             }
                         )
                         if len(pending) >= batch_size:

@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from apps.institution.utils.name import classify_name
+from common.name_classify import classify_name
 
 
 def main() -> None:

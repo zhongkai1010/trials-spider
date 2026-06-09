@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
@@ -192,9 +193,10 @@ class CnEngMixedCleansingWorker(BaseWorker):
                                 pbar.update(1)
                             continue
                         new_clean_name = clean_cn_eng_mixed_name(old_clean_name)
-                        if new_clean_name != old_clean_name:
-                            # clean_name 有变化则写回
-                            repo.update_name_clean_name(record_id, new_clean_name)
+                        new_category = classify_name(new_clean_name)
+                        old_category = str(row.get("category") or "")
+                        if new_clean_name != old_clean_name or new_category != old_category:
+                            repo.update_name_clean_name(record_id, new_clean_name, category=new_category)
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1

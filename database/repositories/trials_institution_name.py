@@ -12,7 +12,6 @@ from __future__ import annotations
 import threading
 from typing import Any, Optional
 
-from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
 from database.models import TrialInstitutionName
@@ -42,28 +41,15 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         """按 category 与 is_manual 统计候选记录数."""
         return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).count()
 
-    def _pending_normalize_filters(self) -> tuple[Any, Any]:
-        """``is_manual=0`` 且 ``clean_name`` 为空的筛选条件。"""
-        return (
-            self.model.is_manual == 0,
-            or_(self.model.clean_name == "", self.model.clean_name.is_(None)),
-        )
+    def count_auto_names(self) -> int:
+        """统计 ``is_manual=0`` 的记录数。"""
+        return self.session.query(self.model).filter(self.model.is_manual == 0).count()
 
-    def count_pending_normalize(self) -> int:
-        """统计待规范化的记录数（``is_manual=0`` 且 ``clean_name`` 为空）。
-
-        Returns:
-            待处理记录总数。
-        """
-        manual_filter, clean_filter = self._pending_normalize_filters()
-        return self.session.query(self.model).filter(manual_filter, clean_filter).count()
-
-    def fetch_pending_normalize_keyset(self, start_idx: int, limit: int) -> list[dict[str, Any]]:
-        """按序号区间 keyset 分页读取待规范化记录（避免大 OFFSET 全表扫描）。"""
-        manual_filter, clean_filter = self._pending_normalize_filters()
+    def fetch_auto_names_keyset(self, start_idx: int, limit: int) -> list[dict[str, Any]]:
+        """按序号区间 keyset 分页读取 ``is_manual=0`` 记录（避免大 OFFSET 全表扫描）。"""
         start_id = (
             self.session.query(self.model.id)
-            .filter(manual_filter, clean_filter)
+            .filter(self.model.is_manual == 0)
             .order_by(self.model.id)
             .offset(start_idx)
             .limit(1)
@@ -73,7 +59,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
             return []
         rows = (
             self.session.query(self.model)
-            .filter(manual_filter, clean_filter, self.model.id >= start_id)
+            .filter(self.model.is_manual == 0, self.model.id >= start_id)
             .order_by(self.model.id)
             .limit(limit)
             .all()
@@ -227,11 +213,13 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         self._finalize(commit=True)
         return 1
 
-    def update_name_clean_name(self, record_id: int, clean_name: str) -> None:
-
+    def update_name_clean_name(self, record_id: int, clean_name: str, *, category: str | None = None) -> None:
+        """更新 clean_name；传入 category 时与 clean_name 同一事务写回。"""
         inst = self.session.get(self.model, record_id)
         if inst:
             setattr(inst, "clean_name", clean_name)
+            if category is not None:
+                setattr(inst, "category", category)
             self._finalize(commit=True)
 
     def update_name_category(self, record_id: int, category: str) -> None:

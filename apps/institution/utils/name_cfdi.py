@@ -1,4 +1,4 @@
-from utils.name import normalize_name
+from common.name_normalize import normalize_name
 
 
 def _truncate_before_first_space(text: str) -> str:

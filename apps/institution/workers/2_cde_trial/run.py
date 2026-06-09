@@ -25,7 +25,7 @@ from database.repositories.cde_trial_institution import CDETrialInstitutionRepos
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name import classify_name
+from common.name_classify import classify_name
 
 
 @dataclass

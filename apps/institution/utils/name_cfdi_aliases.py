@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from utils.name import normalize_name
+from common.name_normalize import normalize_name
 from utils.name_cfdi import clean_name
 
 
