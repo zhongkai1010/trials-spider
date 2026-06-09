@@ -1,4 +1,13 @@
-"""机构名称规范化 run 模块。"""
+"""机构名称规范化 run 模块.
+
+将 trials_institution_name 中 is_manual=0 且 clean_name 为空的记录
+批量写入 clean_name 与 category。
+
+流程：
+1. 统计待规范化记录数
+2. 按 split_tasks 划分序号区间
+3. 多线程：keyset 分页读取 → 批量 update
+"""
 
 from __future__ import annotations
 
@@ -24,7 +33,8 @@ class NormalizeNameConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 20
+    thread_count: int = 4
+    update_batch_size: int = 1000
 
 
 class NormalizeNameWorker(BaseWorker):
@@ -43,15 +53,19 @@ class NormalizeNameWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="机构名称规范化")
         log_filename = self.config.get(sec, "log_filename", fallback="normalize_name.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        thread_count = self.config.getint(sec, "thread_count", fallback=4)
+        update_batch_size = self.config.getint(sec, "update_batch_size", fallback=1000)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
+            self.logger.info("  并发线程数: {}", max(1, thread_count))
+            self.logger.info("  更新批量大小: {}", max(1, update_batch_size))
         return NormalizeNameConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
             thread_count=max(1, thread_count),
+            update_batch_size=max(1, update_batch_size),
         )
 
     def _execute_steps(self) -> dict[str, Any]:
@@ -60,14 +74,11 @@ class NormalizeNameWorker(BaseWorker):
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
         """
-        # region 步骤1: 加载配置并校验数据库路径
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
-        # endregion
 
-        # region 步骤2: 统计待规范化记录总数
-        with self.step(2, "获取 trials_institution_name 中 clean_name 为空的记录总数"):
+        with self.step(2, "获取 trials_institution_name 中待规范化记录总数"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
@@ -80,26 +91,18 @@ class NormalizeNameWorker(BaseWorker):
                 ) from exc
             self.logger.info("  需要处理的记录总数: {}", total_rows)
             if total_rows <= 0:
-                # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
-        # endregion
 
-        # region 步骤3: 按线程数划分索引区间
         with self.step(3, "划分任务范围"):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
-        # endregion
 
-        # region 步骤4: 多线程按区间规范化名称
         with self.step(4, "多线程按任务范围处理"):
             results = self._run_thread_fetch(cfg, task_ranges)
-        # endregion
 
-        # region 步骤5: 汇总各线程统计
         with self.step(5, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["skipped"] + agg["error"]
-        # endregion
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
@@ -108,19 +111,10 @@ class NormalizeNameWorker(BaseWorker):
         cfg: NormalizeNameConfig,
         task_ranges: list[tuple[int, int]],
     ) -> list[dict[str, int]]:
-        """在线程池中提交各索引区间的规范化任务。
-
-        Args:
-            cfg: 含 database_path、thread_count 等的配置。
-            task_ranges: 各线程负责的 (start_idx, end_idx) 闭区间列表。
-
-        Returns:
-            各线程返回的 inserted/skipped/error 统计字典列表。
-        """
+        """在线程池中提交各索引区间的规范化任务。"""
         pbar_lock = threading.Lock()
 
         def _submit(executor, idx, rng):
-            """向线程池提交单个索引区间的规范化任务。"""
             start, end = rng
             return executor.submit(
                 NormalizeNameWorker._process_range,
@@ -137,6 +131,25 @@ class NormalizeNameWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _flush_update_batch(
+        repo: TrialsInstitutionNameRepository,
+        pending: list[dict[str, Any]],
+        stats: dict[str, int],
+        cfg: NormalizeNameConfig,
+    ) -> None:
+        """批量提交 clean_name / category 更新。"""
+        if not pending:
+            return
+        updated, skipped = repo.batch_update_normalize(
+            pending,
+            max_retries=max(1, cfg.db_max_retries),
+            retry_delay=max(0.0, cfg.db_retry_delay),
+        )
+        stats["inserted"] += updated
+        stats["skipped"] += skipped
+        pending.clear()
+
+    @staticmethod
     def _process_range(
         start_idx: int,
         end_idx: int,
@@ -147,70 +160,50 @@ class NormalizeNameWorker(BaseWorker):
         worker_name: str = "名称规范化",
         pbar_lock: threading.Lock | None = None,
     ) -> dict[str, int]:
-        """处理指定行索引闭区间 ``[start_idx, end_idx]`` 的记录。
-
-        Args:
-            start_idx: 区间起始行索引（含）。
-            end_idx: 区间结束行索引（含）。
-            thread_id: 线程编号，用于进度条描述。
-            cfg: 含 database_path 的配置。
-            logger: 用于记录单条处理失败的日志器。
-            position: tqdm 纵向位置偏移。
-            worker_name: 进度条前缀显示名。
-            pbar_lock: 多线程共享的 tqdm 更新锁；为 None 时使用本地锁。
-
-        Returns:
-            本区间 inserted、skipped、error 计数。
-        """
+        """处理指定序号区间：keyset 读待规范化记录 → 批量 update。"""
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
-        total = end_idx - start_idx + 1
-        # region 1. 初始化进度条
-        pbar = create_tqdm(
-            total=total,
-            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
-            unit="条",
-            position=position,
-            leave=False,
-        )
-        # endregion
+        limit = end_idx - start_idx + 1
+        pending: list[dict[str, Any]] = []
+        batch_size = max(1, cfg.update_batch_size)
+
         try:
-            # region 2. 按区间拉取待规范化记录并逐条处理
             with session_scope(cfg) as session:
                 repo = TrialsInstitutionNameRepository(session)
-                rows = repo.fetch_all_names_range(start_idx, total)
+                rows = repo.fetch_pending_normalize_keyset(start_idx, limit)
+                pbar = create_tqdm(
+                    total=len(rows),
+                    desc=f"{worker_name}-线程{thread_id}[{start_idx}-{end_idx}]",
+                    unit="条",
+                    position=position,
+                    leave=False,
+                )
                 for row in rows:
                     try:
-                        record_id_raw = row.get("id")
-                        if record_id_raw is None:
-                            raise ValueError("记录缺少 id 字段")
-                        record_id = int(record_id_raw)
+                        record_id = int(row.get("id") or 0)
                         name = str(row.get("name") or "").strip()
-                        current_clean = str(row.get("clean_name") or "").strip()
+                        if not record_id:
+                            raise ValueError("记录缺少 id 字段")
                         if not name:
-                            # 空名称跳过
                             stats["skipped"] += 1
                             with _lock:
                                 pbar.update(1)
                             continue
-                        if current_clean:
-                            # 已有 clean_name 跳过
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
+
                         clean_name = normalize_name(name)
                         cn = "" if clean_name is None else str(clean_name).strip()
-                        if not cn or cn == "无":
-                            # 无效 clean_name 跳过
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-                        category = classify_name(name)
-                        repo.update_name_clean_name(record_id, cn)
-                        repo.update_name_category(record_id, category)
-                        stats["inserted"] += 1
+                        if cn == "无":
+                            cn = ""
+
+                        pending.append(
+                            {
+                                "id": record_id,
+                                "clean_name": cn,
+                                "category": classify_name(name),
+                            }
+                        )
+                        if len(pending) >= batch_size:
+                            NormalizeNameWorker._flush_update_batch(repo, pending, stats, cfg)
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception(
@@ -221,15 +214,25 @@ class NormalizeNameWorker(BaseWorker):
                         )
                     with _lock:
                         pbar.update(1)
-            # endregion
+
+                NormalizeNameWorker._flush_update_batch(repo, pending, stats, cfg)
+                with _lock:
+                    pbar.close()
+
+            logger.info(
+                "  线程{}: 写入完成, inserted={} skipped={}",
+                thread_id,
+                stats["inserted"],
+                stats["skipped"],
+            )
         except Exception as exc:
-            logger.exception("  名称规范化子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
+            logger.exception(
+                "  名称规范化子线程处理失败: start={} end={}, error={}",
+                start_idx,
+                end_idx,
+                exc,
+            )
             stats["error"] += 1
-        finally:
-            # region 3. 关闭进度条
-            with _lock:
-                pbar.close()
-            # endregion
         return stats
 
 

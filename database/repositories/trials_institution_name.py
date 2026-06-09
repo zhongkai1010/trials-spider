@@ -7,10 +7,20 @@
 
 """
 
+from __future__ import annotations
+
+import threading
 from typing import Any, Optional
 
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
+
 from database.models import TrialInstitutionName
-from database.repositories.base import BaseRepository
+from database.repositories.base import BaseRepository, _chunked
+from database.utils import retry_on_database_lock
+
+# 多线程 worker 共写同一 SQLite 文件时串行化 commit，减轻 database is locked
+_BATCH_COMMIT_LOCK = threading.RLock()
 
 
 class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
@@ -32,13 +42,49 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         """按 category 与 is_manual 统计候选记录数."""
         return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).count()
 
+    def _pending_normalize_filters(self) -> tuple[Any, Any]:
+        """``is_manual=0`` 且 ``clean_name`` 为空的筛选条件。"""
+        return (
+            self.model.is_manual == 0,
+            or_(self.model.clean_name == "", self.model.clean_name.is_(None)),
+        )
+
     def count_pending_normalize(self) -> int:
-        """统计待规范化的记录数（clean_name 为空且非手动录入）。
+        """统计待规范化的记录数（``is_manual=0`` 且 ``clean_name`` 为空）。
 
         Returns:
-            待规范化记录总数。
+            待处理记录总数。
         """
-        return self.session.query(self.model).filter(self.model.clean_name == "", self.model.is_manual == 0).count()
+        manual_filter, clean_filter = self._pending_normalize_filters()
+        return self.session.query(self.model).filter(manual_filter, clean_filter).count()
+
+    def fetch_pending_normalize_keyset(self, start_idx: int, limit: int) -> list[dict[str, Any]]:
+        """按序号区间 keyset 分页读取待规范化记录（避免大 OFFSET 全表扫描）。"""
+        manual_filter, clean_filter = self._pending_normalize_filters()
+        start_id = (
+            self.session.query(self.model.id)
+            .filter(manual_filter, clean_filter)
+            .order_by(self.model.id)
+            .offset(start_idx)
+            .limit(1)
+            .scalar()
+        )
+        if start_id is None:
+            return []
+        rows = (
+            self.session.query(self.model)
+            .filter(manual_filter, clean_filter, self.model.id >= start_id)
+            .order_by(self.model.id)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": int(getattr(r, "id") or 0),
+                "name": str(getattr(r, "name") or ""),
+            }
+            for r in rows
+        ]
 
     def fetch_all_names_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
 
@@ -194,6 +240,69 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         if inst:
             setattr(inst, "category", category)
             self._finalize(commit=True)
+
+    def _commit_with_retry(self, desc: str, *, max_retries: int = 5, retry_delay: float = 0.3) -> None:
+        """带锁与 database locked 重试的 commit。"""
+
+        def _do_commit() -> None:
+            self._finalize(commit=True)
+
+        with _BATCH_COMMIT_LOCK:
+            retry_on_database_lock(
+                _do_commit,
+                desc=desc,
+                max_retries=max_retries,
+                retry_delay=retry_delay,
+            )
+
+    def batch_update_normalize(
+        self,
+        updates: list[dict[str, Any]],
+        *,
+        max_retries: int = 5,
+        retry_delay: float = 0.3,
+    ) -> tuple[int, int]:
+        """批量回写 ``clean_name`` 与 ``category``（单事务 commit）。
+
+        Args:
+            updates: 每项含 ``id``、``clean_name``、``category``。
+            max_retries: database locked 时最大重试次数。
+            retry_delay: 重试间隔（秒）。
+
+        Returns:
+            ``(updated, skipped)`` — updated 为成功更新条数。
+        """
+        if not updates:
+            return 0, 0
+
+        ids = [int(u["id"]) for u in updates if u.get("id") is not None]
+        if not ids:
+            return 0, len(updates)
+
+        instance_map: dict[int, TrialInstitutionName] = {}
+        for chunk in _chunked(ids, 500):
+            for inst in self.session.query(self.model).filter(self.model.id.in_(chunk)).all():
+                instance_map[int(inst.id)] = inst
+
+        updated = 0
+        skipped = 0
+        for item in updates:
+            record_id = int(item.get("id") or 0)
+            inst = instance_map.get(record_id)
+            if inst is None or int(getattr(inst, "is_manual") or 0):
+                skipped += 1
+                continue
+            setattr(inst, "clean_name", item.get("clean_name"))
+            setattr(inst, "category", item.get("category"))
+            updated += 1
+
+        if updated:
+            self._commit_with_retry(
+                "trials_institution_name.batch_update_normalize",
+                max_retries=max_retries,
+                retry_delay=retry_delay,
+            )
+        return updated, skipped
 
     def update_name_clean_name_and_manual(self, record_id: int, clean_name: str, is_manual: int = 1) -> None:
 
@@ -378,3 +487,201 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
 
             self._finalize(commit=commit)
             return "inserted"
+
+    @staticmethod
+    def _dedupe_records_by_unique_key(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """按 (name, third_party_id, source) 去重，同键保留列表中最后一条。"""
+        by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
+        for rec in records:
+            name = (rec.get("name") or "").strip()
+            tpid = (rec.get("third_party_id") or "").strip()
+            src = (rec.get("source") or "").strip()
+            if not name or not tpid or not src:
+                continue
+            by_key[(name, tpid, src)] = rec
+        return list(by_key.values())
+
+    def _apply_auto_fields(
+        self,
+        row: TrialInstitutionName,
+        *,
+        rec: dict[str, Any],
+        is_manual: int,
+    ) -> None:
+        """将爬虫写入字段应用到已有行（``is_manual=0`` 时由 upsert 调用）。"""
+        if rec.get("clean_name") is not None:
+            setattr(row, "clean_name", rec.get("clean_name"))
+        if rec.get("category") is not None:
+            setattr(row, "category", rec.get("category"))
+        if rec.get("country") is not None:
+            setattr(row, "country", rec.get("country"))
+        if rec.get("province") is not None:
+            setattr(row, "province", rec.get("province"))
+        if rec.get("city") is not None:
+            setattr(row, "city", rec.get("city"))
+        if rec.get("district") is not None:
+            setattr(row, "district", rec.get("district"))
+        if rec.get("address") is not None:
+            setattr(row, "address", rec.get("address"))
+        setattr(row, "is_manual", is_manual)
+
+    def _upsert_record_in_session(
+        self,
+        rec: dict[str, Any],
+        *,
+        is_manual: int,
+        existing_map: dict[tuple[Any, ...], TrialInstitutionName] | None = None,
+    ) -> str:
+        """在当前 session 内 upsert 单条（不 commit）。"""
+        name = (rec.get("name") or "").strip()
+        tpid = (rec.get("third_party_id") or "").strip()
+        src = (rec.get("source") or "").strip()
+        if not name or not tpid or not src:
+            return "skipped"
+
+        key = (name, tpid, src)
+        if existing_map is not None:
+            existing = existing_map.get(key)
+        else:
+            existing = self.get_or_none(name=name, third_party_id=tpid, source=src)
+
+        if existing:
+            if int(getattr(existing, "is_manual") or 0):
+                return "skipped"
+            self._apply_auto_fields(existing, rec=rec, is_manual=is_manual)
+            return "updated"
+
+        instance = self.model(
+            name=name,
+            clean_name=rec.get("clean_name"),
+            category=rec.get("category"),
+            country=rec.get("country"),
+            province=rec.get("province"),
+            city=rec.get("city"),
+            district=rec.get("district"),
+            address=rec.get("address"),
+            source=src,
+            third_party_id=tpid,
+            is_manual=is_manual,
+        )
+        self.session.add(instance)
+        if existing_map is not None:
+            existing_map[key] = instance
+        return "inserted"
+
+    def batch_upsert(
+        self,
+        records: list[dict[str, Any]],
+        *,
+        is_manual: int = 0,
+        max_retries: int = 5,
+        retry_delay: float = 0.3,
+    ) -> tuple[int, int]:
+        """批量 upsert 机构名称，单事务 commit.
+
+        按 (name, third_party_id, source) 去重后批量预加载已存在行：
+        - 存在且 ``is_manual=1`` 则跳过
+        - 存在且 ``is_manual=0`` 则更新字段
+        - 不存在则新增
+
+        Returns:
+            ``(written, skipped)`` — written 为新增+更新条数，skipped 为跳过条数。
+        """
+        if not records:
+            return 0, 0
+
+        deduped = self._dedupe_records_by_unique_key(records)
+        if not deduped:
+            return 0, 0
+
+        return self._batch_upsert_try_commit(
+            deduped,
+            is_manual=is_manual,
+            max_retries=max_retries,
+            retry_delay=retry_delay,
+        )
+
+    def _batch_upsert_try_commit(
+        self,
+        deduped: list[dict[str, Any]],
+        *,
+        is_manual: int,
+        max_retries: int,
+        retry_delay: float,
+    ) -> tuple[int, int]:
+        """尝试批量写入；失败时 rollback 后逐条写入。"""
+
+        def _batch_write() -> tuple[int, int]:
+            existing_map = self._load_existing_for_upsert(
+                deduped,
+                ["name", "third_party_id", "source"],
+            )
+            written = 0
+            skipped = 0
+            for rec in deduped:
+                result = self._upsert_record_in_session(
+                    rec,
+                    is_manual=is_manual,
+                    existing_map=existing_map,
+                )
+                if result == "skipped":
+                    skipped += 1
+                else:
+                    written += 1
+            self._commit_with_retry("trials_institution_name.batch_upsert")
+            return written, skipped
+
+        result: list[tuple[int, int]] = [(0, 0)]
+
+        def _batch_with_count() -> None:
+            result[0] = _batch_write()
+
+        try:
+            with _BATCH_COMMIT_LOCK:
+                retry_on_database_lock(
+                    _batch_with_count,
+                    desc="trials_institution_name.batch_upsert",
+                    max_retries=max_retries,
+                    retry_delay=retry_delay,
+                )
+            return result[0]
+        except IntegrityError:
+            self.session.rollback()
+            with _BATCH_COMMIT_LOCK:
+                return self._batch_upsert_one_by_one(
+                    deduped,
+                    is_manual=is_manual,
+                    max_retries=max_retries,
+                    retry_delay=retry_delay,
+                )
+
+    def _batch_upsert_one_by_one(
+        self,
+        deduped: list[dict[str, Any]],
+        *,
+        is_manual: int,
+        max_retries: int,
+        retry_delay: float,
+    ) -> tuple[int, int]:
+        """逐条 upsert 并各自 commit（批量唯一约束冲突后的回退）。"""
+        written = 0
+        skipped = 0
+        for rec in deduped:
+
+            def _write_one() -> None:
+                nonlocal written, skipped
+                result = self._upsert_record_in_session(rec, is_manual=is_manual)
+                if result == "skipped":
+                    skipped += 1
+                    return
+                written += 1
+                self._commit_with_retry("trials_institution_name.batch_upsert-fallback")
+
+            with _BATCH_COMMIT_LOCK:
+                retry_on_database_lock(
+                    _write_one,
+                    desc="trials_institution_name.batch_upsert-fallback",
+                    max_retries=max_retries,
+                    retry_delay=retry_delay,
+                )
+        return written, skipped
