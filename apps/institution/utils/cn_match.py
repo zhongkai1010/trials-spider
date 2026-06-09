@@ -100,3 +100,46 @@ def region_fallback_stats(
         only_when_not_manual=True,
     )
     return (True, "updated")
+
+
+def build_region_fallback_update(
+    row: Mapping[str, object],
+    standard_region_json: RegionJson,
+) -> dict[str, object] | None:
+    """根据候选行构造地址回退批量更新 payload。
+
+    与 ``region_fallback_stats`` 使用相同解析逻辑，但不直接写库，供 worker
+    累积后批量提交。
+    """
+    record_id = int(row.get("id") or 0)
+    if not record_id:
+        return None
+
+    record_address = str(row.get("address") or "").strip()
+    if record_address:
+        parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
+            record_address,
+            standard_region_json,
+        )
+    else:
+        province_raw = str(row.get("province") or "").strip()
+        city_raw = str(row.get("city") or "").strip()
+        district_raw = str(row.get("district") or "").strip()
+        clean_name = str(row.get("clean_name") or "").strip()
+        combined = f"{province_raw}{city_raw}{district_raw}{clean_name}"
+        if not combined.strip():
+            return None
+        parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
+            combined,
+            standard_region_json,
+        )
+
+    if not (parsed_province or parsed_city or parsed_district):
+        return None
+    return {
+        "id": record_id,
+        "country": "中国",
+        "province": parsed_province,
+        "city": parsed_city,
+        "district": parsed_district,
+    }

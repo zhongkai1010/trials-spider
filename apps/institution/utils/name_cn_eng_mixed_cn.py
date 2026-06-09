@@ -15,6 +15,8 @@ _ISOLATED_O_RE = re.compile(rf"(?<![a-zA-Z{_ZERO_LIKE_O}])[oο](?![a-zA-Z{_ZERO_
 _ISOLATED_ASCII_DIGIT_RE = re.compile(r"(?<![0-9])([0-9])(?![0-9])")
 _CDC_RE = re.compile(r"cdc", re.IGNORECASE)
 _EM_DASH = "\u2014"
+_TRAILING_PAREN_SUFFIX_RE = re.compile(r"\s*[\(（][^\(（\)）]*[\)）]\s*$")
+_BRACKET_WRAPPED_RE = re.compile(r"^[\(（].*[\)）]$")
 
 # 阿拉伯数字 → 中文数字单字符（0 使用「〇」）
 _DIGIT_TO_CN: dict[str, str] = {
@@ -45,8 +47,12 @@ def clean_cn_name(original: str, text: str) -> str:
         - ``"北京 协和医院(东院) 备注"`` -> ``"协和医院"``
     """
     _ = original
+    # 修复中文关键词被空格断开的情况（如“医 院”）。
+    result = _normalize_broken_cn_keywords(text)
+    # 优先去掉完整尾部括号说明，避免按空格选中括号内别名。
+    result = _strip_trailing_paren_suffix(result)
     # 按空格取含医院/中心的片段
-    result = _pick_cn_segment_by_space(text)
+    result = _pick_cn_segment_by_space(result)
     # 截断第一个「医院」之后的内容
     result = _truncate_before_hospital(result)
     # 去掉末尾括号及括号内说明
@@ -204,39 +210,57 @@ def _convert_multi_digits_to_chinese(text: str) -> str:
 
 
 def _strip_orphan_opening_paren(text: str) -> str:
-    """若含 ``(`` 且不含 ``)``，按 ``(`` 拆分取前面部分。
+    """若含 ``(`` / ``（`` 且不含对应右括号，按左括号截断取前面部分。
 
     Example:
         - ``"河北省精神卫生中心(河北省第六人民医院"`` -> ``"河北省精神卫生中心"``
+        - ``"河北省精神卫生中心（河北省第六人民医院"`` -> ``"河北省精神卫生中心"``
         - ``"北京协和(分院)"`` -> ``"北京协和(分院)"``（含 ``)``，由其他规则处理）
     """
     if "(" in text and ")" not in text:
         return text.split("(", 1)[0].strip()
+    if "（" in text and "）" not in text:
+        return text.split("（", 1)[0].strip()
     return text
 
 
 def _strip_orphan_closing_paren(text: str) -> str:
-    """若以 ``)`` 结尾且不含 ``(``，按 ``)`` 拆分取前面部分。
+    """若以 ``)`` / ``）`` 结尾且不含对应左括号，按右括号拆分取前面部分。
 
     Example:
         - ``"山西省中医院)"`` -> ``"山西省中医院"``
+        - ``"山西省中医院）"`` -> ``"山西省中医院"``
         - ``"北京协和(分院)"`` -> ``"北京协和(分院)"``（含 ``(``，不变）
     """
     if text.endswith(")") and "(" not in text:
         return text.split(")", 1)[0].strip()
+    if text.endswith("）") and "（" not in text:
+        return text.split("）", 1)[0].strip()
     return text
 
 
 def _strip_trailing_paren_suffix(text: str) -> str:
-    """若以 ``)`` 结尾且含 ``(``，按 ``(`` 拆分取前面部分。
+    """若末尾是完整括号说明，去掉该括号说明。
 
     Example:
         - ``"北京协和(分院)"`` -> ``"北京协和"``
+        - ``"青岛市海慈医疗集团 （青岛市中医医院）"`` -> ``"青岛市海慈医疗集团"``
         - ``"协和医院"`` -> ``"协和医院"``（无括号，不变）
     """
-    if text.endswith(")") and "(" in text:
-        return text.split("(", 1)[0].strip()
-    return text
+    return _TRAILING_PAREN_SUFFIX_RE.sub("", text).strip()
+
+
+def _normalize_broken_cn_keywords(text: str) -> str:
+    """修复中文机构关键词被空格断开的情况。
+
+    Example:
+        - ``"中国科学技术大学附属第一医 院"`` -> ``"中国科学技术大学附属第一医院"``
+        - ``"广西壮族自治区癌症中 心"`` -> ``"广西壮族自治区癌症中心"``
+    """
+    result = text
+    result = re.sub(r"医\s+院", "医院", result)
+    result = re.sub(r"中\s+心", "中心", result)
+    return result
 
 
 def _truncate_before_hospital(text: str) -> str:
@@ -253,18 +277,22 @@ def _truncate_before_hospital(text: str) -> str:
 
 
 def _pick_cn_segment_by_space(text: str) -> str:
-    """按空格拆分，优先取含「医院」或「中心」的片段，否则取第一段。
+    """按空格拆分，优先取含「医院」或「中心」的非括号片段，否则取第一段非括号片段。
 
     Example:
         - ``"北京 协和医院 东院"`` -> ``"协和医院"``
+        - ``"甘肃省医学科学研究院 (甘肃省肿瘤医院)"`` -> ``"甘肃省医学科学研究院"``
         - ``"某某 科技公司"`` -> ``"某某"``
     """
     parts = text.split()
     if not parts:
         return text
 
-    for part in parts:
+    plain_parts = [part for part in parts if not _BRACKET_WRAPPED_RE.fullmatch(part)]
+    candidates = plain_parts or parts
+
+    for part in candidates:
         if "医院" in part or "中心" in part:
             return part
 
-    return parts[0]
+    return candidates[0]

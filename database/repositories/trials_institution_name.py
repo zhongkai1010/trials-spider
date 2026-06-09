@@ -12,6 +12,7 @@ from __future__ import annotations
 import threading
 from typing import Any, Optional
 
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from database.models import TrialInstitutionName
@@ -40,6 +41,39 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
     def count_candidates(self, *, category: str, is_manual: int = 0) -> int:
         """按 category 与 is_manual 统计候选记录数."""
         return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).count()
+
+    def fetch_candidate_id_bounds(self, *, category: str, is_manual: int = 0) -> tuple[int, int]:
+        """查询候选记录最小/最大 id。"""
+        from sqlalchemy import func
+
+        row = (
+            self.session.query(func.min(self.model.id), func.max(self.model.id))
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .one()
+        )
+        return int(row[0] or 0), int(row[1] or 0)
+
+    def ensure_cn_match_indexes(self) -> None:
+        """确保中文匹配 worker 依赖的组合索引存在。
+
+        现有 SQLite 文件不会因 Model 新增 Index 自动补索引，因此 worker 启动时用
+        ``CREATE INDEX IF NOT EXISTS`` 轻量兜底。
+        """
+        self.session.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS "
+                "idx_trials_institution_name_category_manual_id "
+                "ON trials_institution_name(category, is_manual, id)",
+            ),
+        )
+        self.session.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS "
+                "idx_trials_institution_name_category_manual_clean "
+                "ON trials_institution_name(category, is_manual, clean_name)",
+            ),
+        )
+        self._commit_with_retry("trials_institution_name.ensure_cn_match_indexes")
 
     def count_auto_names(self) -> int:
         """统计 ``is_manual=0`` 的记录数。"""
@@ -115,6 +149,114 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
             记录列表
         """
         rows = self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
+
+        return [
+            {
+                "id": int(getattr(r, "id") or 0),
+                "name": str(getattr(r, "name") or ""),
+                "clean_name": str(getattr(r, "clean_name") or ""),
+                "category": str(getattr(r, "category") or ""),
+                "country": str(getattr(r, "country") or ""),
+                "province": str(getattr(r, "province") or ""),
+                "city": str(getattr(r, "city") or ""),
+                "district": str(getattr(r, "district") or ""),
+                "address": str(getattr(r, "address") or ""),
+                "source": str(getattr(r, "source") or ""),
+                "third_party_id": str(getattr(r, "third_party_id") or ""),
+                "is_manual": int(getattr(r, "is_manual") or 0),
+                "created_at": r.created_at,
+                "updated_at": r.updated_at,
+            }
+            for r in rows
+        ]
+
+    def fetch_candidate_clean_name_groups(
+        self,
+        *,
+        category: str,
+        is_manual: int = 0,
+    ) -> list[dict[str, Any]]:
+        """按 clean_name 分组读取候选名称。"""
+        from sqlalchemy import func
+
+        rows = (
+            self.session.query(self.model.clean_name, func.count(self.model.id).label("count"))
+            .filter(
+                self.model.category == category,
+                self.model.is_manual == is_manual,
+                func.trim(func.coalesce(self.model.clean_name, "")) != "",
+            )
+            .group_by(self.model.clean_name)
+            .order_by(self.model.clean_name)
+            .all()
+        )
+        return [{"clean_name": str(r[0] or "").strip(), "count": int(r[1] or 0)} for r in rows if r[0]]
+
+    def fetch_candidates_after_id(
+        self,
+        *,
+        last_id: int,
+        limit: int,
+        category: str,
+        is_manual: int = 0,
+    ) -> list[dict[str, Any]]:
+        """按 id keyset 分页读取候选记录，避免 OFFSET 与更新 is_manual 互相影响。"""
+        rows = (
+            self.session.query(self.model)
+            .filter(
+                self.model.category == category,
+                self.model.is_manual == is_manual,
+                self.model.id > last_id,
+            )
+            .order_by(self.model.id)
+            .limit(limit)
+            .all()
+        )
+
+        return [
+            {
+                "id": int(getattr(r, "id") or 0),
+                "name": str(getattr(r, "name") or ""),
+                "clean_name": str(getattr(r, "clean_name") or ""),
+                "category": str(getattr(r, "category") or ""),
+                "country": str(getattr(r, "country") or ""),
+                "province": str(getattr(r, "province") or ""),
+                "city": str(getattr(r, "city") or ""),
+                "district": str(getattr(r, "district") or ""),
+                "address": str(getattr(r, "address") or ""),
+                "source": str(getattr(r, "source") or ""),
+                "third_party_id": str(getattr(r, "third_party_id") or ""),
+                "is_manual": int(getattr(r, "is_manual") or 0),
+                "created_at": r.created_at,
+                "updated_at": r.updated_at,
+            }
+            for r in rows
+        ]
+
+    def fetch_candidates_id_range_after_id(
+        self,
+        *,
+        start_id: int,
+        end_id: int,
+        last_id: int,
+        limit: int,
+        category: str,
+        is_manual: int = 0,
+    ) -> list[dict[str, Any]]:
+        """在固定 id 区间内按 keyset 分页读取候选记录。"""
+        lower_id = max(start_id - 1, last_id)
+        rows = (
+            self.session.query(self.model)
+            .filter(
+                self.model.category == category,
+                self.model.is_manual == is_manual,
+                self.model.id > lower_id,
+                self.model.id <= end_id,
+            )
+            .order_by(self.model.id)
+            .limit(limit)
+            .all()
+        )
 
         return [
             {
@@ -374,6 +516,99 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
             count += 1
         self._finalize(commit=True)
         return count
+
+    def bulk_update_cn_match_by_clean_name(
+        self,
+        *,
+        old_clean_name: str,
+        new_clean_name: Optional[str],
+        country: Optional[str],
+        province: Optional[str],
+        city: Optional[str],
+        district: Optional[str],
+        address: Optional[str],
+        category: str = "cn_pure",
+        is_manual: int = 1,
+    ) -> int:
+        """按 clean_name 批量写回中文标准匹配结果。"""
+        old_value = (old_clean_name or "").strip()
+        if not old_value:
+            return 0
+
+        values: dict[str, Any] = {"is_manual": is_manual}
+        if new_clean_name is not None:
+            values["clean_name"] = new_clean_name
+        if country is not None:
+            values["country"] = country
+        if province is not None:
+            values["province"] = province
+        if city is not None:
+            values["city"] = city
+        if district is not None:
+            values["district"] = district
+        if address is not None:
+            values["address"] = address
+        if len(values) <= 1:
+            return 0
+
+        updated = (
+            self.session.query(self.model)
+            .filter(
+                self.model.clean_name == old_value,
+                self.model.category == category,
+                self.model.is_manual == 0,
+            )
+            .update(values, synchronize_session=False)
+        )
+        if updated:
+            self._commit_with_retry("trials_institution_name.bulk_update_cn_match_by_clean_name")
+        return int(updated or 0)
+
+    def batch_update_location_fields(
+        self,
+        updates: list[dict[str, Any]],
+        *,
+        max_retries: int = 5,
+        retry_delay: float = 0.3,
+    ) -> tuple[int, int]:
+        """批量回写地址解析结果，单事务提交。"""
+        if not updates:
+            return 0, 0
+
+        ids = [int(u["id"]) for u in updates if u.get("id") is not None]
+        if not ids:
+            return 0, len(updates)
+
+        instance_map: dict[int, TrialInstitutionName] = {}
+        for chunk in _chunked(ids, 500):
+            for inst in self.session.query(self.model).filter(self.model.id.in_(chunk)).all():
+                instance_map[int(inst.id)] = inst
+
+        updated = 0
+        skipped = 0
+        for item in updates:
+            record_id = int(item.get("id") or 0)
+            inst = instance_map.get(record_id)
+            if inst is None or int(getattr(inst, "is_manual") or 0):
+                skipped += 1
+                continue
+            if item.get("country") is not None:
+                setattr(inst, "country", item.get("country"))
+            if item.get("province") is not None:
+                setattr(inst, "province", item.get("province"))
+            if item.get("city") is not None:
+                setattr(inst, "city", item.get("city"))
+            if item.get("district") is not None:
+                setattr(inst, "district", item.get("district"))
+            updated += 1
+
+        if updated:
+            self._commit_with_retry(
+                "trials_institution_name.batch_update_location_fields",
+                max_retries=max_retries,
+                retry_delay=retry_delay,
+            )
+        return updated, skipped
 
     def update_names_by_clean_name_to_standard(
         self,

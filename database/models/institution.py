@@ -13,6 +13,8 @@ class TrialInstitutionName(BaseModel):
     __tablename__ = "trials_institution_name"
     __table_args__ = (
         Index("idx_trials_institution_name_category", "category"),
+        Index("idx_trials_institution_name_category_manual_id", "category", "is_manual", "id"),
+        Index("idx_trials_institution_name_category_manual_clean", "category", "is_manual", "clean_name"),
         Index("idx_trials_institution_name_source", "source"),
         Index("idx_trials_institution_name_third_party_id", "third_party_id"),
         Index(

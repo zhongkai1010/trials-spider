@@ -46,15 +46,17 @@ def normalize_special_symbols(text: str) -> str:
 
 
 def truncate_before_clinical_trial_center(text: str) -> str:
-    """若文本包含“药物临床试验中心”或“临床试验中心”，则在该关键词处截断并取前缀。
+    """若文本包含临床试验/研究功能性尾缀，则在该关键词处截断并取前缀。
 
     说明：
-    - 该规则用于去除机构名称尾部的功能性后缀（例如“XX医院药物临床试验中心”）。
-    - 需要优先匹配“药物临床试验中心”，否则会被其子串“临床试验中心”提前截断，导致残留“药物”。
+    - 该规则用于去除机构名称尾部的功能性后缀（例如“XX医院药物临床试验机构”）。
+    - 需要按长词优先匹配，否则会被子串提前截断，导致残留“国家药物”等前缀。
 
     示例：
     - "北京协和医院药物临床试验中心" -> "北京协和医院"
     - "北京协和医院临床试验中心" -> "北京协和医院"
+    - "北京协和医院国家药物临床试验机构" -> "北京协和医院"
+    - "北京协和医院国家药物临床研究机构" -> "北京协和医院"
     - "药物临床试验中心" -> ""  (关键词在开头时取前缀为空)
 
     Args:
@@ -66,8 +68,21 @@ def truncate_before_clinical_trial_center(text: str) -> str:
     if not text:
         return ""
 
-    # 长词优先，避免 "药物临床试验中心" 被 "临床试验中心" 误命中后截断为 "药物"
-    for keyword in ("药物临床试验中心", "临床试验中心"):
+    # 长词优先，避免子串提前命中后残留“国家药物”等前缀
+    for keyword in (
+        "国家药物临床试验机构",
+        "国家药物临床研究机构",
+        "药物临床试验机构",
+        "药物临床研究机构",
+        "国家临床试验机构",
+        "国家临床研究机构",
+        "临床试验机构",
+        "临床研究机构",
+        "药物临床试验中心",
+        "药物临床研究中心",
+        "临床试验中心",
+        "临床研究中心",
+    ):
         idx = text.find(keyword)
         if idx >= 0:
             return text[:idx]
@@ -80,10 +95,13 @@ def apply_separator_center(text: str) -> str:
 
     与 `apply_separator_hospital` 类似: 用于去掉「中心」之后的科室/院区等尾缀.
     含半角或全角左括号时本步不处理, 交由括号相关步骤统一处理.
-    若最后一次「中心」之后的文本以「医院」开头（如「中心医院分院」）, 视为机构名整体, 本步不裁剪.
+    若最后一次「中心」之后的文本是医院主体的一部分（如「中心人民医院」、
+    「中心医院分院」、「中心中央医院」）, 视为机构名整体, 本步不裁剪.
 
     示例:
     - "北京大学医学中心医院分院" -> "北京大学医学中心医院分院" (「中心」后紧跟「医院」, 本步不处理)
+    - "四平市中心人民医院" -> "四平市中心人民医院" (「中心」后为人民医院, 本步不处理)
+    - "国立癌症研究中心中央医院" -> "国立癌症研究中心中央医院" (「中心」后为中央医院, 本步不处理)
     - "某某医疗中心门诊部" -> "某某医疗中心"
     - "三亚中心医院(海南省第三人民医院)" -> 原样返回 (含括号不在此步处理)
     - "北京协和医院" -> "北京协和医院" (不含「中心」时保持不变)
@@ -99,7 +117,12 @@ def apply_separator_center(text: str) -> str:
     if "(" in text or "（" in text:
         return text
     parts = text.rsplit("中心", 1)
-    if len(parts) == 2 and parts[1].startswith("医院"):
+    if len(parts) == 2 and (
+        parts[1].startswith("医院")
+        or parts[1].startswith("人民医院")
+        or parts[1].startswith("中央医院")
+        or parts[1].startswith("附属医院")
+    ):
         return text
     return parts[0] + "中心"
 
@@ -125,6 +148,40 @@ def apply_separator_hospital(text: str) -> str:
         return text
     parts = text.rsplit("医院", 1)
     return parts[0] + "医院"
+
+
+def remove_repeated_hospital_suffix(text: str) -> str:
+    """去掉“完整医院名 + 短医院名”形式的重复医院尾缀。
+
+    规则：
+    - 仅处理文本中出现 2 个及以上“医院”的情况。
+    - 若最后一个“医院”之前的短名片段已经出现在前半段，则认为是重复尾缀并删除。
+    - 不处理“医院医院”以外的复杂别名合并，避免误伤合法复合机构名。
+
+    示例：
+    - "华中科技大学同济医学院附属协和医院协和医院" -> "华中科技大学同济医学院附属协和医院"
+    - "北京大学第一医院第一医院" -> "北京大学第一医院"
+    - "中国人民解放军第四军医大学第一附属医院消化病医院" -> 原样返回
+
+    Args:
+        text: 输入字符串
+
+    Returns:
+        str: 去重后的字符串
+    """
+    if not text or text.count("医院") < 2:
+        return text
+
+    last_idx = text.rfind("医院")
+    prev_idx = text.rfind("医院", 0, last_idx)
+    if prev_idx < 0:
+        return text
+
+    prefix = text[: prev_idx + len("医院")]
+    repeated_name = text[prev_idx + len("医院") : last_idx + len("医院")]
+    if repeated_name and repeated_name in prefix:
+        return prefix
+    return text
 
 
 def truncate_at_first_parenthesis(text: str) -> str:
@@ -178,11 +235,12 @@ def clean_cn_pure_name(clean_name: str) -> str:
     - 内部主要执行以下步骤（按顺序）:
       1. 去掉所有空白字符
       2. “○” 规范为 “〇”
-      3. 针对“药物临床试验中心 / 临床试验中心”做截断
+      3. 针对临床试验/研究中心或机构尾缀做截断
       4. 按最后一次“中心”截断尾部科室/院区等（含括号时本步跳过）
       5. 按“医院”截断尾部科室/附属信息（含「中心」或括号时本步跳过）
       6. 根据括号内文本长度决定是否按第一个括号截断
       7. 再次按“医院”截断, 清理括号处理后可能残留的尾缀（含「中心」时本步同样跳过）
+      8. 去掉“完整医院名 + 短医院名”形式的重复医院尾缀
     - 若以上步骤得到空字符串（或仅空白）, 则退回为入参 `clean_name` 原文, 避免丢名.
 
     示例:
@@ -212,6 +270,8 @@ def clean_cn_pure_name(clean_name: str) -> str:
     result = truncate_at_first_parenthesis(result)
     # 7. 再次按“医院”分割取首段, 去掉括号处理后可能残留的尾缀（含「中心」时本步跳过）
     result = apply_separator_hospital(result)
+    # 8. 去掉“完整医院名 + 短医院名”形式的重复医院尾缀
+    result = remove_repeated_hospital_suffix(result)
     if not (result or "").strip():
         return clean_name
     return result

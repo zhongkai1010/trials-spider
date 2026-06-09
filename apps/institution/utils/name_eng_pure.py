@@ -10,6 +10,30 @@ from __future__ import annotations
 
 import re
 
+_LEGAL_SUFFIX_RE = re.compile(
+    r"(?:[,\s]+(?:"
+    r"inc|incorporated|llc|ltd|limited|corp|corporation|co|company|"
+    r"gmbh|ag|sa|sas|srl|spa|plc|pte|pty|bv|nv|oy|ab|as|aps|pc|pa"
+    r"|eood|ood"
+    r")\.?)+\s*$",
+    re.IGNORECASE,
+)
+_BUSINESS_TAIL_RE = re.compile(
+    r"\s+\b(?:dba|doing business as|formerly known as|formerly|fka|a division of)\b.*$",
+    re.IGNORECASE,
+)
+_DEPARTMENT_TAIL_RE = re.compile(
+    r"\s+\b(?:"
+    r"department|dept|division|unit|ward|section|program|"
+    r"clinical trial center|clinical trial centre|clinical trial site|"
+    r"clinical trial unit|trial site|study site"
+    r")\b.*$",
+    re.IGNORECASE,
+)
+_SERVICE_TAIL_RE = re.compile(r"\s+\bservice\s+(?:of|de|d|di|for)\b.*$", re.IGNORECASE)
+_TRAILING_PAREN_RE = re.compile(r"\s*\([^()]*\)\s*$")
+_MULTI_SPACE_RE = re.compile(r"\s+")
+
 
 def truncate_before_hospital(text: str) -> str:
     """按单词 hospital 截断，取前缀并保留 hospital（大小写不敏感）。
@@ -49,6 +73,16 @@ def truncate_before_hospital(text: str) -> str:
     if m.start() == 0:
         return s
 
+    # hospital 后面紧跟 of/de/di 等连接词时，后半段通常仍是主体名的一部分。
+    # 示例："university hospital of aintree" -> "university hospital of aintree"
+    tail = s[m.end() :].lstrip()
+    if re.match(
+        r"(?i)^(of|de|del|della|di|da|do|dos|das|for|cancer|medical|health|"
+        r"heart|children|childrens|general|university)\b",
+        tail,
+    ):
+        return s
+
     return s[: m.end()].rstrip()
 
 
@@ -72,7 +106,18 @@ def truncate_before_medical_center(text: str) -> str:
     keyword = "medical center"
     lower = s.lower()
     idx = lower.find(keyword)
-    if idx >= 0:
+    if idx < 0:
+        return s
+
+    tail = s[idx + len(keyword) :].lstrip()
+    if not tail:
+        return s
+
+    if re.match(
+        r"(?i)^(department|dept|division|unit|ward|section|program|"
+        r"clinical trial|trial site|study site|campus|general hospital|hospital|ppds)\b",
+        tail,
+    ):
         return s[: idx + len(keyword)].rstrip()
     return s
 
@@ -110,17 +155,136 @@ def truncate_if_trailing_inc(text: str) -> str:
     return s
 
 
+def normalize_eng_pure_spaces(text: str) -> str:
+    """统一英文名称中的常见分隔符和空白。
+
+    示例：
+    - "amcr institute, inc." -> "amcr institute inc"
+    - "abc   hospital" -> "abc hospital"
+
+    Args:
+        text: 输入字符串
+
+    Returns:
+        str: 规整空白后的字符串
+    """
+    s = (text or "").strip()
+    s = s.replace("\u00a0", " ")
+    s = re.sub(r"[，；;]+", " ", s)
+    s = re.sub(r"\s*,\s*", " ", s)
+    s = re.sub(r"\.(?=\s|$)", "", s)
+    return _MULTI_SPACE_RE.sub(" ", s).strip()
+
+
+def strip_business_tail(text: str) -> str:
+    """去除 dba / formerly / fka 等工商说明尾巴。
+
+    示例：
+    - "mid ohio oncology hematology inc dba" -> "mid ohio oncology hematology inc"
+    - "abc hospital formerly known as old hospital" -> "abc hospital"
+
+    Args:
+        text: 输入字符串
+
+    Returns:
+        str: 清理后的字符串
+    """
+    return _BUSINESS_TAIL_RE.sub("", text or "").strip()
+
+
+def strip_department_tail(text: str) -> str:
+    """去除科室、病区、研究点等尾部说明。
+
+    示例：
+    - "asan medical center department of endocrinology" -> "asan medical center"
+    - "abc hospital clinical trial site" -> "abc hospital"
+
+    Args:
+        text: 输入字符串
+
+    Returns:
+        str: 清理后的字符串
+    """
+    s = _SERVICE_TAIL_RE.sub("", text or "").strip()
+    return _DEPARTMENT_TAIL_RE.sub("", s).strip()
+
+
+def strip_legal_suffix(text: str) -> str:
+    """去除英文机构名末尾的法人或公司类型后缀。
+
+    示例：
+    - "amcr institute inc" -> "amcr institute"
+    - "anaheim clinical trials llc" -> "anaheim clinical trials"
+
+    Args:
+        text: 输入字符串
+
+    Returns:
+        str: 清理后的字符串
+    """
+    s = (text or "").strip()
+    while True:
+        cleaned = _LEGAL_SUFFIX_RE.sub("", s).strip()
+        if cleaned == s:
+            return cleaned
+        s = cleaned
+
+
+def strip_trailing_parentheses(text: str) -> str:
+    """去除末尾括号备注。
+
+    示例：
+    - "pku hospital (pumch)" -> "pku hospital"
+
+    Args:
+        text: 输入字符串
+
+    Returns:
+        str: 清理后的字符串
+    """
+    return _TRAILING_PAREN_RE.sub("", text or "").strip()
+
+
+def remove_repeated_full_name(text: str) -> str:
+    """去除完整名称连续重复一次的情况。
+
+    示例：
+    - "hospital universitario de la princesa hospital universitario de la princesa"
+      -> "hospital universitario de la princesa"
+
+    Args:
+        text: 输入字符串
+
+    Returns:
+        str: 去重后的字符串
+    """
+    s = (text or "").strip()
+    parts = s.split()
+    if len(parts) < 4 or len(parts) % 2:
+        return s
+
+    half = len(parts) // 2
+    if [item.lower() for item in parts[:half]] == [item.lower() for item in parts[half:]]:
+        return " ".join(parts[:half])
+    return s
+
+
 def clean_eng_pure_name(text: str) -> str:
     """ENG_PURE 名称清洗统一入口。
 
     处理流程（按执行顺序）：
     1. 去除首尾空白
-    2. 若包含 `hospital`，在首次出现处截断并保留 `hospital`
-    3. 若包含 `medical center`，在首次出现处截断并保留该短语
-    4. 若以 ` inc` 结尾，则截断去除该后缀（匹配要求包含前置空格）
+    2. 统一英文标点和空白
+    3. 去除完整名称连续重复
+    4. 去除 dba / formerly / fka 等工商说明尾巴
+    5. 去除科室、病区、研究点等尾部说明
+    6. 去除末尾括号备注
+    7. 若包含 `hospital`，在首次出现处截断并保留 `hospital`
+    8. 若包含 `medical center`，在首次出现处截断并保留该短语
+    9. 去除法人或公司类型后缀
 
     注意：
-    - 当前阶段只做少量规则化截断，后续可在此函数中继续追加规则。
+    - 当前阶段只做确定性较强的规则化清理，后续可结合结果继续追加规则。
 
     Args:
         text: 输入的英文机构名称（通常为数据库中的 clean_name 字段）
@@ -130,11 +294,22 @@ def clean_eng_pure_name(text: str) -> str:
     """
     # 1. 去除首尾空白
     s = (text or "").strip()
-    # 2. 若包含 `hospital`，在首次出现处截断并保留 `hospital`
+    # 2. 统一英文标点和空白
+    s = normalize_eng_pure_spaces(s)
+    # 3. 去除完整名称连续重复
+    s = remove_repeated_full_name(s)
+    # 4. 去除 dba / formerly / fka 等工商说明尾巴
+    s = strip_business_tail(s)
+    # 5. 去除科室、病区、研究点等尾部说明
+    s = strip_department_tail(s)
+    # 6. 去除末尾括号备注
+    s = strip_trailing_parentheses(s)
+    # 7. 若包含 `hospital`，在首次出现处截断并保留 `hospital`
     s = truncate_before_hospital(s)
-    # 3. 若包含 `medical center`，在首次出现处截断并保留该短语
+    # 8. 若包含 `medical center`，在首次出现处截断并保留该短语
     s = truncate_before_medical_center(s)
-    # 4. 若以 ` inc` 结尾，则截断去除该后缀（匹配要求包含前置空格）
+    # 9. 保留原有 inc 结尾处理，再统一去除法人或公司类型后缀
     s = truncate_if_trailing_inc(s)
-    # 5. 去除首尾空白
+    s = strip_legal_suffix(s)
+    # 10. 去除首尾空白
     return s.strip()

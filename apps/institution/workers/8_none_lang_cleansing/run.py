@@ -14,7 +14,6 @@ from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_none_lang import clean_none_lang_name
 
 _CATEGORY = "none_lang"
 
@@ -149,6 +148,8 @@ class NoneLangCleansingWorker(BaseWorker):
     ) -> dict[str, int]:
         """处理指定行索引闭区间 ``[start_idx, end_idx]`` 的 NONE_LANG 记录。
 
+        将 ``clean_name`` 统一置为空字符串。
+
         Args:
             start_idx: 区间起始行索引（含）。
             end_idx: 区间结束行索引（含）。
@@ -187,19 +188,13 @@ class NoneLangCleansingWorker(BaseWorker):
                             raise ValueError("记录缺少 id 字段")
                         record_id = int(record_id_raw)
                         old_clean_name = str(row.get("clean_name") or "")
-                        # 空 clean_name 直接跳过
                         if not old_clean_name.strip():
                             stats["skipped"] += 1
                             with _lock:
                                 pbar.update(1)
                             continue
-                        new_clean_name = clean_none_lang_name(old_clean_name)
-                        # 有变化则写库，否则计为跳过
-                        if new_clean_name != old_clean_name:
-                            repo.update_name_clean_name(record_id, new_clean_name)
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
+                        repo.update_name_clean_name(record_id, "")
+                        stats["inserted"] += 1
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception(

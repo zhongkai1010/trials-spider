@@ -196,7 +196,6 @@ class CnPureCleansingWorker(BaseWorker):
                             continue
                         new_clean_name = clean_cn_pure_name(old_clean_name)
                         if new_clean_name != old_clean_name:
-                            # clean_name 有变化则写回
                             repo.update_name_clean_name(record_id, new_clean_name)
                             stats["inserted"] += 1
                         else:

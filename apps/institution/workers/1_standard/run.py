@@ -7,13 +7,13 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
+from common.json_utils import normalize_string_list
 from common.log import Logger
 from database import get_session_local, init_db, session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from common.json_utils import merge_aliases_cn_json, normalize_string_list
 from utils.name_cfdi import clean_name as clean_cfdi_name
 from utils.name_cfdi_aliases import split_name_to_aliases
 from utils.utils import _entry_key, _norm_str_or_none

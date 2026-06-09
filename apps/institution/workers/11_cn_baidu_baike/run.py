@@ -16,6 +16,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.exceptions import DatabaseError
+from common.json_utils import merge_aliases_cn_json
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -23,7 +24,6 @@ from database.repositories.trials_institution import TrialInstitutionRepository
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from common.json_utils import merge_aliases_cn_json
 from utils.page_baidu_baike import get_matched_name_from_page
 
 
