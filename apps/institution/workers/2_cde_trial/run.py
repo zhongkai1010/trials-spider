@@ -179,10 +179,10 @@ class CdeTrialWorker(BaseWorker):
             # endregion
 
             # region 3. 清洗名称并 upsert 到机构名称表
-            BATCH_SIZE = 5000
+            BATCH_SIZE = 10000
             with session_scope(cfg) as write_session:
-                names_repo = TrialsInstitutionNameRepository(write_session)
                 batch_count = 0
+                names_repo = TrialsInstitutionNameRepository(write_session)
                 for row in rows:
                     registration_number = row.get("registration_number") or ""
                     institution_name = row.get("institution_name") or ""
@@ -190,7 +190,6 @@ class CdeTrialWorker(BaseWorker):
                         # 空机构名跳过
                         stats["skipped"] += 1
                         pbar.update(1)
-                        batch_count += 1
                         continue
                     # region 3a. 用 SAVEPOINT 隔离单行错误，避免回滚整批
                     savepoint = write_session.begin_nested()
@@ -236,7 +235,6 @@ class CdeTrialWorker(BaseWorker):
                                 stats["skipped"] += 1
                             # 重试成功则跳过错误计数
                             pbar.update(1)
-                            batch_count += 1
                             continue
                         except Exception:
                             savepoint2.rollback()
@@ -249,10 +247,8 @@ class CdeTrialWorker(BaseWorker):
                         )
                     pbar.update(1)
                     batch_count += 1
-                    # region 3b. 每 BATCH_SIZE 行提交一批，减少 fsync 次数
                     if batch_count % BATCH_SIZE == 0:
                         write_session.commit()
-                    # endregion
             # endregion
         except Exception as exc:
             logger.exception("CDE 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)

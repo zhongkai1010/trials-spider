@@ -180,10 +180,10 @@ class CtrWorker(BaseWorker):
             # endregion
 
             # region 3. 清洗字段并 upsert 到研究者名称表
-            BATCH_SIZE = 5000
+            BATCH_SIZE = 10000
             with session_scope(cfg) as write_session:
-                names_repo = TrialsInvestigatorNameRepository(write_session)
                 batch_count = 0
+                names_repo = TrialsInvestigatorNameRepository(write_session)
                 for row in rows or []:
                     # region 3a. 用 SAVEPOINT 隔离单行错误，避免回滚整批
                     savepoint = write_session.begin_nested()
@@ -196,7 +196,6 @@ class CtrWorker(BaseWorker):
                             # 空关键字段跳过
                             stats["skipped"] += 1
                             pbar.update(1)
-                            batch_count += 1
                             continue
 
                         # upsert 研究者名称映射（不逐行提交，批量统一提交）
@@ -257,7 +256,6 @@ class CtrWorker(BaseWorker):
                             else:
                                 stats["skipped"] += 1
                             pbar.update(1)
-                            batch_count += 1
                             continue
                         except Exception:
                             savepoint2.rollback()
@@ -271,10 +269,8 @@ class CtrWorker(BaseWorker):
                         )
                     pbar.update(1)
                     batch_count += 1
-                    # region 3b. 每 BATCH_SIZE 行提交一批，减少 fsync 次数
                     if batch_count % BATCH_SIZE == 0:
                         write_session.commit()
-                    # endregion
             # endregion
         except Exception as exc:
             logger.exception("CTR 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
