@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 from playwright.sync_api import Page
 
@@ -29,7 +28,7 @@ def _normalize_baike_title(title: str) -> str:
 def get_matched_name_from_page(
     page: Page,
     logger: logging.Logger,
-) -> Optional[str]:
+) -> str | None:
     """从百度百科页面提取匹配到的机构名称。
 
     默认优先使用页面标题，例如：

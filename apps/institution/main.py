@@ -1,6 +1,6 @@
 """机构名称清理与映射。
 
-依次执行 12 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
+依次执行 13 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
 """
 
 import database.models  # noqa: F401 — 注册 ORM 表元数据
@@ -13,6 +13,7 @@ from workers import (
     CnMatchWorker,
     CnPureCleansingWorker,
     CnSimilarityWorker,
+    CnSimilarityApplyWorker,
     CtrWorker,
     EngPureCleansingWorker,
     NoneLangCleansingWorker,
@@ -33,6 +34,7 @@ _WORKER_CLASSES = [
     CnMatchWorker,
     CnBaiduBaikeWorker,
     CnSimilarityWorker,
+    CnSimilarityApplyWorker,
 ]
 
 if __name__ == "__main__":

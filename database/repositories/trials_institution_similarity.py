@@ -28,10 +28,14 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
     ) -> list[dict[str, Any]]:
         """一次性查询待后续处理的 similarity 记录（按 source_name 去重）.
 
-        规则：相同 source_name 只保留相似度最高的一条.
+        过滤规则:
+        - ``similarity >= similarity_followup_above``
+        - ``source_province`` / ``target_province`` 均非空且 trim 后相等
+        - ``target_id`` 非空
+        - 相同 ``source_name`` 只保留相似度最高的一条
 
         Args:
-            similarity_followup_above: 相似度阈值
+            similarity_followup_above: 相似度阈值（含等于）
 
         Returns:
             每行含 id, source_name, target_id, similarity

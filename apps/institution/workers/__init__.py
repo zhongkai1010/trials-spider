@@ -1,6 +1,6 @@
 """机构名称清理与映射 Workers 包。
 
-目录按执行顺序命名（``1_standard`` ~ ``12_cn_similarity``），
+目录按执行顺序命名（``1_standard`` ~ ``13_cn_similarity_apply``），
 通过此文件保持统一导入路径。
 """
 
@@ -20,6 +20,7 @@ _WORKER_DIRS = {
     "cn_match": "10_cn_match",
     "cn_baidu_baike": "11_cn_baidu_baike",
     "cn_similarity": "12_cn_similarity",
+    "cn_similarity_apply": "13_cn_similarity_apply",
 }
 
 _WORKER_CLASSES = {
@@ -35,6 +36,7 @@ _WORKER_CLASSES = {
     "cn_match": "CnMatchWorker",
     "cn_baidu_baike": "CnBaiduBaikeWorker",
     "cn_similarity": "CnSimilarityWorker",
+    "cn_similarity_apply": "CnSimilarityApplyWorker",
 }
 
 
@@ -60,6 +62,7 @@ ClassifyWorker = _get_worker("classify")
 CnMatchWorker = _get_worker("cn_match")
 CnBaiduBaikeWorker = _get_worker("cn_baidu_baike")
 CnSimilarityWorker = _get_worker("cn_similarity")
+CnSimilarityApplyWorker = _get_worker("cn_similarity_apply")
 
 __all__ = [
     "StandardWorker",
@@ -74,4 +77,5 @@ __all__ = [
     "CnMatchWorker",
     "CnBaiduBaikeWorker",
     "CnSimilarityWorker",
+    "CnSimilarityApplyWorker",
 ]
