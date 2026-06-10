@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from common.name_classify import classify_name
-from utils.name import normalize_name as _normalize_text
+from common.name_normalize import normalize_name as _normalize_text
 
 
 def _resolve_source_text(*, old_clean_name: str, name: str) -> str:
@@ -35,7 +35,8 @@ def normalize_name_row(
 
     说明:
     - 供 ``5_normalize_name`` worker 逐行调用。
-    - 先解析源文本，再执行通用 ``normalize_name``，最后按清洗结果重算 ``category``。
+    - 先解析源文本，再调用 ``common.name_normalize.normalize_name`` 写 ``clean_name``，
+      最后对 ``clean_name`` 调用 ``common.name_classify.classify_name`` 写 ``category``。
 
     示例:
         - ``old_clean_name="张三 导师", name="张三"`` -> ``("张三", "cn_pure")``

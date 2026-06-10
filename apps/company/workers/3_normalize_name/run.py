@@ -1,7 +1,8 @@
 """公司名称规范化 run 模块.
 
 对 trials_company_name 中的非手动记录进行基础规范化处理：
-繁简转换、符号归一、全半角转换、空白折叠、小写化，并刷新 category。
+使用 ``common.name_normalize.normalize_name`` 写 ``clean_name``，
+再对 ``clean_name`` 调用 ``classify_name`` 刷新 ``category``。
 """
 
 from __future__ import annotations
@@ -14,13 +15,7 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.name_classify import classify_name
-from common.str_utils import (
-    collapse_whitespace,
-    fullwidth_to_halfwidth,
-    replace_symbols_with_space,
-    to_lowercase,
-    traditional_to_simplified,
-)
+from common.name_normalize import normalize_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import TrialCompanyName
@@ -129,16 +124,6 @@ class NormalizeNameWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
-    def _normalize_name(text: str) -> str:
-        """统一规范化名称（繁简、符号、全半角、空白、大小写）."""
-        result = traditional_to_simplified(text)
-        result = replace_symbols_with_space(result)
-        result = fullwidth_to_halfwidth(result)
-        result = collapse_whitespace(result)
-        result = to_lowercase(result)
-        return result.strip()
-
-    @staticmethod
     def _normalize_one_entity(
         row: TrialCompanyName,
         logger: Logger,
@@ -146,14 +131,15 @@ class NormalizeNameWorker(BaseWorker):
         """规范化单条 ORM 记录：有变更则直接改实体属性，不立即 commit."""
         record_id = int(getattr(row, "id") or 0)
         old_clean_name = str(getattr(row, "clean_name") or "")
+        old_category = str(getattr(row, "category") or "")
+        source_text = old_clean_name.strip() or str(getattr(row, "name") or "").strip()
 
-        if not old_clean_name.strip():
+        if not source_text:
             return "skipped"
 
         try:
-            new_clean_name = NormalizeNameWorker._normalize_name(old_clean_name)
+            new_clean_name = normalize_name(source_text)
             new_category = classify_name(new_clean_name)
-            old_category = str(getattr(row, "category") or "")
 
             if new_clean_name == old_clean_name and new_category == old_category:
                 return "skipped"

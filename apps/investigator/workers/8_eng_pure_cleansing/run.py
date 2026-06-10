@@ -7,10 +7,15 @@ from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.log import Logger
+from common.name_classify import classify_name
+from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
+from utils.name import normalize_name
+from utils.name_eng_pure import clean_eng_pure_name
 
 _CATEGORY_ENG_PURE = "eng_pure"
 
@@ -22,11 +27,10 @@ class EngPureCleansingConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 20
 
 
 class EngPureCleansingWorker(BaseWorker):
-    """纯英文研究者名称清洗 Worker（当前仅统计 eng_pure 记录数）。"""
+    """纯英文研究者名称清洗 Worker。"""
 
     SECTION: ClassVar[str] = "eng_pure_cleansing"
 
@@ -37,41 +41,133 @@ class EngPureCleansingWorker(BaseWorker):
         name = self.config.get(sec, "name", fallback="纯英文研究者名称清洗")
         log_filename = self.config.get(sec, "log_filename", fallback="investigator.eng_pure_cleansing.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
+            self.logger.info("  主库路径: {}", db_cfg.database_path)
         return EngPureCleansingConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
-            thread_count=max(1, thread_count),
         )
 
     def _execute_steps(self) -> dict[str, Any]:
-        """统计 eng_pure 记录总数（清洗逻辑见 utils.name_eng_pure）。"""
+        """按步骤读取 eng_pure 记录，清洗 clean_name 并按结果刷新 category."""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
         with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_ENG_PURE}）"):
             try:
-                with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(
+                with session_scope(cfg) as session:
+                    raw_rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
                         category=_CATEGORY_ENG_PURE,
                     )
+                total = len(raw_rows or [])
             except Exception as exc:
                 raise DatabaseError(
-                    "查询 ENG_PURE 研究者记录总数失败",
-                    context={"database_path": database_path},
+                    "查询纯英文研究者名称记录失败",
+                    context={"database_path": database_path, "category": _CATEGORY_ENG_PURE},
                     cause=exc,
                 ) from exc
-            self.logger.info("  符合条件记录总数: {}", total_rows)
+            self.logger.info("  符合条件记录总数: {}", total)
+            if total <= 0:
+                return self.empty_result(ok=True)
 
-        with self.step(3, "汇总结果", end_division=False):
-            pass
+        with self.step(3, "读取数据并统一清理 clean_name"):
+            rows = []
+            for row in raw_rows or []:
+                item = dict(row)
+                raw_clean = str(item.get("clean_name") or "").strip()
+                raw_name = str(item.get("name") or "").strip()
+                source = raw_clean if raw_clean else raw_name
+                item["clean_name"] = normalize_name(source)
+                rows.append(item)
+            self.logger.info("  完成 clean_name 规范化: {} 条", len(rows))
 
-        return self.make_result(total_rows, 0, total_rows, 0)
+        with self.step(4, "批量清洗 clean_name 并刷新 category"):
+            try:
+                stats = EngPureCleansingWorker._process_rows(cfg, rows, self.logger, self.worker_name)
+            except Exception as exc:
+                self.logger.exception("  批量处理失败: {}", exc)
+                return self.make_result(total, 0, 0, total)
+            self.logger.info("  本步实际遍历: {} 条", stats["inserted"] + stats["skipped"] + stats["error"])
+
+        with self.step(5, "汇总结果", end_division=False):
+            processed_total = stats["inserted"] + stats["skipped"] + stats["error"]
+
+        return self.make_result(
+            processed_total,
+            stats["inserted"],
+            stats["skipped"],
+            stats["error"],
+        )
+
+    @staticmethod
+    def _process_rows(
+        cfg: EngPureCleansingConfig,
+        rows: list[dict[str, Any]],
+        logger: Logger,
+        worker_name: str = "纯英文研究者名称清洗",
+    ) -> dict[str, int]:
+        """逐条清洗 clean_name，按新 clean_name 重算 category 并一并写库。"""
+        stats = {"inserted": 0, "skipped": 0, "error": 0}
+        processed = 0
+        total = len(rows or [])
+        pbar = create_tqdm(
+            total=total,
+            desc=f"{worker_name}-步骤4批量处理",
+            unit="条",
+        )
+        try:
+            with session_scope(cfg) as session:
+                names_repo = TrialsInvestigatorNameRepository(session)
+                for row in rows or []:
+                    processed += 1
+                    try:
+                        raw_id = row.get("id")
+                        if raw_id is None:
+                            stats["skipped"] += 1
+                            pbar.update(1)
+                            continue
+                        if int(row.get("is_manual") or 0):
+                            stats["skipped"] += 1
+                            pbar.update(1)
+                            continue
+                        row_id = int(raw_id)
+                        old_clean_name = str(row.get("clean_name") or "").strip()
+                        if not old_clean_name:
+                            stats["skipped"] += 1
+                            pbar.update(1)
+                            continue
+                        old_category = str(row.get("category") or "")
+                        new_clean_name = clean_eng_pure_name(old_clean_name)
+                        new_category = classify_name(new_clean_name)
+                        if new_clean_name == old_clean_name and new_category == old_category:
+                            stats["skipped"] += 1
+                        else:
+                            names_repo.update_clean_name_and_category(
+                                row_id,
+                                new_clean_name,
+                                new_category,
+                                commit=False,
+                            )
+                            stats["inserted"] += 1
+                    except Exception as exc:
+                        stats["error"] += 1
+                        logger.exception(
+                            "  同步 clean_name/category 失败 id={}: {}",
+                            row.get("id"),
+                            exc,
+                        )
+                    pbar.update(1)
+        except Exception as exc:
+            logger.exception("  批量同步 clean_name/category 失败: {}", exc)
+            stats["error"] += max(total - processed, 0)
+        finally:
+            pbar.close()
+
+        return stats
 
 
 if __name__ == "__main__":

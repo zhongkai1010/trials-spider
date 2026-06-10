@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
@@ -84,7 +85,7 @@ class NoneLangCleansingWorker(BaseWorker):
             task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
-        with self.step(4, "多线程按任务范围处理"):
+        with self.step(4, "多线程按任务范围清洗 clean_name 并刷新 category"):
             results = self._run_thread_fetch(cfg, task_ranges)
 
         with self.step(5, "汇总结果", end_division=False):
@@ -148,7 +149,7 @@ class NoneLangCleansingWorker(BaseWorker):
     ) -> dict[str, int]:
         """处理指定行索引闭区间 ``[start_idx, end_idx]`` 的 NONE_LANG 记录。
 
-        将 ``clean_name`` 统一置为空字符串。
+        将 ``clean_name`` 统一置为空字符串，并按结果刷新 ``category``。
 
         Args:
             start_idx: 区间起始行索引（含）。
@@ -193,8 +194,14 @@ class NoneLangCleansingWorker(BaseWorker):
                             with _lock:
                                 pbar.update(1)
                             continue
-                        repo.update_name_clean_name(record_id, "")
-                        stats["inserted"] += 1
+                        new_clean_name = ""
+                        new_category = classify_name(new_clean_name)
+                        old_category = str(row.get("category") or "")
+                        if new_clean_name == old_clean_name and new_category == old_category:
+                            stats["skipped"] += 1
+                        else:
+                            repo.update_name_clean_name(record_id, new_clean_name, category=new_category)
+                            stats["inserted"] += 1
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception(

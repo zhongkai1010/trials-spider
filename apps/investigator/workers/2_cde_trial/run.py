@@ -8,7 +8,6 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
-from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
@@ -237,18 +236,16 @@ class CdeTrialWorker(BaseWorker):
                 skipped += 1
                 continue
 
-            # 保留源库字段原值作为初始清洗值，后续清洗 worker 再统一标准化。
+            # clean_name / category 由 5_normalize_name 统一计算写入。
             records.append(
                 {
                     "name": investigator_name,
-                    "clean_name": investigator_name,
                     "institution_name": institution_name,
                     "institution_clean_name": institution_name,
                     "degree": str(row.get("degree") or "").strip() or None,
                     "title": str(row.get("professional_title") or "").strip() or None,
                     "phone": str(row.get("phone") or "").strip() or None,
                     "email": str(row.get("email") or "").strip() or None,
-                    "category": classify_name(investigator_name),
                     "source": "cde_trial",
                     "third_party_id": registration_number,
                     "country": str(row.get("country_or_region") or "").strip() or None,

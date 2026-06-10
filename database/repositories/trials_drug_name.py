@@ -103,7 +103,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
             limit: 每页条数
 
         Returns:
-            字典列表，每条包含 id、name 和 clean_name 字段
+            字典列表，每条包含 id、name、clean_name 和 category 字段
         """
         rows = self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
@@ -111,6 +111,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
                 "id": int(getattr(r, "id") or 0),
                 "name": str(getattr(r, "name") or ""),
                 "clean_name": str(getattr(r, "clean_name") or ""),
+                "category": str(getattr(r, "category") or ""),
             }
             for r in rows
         ]

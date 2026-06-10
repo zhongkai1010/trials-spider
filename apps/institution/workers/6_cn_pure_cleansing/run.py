@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
@@ -57,7 +58,7 @@ class CnPureCleansingWorker(BaseWorker):
         )
 
     def _execute_steps(self) -> dict[str, Any]:
-        """按步骤统计、分片并多线程更新 cn_pure 的 clean_name。
+        """按步骤统计、分片并多线程清洗 cn_pure 的 clean_name 并刷新 category。
 
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
@@ -92,8 +93,8 @@ class CnPureCleansingWorker(BaseWorker):
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
         # endregion
 
-        # region 步骤4: 多线程按区间清洗并更新 clean_name
-        with self.step(4, "多线程按任务范围处理"):
+        # region 步骤4: 多线程按区间清洗 clean_name 并刷新 category
+        with self.step(4, "多线程按任务范围清洗 clean_name 并刷新 category"):
             results = self._run_thread_fetch(cfg, task_ranges)
         # endregion
 
@@ -195,11 +196,13 @@ class CnPureCleansingWorker(BaseWorker):
                                 pbar.update(1)
                             continue
                         new_clean_name = clean_cn_pure_name(old_clean_name)
-                        if new_clean_name != old_clean_name:
-                            repo.update_name_clean_name(record_id, new_clean_name)
-                            stats["inserted"] += 1
-                        else:
+                        new_category = classify_name(new_clean_name)
+                        old_category = str(row.get("category") or "")
+                        if new_clean_name == old_clean_name and new_category == old_category:
                             stats["skipped"] += 1
+                        else:
+                            repo.update_name_clean_name(record_id, new_clean_name, category=new_category)
+                            stats["inserted"] += 1
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception(

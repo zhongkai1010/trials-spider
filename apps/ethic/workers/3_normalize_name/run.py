@@ -1,7 +1,8 @@
 """伦理委员会名称规范化 run 模块.
 
-对 trials_ethic_committee_approval 中的原始名称进行规范化处理，
-统一格式、去除无关字符，并将规范化结果写入 clean_name。
+对 trials_ethic_committee_approval 中的非手动记录进行规范化处理：
+使用 ``common.name_normalize.normalize_name`` 写 ``clean_name``，
+再对 ``clean_name`` 调用 ``classify_name`` 刷新 ``category``。
 """
 
 from __future__ import annotations
@@ -14,13 +15,7 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.name_classify import classify_name
-from common.str_utils import (
-    collapse_whitespace,
-    fullwidth_to_halfwidth,
-    replace_symbols_with_space,
-    to_lowercase,
-    traditional_to_simplified,
-)
+from common.name_normalize import normalize_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
@@ -161,13 +156,18 @@ class NormalizeNameWorker(BaseWorker):
                     try:
                         record_id = int(row.get("id") or 0)
                         old_clean_name = str(row.get("clean_name") or "")
-                        new_clean_name = NormalizeNameWorker._normalize_name(old_clean_name)
-                        if new_clean_name != old_clean_name:
-                            new_category = classify_name(new_clean_name)
+                        old_category = str(row.get("category") or "")
+                        source_text = old_clean_name.strip() or str(row.get("name") or "").strip()
+                        if not source_text:
+                            stats["skipped"] += 1
+                            continue
+                        new_clean_name = normalize_name(source_text)
+                        new_category = classify_name(new_clean_name)
+                        if new_clean_name == old_clean_name and new_category == old_category:
+                            stats["skipped"] += 1
+                        else:
                             updates.append({"id": record_id, "clean_name": new_clean_name, "category": new_category})
                             stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception("NORMALIZE 处理失败: id={}, name={}, error={}", row.get("id"), row.get("name"), exc)
@@ -181,26 +181,6 @@ class NormalizeNameWorker(BaseWorker):
             with _lock:
                 pbar.close()
         return stats
-
-    @staticmethod
-    def _normalize_name(text: str) -> str:
-        """统一规范化名称。
-
-        处理流程:
-        1. 繁体 → 简体
-        2. 标点符号 → 空格
-        3. 全角 → 半角（字母、数字、符号）
-        4. 合并连续空白
-        5. 英文 → 小写
-
-        """
-        result = traditional_to_simplified(text)
-        result = replace_symbols_with_space(result)
-        result = fullwidth_to_halfwidth(result)
-        result = collapse_whitespace(result)
-        result = to_lowercase(result)
-
-        return result.strip()
 
 
 if __name__ == "__main__":

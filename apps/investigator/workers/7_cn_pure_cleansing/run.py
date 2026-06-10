@@ -9,18 +9,13 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_cn_pure import (
-    CN_PURE_CLEAN_NAME_SPLIT_SPECS,
-    CleanNameSplitSpec,
-    clean_cn_pure_name,
-    split_cn_pure_name,
-    strip_cn_pure_name,
-)
+from utils.name_cn_pure import clean_cn_pure_name
 
 _CATEGORY_CN_PURE = "cn_pure"
 
@@ -63,7 +58,7 @@ class CnPureCleansingWorker(BaseWorker):
         )
 
     def _execute_steps(self) -> dict[str, Any]:
-        """按步骤统计、规范化、拆分并清除 cn_pure 的 clean_name。
+        """按步骤统计并规范化 cn_pure 的 clean_name。
 
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
@@ -98,7 +93,7 @@ class CnPureCleansingWorker(BaseWorker):
         # endregion
 
         # region 步骤3: 多线程规范化 clean_name 并写库
-        with self.step(3, "读取数据并多线程规范化+写库 clean_name"):
+        with self.step(3, "读取数据并多线程规范化 clean_name、刷新 category 并写库"):
             with session_scope(DatabaseConfig(database_path=database_path)) as session:
                 rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
             task_ranges = self.split_task_ranges(len(rows or []), cfg.thread_count)
@@ -116,53 +111,8 @@ class CnPureCleansingWorker(BaseWorker):
             error += agg["error"]
         # endregion
 
-        # region 步骤4: 按分隔符多轮拆分 clean_name 并 upsert 新记录
-        with self.step(
-            4,
-            "按配置依次拆分 clean_name 并重建记录（" + "、".join(s.log_label for s in CN_PURE_CLEAN_NAME_SPLIT_SPECS) + "）",
-        ):
-            split_pass_total = len(CN_PURE_CLEAN_NAME_SPLIT_SPECS)
-            for pass_idx, spec in enumerate(CN_PURE_CLEAN_NAME_SPLIT_SPECS, start=1):
-                self.logger.info("  子轮次 {}/{}: {}", pass_idx, split_pass_total, spec.log_label)
-                with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    rows_split = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
-                ranges_split = self.split_task_ranges(len(rows_split or []), cfg.thread_count)
-                results_split = self._run_thread_on_rows(
-                    cfg,
-                    rows_split,
-                    ranges_split,
-                    CnPureCleansingWorker._task_split_clean_name,
-                    f"步骤4.{pass_idx}{spec.log_label}",
-                    spec=spec,
-                )
-                agg_split = self.aggregate_thread_results(results_split)
-                processed += agg_split["inserted"] + agg_split["skipped"] + agg_split["error"]
-                inserted += agg_split["inserted"]
-                skipped += agg_split["skipped"]
-                error += agg_split["error"]
-        # endregion
-
-        # region 步骤5: 清除 clean_name 杂符号并写库
-        with self.step(5, "清除 clean_name 杂符号并写库（问号、冒号、引号、带圈数字等）"):
-            with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                rows_step5 = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
-            ranges_step5 = self.split_task_ranges(len(rows_step5 or []), cfg.thread_count)
-            results_step5 = self._run_thread_on_rows(
-                cfg,
-                rows_step5,
-                ranges_step5,
-                CnPureCleansingWorker._task_strip_clean_name_special_symbols,
-                "步骤5",
-            )
-            agg_step5 = self.aggregate_thread_results(results_step5)
-            processed += agg_step5["inserted"] + agg_step5["skipped"] + agg_step5["error"]
-            inserted += agg_step5["inserted"]
-            skipped += agg_step5["skipped"]
-            error += agg_step5["error"]
-        # endregion
-
-        # region 步骤6: 汇总各步骤统计
-        with self.step(6, "汇总结果", end_division=False):
+        # region 步骤4: 汇总各步骤统计
+        with self.step(4, "汇总结果", end_division=False):
             self.logger.info("  步骤2 统计总数: {}", total_rows)
             self.logger.info("  已处理条数: {}", processed)
             self.logger.info("  更新条数: {}", inserted)
@@ -179,8 +129,6 @@ class CnPureCleansingWorker(BaseWorker):
         task_ranges: list[tuple[int, int]],
         task_fn: Any,
         step_label: str,
-        *,
-        spec: CleanNameSplitSpec | None = None,
     ) -> list[dict[str, int]]:
         """对内存行列表按索引区间多线程调用指定任务函数。
 
@@ -190,7 +138,6 @@ class CnPureCleansingWorker(BaseWorker):
             task_ranges: 各线程负责的 (start, end) 闭区间列表（相对 rows 下标）。
             task_fn: 静态任务函数（如 ``_task_clean_name``）。
             step_label: 进度条与日志中的步骤标识。
-            spec: 拆分轮次配置；仅 ``_task_split_clean_name`` 使用；其它任务传 None。
 
         Returns:
             各线程返回的 inserted/skipped/error 统计字典列表。
@@ -212,7 +159,6 @@ class CnPureCleansingWorker(BaseWorker):
                 self.worker_name,
                 step_label,
                 pbar_lock,
-                spec,
             )
 
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
@@ -249,9 +195,8 @@ class CnPureCleansingWorker(BaseWorker):
         worker_name: str,
         step_label: str,
         pbar_lock: threading.Lock | None,
-        _spec: CleanNameSplitSpec | None,
     ) -> dict[str, int]:
-        """按切片对 clean_name 规范化（全半角、空白、试验机构词等）并写回数据库。
+        """按切片对 clean_name 规范化并写回数据库。
 
         Args:
             rows: 内存中的 cn_pure 记录列表。
@@ -264,7 +209,6 @@ class CnPureCleansingWorker(BaseWorker):
             worker_name: 进度条前缀显示名。
             step_label: 当前步骤标识（如「步骤3」）。
             pbar_lock: 多线程共享的 tqdm 更新锁；为 None 时使用本地锁。
-            _spec: 未使用，保留与拆分任务统一的函数签名。
 
         Returns:
             本区间 inserted、skipped、error 计数。
@@ -299,16 +243,29 @@ class CnPureCleansingWorker(BaseWorker):
                             with _lock:
                                 pbar.update(1)
                             continue
-                        row_id = int(raw_id)
-                        raw_clean = str(item.get("clean_name") or "").strip()
-                        raw_name = str(item.get("name") or "").strip()
-                        source = raw_clean if raw_clean else raw_name
-                        s = clean_cn_pure_name(source)
-                        # 有变化则计 inserted，否则 skipped
-                        if repo.update_clean_name_by_id(row_id=row_id, clean_name=s, commit=False):
-                            stats["inserted"] += 1
-                        else:
+                        if int(item.get("is_manual") or 0):
+                            # 人工记录不参与自动清洗写回
                             stats["skipped"] += 1
+                            with _lock:
+                                pbar.update(1)
+                            continue
+                        row_id = int(raw_id)
+                        old_clean_name = str(item.get("clean_name") or "").strip()
+                        raw_name = str(item.get("name") or "").strip()
+                        source = old_clean_name if old_clean_name else raw_name
+                        old_category = str(item.get("category") or "")
+                        new_clean_name = clean_cn_pure_name(source)
+                        new_category = classify_name(new_clean_name)
+                        if new_clean_name == old_clean_name and new_category == old_category:
+                            stats["skipped"] += 1
+                        else:
+                            repo.update_clean_name_and_category(
+                                row_id,
+                                new_clean_name,
+                                new_category,
+                                commit=False,
+                            )
+                            stats["inserted"] += 1
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception("  规范化 clean_name 失败 id={}: {}", item.get("id"), exc)
@@ -317,248 +274,6 @@ class CnPureCleansingWorker(BaseWorker):
             # endregion
         except Exception as exc:
             logger.exception("  批量规范化 clean_name 失败: {}", exc)
-            stats["error"] += max(total - (stats["inserted"] + stats["skipped"] + stats["error"]), 0)
-        finally:
-            # region 3. 关闭进度条
-            with _lock:
-                pbar.close()
-            # endregion
-        return stats
-
-    @staticmethod
-    def _task_strip_clean_name_special_symbols(
-        rows: list[dict[str, Any]],
-        start: int,
-        end: int,
-        thread_id: int,
-        cfg: CnPureCleansingConfig,
-        logger: Logger,
-        position: int,
-        worker_name: str,
-        step_label: str,
-        pbar_lock: threading.Lock | None,
-        _spec: CleanNameSplitSpec | None,
-    ) -> dict[str, int]:
-        """去掉 clean_name 中问号、冒号、引号、带圈数字等杂符号并写回数据库。
-
-        Args:
-            rows: 内存中的 cn_pure 记录列表。
-            start: 本线程区间起始下标（含）。
-            end: 本线程区间结束下标（含）。
-            thread_id: 线程编号，用于进度条描述。
-            cfg: 含 database_path 的配置。
-            logger: 单条失败时的日志记录器。
-            position: tqdm 纵向位置偏移。
-            worker_name: 进度条前缀显示名。
-            step_label: 当前步骤标识（如「步骤5」）。
-            pbar_lock: 多线程共享的 tqdm 更新锁；为 None 时使用本地锁。
-            _spec: 未使用，保留与拆分任务统一的函数签名。
-
-        Returns:
-            本区间 inserted、skipped、error 计数。
-        """
-        _lock = pbar_lock if pbar_lock is not None else threading.Lock()
-        stats = {"inserted": 0, "skipped": 0, "error": 0}
-        safe_start, safe_end = CnPureCleansingWorker._slice_stats(rows, start, end)
-        if safe_end < safe_start:
-            return stats
-
-        total = safe_end - safe_start + 1
-        # region 1. 初始化进度条
-        pbar = create_tqdm(
-            total=total,
-            desc=f"{worker_name}-{step_label}线程{thread_id}[{safe_start}-{safe_end}]",
-            unit="条",
-            position=position,
-            leave=False,
-        )
-        # endregion
-        try:
-            # region 2. 逐条清除杂符号并写库
-            with session_scope(cfg) as session:
-                repo = TrialsInvestigatorNameRepository(session)
-                for idx in range(safe_start, safe_end + 1):
-                    item = dict(rows[idx])
-                    try:
-                        raw_id = item.get("id")
-                        if raw_id is None:
-                            # 缺少 id 则跳过
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-                        row_id = int(raw_id)
-                        raw_clean = str(item.get("clean_name") or "").strip()
-                        if not raw_clean:
-                            # 空 clean_name 跳过
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-                        s = strip_cn_pure_name(raw_clean)
-                        if s == raw_clean:
-                            # 清洗后无变化则跳过
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-                        # 有变化则写库
-                        if repo.update_clean_name_by_id(row_id=row_id, clean_name=s, commit=False):
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
-                    except Exception as exc:
-                        stats["error"] += 1
-                        logger.exception("  清除 clean_name 杂符号失败 id={}: {}", item.get("id"), exc)
-                    with _lock:
-                        pbar.update(1)
-            # endregion
-        except Exception as exc:
-            logger.exception("  批量清除 clean_name 杂符号失败: {}", exc)
-            stats["error"] += max(total - (stats["inserted"] + stats["skipped"] + stats["error"]), 0)
-        finally:
-            # region 3. 关闭进度条
-            with _lock:
-                pbar.close()
-            # endregion
-        return stats
-
-    @staticmethod
-    def _task_split_clean_name(
-        rows: list[dict[str, Any]],
-        start: int,
-        end: int,
-        thread_id: int,
-        cfg: CnPureCleansingConfig,
-        logger: Logger,
-        position: int,
-        worker_name: str,
-        step_label: str,
-        pbar_lock: threading.Lock | None,
-        spec: CleanNameSplitSpec | None,
-    ) -> dict[str, int]:
-        """按指定分隔符拆分 clean_name，upsert 新记录并删除原记录。
-
-        Args:
-            rows: 内存中的 cn_pure 记录列表。
-            start: 本线程区间起始下标（含）。
-            end: 本线程区间结束下标（含）。
-            thread_id: 线程编号，用于进度条描述。
-            cfg: 含 database_path 的配置。
-            logger: 单条失败时的日志记录器。
-            position: tqdm 纵向位置偏移。
-            worker_name: 进度条前缀显示名。
-            step_label: 当前子轮次标识（如「步骤4.1斜杠」）。
-            pbar_lock: 多线程共享的 tqdm 更新锁；为 None 时使用本地锁。
-            spec: 本轮拆分的分隔符配置；为 None 时返回空统计。
-
-        Returns:
-            本区间 inserted、skipped、error 计数。
-        """
-        if spec is None:
-            return {"inserted": 0, "skipped": 0, "error": 0}
-
-        _lock = pbar_lock if pbar_lock is not None else threading.Lock()
-        stats = {"inserted": 0, "skipped": 0, "error": 0}
-        safe_start, safe_end = CnPureCleansingWorker._slice_stats(rows, start, end)
-        if safe_end < safe_start:
-            return stats
-
-        log_label = spec.log_label
-        total = safe_end - safe_start + 1
-        # region 1. 初始化进度条
-        pbar = create_tqdm(
-            total=total,
-            desc=f"{worker_name}-{step_label}线程{thread_id}[{safe_start}-{safe_end}]",
-            unit="条",
-            position=position,
-            leave=False,
-        )
-        # endregion
-        try:
-            # region 2. 逐条按分隔符拆分、upsert 分段并删除原记录
-            with session_scope(cfg) as session:
-                repo = TrialsInvestigatorNameRepository(session)
-                for idx in range(safe_start, safe_end + 1):
-                    row = dict(rows[idx])
-                    try:
-                        raw_id = row.get("id")
-                        if raw_id is None:
-                            # 缺少 id 则跳过
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-                        row_id = int(raw_id)
-                        clean_name = str(row.get("clean_name") or "").strip()
-                        segments = split_cn_pure_name(
-                            clean_name,
-                            separator=spec.separator,
-                            separator_aliases=spec.separator_aliases,
-                        )
-                        if segments is None:
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-
-                        source = str(row.get("source") or "").strip()
-                        third_party_id = str(row.get("third_party_id") or "").strip()
-                        if not source or not third_party_id:
-                            # upsert 依赖 source 与 third_party_id
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-
-                        inserted_or_updated = 0
-                        for part in segments:
-                            part_name = part.strip()
-                            if not part_name:
-                                continue
-                            result = repo.upsert(
-                                name=part_name,
-                                source=source,
-                                third_party_id=third_party_id,
-                                institution_name=str(row.get("institution_name") or "").strip() or None,
-                                clean_name=part_name,
-                                institution_clean_name=str(row.get("institution_clean_name") or "").strip() or None,
-                                degree=str(row.get("degree") or "").strip() or None,
-                                title=str(row.get("title") or "").strip() or None,
-                                phone=str(row.get("phone") or "").strip() or None,
-                                email=str(row.get("email") or "").strip() or None,
-                                specialty_name=str(row.get("specialty_name") or "").strip() or None,
-                                category=str(row.get("category") or "").strip() or None,
-                                country=str(row.get("country") or "").strip() or None,
-                                province=str(row.get("province") or "").strip() or None,
-                                city=str(row.get("city") or "").strip() or None,
-                                district=str(row.get("district") or "").strip() or None,
-                                address=str(row.get("address") or "").strip() or None,
-                                is_manual=int(row.get("is_manual") or 0),
-                                commit=False,
-                            )
-                            if result in ("inserted", "updated"):
-                                inserted_or_updated += 1
-                        if inserted_or_updated == 0:
-                            # 无任何分段写入成功则跳过
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-
-                        # 分段已 upsert 后删除原合并记录
-                        if repo.delete_by_id(row_id=row_id, commit=False):
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
-                    except Exception as exc:
-                        stats["error"] += 1
-                        logger.exception("  {}拆分处理失败 id={}: {}", log_label, row.get("id"), exc)
-                    with _lock:
-                        pbar.update(1)
-            # endregion
-        except Exception as exc:
-            logger.exception("  批量{}拆分处理失败: {}", log_label, exc)
             stats["error"] += max(total - (stats["inserted"] + stats["skipped"] + stats["error"]), 0)
         finally:
             # region 3. 关闭进度条

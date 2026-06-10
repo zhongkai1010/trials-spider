@@ -13,6 +13,7 @@ from sqlalchemy import func, text, tuple_
 
 from database.models import TrialInvestigatorName
 from database.repositories.base import BaseRepository
+from database.utils import retry_on_database_lock
 
 _BATCH_UPSERT_LOCK = threading.RLock()
 
@@ -47,14 +48,25 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         return self.count_auto_names(is_manual=0)
 
     def get_all_id_bounds(self) -> tuple[int, int] | None:
-        """Return min/max id for all rows."""
+        """获取全部记录的最小和最大 id。"""
         min_id, max_id = self.session.query(func.min(self.model.id), func.max(self.model.id)).one()
         if min_id is None or max_id is None:
             return None
         return int(min_id), int(max_id)
 
+    def count_all_id_range(self, min_id: int, max_id: int) -> int:
+        """统计指定 id 区间内的真实记录数。"""
+        return (
+            self.session.query(self.model)
+            .filter(
+                self.model.id >= min_id,
+                self.model.id <= max_id,
+            )
+            .count()
+        )
+
     def get_non_manual_id_bounds(self) -> tuple[int, int] | None:
-        """Return min/max id for non-manual rows."""
+        """获取非人工记录的最小和最大 id。"""
         min_id, max_id = (
             self.session.query(func.min(self.model.id), func.max(self.model.id))
             .filter(self.model.is_manual == 0)
@@ -65,7 +77,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         return int(min_id), int(max_id)
 
     def get_candidate_id_bounds(self, *, category: str, is_manual: int | None = None) -> tuple[int, int] | None:
-        """Return min/max id for category rows."""
+        """获取指定 category 记录的最小和最大 id。"""
         query = self.session.query(func.min(self.model.id), func.max(self.model.id)).filter(self.model.category == category)
         if is_manual is not None:
             query = query.filter(self.model.is_manual == is_manual)
@@ -82,7 +94,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         after_id: int,
         limit: int,
     ) -> list[TrialInvestigatorName]:
-        """Fetch ORM rows by id keyset window."""
+        """按 id keyset 窗口读取 ORM 记录。"""
         return (
             self.session.query(self.model)
             .filter(self.model.id >= min_id, self.model.id <= max_id, self.model.id > after_id)
@@ -183,7 +195,90 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
                 "ON trials_investigator_name(is_manual, clean_name, institution_clean_name)",
             ),
         )
+        # 标准表二元键索引，加速 EXISTS 子查询
+        self.session.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS "
+                "idx_trials_investigator_clean_inst "
+                "ON trials_investigator(clean_name, institution_clean_name)",
+            ),
+        )
         self._finalize(commit=True)
+
+    def count_cn_match_eligible(self, *, is_manual: int = 0) -> int:
+        """统计二元键非空的候选记录数（clean_name + institution_clean_name）。"""
+        return (
+            self.session.query(self.model)
+            .filter(
+                self.model.is_manual == is_manual,
+                func.trim(func.coalesce(self.model.clean_name, "")) != "",
+                func.trim(func.coalesce(self.model.institution_clean_name, "")) != "",
+            )
+            .count()
+        )
+
+    def count_cn_match_matched_groups(self, *, is_manual: int = 0) -> int:
+        """统计会与 trials_investigator 二元键命中的候选分组数。"""
+        row = self.session.execute(
+            text(
+                """
+                SELECT COUNT(*) FROM (
+                    SELECT 1
+                    FROM trials_investigator_name n
+                    WHERE n.is_manual = :is_manual
+                      AND trim(coalesce(n.clean_name, '')) != ''
+                      AND trim(coalesce(n.institution_clean_name, '')) != ''
+                      AND EXISTS (
+                        SELECT 1
+                        FROM trials_investigator s
+                        WHERE s.clean_name = n.clean_name
+                          AND s.institution_clean_name = n.institution_clean_name
+                          AND trim(coalesce(s.clean_name, '')) != ''
+                          AND trim(coalesce(s.institution_clean_name, '')) != ''
+                      )
+                    GROUP BY n.clean_name, n.institution_clean_name
+                )
+                """,
+            ),
+            {"is_manual": is_manual},
+        ).scalar()
+        return int(row or 0)
+
+    def bulk_mark_is_manual_matched_by_standard(self, *, is_manual: int = 1) -> int:
+        """一次性将 name 表与 trials_investigator 二元键匹配的记录标为 is_manual。"""
+        updated_rows: list[int] = []
+
+        def _do() -> None:
+            result = self.session.execute(
+                text(
+                    """
+                    UPDATE trials_investigator_name
+                    SET is_manual = :is_manual
+                    WHERE is_manual = 0
+                      AND trim(coalesce(clean_name, '')) != ''
+                      AND trim(coalesce(institution_clean_name, '')) != ''
+                      AND EXISTS (
+                        SELECT 1
+                        FROM trials_investigator s
+                        WHERE s.clean_name = trials_investigator_name.clean_name
+                          AND s.institution_clean_name = trials_investigator_name.institution_clean_name
+                          AND trim(coalesce(s.clean_name, '')) != ''
+                          AND trim(coalesce(s.institution_clean_name, '')) != ''
+                      )
+                    """,
+                ),
+                {"is_manual": is_manual},
+            )
+            updated = int(result.rowcount or 0)
+            updated_rows.append(updated)
+            if updated:
+                self._finalize(commit=True)
+
+        retry_on_database_lock(
+            _do,
+            desc="trials_investigator_name.bulk_mark_is_manual_matched_by_standard",
+        )
+        return updated_rows[0] if updated_rows else 0
 
     def fetch_cn_match_key_groups(self, *, is_manual: int = 0) -> list[dict[str, Any]]:
         """按 clean_name + institution_clean_name 分组读取候选键。"""
@@ -411,12 +506,12 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         return changed
 
     def batch_upsert(self, records: list[dict[str, Any]]) -> dict[str, int]:
-        """Batch upsert investigator name rows with one existing-key lookup per chunk."""
+        """批量 upsert 研究者名称记录，每批只查询一次已有唯一键。"""
         with _BATCH_UPSERT_LOCK:
             return self._batch_upsert_locked(records)
 
     def _batch_upsert_locked(self, records: list[dict[str, Any]]) -> dict[str, int]:
-        """Run batch upsert while holding the process-local write lock."""
+        """持有进程内写锁执行批量 upsert。"""
         stats = {"inserted": 0, "updated": 0, "skipped": 0}
         deduped = self._dedupe_upsert_records(records)
         if not deduped:

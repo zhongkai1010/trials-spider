@@ -5,7 +5,11 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-from database.setup.migrate import create_missing_tables, validate_schema_against_models
+from database.setup.migrate import (
+    create_missing_indexes,
+    create_missing_tables,
+    validate_schema_against_models,
+)
 
 
 def create_tables(
@@ -44,4 +48,5 @@ def create_tables(
 
     tables = get_tables_for_modules(module_names)
     create_missing_tables(_engine_mod.engine, tables)
+    create_missing_indexes(_engine_mod.engine, tables)
     validate_schema_against_models(_engine_mod.engine, tables)

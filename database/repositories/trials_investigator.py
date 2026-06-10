@@ -6,7 +6,12 @@
 
 """
 
+from __future__ import annotations
+
+import json
 from typing import Any, Optional
+
+from sqlalchemy.exc import IntegrityError
 
 from database.models import TrialInvestigator
 from database.repositories.base import BaseRepository
@@ -25,6 +30,72 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
             name=(name or "").strip(),
             institution_name=(institution_name or "").strip(),
         )
+
+    def _get_by_name_and_institution(self, name: str, institution_name: str) -> TrialInvestigator | None:
+        """按唯一键查询，包含当前 session 中尚未 flush 的新增对象。"""
+        n = (name or "").strip()
+        ins = (institution_name or "").strip()
+        for obj in self.session.new:
+            if not isinstance(obj, self.model):
+                continue
+            if (getattr(obj, "name", "") or "").strip() == n and (getattr(obj, "institution_name", "") or "").strip() == ins:
+                return obj
+        return self.get_or_none(name=n, institution_name=ins)
+
+    @staticmethod
+    def _merge_specialty_name(existing: str | None, incoming: str | None) -> str | None:
+        """合并专业 JSON 数组，去重后排序。"""
+        if not incoming:
+            return existing
+        if not existing:
+            return incoming
+
+        def _to_set(raw: str) -> set[str]:
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                return {raw.strip()} if raw.strip() else set()
+            if not isinstance(parsed, list):
+                return {str(parsed).strip()} if str(parsed).strip() else set()
+            return {str(item).strip() for item in parsed if str(item).strip()}
+
+        merged = sorted(_to_set(existing) | _to_set(incoming))
+        return json.dumps(merged, ensure_ascii=False) if merged else None
+
+    def _apply_update_fields(
+        self,
+        existing: TrialInvestigator,
+        *,
+        clean_name: str | None,
+        institution_clean_name: str | None,
+        specialty_name: str | None,
+        country: str | None,
+        province: str | None,
+        city: str | None,
+        district: str | None,
+        address: str | None,
+    ) -> None:
+        """将非空字段写入已有记录，专业名做 JSON 合并。"""
+        if clean_name is not None:
+            setattr(existing, "clean_name", clean_name)
+        if institution_clean_name is not None:
+            setattr(existing, "institution_clean_name", institution_clean_name)
+        if specialty_name is not None:
+            setattr(
+                existing,
+                "specialty_name",
+                self._merge_specialty_name(getattr(existing, "specialty_name", None), specialty_name),
+            )
+        if country is not None:
+            setattr(existing, "country", country)
+        if province is not None:
+            setattr(existing, "province", province)
+        if city is not None:
+            setattr(existing, "city", city)
+        if district is not None:
+            setattr(existing, "district", district)
+        if address is not None:
+            setattr(existing, "address", address)
 
     def upsert(
         self,
@@ -54,41 +125,26 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
         if not n:
             return "skipped"
 
-        existing = self.get_or_none(name=n, institution_name=ins)
+        def _write() -> str:
+            existing = self._get_by_name_and_institution(n, ins)
+            if existing:
+                if int(getattr(existing, "is_manual") or 0):
+                    return "skipped"
+                self._apply_update_fields(
+                    existing,
+                    clean_name=clean_name,
+                    institution_clean_name=institution_clean_name,
+                    specialty_name=specialty_name,
+                    country=country,
+                    province=province,
+                    city=city,
+                    district=district,
+                    address=address,
+                )
+                if commit:
+                    self._finalize(commit=True)
+                return "updated"
 
-        if existing:
-            if int(getattr(existing, "is_manual") or 0):
-                return "skipped"
-
-            if clean_name is not None:
-                setattr(existing, "clean_name", clean_name)
-
-            if institution_clean_name is not None:
-                setattr(existing, "institution_clean_name", institution_clean_name)
-
-            if specialty_name is not None:
-                setattr(existing, "specialty_name", specialty_name)
-
-            if country is not None:
-                setattr(existing, "country", country)
-
-            if province is not None:
-                setattr(existing, "province", province)
-
-            if city is not None:
-                setattr(existing, "city", city)
-
-            if district is not None:
-                setattr(existing, "district", district)
-
-            if address is not None:
-                setattr(existing, "address", address)
-
-            if commit:
-                self._finalize(commit=True)
-
-            return "updated"
-        else:
             self.session.add(
                 self.model(
                     name=n,
@@ -104,11 +160,34 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
                     is_manual=1 if int(is_manual) == 1 else 0,
                 )
             )
-
             if commit:
                 self._finalize(commit=True)
-
             return "inserted"
+
+        try:
+            return _write()
+        except IntegrityError:
+            if not commit:
+                raise
+            self.session.rollback()
+            existing = self.get_or_none(name=n, institution_name=ins)
+            if not existing:
+                raise
+            if int(getattr(existing, "is_manual") or 0):
+                return "skipped"
+            self._apply_update_fields(
+                existing,
+                clean_name=clean_name,
+                institution_clean_name=institution_clean_name,
+                specialty_name=specialty_name,
+                country=country,
+                province=province,
+                city=city,
+                district=district,
+                address=address,
+            )
+            self._finalize(commit=True)
+            return "updated"
 
     def count_all_for_institution_name_sync(self) -> int:
         """统计待同步机构名称的记录数."""

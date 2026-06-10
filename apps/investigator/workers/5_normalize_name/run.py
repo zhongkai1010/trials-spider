@@ -9,12 +9,13 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
+from common.name_normalize import normalize_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_normalize import normalize_name_row
 
 _BATCH_SIZE = 1000
 
@@ -153,10 +154,9 @@ class NormalizeNameWorker(BaseWorker):
                         try:
                             old_clean_name = str(getattr(row, "clean_name") or "")
                             old_category = str(getattr(row, "category") or "")
-                            new_clean_name, new_category = normalize_name_row(
-                                old_clean_name=old_clean_name,
-                                name=str(getattr(row, "name") or ""),
-                            )
+                            source_text = old_clean_name.strip() or str(getattr(row, "name") or "").strip()
+                            new_clean_name = normalize_name(source_text)
+                            new_category = classify_name(new_clean_name)
                             if new_clean_name == old_clean_name and new_category == old_category:
                                 stats["skipped"] += 1
                             else:

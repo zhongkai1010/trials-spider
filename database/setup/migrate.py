@@ -41,10 +41,25 @@ def create_missing_tables(engine: Engine, tables: Sequence[Table]) -> None:
         logger.debug("  创建表: {}", table.name)
 
 
+def create_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
+    """为已存在的表补齐 ORM 定义但库中缺失的索引（仅新增，不删改）。"""
+    inspector = inspect(engine)
+    for table in tables:
+        if not inspector.has_table(table.name):
+            continue
+        actual_indexes = _actual_index_names(engine, table.name)
+        for index in table.indexes:
+            if index.name in actual_indexes:
+                continue
+            index.create(bind=engine, checkfirst=True)
+            logger.debug("  创建索引: {} ({})", index.name, table.name)
+
+
 def validate_schema_against_models(engine: Engine, tables: Sequence[Table]) -> None:
     """校验库结构与 ORM 完全一致；不一致时抛出 ``SchemaMismatchError``。
 
-    不做列补齐、索引删除或旧表重命名；需由人工执行数据库同步后再运行任务。
+    不做列补齐、索引删除或旧表重命名；缺失的普通索引由 ``create_missing_indexes`` 补齐。
+    列不一致或存在多余索引/表时，需由人工执行数据库同步后再运行任务。
     """
     inspector = inspect(engine)
     expected_table_names = {table.name for table in tables}
