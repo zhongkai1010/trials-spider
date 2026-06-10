@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
@@ -14,12 +14,12 @@ from database import session_scope
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name import (
-    collapse_whitespace,
-    fullwidth_to_halfwidth,
-    remove_space_between_single_cn_chars,
-    remove_trial_institution_terms,
-    strip_clean_name_special_symbols,
+from utils.name_cn_pure import (
+    CN_PURE_CLEAN_NAME_SPLIT_SPECS,
+    CleanNameSplitSpec,
+    clean_cn_pure_name,
+    split_cn_pure_name,
+    strip_cn_pure_name,
 )
 
 _CATEGORY_CN_PURE = "cn_pure"
@@ -33,30 +33,6 @@ class CnPureCleansingConfig(DatabaseConfig):
     log_filename: str = ""
     enabled: bool = True
     thread_count: int = 20
-
-
-class CleanNameSplitSpec(NamedTuple):
-    """单轮 clean_name 拆分配置。
-
-    Attributes:
-        separator: 归一化后用于 split 的半角分隔符。
-        separator_aliases: 需先替换为 separator 的别名（如全角符号）。
-        log_label: 日志中的分隔符名称（简体中文）。
-    """
-
-    separator: str
-    separator_aliases: tuple[str, ...]
-    log_label: str
-
-
-CN_PURE_CLEAN_NAME_SPLIT_SPECS: tuple[CleanNameSplitSpec, ...] = (
-    CleanNameSplitSpec("/", ("／",), "斜杠"),
-    CleanNameSplitSpec(";", ("；",), "分号"),
-    CleanNameSplitSpec("&", ("＆",), "与符"),
-    CleanNameSplitSpec("、", ("、",), "顿号"),
-    CleanNameSplitSpec(" ", (" ",), "空格"),
-    CleanNameSplitSpec("\\", ("＼",), "反斜杠"),
-)
 
 
 class CnPureCleansingWorker(BaseWorker):
@@ -326,20 +302,10 @@ class CnPureCleansingWorker(BaseWorker):
                         row_id = int(raw_id)
                         raw_clean = str(item.get("clean_name") or "").strip()
                         raw_name = str(item.get("name") or "").strip()
-                        # 优先用已有 clean_name，否则回退到原始 name
                         source = raw_clean if raw_clean else raw_name
-                        s = fullwidth_to_halfwidth(source)
-                        s = collapse_whitespace(s)
-                        s = remove_space_between_single_cn_chars(s)
-                        s = remove_trial_institution_terms(s)
-                        s = s.replace("; ", ";")
-                        s = s.split(",", 1)[0]
-                        s = s.split("，", 1)[0]
-                        s = s.strip(";；")
-                        s = collapse_whitespace(s)
-                        s = s.strip("/\\")
+                        s = clean_cn_pure_name(source)
                         # 有变化则计 inserted，否则 skipped
-                        if repo.update_clean_name_by_id(row_id=row_id, clean_name=s):
+                        if repo.update_clean_name_by_id(row_id=row_id, clean_name=s, commit=False):
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -429,8 +395,7 @@ class CnPureCleansingWorker(BaseWorker):
                             with _lock:
                                 pbar.update(1)
                             continue
-                        s = strip_clean_name_special_symbols(raw_clean)
-                        s = collapse_whitespace(s)
+                        s = strip_cn_pure_name(raw_clean)
                         if s == raw_clean:
                             # 清洗后无变化则跳过
                             stats["skipped"] += 1
@@ -438,7 +403,7 @@ class CnPureCleansingWorker(BaseWorker):
                                 pbar.update(1)
                             continue
                         # 有变化则写库
-                        if repo.update_clean_name_by_id(row_id=row_id, clean_name=s):
+                        if repo.update_clean_name_by_id(row_id=row_id, clean_name=s, commit=False):
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -499,8 +464,6 @@ class CnPureCleansingWorker(BaseWorker):
         if safe_end < safe_start:
             return stats
 
-        separator = spec.separator
-        separator_aliases = list(spec.separator_aliases)
         log_label = spec.log_label
         total = safe_end - safe_start + 1
         # region 1. 初始化进度条
@@ -528,20 +491,12 @@ class CnPureCleansingWorker(BaseWorker):
                             continue
                         row_id = int(raw_id)
                         clean_name = str(row.get("clean_name") or "").strip()
-                        # 将全角等别名归一为半角分隔符
-                        normalized_clean_name = clean_name
-                        for alias in separator_aliases:
-                            normalized_clean_name = normalized_clean_name.replace(alias, separator)
-                        if separator not in normalized_clean_name:
-                            # 不含当前分隔符则跳过
-                            stats["skipped"] += 1
-                            with _lock:
-                                pbar.update(1)
-                            continue
-
-                        segments = [part.strip() for part in normalized_clean_name.split(separator) if part.strip()]
-                        if len(segments) <= 1:
-                            # 拆分后仍只有一段则跳过
+                        segments = split_cn_pure_name(
+                            clean_name,
+                            separator=spec.separator,
+                            separator_aliases=spec.separator_aliases,
+                        )
+                        if segments is None:
                             stats["skipped"] += 1
                             with _lock:
                                 pbar.update(1)
@@ -580,6 +535,7 @@ class CnPureCleansingWorker(BaseWorker):
                                 district=str(row.get("district") or "").strip() or None,
                                 address=str(row.get("address") or "").strip() or None,
                                 is_manual=int(row.get("is_manual") or 0),
+                                commit=False,
                             )
                             if result in ("inserted", "updated"):
                                 inserted_or_updated += 1
@@ -591,7 +547,7 @@ class CnPureCleansingWorker(BaseWorker):
                             continue
 
                         # 分段已 upsert 后删除原合并记录
-                        if repo.delete_by_id(row_id=row_id):
+                        if repo.delete_by_id(row_id=row_id, commit=False):
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1

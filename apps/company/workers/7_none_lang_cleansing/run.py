@@ -22,6 +22,7 @@ from database.utils import load_database_config
 from utils.name_none_lang import clean_none_lang_name
 
 _CATEGORY = "none_lang"
+_BATCH_SIZE = 1000
 _RecordOutcome = Literal["inserted", "skipped", "error"]
 
 
@@ -78,8 +79,13 @@ class NoneLangCleansingWorker(BaseWorker):
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
-        with self.step(3, "划分任务范围"):
-            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
+        with self.step(3, "划分 id 任务范围"):
+            with get_session_local()() as session:
+                id_bounds = TrialsCompanyNameRepository(session).get_candidate_id_bounds(category=_CATEGORY, is_manual=0)
+            if id_bounds is None:
+                return self.empty_result(ok=True)
+            min_id, max_id = id_bounds
+            task_ranges = self.split_task_ranges(max_id - min_id + 1, cfg.thread_count, start_index=min_id)
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程按任务范围处理"):
@@ -136,8 +142,8 @@ class NoneLangCleansingWorker(BaseWorker):
 
     @staticmethod
     def _process_range(
-        start_idx: int,
-        end_idx: int,
+        start_id: int,
+        end_id: int,
         thread_id: int,
         cfg: NoneLangCleansingConfig,
         logger: Logger,
@@ -147,27 +153,40 @@ class NoneLangCleansingWorker(BaseWorker):
     ) -> dict[str, int]:
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
-        total = end_idx - start_idx + 1
+        total = end_id - start_id + 1
         pbar = create_tqdm(
             total=total,
-            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            desc=f"{worker_name}-线程{thread_id}[id:{start_id}-{end_id}]",
             unit="条",
             position=position,
             leave=False,
         )
+        last_id = start_id - 1
         try:
-            # session_scope 退出时统一 commit
-            with session_scope(cfg) as session:
-                repo = TrialsCompanyNameRepository(session)
-                entities = repo.fetch_candidate_entities_range(start_idx, total, category=_CATEGORY, is_manual=0)
-
-                for row in entities:
-                    outcome = NoneLangCleansingWorker._clean_one_entity(row, logger)
-                    stats[outcome] += 1
-                    with _lock:
-                        pbar.update(1)
+            while last_id < end_id:
+                with session_scope(cfg) as session:
+                    repo = TrialsCompanyNameRepository(session)
+                    entities = repo.fetch_candidate_entities_id_window(
+                        min_id=start_id,
+                        max_id=end_id,
+                        after_id=last_id,
+                        limit=_BATCH_SIZE,
+                        category=_CATEGORY,
+                        is_manual=0,
+                    )
+                    if not entities:
+                        break
+                    for row in entities:
+                        last_id = int(getattr(row, "id") or last_id)
+                        outcome = NoneLangCleansingWorker._clean_one_entity(row, logger)
+                        stats[outcome] += 1
+                        with _lock:
+                            pbar.update(1)
+                    session.flush()
+                if len(entities) < _BATCH_SIZE:
+                    break
         except Exception as exc:
-            logger.exception("NONE_LANG 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
+            logger.exception("NONE_LANG 子线程处理失败: start_id={} end_id={}, error={}", start_id, end_id, exc)
             stats["error"] += 1
         finally:
             with _lock:

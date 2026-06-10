@@ -18,6 +18,8 @@ from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.standard_institutions import find_sync_payload_for_institution_name
 
+_BATCH_SIZE = 1000
+
 
 @dataclass
 class StandardConfig(DatabaseConfig):
@@ -213,6 +215,7 @@ class StandardWorker(BaseWorker):
 
             # region 3. 匹配标准机构并 upsert 标准研究者表
             with session_scope(cfg) as write_session:
+                batch_count = 0
                 investigators_repo = TrialInvestigatorRepository(write_session)
                 for row in rows or []:
                     institution_name = str(row.get("institution_name") or "").strip()
@@ -252,6 +255,7 @@ class StandardWorker(BaseWorker):
                             district=district,
                             address=address,
                             is_manual=0,
+                            commit=False,
                         )
                         if result in ("inserted", "updated"):
                             stats["inserted"] += 1
@@ -266,6 +270,10 @@ class StandardWorker(BaseWorker):
                             exc,
                         )
                     pbar.update(1)
+                    batch_count += 1
+                    if batch_count % _BATCH_SIZE == 0:
+                        write_session.flush()
+                write_session.flush()
             # endregion
         except Exception as exc:
             logger.exception("标准研究者子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)

@@ -1,4 +1,4 @@
-"""CTR 研究者信息清理与映射 run 模块."""
+"""CTR 试验研究者名称同步 worker。"""
 
 from __future__ import annotations
 
@@ -16,10 +16,12 @@ from database.repositories.trials_investigator_name import TrialsInvestigatorNam
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
+_READ_BATCH_SIZE = 1000
+
 
 @dataclass
 class CtrConfig(DatabaseConfig):
-    """[ctr] CTR 研究者信息清理配置."""
+    """[ctr] 任务配置。"""
 
     name: str = ""
     log_filename: str = ""
@@ -29,27 +31,23 @@ class CtrConfig(DatabaseConfig):
 
 
 class CtrWorker(BaseWorker):
-    """CTR 研究者信息清理与映射 Worker。"""
+    """将 CTR 研究者数据同步到 trials_investigator_name。"""
 
     SECTION: ClassVar[str] = "ctr"
 
     def load_config(self) -> Any:
-        """加载 ctr 节点配置。
-
-        Returns:
-            解析后的 CtrConfig 实例。
-        """
+        """加载 [ctr] 配置。"""
         db_cfg = load_database_config(self.config, self.logger)
         sec = "ctr"
-        name = self.config.get(sec, "name", fallback="CTR数据研究者信息清理与映射")
+        name = self.config.get(sec, "name", fallback="CTR 研究者同步")
         log_filename = self.config.get(sec, "log_filename", fallback="investigator.ctr.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
         ctr_db_path = self.config.get("investigator", "ctr_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
-            self.logger.info("  并发线程数: {}", max(1, thread_count))
-            self.logger.info("  CTR数据库路径: {}", ctr_db_path)
+            self.logger.info("  线程数: {}", max(1, thread_count))
+            self.logger.info("  CTR 数据库: {}", ctr_db_path)
         return CtrConfig(
             **asdict(db_cfg),
             name=name,
@@ -60,76 +58,66 @@ class CtrWorker(BaseWorker):
         )
 
     def _execute_steps(self) -> dict[str, Any]:
-        """按步骤统计、分片并多线程写入研究者名称表。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典。
-        """
-        # region 步骤1: 加载配置并校验数据库路径
-        with self.step(1, "加载配置和初始化"):
+        """按源表 id 窗口批量同步 CTR 研究者数据。"""
+        with self.step(1, "加载配置并初始化"):
             cfg = self.load_config_safe()
             ctr_db_path = self.require_str(cfg.ctr_db_path, "ctr_db_path")
             self.require_str(cfg.database_path, "database_path")
-        # endregion
 
-        # region 步骤2: 统计待处理记录总数
-        with self.step(2, "查询 ctr_trial_investigator 总数"):
+        with self.step(2, "统计可处理的 CTR 研究者记录"):
             try:
-                with session_scope(DatabaseConfig(database_path=ctr_db_path)) as session:
-                    total_rows = CTRTrialInvestigatorRepository(session).count_processable()
+                # 先使用源库独立会话统计范围，避免目标库事务占用源库连接。
+                ctr_cfg = DatabaseConfig(
+                    database_path=ctr_db_path,
+                    use_wal_mode=cfg.use_wal_mode,
+                    busy_timeout_ms=cfg.busy_timeout_ms,
+                )
+                with session_scope(ctr_cfg) as session:
+                    repo = CTRTrialInvestigatorRepository(session)
+                    total_rows = repo.count_processable()
+                    id_bounds = repo.get_processable_id_bounds()
             except Exception as exc:
                 raise DatabaseError(
-                    "查询 CTR 研究者记录总数失败",
+                    "统计 CTR 研究者记录失败",
                     context={"ctr_db_path": ctr_db_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  需处理记录数: {}", total_rows)
-            if total_rows <= 0:
-                # 无待处理记录则提前返回
+            self.logger.info("  待处理记录数: {}", total_rows)
+            if total_rows <= 0 or id_bounds is None:
                 return self.empty_result(ok=True)
-        # endregion
 
-        # region 步骤3: 按线程数划分索引区间
-        with self.step(3, "划分任务范围"):
-            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
-            self.logger.info("  切片数量: {}", len(task_ranges))
-        # endregion
+        with self.step(3, "拆分源表 id 范围"):
+            min_id, max_id = id_bounds
+            # 按 id 范围拆分线程任务，避免 OFFSET 深分页在几十万数据上持续变慢。
+            id_ranges = self.split_task_ranges(max_id - min_id + 1, cfg.thread_count, start_index=min_id)
+            # 为每个 id 区间补充真实可处理记录数，避免进度条把 id 空洞也算入总量。
+            task_ranges = self._build_task_ranges(cfg, id_ranges)
+            self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
-        # region 步骤4: 多线程按区间处理并 upsert
-        with self.step(4, "多线程按任务范围处理"):
+        with self.step(4, "批量同步 CTR 研究者记录"):
             results = self._run_thread_fetch(cfg, task_ranges)
-        # endregion
 
-        # region 步骤5: 汇总各线程统计
         with self.step(5, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["skipped"] + agg["error"]
-        # endregion
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
 
     def _run_thread_fetch(
         self,
         cfg: CtrConfig,
-        task_ranges: list[tuple[int, int]],
+        task_ranges: list[tuple[int, int, int]],
     ) -> list[dict[str, int]]:
-        """在线程池中提交各 CTR 记录区间的处理任务。
-
-        Args:
-            cfg: 含 ctr_db_path、database_path 等的配置。
-            task_ranges: 各线程负责的 (start_idx, end_idx) 闭区间列表。
-
-        Returns:
-            各线程返回的 inserted/skipped/error 统计字典列表。
-        """
+        """将源表 id 范围提交到线程池。"""
 
         def _submit(executor, idx, rng):
-            """向线程池提交单个索引区间的处理任务。"""
-            start, end = rng
+            start_id, end_id, range_total = rng
+            # 每个线程处理独立 id 区间，写入端依赖批量 upsert 降低锁竞争。
             return executor.submit(
                 CtrWorker._process_range,
-                start,
-                end,
+                start_id,
+                end_id,
+                range_total,
                 idx,
                 cfg,
                 self.logger,
@@ -140,147 +128,139 @@ class CtrWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _build_task_ranges(
+        cfg: CtrConfig,
+        id_ranges: list[tuple[int, int]],
+    ) -> list[tuple[int, int, int]]:
+        """为每个 id 区间统计真实可处理记录数。"""
+        ctr_cfg = DatabaseConfig(
+            database_path=cfg.ctr_db_path,
+            use_wal_mode=cfg.use_wal_mode,
+            busy_timeout_ms=cfg.busy_timeout_ms,
+        )
+        task_ranges: list[tuple[int, int, int]] = []
+        with session_scope(ctr_cfg) as session:
+            repo = CTRTrialInvestigatorRepository(session)
+            for start_id, end_id in id_ranges:
+                # 进度条总量使用过滤后的真实记录数，不使用可能有空洞的 id 跨度。
+                range_total = repo.count_processable_id_range(start_id, end_id)
+                if range_total > 0:
+                    task_ranges.append((start_id, end_id, range_total))
+        return task_ranges
+
+    @staticmethod
     def _process_range(
-        start_idx: int,
-        end_idx: int,
+        start_id: int,
+        end_id: int,
+        range_total: int,
         thread_id: int,
         cfg: CtrConfig,
         logger: Logger,
         position: int = 0,
-        worker_name: str = "CTR研究者清理",
+        worker_name: str = "CTR 研究者同步",
     ) -> dict[str, int]:
-        """处理指定行索引闭区间 [start_idx, end_idx] 的 CTR 研究者记录。
-
-        Args:
-            start_idx: 区间起始行索引（含）。
-            end_idx: 区间结束行索引（含）。
-            thread_id: 线程编号，用于进度条描述。
-            cfg: 含 ctr_db_path、database_path 的配置。
-            logger: 用于记录单条写入失败的日志器。
-            position: tqdm 纵向位置偏移。
-            worker_name: 进度条前缀显示名。
-
-        Returns:
-            本区间 inserted、skipped、error 计数。
-        """
+        """批量读取并写入一个源表 id 区间。"""
         stats = {"inserted": 0, "skipped": 0, "error": 0}
-        total = end_idx - start_idx + 1
-        # region 1. 初始化进度条
         pbar = create_tqdm(
-            total=total,
-            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            total=range_total,
+            desc=f"{worker_name}-线程{thread_id}[id:{start_id}-{end_id}]",
             unit="条",
             position=position,
+            leave=False,
         )
-        # endregion
+        # 源库和目标库使用不同会话，避免跨库读写互相持有事务。
+        ctr_cfg = DatabaseConfig(
+            database_path=cfg.ctr_db_path,
+            use_wal_mode=cfg.use_wal_mode,
+            busy_timeout_ms=cfg.busy_timeout_ms,
+        )
+        last_id = start_id - 1
+
         try:
-            # region 2. 从 CTR 库按区间拉取可处理记录
-            with session_scope(DatabaseConfig(database_path=cfg.ctr_db_path, use_wal_mode=cfg.use_wal_mode, busy_timeout_ms=cfg.busy_timeout_ms)) as read_session:
-                rows = CTRTrialInvestigatorRepository(read_session).fetch_processable_range(start_idx, total)
-            # endregion
+            while last_id < end_id:
+                # 按 last_id 递进读取窗口，保证分页性能稳定且不会重复处理。
+                with session_scope(ctr_cfg) as read_session:
+                    read_repo = CTRTrialInvestigatorRepository(read_session)
+                    source_rows = read_repo.fetch_processable_id_window(
+                        min_id=start_id,
+                        max_id=end_id,
+                        after_id=last_id,
+                        limit=_READ_BATCH_SIZE,
+                    )
+                if not source_rows:
+                    break
 
-            # region 3. 清洗字段并 upsert 到研究者名称表
-            BATCH_SIZE = 10000
-            with session_scope(cfg) as write_session:
-                batch_count = 0
-                names_repo = TrialsInvestigatorNameRepository(write_session)
-                for row in rows or []:
-                    # region 3a. 用 SAVEPOINT 隔离单行错误，避免回滚整批
-                    savepoint = write_session.begin_nested()
-                    try:
-                    # endregion
-                        registration_number = str(row.get("registration_number") or "").strip()
-                        institution_name = str(row.get("institution_name") or "").strip()
-                        investigator_name = str(row.get("investigator_name") or "").strip()
-                        if not registration_number or not institution_name or not investigator_name:
-                            # 空关键字段跳过
-                            stats["skipped"] += 1
-                            pbar.update(1)
-                            continue
+                last_id = int(source_rows[-1].get("id") or last_id)
+                # 先转换为目标库批量 upsert 结构，缺少关键字段的记录计入跳过。
+                records, skipped = CtrWorker._build_target_records(source_rows)
+                stats["skipped"] += skipped
 
-                        # upsert 研究者名称映射（不逐行提交，批量统一提交）
-                        result = names_repo.upsert(
-                            name=investigator_name,
-                            clean_name=investigator_name,
-                            institution_name=institution_name,
-                            institution_clean_name=institution_name,
-                            degree=None,
-                            title=None,
-                            phone=str(row.get("phone") or "").strip() or None,
-                            email=str(row.get("email") or "").strip() or None,
-                            specialty_name=None,
-                            category=classify_name(investigator_name),
-                            source="ctr_trial",
-                            third_party_id=registration_number,
-                            country=str(row.get("country") or "").strip() or None,
-                            province=str(row.get("province") or "").strip() or None,
-                            city=str(row.get("city") or "").strip() or None,
-                            district=str(row.get("district") or "").strip() or None,
-                            address=str(row.get("address") or "").strip() or None,
-                            is_manual=0,
-                            commit=False,
-                        )
-                        if result in ("inserted", "updated"):
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
-                    except Exception as exc:
-                        # 回滚到 SAVEPOINT，只丢弃当前行，不影响已处理的其他行
-                        savepoint.rollback()
-                        # 对锁错误单次重试
-                        savepoint2 = write_session.begin_nested()
-                        try:
-                            result = names_repo.upsert(
-                                name=investigator_name,
-                                clean_name=investigator_name,
-                                institution_name=institution_name,
-                                institution_clean_name=institution_name,
-                                degree=None,
-                                title=None,
-                                phone=str(row.get("phone") or "").strip() or None,
-                                email=str(row.get("email") or "").strip() or None,
-                                specialty_name=None,
-                                category=classify_name(investigator_name),
-                                source="ctr_trial",
-                                third_party_id=registration_number,
-                                country=str(row.get("country") or "").strip() or None,
-                                province=str(row.get("province") or "").strip() or None,
-                                city=str(row.get("city") or "").strip() or None,
-                                district=str(row.get("district") or "").strip() or None,
-                                address=str(row.get("address") or "").strip() or None,
-                                is_manual=0,
-                                commit=False,
-                            )
-                            if result in ("inserted", "updated"):
-                                stats["inserted"] += 1
-                            else:
-                                stats["skipped"] += 1
-                            pbar.update(1)
-                            continue
-                        except Exception:
-                            savepoint2.rollback()
-                        stats["error"] += 1
-                        logger.exception(
-                            "  CTR 写入失败: registration_number={}, institution_name={}, investigator_name={}, err={}",
-                            row.get("registration_number"),
-                            row.get("institution_name"),
-                            row.get("investigator_name"),
-                            exc,
-                        )
-                    pbar.update(1)
-                    batch_count += 1
-                    if batch_count % BATCH_SIZE == 0:
-                        write_session.commit()
-            # endregion
+                try:
+                    if records:
+                        # 批量写入目标库，减少逐条 upsert 带来的 SQLite 写锁开销。
+                        with session_scope(cfg) as write_session:
+                            names_repo = TrialsInvestigatorNameRepository(write_session)
+                            result = names_repo.batch_upsert(records)
+                        stats["inserted"] += result["inserted"] + result["updated"]
+                        stats["skipped"] += result["skipped"]
+                except Exception as exc:
+                    stats["error"] += len(records)
+                    logger.exception(
+                        "CTR 批量写入失败: start_id={} end_id={} last_id={} batch_size={} error={}",
+                        start_id,
+                        end_id,
+                        last_id,
+                        len(records),
+                        exc,
+                    )
+
+                pbar.update(len(source_rows))
+                if len(source_rows) < _READ_BATCH_SIZE:
+                    break
         except Exception as exc:
-            logger.exception("CTR 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
+            logger.exception("CTR 区间处理失败: start_id={} end_id={}, error={}", start_id, end_id, exc)
             stats["error"] += 1
         finally:
-            # region 4. 关闭进度条
-            pbar.refresh()
             pbar.close()
-            # endregion
         return stats
+
+    @staticmethod
+    def _build_target_records(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+        """将 CTR 源记录转换为目标库 batch_upsert 结构。"""
+        records: list[dict[str, Any]] = []
+        skipped = 0
+        for row in rows or []:
+            registration_number = str(row.get("registration_number") or "").strip()
+            institution_name = str(row.get("institution_name") or "").strip()
+            investigator_name = str(row.get("investigator_name") or "").strip()
+            if not registration_number or not institution_name or not investigator_name:
+                skipped += 1
+                continue
+
+            # 保留源库字段原值作为初始清洗值，后续清洗 worker 再统一标准化。
+            records.append(
+                {
+                    "name": investigator_name,
+                    "clean_name": investigator_name,
+                    "institution_name": institution_name,
+                    "institution_clean_name": institution_name,
+                    "degree": None,
+                    "title": None,
+                    "phone": str(row.get("phone") or "").strip() or None,
+                    "email": str(row.get("email") or "").strip() or None,
+                    "specialty_name": None,
+                    "category": classify_name(investigator_name),
+                    "source": "ctr_trial",
+                    "third_party_id": registration_number,
+                    "country": str(row.get("country") or "").strip() or None,
+                    "province": str(row.get("province") or "").strip() or None,
+                    "city": str(row.get("city") or "").strip() or None,
+                    "district": str(row.get("district") or "").strip() or None,
+                    "address": str(row.get("address") or "").strip() or None,
+                    "is_manual": 0,
+                }
+            )
+        return records, skipped
 
 
 if __name__ == "__main__":

@@ -140,6 +140,68 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
         """统计可处理的 CDE 研究者记录数."""
         return self.session.query(self.model).filter(*self._processable_filter()).count()
 
+    def get_processable_id_bounds(self) -> tuple[int, int] | None:
+        """获取可处理 CDE 研究者记录的最小和最大 id。"""
+        min_id, max_id = (
+            self.session.query(func.min(self.model.id), func.max(self.model.id))
+            .filter(*self._processable_filter())
+            .one()
+        )
+        if min_id is None or max_id is None:
+            return None
+        return int(min_id), int(max_id)
+
+    def count_processable_id_range(self, min_id: int, max_id: int) -> int:
+        """统计指定 id 区间内真实可处理的 CDE 研究者记录数。"""
+        return (
+            self.session.query(self.model)
+            .filter(
+                *self._processable_filter(),
+                self.model.id >= min_id,
+                self.model.id <= max_id,
+            )
+            .count()
+        )
+
+    def fetch_processable_id_window(
+        self,
+        *,
+        min_id: int,
+        max_id: int,
+        after_id: int,
+        limit: int,
+    ) -> list[dict[str, Any]]:
+        """按 id keyset 窗口读取可处理的 CDE 研究者记录。"""
+        rows = (
+            self.session.query(self.model)
+            .filter(
+                *self._processable_filter(),
+                self.model.id >= min_id,
+                self.model.id <= max_id,
+                self.model.id > after_id,
+            )
+            .order_by(self.model.id)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": r.id,
+                "registration_number": r.registration_number,
+                "institution_name": r.institution_name,
+                "name": r.name,
+                "degree": r.degree,
+                "professional_title": r.professional_title,
+                "phone": r.phone,
+                "email": r.email,
+                "country_or_region": r.country_or_region,
+                "province": r.province,
+                "city": r.city,
+                "postal_address": r.postal_address,
+            }
+            for r in rows
+        ]
+
     def fetch_processable_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
         """分页读取可处理的 CDE 研究者记录."""
         rows = self.session.query(self.model).filter(*self._processable_filter()).order_by(self.model.id).offset(offset).limit(limit).all()

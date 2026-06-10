@@ -8,11 +8,12 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
-from database import get_session_local, init_db
+from database import session_scope
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name import normalize_name, remove_ascii_digits, remove_ascii_letters
+from utils.name import normalize_name
+from utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
 
 _CATEGORY_CN_ENG_MIXED = "cn_eng_mixed"
 
@@ -32,11 +33,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
     SECTION: ClassVar[str] = "cn_eng_mixed_cleansing"
 
     def load_config(self) -> Any:
-        """加载 cn_eng_mixed_cleansing 节点配置。
-
-        Returns:
-            解析后的 CnEngMixedCleansingConfig 实例。
-        """
+        """加载 cn_eng_mixed_cleansing 节点配置."""
         db_cfg = load_database_config(self.config, self.logger)
         sec = "cn_eng_mixed_cleansing"
         name = self.config.get(sec, "name", fallback="中英混合研究者名称清洗")
@@ -53,23 +50,17 @@ class CnEngMixedCleansingWorker(BaseWorker):
         )
 
     def _execute_steps(self) -> dict[str, Any]:
-        """按步骤读取 cn_eng_mixed 记录并批量清洗 clean_name。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典。
-        """
-        # region 步骤1: 加载配置并校验数据库路径
+        """按步骤读取 cn_eng_mixed 记录并批量清洗 clean_name."""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
-        # endregion
 
-        # region 步骤2: 查询 cn_eng_mixed 候选记录
         with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_CN_ENG_MIXED}）"):
             try:
-                init_db(cfg)
-                with get_session_local()() as session:
-                    raw_rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_ENG_MIXED)
+                with session_scope(cfg) as session:
+                    raw_rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(
+                        category=_CATEGORY_CN_ENG_MIXED,
+                    )
                 total = len(raw_rows or [])
             except Exception as exc:
                 raise DatabaseError(
@@ -79,17 +70,19 @@ class CnEngMixedCleansingWorker(BaseWorker):
                 ) from exc
             self.logger.info("  符合条件记录总数: {}", total)
             if total <= 0:
-                # 无待处理记录则提前返回
                 return self.empty_result(ok=True)
-        # endregion
 
-        # region 步骤3: 内存中统一规范化 clean_name
         with self.step(3, "读取数据并统一清理 clean_name"):
-            rows = CnEngMixedCleansingWorker._normalize_rows_clean_name(raw_rows)
+            rows = []
+            for row in raw_rows or []:
+                item = dict(row)
+                raw_clean = str(item.get("clean_name") or "").strip()
+                raw_name = str(item.get("name") or "").strip()
+                source = raw_clean if raw_clean else raw_name
+                item["clean_name"] = normalize_name(source)
+                rows.append(item)
             self.logger.info("  完成 clean_name 规范化: {} 条", len(rows))
-        # endregion
 
-        # region 步骤4: 批量清洗并写回 clean_name
         with self.step(4, "批量处理记录"):
             try:
                 stats = CnEngMixedCleansingWorker._process_rows(cfg, rows, self.logger)
@@ -97,12 +90,9 @@ class CnEngMixedCleansingWorker(BaseWorker):
                 self.logger.exception("  批量处理失败: {}", exc)
                 return self.make_result(total, 0, 0, total)
             self.logger.info("  本步实际遍历: {} 条", stats["inserted"] + stats["skipped"] + stats["error"])
-        # endregion
 
-        # region 步骤5: 汇总统计结果
         with self.step(5, "汇总结果", end_division=False):
             processed_total = stats["inserted"] + stats["skipped"] + stats["error"]
-        # endregion
 
         return self.make_result(
             processed_total,
@@ -112,107 +102,35 @@ class CnEngMixedCleansingWorker(BaseWorker):
         )
 
     @staticmethod
-    def _normalize_rows_clean_name(rows: list[dict]) -> list[dict]:
-        """统一清理 rows 中的 clean_name 字段。
-
-        clean_name 为空时回退使用 name，再做 normalize_name。
-
-        Args:
-            rows: 原始查询结果行列表。
-
-        Returns:
-            clean_name 已规范化的行字典列表。
-        """
-        # region 1. 逐行规范化 clean_name
-        normalized: list[dict] = []
-        for row in rows or []:
-            item = dict(row)
-            raw_clean = str(item.get("clean_name") or "").strip()
-            raw_name = str(item.get("name") or "").strip()
-            source = raw_clean if raw_clean else raw_name
-            item["clean_name"] = normalize_name(source)
-            normalized.append(item)
-        # endregion
-        return normalized
-
-    @staticmethod
     def _process_rows(
         cfg: CnEngMixedCleansingConfig,
         rows: list[dict[str, Any]],
         logger: Logger,
     ) -> dict[str, int]:
-        """处理 trials_investigator_name 多行（中英混合 category），并同步 clean_name 到数据库。
-
-        Args:
-            cfg: 含 database_path 的配置。
-            rows: 行字典列表；当 clean_name 为 None 时直接跳过不更新。
-            logger: 日志器。
-
-        Returns:
-            含 inserted、skipped、error 的统计结果（inserted 表示成功写回）。
-        """
+        """逐条调用 utils 清洗并写回 clean_name。"""
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         processed = 0
 
         try:
-            # region 1. 打开会话
-            with get_session_local()() as session:
+            with session_scope(cfg) as session:
                 names_repo = TrialsInvestigatorNameRepository(session)
-                # endregion
-
-                # region 2. 逐条清洗并写回 clean_name
                 for row in rows or []:
                     processed += 1
                     try:
                         raw_id = row.get("id")
                         if raw_id is None:
-                            # 无 id 跳过
                             stats["skipped"] += 1
                             continue
                         row_id = int(raw_id)
                         raw_clean_value = row.get("clean_name")
                         if raw_clean_value is None:
-                            # clean_name 为 None 跳过
                             stats["skipped"] += 1
                             continue
-                        raw_clean = str(raw_clean_value).strip()
-
-                        # region 步骤1: 去掉英文字母
-
-                        s = remove_ascii_letters(raw_clean)
-
-                        # endregion
-
-                        # region 步骤2: 去掉数字
-
-                        s = remove_ascii_digits(s)
-
-                        # endregion
-
-                        # region 步骤3: 括号特例处理与截断
-
-                        s = s.strip()
-                        if s.startswith("("):
-                            s = s[1:].rstrip(")").strip()
-                        elif s.startswith("（"):
-                            s = s[1:].rstrip("）").strip()
-                        else:
-                            s = s.split("(", 1)[0]
-                            s = s.split("（", 1)[0]
-                        clean_name = s.strip()
-
-                        # endregion
-
-                        # region 步骤4: 去掉中间空格并再次去掉首尾空格
-
-                        clean_name = "".join(clean_name.split()).strip()
-
-                        # endregion
-
-                        # 写回 clean_name
+                        clean_name = clean_cn_eng_mixed_name(str(raw_clean_value).strip())
                         ok = names_repo.update_clean_name_by_id(
                             row_id=row_id,
                             clean_name=clean_name,
+                            commit=False,
                         )
                         if ok:
                             stats["inserted"] += 1
@@ -221,7 +139,6 @@ class CnEngMixedCleansingWorker(BaseWorker):
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception("  同步 clean_name 失败 id={}: {}", row.get("id"), exc)
-                # endregion
         except Exception as exc:
             logger.exception("  批量同步 clean_name 失败: {}", exc)
             stats["error"] += max(len(rows or []) - processed, 0)

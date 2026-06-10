@@ -1,9 +1,7 @@
-"""研究者名称相关工具：规范化、分类、中英混合清洗辅助函数。
+"""研究者名称基础规范化（繁简、全半角、噪声词等）。
 
-共享的底层字符串函数已统一收敛到 ``common.str_utils``。
+各 worker 专用清洗逻辑见 ``name_normalize``、``name_cn_eng_mixed`` 等子模块。
 """
-
-import re
 
 from common.str_utils import (
     collapse_whitespace,
@@ -107,59 +105,3 @@ def normalize_name(name: str) -> str:
     return text
 
 
-def remove_ascii_letters(text: str) -> str:
-    """删除字符串中的英文字母（仅 A-Z / a-z）。
-
-    Example:
-        - ``"肖英莲 (组长单位pi)"`` -> ``"肖英莲 (组长单位)"``
-    """
-    s = "" if text is None else str(text)
-    return re.sub(r"[A-Za-z]", "", s)
-
-
-def remove_ascii_digits(text: str) -> str:
-    """删除字符串中的阿拉伯数字（半角 0-9 与全角 ０-９）。
-
-    Example:
-        - ``"第3人民医院"`` -> ``"第人民医院"``
-    """
-    s = "" if text is None else str(text)
-    return re.sub(r"[0-9\uFF10-\uFF19]", "", s)
-
-
-def process_name_for_cn_eng_mixed_cleansing(clean_name: str) -> str:
-    """cn_eng_mixed worker 对 clean_name 的二次处理。
-
-    规则: 删除英文字母 → 删除数字 → strip。
-    """
-    s = remove_ascii_letters(clean_name)
-    s = remove_ascii_digits(s)
-    return s.strip()
-
-
-_CLEAN_NAME_SPECIAL_SYMBOLS_RE = re.compile("[\u003f\uff1f\u003a\uff1a\u003b\uff1b\u0022\u201c\u201d\u301d\u301e\uff02\u0027\u2018\u2019\uff07\u201b\u2460-\u2473\u24ea]")
-
-
-def strip_clean_name_special_symbols(text: str) -> str:
-    """去掉名称中的常见杂符号（问号、冒号、分号、引号、带圈数字等）。
-
-    Example:
-        - ``"张?三：①"`` -> ``"张三"``
-    """
-    if not text:
-        return ""
-    return _CLEAN_NAME_SPECIAL_SYMBOLS_RE.sub("", text)
-
-
-def remove_space_between_single_cn_chars(text: str) -> str:
-    """若文本仅有一个空格且空格两侧都是单个中文字符，则去掉该空格。
-
-    Example:
-        - ``"张 三"`` -> ``"张三"``
-    """
-    s = (text or "").strip()
-    if s.count(" ") != 1:
-        return s
-    if re.fullmatch(r"[\u4e00-\u9fff] [\u4e00-\u9fff]", s):
-        return s.replace(" ", "")
-    return s

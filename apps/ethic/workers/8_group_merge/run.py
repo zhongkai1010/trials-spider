@@ -111,24 +111,26 @@ class GroupMergeWorker(BaseWorker):
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     standard_repo = TrialEthicCommitteeRepository(session)
+                    records: list[dict[str, Any]] = []
                     for clean_name, info in group_items:
                         try:
                             contacts = list(info["contacts_map"].values())
                             contacts_json = json.dumps(contacts, ensure_ascii=False) if contacts else ""
-                            result = standard_repo.upsert(
-                                name=clean_name,
-                                clean_name=clean_name,
-                                aliases=info["aliases_json"] or None,
-                                contacts_json=contacts_json,
+                            records.append(
+                                {
+                                    "name": clean_name,
+                                    "clean_name": clean_name,
+                                    "aliases": info["aliases_json"] or None,
+                                    "contacts_json": contacts_json,
+                                }
                             )
-                            if result in ("inserted", "updated"):
-                                inserted += 1
-                            else:
-                                skipped += 1
                         except Exception as exc:
                             error += 1
                             self.logger.exception("写入标准伦理委员会失败: clean_name={}, error={}", clean_name, exc)
                         pbar.update(1)
+                    written, batch_skipped = standard_repo.batch_upsert_standard(records)
+                    inserted += written
+                    skipped += batch_skipped
             finally:
                 pbar.close()
 

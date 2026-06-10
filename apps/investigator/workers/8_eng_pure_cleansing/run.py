@@ -31,11 +31,7 @@ class EngPureCleansingWorker(BaseWorker):
     SECTION: ClassVar[str] = "eng_pure_cleansing"
 
     def load_config(self) -> Any:
-        """加载 eng_pure_cleansing 节点配置。
-
-        Returns:
-            解析后的 EngPureCleansingConfig 实例。
-        """
+        """加载 eng_pure_cleansing 节点配置."""
         db_cfg = load_database_config(self.config, self.logger)
         sec = "eng_pure_cleansing"
         name = self.config.get(sec, "name", fallback="纯英文研究者名称清洗")
@@ -53,22 +49,17 @@ class EngPureCleansingWorker(BaseWorker):
         )
 
     def _execute_steps(self) -> dict[str, Any]:
-        """按步骤统计 eng_pure 记录总数（当前仅占位，未做清洗写库）。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典。
-        """
-        # region 步骤1: 加载配置并校验数据库路径
+        """统计 eng_pure 记录总数（清洗逻辑见 utils.name_eng_pure）。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
-        # endregion
 
-        # region 步骤2: 统计 eng_pure 记录总数
         with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_ENG_PURE}）"):
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(category=_CATEGORY_ENG_PURE)
+                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(
+                        category=_CATEGORY_ENG_PURE,
+                    )
             except Exception as exc:
                 raise DatabaseError(
                     "查询 ENG_PURE 研究者记录总数失败",
@@ -76,12 +67,9 @@ class EngPureCleansingWorker(BaseWorker):
                     cause=exc,
                 ) from exc
             self.logger.info("  符合条件记录总数: {}", total_rows)
-        # endregion
 
-        # region 步骤3: 汇总结果
         with self.step(3, "汇总结果", end_division=False):
             pass
-        # endregion
 
         return self.make_result(total_rows, 0, total_rows, 0)
 

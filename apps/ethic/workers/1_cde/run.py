@@ -142,6 +142,7 @@ class CdeEthicWorker(BaseWorker):
             # ── 阶段2：写入本地汇总库（含 is_manual 保护） ──
             with session_scope(cfg) as write_session:
                 repo = TrialsEthicCommitteeApprovalRepository(write_session)
+                records: list[dict[str, Any]] = []
                 for row in rows:
                     # cde_trial_ethic.name 可能为空/NULL，需跳过
                     name = (row.get("name") or "").strip()
@@ -152,19 +153,17 @@ class CdeEthicWorker(BaseWorker):
                         continue
                     try:
                         # clean_name 暂取原始名称，后续由清洗 Worker 覆盖
-                        result = repo.upsert(
-                            name=name,
-                            clean_name=name,
-                            category=classify_name(name),
-                            third_party_id=registration_number,
-                            source="cde_trial",
-                            approval_date=row.get("approval_date"),
-                            review_conclusion=row.get("review_conclusion"),
+                        records.append(
+                            {
+                                "name": name,
+                                "clean_name": name,
+                                "category": classify_name(name),
+                                "third_party_id": registration_number,
+                                "source": "cde_trial",
+                                "approval_date": row.get("approval_date"),
+                                "review_conclusion": row.get("review_conclusion"),
+                            }
                         )
-                        if result in ("inserted", "updated"):
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
                     except Exception as exc:
                         # 单条失败不中断线程，记录后继续处理剩余行
                         stats["error"] += 1
@@ -175,6 +174,9 @@ class CdeEthicWorker(BaseWorker):
                             exc,
                         )
                     pbar.update(1)
+                written, skipped = repo.batch_upsert_approvals(records)
+                stats["inserted"] += written
+                stats["skipped"] += skipped
         except Exception as exc:
             logger.exception("CDE 伦理委员会子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1

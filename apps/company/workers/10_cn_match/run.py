@@ -49,6 +49,7 @@ from utils.cn_match import (
 )
 
 MAX_BROWSER_RESTARTS = 5
+_BATCH_SIZE = 500
 
 
 @dataclass
@@ -61,6 +62,7 @@ class CnMatchConfig(BrowserConfig, DatabaseConfig):
     thread_count: int = 5
     save_path: str = ""
     bootstrap_keyword: str = ""
+    fast_match_only: bool = False
 
 
 class CnMatchWorker(BaseWorker):
@@ -91,6 +93,7 @@ class CnMatchWorker(BaseWorker):
             fallback=str(data_dir() / "company"),
         ).strip()
         bootstrap_keyword = self.config.get(sec, "bootstrap_keyword", fallback="恒瑞").strip()
+        fast_match_only = self.config.getboolean(sec, "fast_match_only", fallback=False)
         # endregion
 
         # region 3. 打印配置并组装 CnMatchConfig
@@ -99,6 +102,7 @@ class CnMatchWorker(BaseWorker):
             self.logger.info("  线程数: {}", max(1, thread_count))
             self.logger.info("  详情保存目录: {}", save_path)
             self.logger.info("  引导搜索关键词: {}", bootstrap_keyword or "(未配置)")
+            self.logger.info("  快速匹配模式: {}", fast_match_only)
             self.logger.info(
                 "  候选 category: {}",
                 ", ".join(CN_MATCH_CATEGORIES),
@@ -112,6 +116,7 @@ class CnMatchWorker(BaseWorker):
             thread_count=max(1, thread_count),
             save_path=save_path,
             bootstrap_keyword=bootstrap_keyword,
+            fast_match_only=fast_match_only,
         )
 
     def _execute_steps(self) -> dict[str, Any]:
@@ -130,7 +135,13 @@ class CnMatchWorker(BaseWorker):
         with self.step(2, "获取 cn_match 候选记录总数（category=cn_pure/cn_eng_mixed 且 match_status=0）"):
             try:
                 with get_session_local()() as session:
-                    total_rows = TrialCompanyRepository(session).count_cn_match_candidates(
+                    repo = TrialCompanyRepository(session)
+                    total_rows = repo.count_cn_match_candidates(
+                        is_manual=0,
+                        match_status=0,
+                        categories=CN_MATCH_CATEGORIES,
+                    )
+                    id_bounds = repo.get_cn_match_candidate_id_bounds(
                         is_manual=0,
                         match_status=0,
                         categories=CN_MATCH_CATEGORIES,
@@ -142,11 +153,12 @@ class CnMatchWorker(BaseWorker):
                     cause=exc,
                 ) from exc
             self.logger.info("  需要处理的记录总数: {}", total_rows)
-            if total_rows <= 0:
+            if total_rows <= 0 or id_bounds is None:
                 return self.empty_result(ok=True)
 
-        with self.step(3, "划分任务范围"):
-            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
+        with self.step(3, "划分 id 任务范围"):
+            min_id, max_id = id_bounds
+            task_ranges = self.split_task_ranges(max_id - min_id + 1, cfg.thread_count, start_index=min_id)
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程 NMPA 匹配"):
@@ -189,8 +201,8 @@ class CnMatchWorker(BaseWorker):
 
     @staticmethod
     def _process_range(
-        start_idx: int,
-        end_idx: int,
+        start_id: int,
+        end_id: int,
         thread_id: int,
         cfg: CnMatchConfig,
         save_path: Path,
@@ -203,8 +215,8 @@ class CnMatchWorker(BaseWorker):
         """处理单个 ID 区间：取数后全部由 NMPA 浏览器匹配.
 
         Args:
-            start_idx: 区间起始偏移（含）
-            end_idx: 区间结束偏移（含）
+            start_id: 区间起始 id（含）
+            end_id: 区间结束 id（含）
             thread_id: 线程编号
             cfg: Worker 配置
             save_path: 详情 HTML 保存目录
@@ -219,20 +231,31 @@ class CnMatchWorker(BaseWorker):
         """
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
-        limit = end_idx - start_idx + 1
+        limit = end_id - start_id + 1
         pbar = None
 
         try:
             # region 2. 按区间从 DB 拉取 cn_match 候选记录
+            chunk: list[dict[str, Any]] = []
+            last_id = start_id - 1
             with session_scope(cfg) as db_session:
                 repo = TrialCompanyRepository(db_session)
-                chunk = repo.fetch_cn_match_candidates_range(
-                    start_idx,
-                    limit,
-                    is_manual=0,
-                    match_status=0,
-                    categories=CN_MATCH_CATEGORIES,
-                )
+                while last_id < end_id:
+                    rows = repo.fetch_cn_match_candidates_id_window(
+                        min_id=start_id,
+                        max_id=end_id,
+                        after_id=last_id,
+                        limit=_BATCH_SIZE,
+                        is_manual=0,
+                        match_status=0,
+                        categories=CN_MATCH_CATEGORIES,
+                    )
+                    if not rows:
+                        break
+                    chunk.extend(rows)
+                    last_id = int(rows[-1].get("id") or last_id)
+                    if len(rows) < _BATCH_SIZE:
+                        break
             # endregion
 
             # region 3. 过滤空/汉字不足 clean_name，收集待 NMPA 匹配行
@@ -263,7 +286,7 @@ class CnMatchWorker(BaseWorker):
             # region 4. 本线程独立进度条：NMPA 搜到结果（ok）时 +1
             pbar = create_tqdm(
                 total=len(nmpa_rows),
-                desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+                desc=f"{worker_name}-线程{thread_id}[id:{start_id}-{end_id}]",
                 unit="条",
                 position=position,
                 leave=False,
@@ -283,7 +306,7 @@ class CnMatchWorker(BaseWorker):
             # endregion
         except Exception as exc:
             # region 6. 子线程整体异常
-            logger.exception("CN_MATCH 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
+            logger.exception("CN_MATCH 子线程处理失败: start_id={} end_id={}, error={}", start_id, end_id, exc)
             stats["error"] += 1
             # endregion
         finally:
@@ -449,7 +472,10 @@ class CnMatchWorker(BaseWorker):
 
                     # region 3.2 NMPA 搜索与保存详情
                     try:
-                        outcome = session.search_and_save_detail(clean_name, save_path)
+                        if cfg.fast_match_only:
+                            outcome = session.search_only(clean_name)
+                        else:
+                            outcome = session.search_and_save_detail(clean_name, save_path)
                     except Exception as exc:
                         _mark_browser_failure(clean_name, f"浏览器异常: {exc}")
                         continue
@@ -469,11 +495,11 @@ class CnMatchWorker(BaseWorker):
                         stats[db_result] += 1
                         if db_result == "inserted":
                             logger.info(
-                                "  [线程{}] {}: 请求成功, {}, 已保存 {}",
+                                "  [线程{}] {}: 请求成功, {}, {}",
                                 thread_id,
                                 clean_name,
                                 outcome.matched_f0,
-                                outcome.save_path.name if outcome.save_path else "",
+                                f"已保存 {outcome.save_path.name}" if outcome.save_path else "快速匹配未保存详情",
                             )
                         row_index += 1
                         restart_count = 0

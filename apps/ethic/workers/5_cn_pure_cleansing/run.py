@@ -24,6 +24,15 @@ from utils.name_cn_pure import clean_cn_pure_name
 _CATEGORY = "cn_pure"
 
 
+def _split_items(items: list[int], parts: int) -> list[list[int]]:
+    """将 ID 列表按线程数均匀切分。"""
+    if not items:
+        return []
+    parts = max(1, parts)
+    chunk_size = max(1, (len(items) + parts - 1) // parts)
+    return [items[start : start + chunk_size] for start in range(0, len(items), chunk_size)]
+
+
 @dataclass
 class CnPureCleansingConfig(DatabaseConfig):
     """[cn_pure_cleansing] 纯中文伦理委员会名称清洗配置."""
@@ -80,7 +89,16 @@ class CnPureCleansingWorker(BaseWorker):
                 return self.empty_result(ok=True)
 
         with self.step(3, "划分任务范围"):
-            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
+            try:
+                with get_session_local()() as session:
+                    candidate_ids = TrialsEthicCommitteeApprovalRepository(session).fetch_candidate_ids(category=_CATEGORY, is_manual=0)
+            except Exception as exc:
+                raise DatabaseError(
+                    "查询纯中文伦理委员会名称 ID 列表失败",
+                    context={"database_path": database_path},
+                    cause=exc,
+                ) from exc
+            task_ranges = _split_items(candidate_ids, cfg.thread_count)
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程按任务范围处理"):
@@ -95,16 +113,14 @@ class CnPureCleansingWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CnPureCleansingConfig,
-        task_ranges: list[tuple[int, int]],
+        task_ranges: list[list[int]],
     ) -> list[dict[str, int]]:
         pbar_lock = threading.Lock()
 
         def _submit(executor, idx, rng):
-            start, end = rng
             return executor.submit(
                 CnPureCleansingWorker._process_range,
-                start,
-                end,
+                rng,
                 idx,
                 cfg,
                 self.logger,
@@ -117,8 +133,7 @@ class CnPureCleansingWorker(BaseWorker):
 
     @staticmethod
     def _process_range(
-        start_idx: int,
-        end_idx: int,
+        candidate_ids: list[int],
         thread_id: int,
         cfg: CnPureCleansingConfig,
         logger: Logger,
@@ -128,10 +143,10 @@ class CnPureCleansingWorker(BaseWorker):
     ) -> dict[str, int]:
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
-        total = end_idx - start_idx + 1
+        total = len(candidate_ids)
         pbar = create_tqdm(
             total=total,
-            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            desc=f"{worker_name}-线程{thread_id}[{total}条]",
             unit="条",
             position=position,
             leave=False,
@@ -139,7 +154,8 @@ class CnPureCleansingWorker(BaseWorker):
         try:
             with session_scope(cfg) as session:
                 repo = TrialsEthicCommitteeApprovalRepository(session)
-                rows = repo.fetch_candidates_range(start_idx, total, category=_CATEGORY, is_manual=0)
+                rows = repo.fetch_by_ids(candidate_ids)
+                updates: list[dict[str, Any]] = []
                 for row in rows:
                     try:
                         record_id = int(row.get("id") or 0)
@@ -152,7 +168,7 @@ class CnPureCleansingWorker(BaseWorker):
                         new_clean_name = clean_cn_pure_name(old_clean_name)
                         if new_clean_name != old_clean_name:
                             new_category = classify_name(new_clean_name)
-                            repo.update_clean_name_and_category(record_id, new_clean_name, new_category)
+                            updates.append({"id": record_id, "clean_name": new_clean_name, "category": new_category})
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -166,8 +182,9 @@ class CnPureCleansingWorker(BaseWorker):
                         )
                     with _lock:
                         pbar.update(1)
+                repo.batch_update_clean_name_and_category(updates)
         except Exception as exc:
-            logger.exception("CN_PURE 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
+            logger.exception("CN_PURE 子线程处理失败: rows={}, error={}", total, exc)
             stats["error"] += 1
         finally:
             with _lock:

@@ -12,6 +12,13 @@ from common.json_utils import merge_aliases_cn_json
 from database.models import TrialEthicCommittee
 from database.repositories.base import BaseRepository
 
+_ID_CHUNK_SIZE = 300
+
+
+def _chunked_ids(ids: list[int], size: int = _ID_CHUNK_SIZE) -> list[list[int]]:
+    """按 SQLite 参数限制切分 id 列表。"""
+    return [ids[start : start + size] for start in range(0, len(ids), size)]
+
 
 class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
     model = TrialEthicCommittee
@@ -51,6 +58,31 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
             for r in rows
         ]
 
+    def fetch_all_non_manual_ids(self) -> list[int]:
+        """查询 is_manual=0 的稳定候选 ID 列表。"""
+        rows = self.session.query(self.model.id).filter(self.model.is_manual == 0).order_by(self.model.id).all()
+        return [int(row[0]) for row in rows if row[0] is not None]
+
+    def fetch_by_ids(self, ids: list[int]) -> list[dict[str, Any]]:
+        """按 ID 列表查询标准伦理委员会记录。"""
+        if not ids:
+            return []
+        rows = []
+        for chunk in _chunked_ids(ids):
+            rows.extend(
+                self.session.query(self.model)
+                .filter(self.model.id.in_(chunk))
+                .order_by(self.model.id)
+                .all()
+            )
+        return [
+            {
+                "id": int(getattr(r, "id") or 0),
+                "clean_name": str(getattr(r, "clean_name") or ""),
+            }
+            for r in rows
+        ]
+
     def update_clean_name_and_set_manual(self, record_id: int, clean_name: str) -> None:
         """更新 clean_name 并标记 is_manual=1.
 
@@ -66,6 +98,23 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
             setattr(inst, "clean_name", clean_name)
             setattr(inst, "is_manual", 1)
             self._finalize(commit=True)
+
+    def batch_update_clean_name_and_set_manual(self, updates: list[dict[str, Any]]) -> int:
+        """批量更新 clean_name 并标记 is_manual=1，单事务提交。"""
+        rows = [
+            {
+                "id": int(row["id"]),
+                "clean_name": str(row.get("clean_name") or ""),
+                "is_manual": 1,
+            }
+            for row in updates
+            if row.get("id")
+        ]
+        if not rows:
+            return 0
+        self.session.bulk_update_mappings(self.model, rows)
+        self._finalize(commit=True)
+        return len(rows)
 
     def build_alias_to_clean_name_map(self) -> dict[str, str]:
         """构建 alias → clean_name 的映射表.
@@ -181,6 +230,76 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
             )
             self._finalize(commit=True)
             return "inserted"
+
+    def batch_upsert_standard(self, records: list[dict[str, Any]]) -> tuple[int, int]:
+        """批量 upsert 标准伦理委员会记录，减少逐组 commit。"""
+        written = 0
+        skipped = 0
+        for record in records:
+            result = self._upsert_standard_in_session(record)
+            if result == "skipped":
+                skipped += 1
+            else:
+                written += 1
+        if records:
+            self._finalize(commit=True)
+        return written, skipped
+
+    def _upsert_standard_in_session(self, record: dict[str, Any]) -> str:
+        """在当前事务中 upsert 单条标准伦理委员会记录。"""
+        n = str(record.get("name") or "").strip()
+        cn = str(record.get("clean_name") or "").strip()
+        if not n:
+            return "skipped"
+
+        existing = self.get_or_none(name=n, clean_name=cn)
+        aliases = record.get("aliases")
+        province = record.get("province")
+        city = record.get("city")
+        district = record.get("district")
+        address = record.get("address")
+        contacts_json = record.get("contacts_json")
+        is_manual = int(record.get("is_manual") or 0)
+
+        if existing:
+            if int(getattr(existing, "is_manual") or 0):
+                return "skipped"
+            if aliases is not None:
+                existing_aliases = getattr(existing, "aliases") or ""
+                new_list = self._parse_aliases_list(aliases)
+                merged = existing_aliases
+                for alias in new_list:
+                    merged = merge_aliases_cn_json(merged, alias)
+                setattr(existing, "aliases", merged)
+            if province is not None:
+                self._fill_if_not_empty(existing, "province", province)
+            if city is not None:
+                self._fill_if_not_empty(existing, "city", city)
+            if district is not None:
+                self._fill_if_not_empty(existing, "district", district)
+            if address is not None:
+                self._fill_if_not_empty(existing, "address", address)
+            if contacts_json is not None:
+                existing_contacts = getattr(existing, "contacts") or ""
+                merged = self._merge_contacts(existing_contacts, contacts_json)
+                setattr(existing, "contacts", merged)
+            setattr(existing, "is_manual", is_manual)
+            return "updated"
+
+        self.session.add(
+            self.model(
+                name=n,
+                clean_name=cn,
+                aliases=aliases,
+                province=province,
+                city=city,
+                district=district,
+                address=address,
+                contacts=contacts_json,
+                is_manual=is_manual,
+            )
+        )
+        return "inserted"
 
     @staticmethod
     def _parse_aliases_list(raw: str) -> list[str]:

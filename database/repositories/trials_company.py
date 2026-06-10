@@ -5,13 +5,20 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any
+
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from common.json_utils import merge_aliases_cn_json
 from database.models import TrialCompany
 from database.repositories.base import BaseRepository
+from database.utils import retry_on_database_lock
 
 CN_MATCH_CATEGORIES: tuple[str, ...] = ("cn_pure", "cn_eng_mixed")
+
+_BATCH_COMMIT_LOCK = threading.RLock()
 
 
 class TrialCompanyRepository(BaseRepository[TrialCompany]):
@@ -76,6 +83,124 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
             self._finalize(commit=True)
             return "inserted"
 
+    def batch_upsert_standard(
+        self,
+        records: list[dict[str, Any]],
+        *,
+        is_manual: int = 0,
+        max_retries: int = 5,
+        retry_delay: float = 0.3,
+    ) -> dict[str, int]:
+        """批量 upsert 标准企业记录，减少逐组 commit.
+
+        Args:
+            records: 每项含 name、clean_name、aliases、category。
+            is_manual: 是否手动维护标记。
+            max_retries: database locked 最大重试次数。
+            retry_delay: 重试间隔秒数。
+
+        Returns:
+            ``{"inserted": x, "updated": y, "skipped": z}``。
+        """
+        if not records:
+            return {"inserted": 0, "updated": 0, "skipped": 0}
+
+        stats = {"inserted": 0, "updated": 0, "skipped": 0}
+
+        def _write() -> None:
+            local_stats = {"inserted": 0, "updated": 0, "skipped": 0}
+            for record in records:
+                result = self._upsert_standard_in_session(record, is_manual=is_manual)
+                local_stats[result] += 1
+            self._finalize(commit=True)
+            stats.update(local_stats)
+
+        try:
+            with _BATCH_COMMIT_LOCK:
+                retry_on_database_lock(
+                    _write,
+                    desc="trials_company.batch_upsert_standard",
+                    max_retries=max_retries,
+                    retry_delay=retry_delay,
+                )
+        except IntegrityError:
+            self.session.rollback()
+            return self._batch_upsert_standard_one_by_one(
+                records,
+                is_manual=is_manual,
+                max_retries=max_retries,
+                retry_delay=retry_delay,
+            )
+        return stats
+
+    def _batch_upsert_standard_one_by_one(
+        self,
+        records: list[dict[str, Any]],
+        *,
+        is_manual: int,
+        max_retries: int,
+        retry_delay: float,
+    ) -> dict[str, int]:
+        """批量唯一约束冲突后逐条回退写入。"""
+        stats = {"inserted": 0, "updated": 0, "skipped": 0}
+        for record in records:
+
+            def _one() -> None:
+                local_result = {"value": "skipped"}
+                result = self._upsert_standard_in_session(record, is_manual=is_manual)
+                local_result["value"] = result
+                if result != "skipped":
+                    self._finalize(commit=True)
+                stats[local_result["value"]] += 1
+
+            with _BATCH_COMMIT_LOCK:
+                retry_on_database_lock(
+                    _one,
+                    desc="trials_company.batch_upsert_standard-fallback",
+                    max_retries=max_retries,
+                    retry_delay=retry_delay,
+                )
+        return stats
+
+    def _upsert_standard_in_session(
+        self,
+        record: dict[str, Any],
+        *,
+        is_manual: int,
+    ) -> str:
+        """在当前 session 内 upsert 一条标准企业记录，不主动 commit。"""
+        name = str(record.get("name") or "").strip()
+        clean_name = str(record.get("clean_name") or "").strip()
+        aliases = record.get("aliases")
+        category = record.get("category")
+        if not name:
+            return "skipped"
+
+        existing = self.get_or_none(name=name, clean_name=clean_name)
+        if existing:
+            if int(getattr(existing, "is_manual") or 0):
+                return "skipped"
+            if aliases is not None:
+                merged = getattr(existing, "aliases") or ""
+                for alias in self._parse_aliases_list(str(aliases)):
+                    merged = merge_aliases_cn_json(merged, alias)
+                setattr(existing, "aliases", merged)
+            if category is not None:
+                setattr(existing, "category", category)
+            setattr(existing, "is_manual", is_manual)
+            return "updated"
+
+        self.session.add(
+            self.model(
+                name=name,
+                clean_name=clean_name,
+                aliases=aliases,
+                category=category,
+                is_manual=is_manual,
+            )
+        )
+        return "inserted"
+
     def count_cn_match_candidates(
         self,
         *,
@@ -102,6 +227,28 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
             )
             .count()
         )
+
+    def get_cn_match_candidate_id_bounds(
+        self,
+        *,
+        is_manual: int = 0,
+        match_status: int = 0,
+        categories: tuple[str, ...] = CN_MATCH_CATEGORIES,
+    ) -> tuple[int, int] | None:
+        """获取 cn_match 候选记录 id 边界。"""
+        row = (
+            self.session.query(func.min(self.model.id), func.max(self.model.id))
+            .filter(
+                self.model.is_manual == is_manual,
+                self.model.match_status == match_status,
+                self.model.category.in_(categories),
+            )
+            .one()
+        )
+        min_id, max_id = row
+        if min_id is None or max_id is None:
+            return None
+        return int(min_id), int(max_id)
 
     def fetch_cn_match_candidates_range(
         self,
@@ -133,6 +280,42 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
             )
             .order_by(self.model.id)
             .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": int(getattr(r, "id") or 0),
+                "name": str(getattr(r, "name") or ""),
+                "clean_name": str(getattr(r, "clean_name") or ""),
+                "category": str(getattr(r, "category") or ""),
+            }
+            for r in rows
+        ]
+
+    def fetch_cn_match_candidates_id_window(
+        self,
+        *,
+        min_id: int,
+        max_id: int,
+        after_id: int,
+        limit: int,
+        is_manual: int = 0,
+        match_status: int = 0,
+        categories: tuple[str, ...] = CN_MATCH_CATEGORIES,
+    ) -> list[dict[str, Any]]:
+        """按 id 窗口 keyset 查询 cn_match 候选记录。"""
+        rows = (
+            self.session.query(self.model)
+            .filter(
+                self.model.is_manual == is_manual,
+                self.model.match_status == match_status,
+                self.model.category.in_(categories),
+                self.model.id >= min_id,
+                self.model.id <= max_id,
+                self.model.id > after_id,
+            )
+            .order_by(self.model.id)
             .limit(limit)
             .all()
         )

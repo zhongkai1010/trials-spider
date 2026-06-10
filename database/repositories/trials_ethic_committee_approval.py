@@ -7,8 +7,17 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import select
+
 from database.models import TrialEthicCommitteeApproval
 from database.repositories.base import BaseRepository
+
+_ID_CHUNK_SIZE = 300
+
+
+def _chunked_ids(ids: list[int], size: int = _ID_CHUNK_SIZE) -> list[list[int]]:
+    """按 SQLite 参数限制切分 id 列表。"""
+    return [ids[start : start + size] for start in range(0, len(ids), size)]
 
 
 class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeApproval]):
@@ -56,6 +65,50 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             字典列表，每条包含 id/name/clean_name/category/source/third_party_id/is_manual
         """
         rows = self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
+        return [
+            {
+                "id": int(getattr(r, "id") or 0),
+                "name": str(getattr(r, "name") or ""),
+                "clean_name": str(getattr(r, "clean_name") or ""),
+                "category": str(getattr(r, "category") or ""),
+                "source": str(getattr(r, "source") or ""),
+                "third_party_id": str(getattr(r, "third_party_id") or ""),
+                "is_manual": int(getattr(r, "is_manual") or 0),
+            }
+            for r in rows
+        ]
+
+    def fetch_candidate_ids(self, *, category: str, is_manual: int = 0) -> list[int]:
+        """查询指定 category 的稳定候选 ID 列表.
+
+        先固定 ID 集合，再在线程中按 ID 读取和更新，避免边更新 category
+        边使用 OFFSET 分页导致跳行。
+        """
+        rows = (
+            self.session.query(self.model.id)
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .order_by(self.model.id)
+            .all()
+        )
+        return [int(row[0]) for row in rows if row[0] is not None]
+
+    def fetch_all_non_manual_ids(self) -> list[int]:
+        """查询 is_manual=0 的稳定候选 ID 列表."""
+        rows = self.session.query(self.model.id).filter(self.model.is_manual == 0).order_by(self.model.id).all()
+        return [int(row[0]) for row in rows if row[0] is not None]
+
+    def fetch_by_ids(self, ids: list[int]) -> list[dict[str, Any]]:
+        """按 ID 列表查询记录，保持按 id 升序返回."""
+        if not ids:
+            return []
+        rows = []
+        for chunk in _chunked_ids(ids):
+            rows.extend(
+                self.session.query(self.model)
+                .filter(self.model.id.in_(chunk))
+                .order_by(self.model.id)
+                .all()
+            )
         return [
             {
                 "id": int(getattr(r, "id") or 0),
@@ -142,6 +195,26 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             setattr(inst, "clean_name", clean_name)
             self._finalize(commit=True)
 
+    def batch_update_clean_name(self, updates: list[dict[str, Any]]) -> int:
+        """批量更新 clean_name，单事务提交.
+
+        Args:
+            updates: 每项包含 id、clean_name。
+
+        Returns:
+            实际写入的记录数。
+        """
+        rows = [
+            {"id": int(row["id"]), "clean_name": str(row.get("clean_name") or "")}
+            for row in updates
+            if row.get("id")
+        ]
+        if not rows:
+            return 0
+        self.session.bulk_update_mappings(self.model, rows)
+        self._finalize(commit=True)
+        return len(rows)
+
     def update_clean_name_and_set_manual(self, record_id: int, clean_name: str) -> None:
         """更新 clean_name 并标记 is_manual=1.
 
@@ -157,6 +230,23 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             setattr(inst, "clean_name", clean_name)
             setattr(inst, "is_manual", 1)
             self._finalize(commit=True)
+
+    def batch_update_clean_name_and_set_manual(self, updates: list[dict[str, Any]]) -> int:
+        """批量更新 clean_name 并标记 is_manual=1，单事务提交."""
+        rows = [
+            {
+                "id": int(row["id"]),
+                "clean_name": str(row.get("clean_name") or ""),
+                "is_manual": 1,
+            }
+            for row in updates
+            if row.get("id")
+        ]
+        if not rows:
+            return 0
+        self.session.bulk_update_mappings(self.model, rows)
+        self._finalize(commit=True)
+        return len(rows)
 
     def update_clean_name_and_category(self, record_id: int, clean_name: str, category: str) -> None:
         """更新 clean_name 和 category 字段.
@@ -174,6 +264,70 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             setattr(inst, "clean_name", clean_name)
             setattr(inst, "category", category)
             self._finalize(commit=True)
+
+    def batch_update_clean_name_and_category(self, updates: list[dict[str, Any]]) -> int:
+        """批量更新 clean_name 和 category，单事务提交."""
+        rows = [
+            {
+                "id": int(row["id"]),
+                "clean_name": str(row.get("clean_name") or ""),
+                "category": str(row.get("category") or ""),
+            }
+            for row in updates
+            if row.get("id")
+        ]
+        if not rows:
+            return 0
+        self.session.bulk_update_mappings(self.model, rows)
+        self._finalize(commit=True)
+        return len(rows)
+
+    def batch_upsert_approvals(self, records: list[dict[str, Any]]) -> tuple[int, int]:
+        """批量 upsert 伦理委员会审批记录，减少逐条 commit.
+
+        按 (name, third_party_id, source) 定位记录；已存在且 is_manual=1
+        的记录跳过，其余新增或更新。返回 (written, skipped)。
+        """
+        rows = [self._normalize_upsert_record(record) for record in records]
+        rows = [row for row in rows if row is not None]
+        if not rows:
+            return 0, len(records)
+
+        keys = [(row["name"], row["third_party_id"], row["source"]) for row in rows]
+        existing_map: dict[tuple[str, str, str], TrialEthicCommitteeApproval] = {}
+        for chunk in _chunked_ids(list(range(len(keys)))):
+            chunk_keys = [keys[i] for i in chunk]
+            stmt = select(self.model).where(
+                self.model.name.in_([key[0] for key in chunk_keys]),
+                self.model.third_party_id.in_([key[1] for key in chunk_keys]),
+                self.model.source.in_([key[2] for key in chunk_keys]),
+            )
+            for inst in self.session.execute(stmt).scalars().all():
+                key = (
+                    str(getattr(inst, "name") or "").strip(),
+                    str(getattr(inst, "third_party_id") or "").strip(),
+                    str(getattr(inst, "source") or "").strip(),
+                )
+                existing_map[key] = inst
+
+        written = 0
+        skipped = len(records) - len(rows)
+        for row in rows:
+            key = (row["name"], row["third_party_id"], row["source"])
+            existing = existing_map.get(key)
+            if existing:
+                if int(getattr(existing, "is_manual") or 0):
+                    skipped += 1
+                    continue
+                self._apply_upsert_fields(existing, row)
+            else:
+                inst = self.model(**row)
+                self.session.add(inst)
+                existing_map[key] = inst
+            written += 1
+
+        self._finalize(commit=True)
+        return written, skipped
 
     def upsert(
         self,
@@ -266,3 +420,45 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             )
             self._finalize(commit=True)
             return "inserted"
+
+    @staticmethod
+    def _normalize_upsert_record(record: dict[str, Any]) -> dict[str, Any] | None:
+        """整理批量 upsert 输入，过滤无效记录。"""
+        n = str(record.get("name") or "").strip()
+        src = str(record.get("source") or "").strip()
+        if not n or not src:
+            return None
+        return {
+            "name": n,
+            "clean_name": record.get("clean_name"),
+            "third_party_id": str(record.get("third_party_id") or "").strip(),
+            "approval_date": record.get("approval_date"),
+            "review_conclusion": record.get("review_conclusion"),
+            "approval_number": record.get("approval_number"),
+            "contact_name": record.get("contact_name"),
+            "contact_phone": record.get("contact_phone"),
+            "contact_email": record.get("contact_email"),
+            "contact_address": record.get("contact_address"),
+            "category": record.get("category"),
+            "source": src,
+            "is_manual": int(record.get("is_manual") or 0),
+        }
+
+    @staticmethod
+    def _apply_upsert_fields(instance: TrialEthicCommitteeApproval, record: dict[str, Any]) -> None:
+        """将非 None 字段应用到已有记录。"""
+        for field in (
+            "clean_name",
+            "approval_date",
+            "review_conclusion",
+            "approval_number",
+            "contact_name",
+            "contact_phone",
+            "contact_email",
+            "contact_address",
+            "category",
+        ):
+            value = record.get(field)
+            if value is not None:
+                setattr(instance, field, value)
+        setattr(instance, "is_manual", int(record.get("is_manual") or 0))

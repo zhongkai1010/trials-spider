@@ -40,6 +40,7 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
         district: Optional[str] = None,
         address: Optional[str] = None,
         is_manual: int = 0,
+        commit: bool = True,
     ) -> str:
         """按 (name, institution_name) upsert.
 
@@ -83,7 +84,8 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
             if address is not None:
                 setattr(existing, "address", address)
 
-            self._finalize(commit=True)
+            if commit:
+                self._finalize(commit=True)
 
             return "updated"
         else:
@@ -103,7 +105,8 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
                 )
             )
 
-            self._finalize(commit=True)
+            if commit:
+                self._finalize(commit=True)
 
             return "inserted"
 

@@ -27,6 +27,7 @@ from database.utils import load_database_config
 from utils.name_noise import remove_company_name_noise
 
 # 单条记录处理结果：新增（有变更）、跳过（无变更或空名）、失败
+_BATCH_SIZE = 1000
 _RecordOutcome = Literal["inserted", "skipped", "error"]
 
 
@@ -115,8 +116,13 @@ class NameNoiseWorker(BaseWorker):
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
-        with self.step(3, "划分任务范围"):
-            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
+        with self.step(3, "划分 id 任务范围"):
+            with get_session_local()() as session:
+                id_bounds = TrialsCompanyNameRepository(session).get_non_manual_id_bounds()
+            if id_bounds is None:
+                return self.empty_result(ok=True)
+            min_id, max_id = id_bounds
+            task_ranges = self.split_task_ranges(max_id - min_id + 1, cfg.thread_count, start_index=min_id)
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(4, "多线程按任务范围处理"):
@@ -234,8 +240,8 @@ class NameNoiseWorker(BaseWorker):
 
     @staticmethod
     def _process_range(
-        start_idx: int,
-        end_idx: int,
+        start_id: int,
+        end_id: int,
         thread_id: int,
         cfg: NameNoiseConfig,
         logger: Logger,
@@ -246,8 +252,8 @@ class NameNoiseWorker(BaseWorker):
         """子线程：处理 [start_idx, end_idx] 区间的记录.
 
         Args:
-            start_idx: 区间起始偏移（含，从 0 开始）
-            end_idx: 区间结束偏移（含）
+            start_id: 区间起始 id（含）
+            end_id: 区间结束 id（含）
             thread_id: 线程编号（用于日志与进度条）
             cfg: Worker 配置
             logger: 日志记录器
@@ -260,33 +266,44 @@ class NameNoiseWorker(BaseWorker):
         """
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
-        total = end_idx - start_idx + 1
+        total = end_id - start_id + 1
         pbar = create_tqdm(
             total=total,
-            desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
+            desc=f"{worker_name}-线程{thread_id}[id:{start_id}-{end_id}]",
             unit="条",
             position=position,
             leave=False,
         )
+        last_id = start_id - 1
 
         try:
-            # session_scope 退出时统一 commit，替代逐条 update + commit
-            with session_scope(cfg) as session:
-                repo = TrialsCompanyNameRepository(session)
-                # 一次查询拿到 ORM 实体，避免 update 时再 SELECT
-                entities = repo.fetch_non_manual_entities_range(start_idx, total)
-
-                for row in entities:
-                    outcome = NameNoiseWorker._denoise_one_entity(
-                        row,
-                        cfg=cfg,
-                        logger=logger,
+            while last_id < end_id:
+                with session_scope(cfg) as session:
+                    repo = TrialsCompanyNameRepository(session)
+                    entities = repo.fetch_non_manual_entities_id_window(
+                        min_id=start_id,
+                        max_id=end_id,
+                        after_id=last_id,
+                        limit=_BATCH_SIZE,
                     )
-                    stats[outcome] += 1
-                    with _lock:
-                        pbar.update(1)
+                    if not entities:
+                        break
+
+                    for row in entities:
+                        last_id = int(getattr(row, "id") or last_id)
+                        outcome = NameNoiseWorker._denoise_one_entity(
+                            row,
+                            cfg=cfg,
+                            logger=logger,
+                        )
+                        stats[outcome] += 1
+                        with _lock:
+                            pbar.update(1)
+                    session.flush()
+                if len(entities) < _BATCH_SIZE:
+                    break
         except Exception as exc:
-            logger.exception("NAME_NOISE 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
+            logger.exception("NAME_NOISE 子线程处理失败: start_id={} end_id={}, error={}", start_id, end_id, exc)
             stats["error"] += 1
         finally:
             with _lock:

@@ -21,6 +21,8 @@ from database.repositories.trials_company_name import TrialsCompanyNameRepositor
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
+_BATCH_SIZE = 1000
+
 
 @dataclass
 class GroupMergeConfig(DatabaseConfig):
@@ -102,25 +104,33 @@ class GroupMergeWorker(BaseWorker):
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     standard_repo = TrialCompanyRepository(session)
+                    pending: list[dict[str, Any]] = []
                     for clean_name, info in group_items:
                         try:
                             # 标准表 name / clean_name 均取分组键；category 由 clean_name 计算
                             category = classify_name(clean_name)
-                            result = standard_repo.upsert(
-                                name=clean_name,
-                                clean_name=clean_name,
-                                # aliases 为同组 trials_company_name.clean_name 去重列表
-                                aliases=info["aliases_json"] or None,
-                                category=category,
+                            pending.append(
+                                {
+                                    "name": clean_name,
+                                    "clean_name": clean_name,
+                                    # aliases 为同组 trials_company_name.clean_name 去重列表
+                                    "aliases": info["aliases_json"] or None,
+                                    "category": category,
+                                }
                             )
-                            if result in ("inserted", "updated"):
-                                inserted += 1
-                            else:
-                                skipped += 1
+                            if len(pending) >= _BATCH_SIZE:
+                                batch_stats = standard_repo.batch_upsert_standard(pending)
+                                inserted += batch_stats["inserted"] + batch_stats["updated"]
+                                skipped += batch_stats["skipped"]
+                                pending.clear()
                         except Exception as exc:
                             error += 1
                             self.logger.exception("写入标准公司失败: clean_name={}, error={}", clean_name, exc)
                         pbar.update(1)
+                    if pending:
+                        batch_stats = standard_repo.batch_upsert_standard(pending)
+                        inserted += batch_stats["inserted"] + batch_stats["updated"]
+                        skipped += batch_stats["skipped"]
             finally:
                 pbar.close()
 

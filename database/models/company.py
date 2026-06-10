@@ -19,6 +19,7 @@ class TrialCompanyName(BaseModel):
         Index("idx_trials_company_name_source", "source"),
         Index("idx_trials_company_name_third_party_id", "third_party_id"),
         Index("idx_trials_company_name_category_is_manual", "category", "is_manual"),
+        Index("idx_trials_company_name_category_manual_id", "category", "is_manual", "id"),
         Index("idx_trials_company_name_is_manual_id", "is_manual", "id"),
         Index("idx_trials_company_name_is_manual_clean_name", "is_manual", "clean_name"),
         Index(
@@ -56,6 +57,7 @@ class TrialCompany(BaseModel):
         Index("idx_trials_company_is_manual", "is_manual"),
         Index("idx_trials_company_match_status", "match_status"),
         Index("idx_trials_company_cn_match_pending", "category", "is_manual", "match_status"),
+        Index("idx_trials_company_cn_match_pending_id", "category", "is_manual", "match_status", "id"),
         Index("idx_trials_company_region", "country", "province", "city", "district"),
         Index(
             "uq_trials_company_name_clean_name",

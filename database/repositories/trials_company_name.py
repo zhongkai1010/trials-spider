@@ -8,6 +8,7 @@ from __future__ import annotations
 import threading
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from database.models import TrialCompanyName
@@ -125,6 +126,74 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         """
         return self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
 
+    def get_non_manual_id_bounds(self) -> tuple[int, int] | None:
+        """获取 is_manual=0 记录的 id 边界.
+
+        Returns:
+            ``(min_id, max_id)``；无记录时返回 None。
+        """
+        row = (
+            self.session.query(func.min(self.model.id), func.max(self.model.id))
+            .filter(self.model.is_manual == 0)
+            .one()
+        )
+        min_id, max_id = row
+        if min_id is None or max_id is None:
+            return None
+        return int(min_id), int(max_id)
+
+    def get_candidate_id_bounds(self, *, category: str, is_manual: int = 0) -> tuple[int, int] | None:
+        """获取指定 category 候选记录的 id 边界.
+
+        Args:
+            category: 语言分类。
+            is_manual: 是否手动录入。
+
+        Returns:
+            ``(min_id, max_id)``；无记录时返回 None。
+        """
+        row = (
+            self.session.query(func.min(self.model.id), func.max(self.model.id))
+            .filter(self.model.category == category, self.model.is_manual == is_manual)
+            .one()
+        )
+        min_id, max_id = row
+        if min_id is None or max_id is None:
+            return None
+        return int(min_id), int(max_id)
+
+    def fetch_non_manual_entities_id_window(
+        self,
+        *,
+        min_id: int,
+        max_id: int,
+        after_id: int,
+        limit: int,
+    ) -> list[TrialCompanyName]:
+        """按 id 窗口 keyset 查询 is_manual=0 的 ORM 实体.
+
+        Args:
+            min_id: 当前线程负责的最小 id。
+            max_id: 当前线程负责的最大 id。
+            after_id: 上一批最后 id；第一批可传 ``min_id - 1``。
+            limit: 每批条数。
+
+        Returns:
+            ``TrialCompanyName`` 实体列表，按 id 升序。
+        """
+        return (
+            self.session.query(self.model)
+            .filter(
+                self.model.is_manual == 0,
+                self.model.id >= min_id,
+                self.model.id <= max_id,
+                self.model.id > after_id,
+            )
+            .order_by(self.model.id)
+            .limit(limit)
+            .all()
+        )
+
     def fetch_candidates_range(
         self,
         offset: int,
@@ -178,6 +247,35 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             ``TrialCompanyName`` 实体列表，按 id 升序
         """
         return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
+
+    def fetch_candidate_entities_id_window(
+        self,
+        *,
+        min_id: int,
+        max_id: int,
+        after_id: int,
+        limit: int,
+        category: str,
+        is_manual: int = 0,
+    ) -> list[TrialCompanyName]:
+        """按 id 窗口 keyset 查询指定 category 的 ORM 实体.
+
+        使用 ``id > after_id`` 避免 OFFSET 后半段扫描，并避免处理过程中修改
+        category 导致 OFFSET 跳页。
+        """
+        return (
+            self.session.query(self.model)
+            .filter(
+                self.model.category == category,
+                self.model.is_manual == is_manual,
+                self.model.id >= min_id,
+                self.model.id <= max_id,
+                self.model.id > after_id,
+            )
+            .order_by(self.model.id)
+            .limit(limit)
+            .all()
+        )
 
     def fetch_all_candidates(self) -> list[dict[str, Any]]:
         """查询所有已清洗的候选记录（is_manual=0 且 clean_name 非空）.

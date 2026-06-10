@@ -13,9 +13,18 @@ class TrialInvestigatorName(BaseModel):
     __tablename__ = "trials_investigator_name"
     __table_args__ = (
         Index("idx_trials_investigator_name_clean_name", "clean_name"),
+        Index(
+            "idx_trials_investigator_name_manual_clean_inst",
+            "is_manual",
+            "clean_name",
+            "institution_clean_name",
+        ),
         Index("idx_trials_investigator_name_institution_clean_name", "institution_clean_name"),
         Index("idx_trials_investigator_name_institution_name", "institution_name"),
+        Index("idx_trials_investigator_name_manual_id", "is_manual", "id"),
         Index("idx_trials_investigator_name_is_manual", "is_manual"),
+        Index("idx_trials_investigator_name_category_manual_id", "category", "is_manual", "id"),
+        Index("idx_trials_investigator_name_category_id", "category", "id"),
         Index("idx_trials_investigator_name_name", "name"),
         Index(
             "uq_trials_investigator_name_name_institution_source_third_party_id",

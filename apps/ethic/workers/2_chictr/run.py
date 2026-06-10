@@ -187,6 +187,7 @@ class ChictrEthicWorker(BaseWorker):
 
             with session_scope(cfg) as write_session:
                 repo = TrialsEthicCommitteeApprovalRepository(write_session)
+                records: list[dict[str, Any]] = []
                 for row in rows:
                     name = (row.get("ethic_committee_name") or "").strip()
                     if not name:
@@ -195,24 +196,22 @@ class ChictrEthicWorker(BaseWorker):
                         continue
                     registration_number = (row.get("registration_number") or "").strip()
                     try:
-                        result = repo.upsert(
-                            name=name,
-                            clean_name=name,
-                            category=classify_name(name),
-                            third_party_id=registration_number,
-                            source="ctr_trial",
-                            approval_date=row.get("ethic_committee_approval_date"),
-                            review_conclusion=row.get("ethic_committee_approved"),
-                            approval_number=row.get("ethic_committee_no"),
-                            contact_name=row.get("ethic_committee_contact_name"),
-                            contact_phone=row.get("ethic_committee_contact_phone"),
-                            contact_email=row.get("ethic_committee_contact_email"),
-                            contact_address=row.get("ethic_committee_contact_address"),
+                        records.append(
+                            {
+                                "name": name,
+                                "clean_name": name,
+                                "category": classify_name(name),
+                                "third_party_id": registration_number,
+                                "source": "ctr_trial",
+                                "approval_date": row.get("ethic_committee_approval_date"),
+                                "review_conclusion": row.get("ethic_committee_approved"),
+                                "approval_number": row.get("ethic_committee_no"),
+                                "contact_name": row.get("ethic_committee_contact_name"),
+                                "contact_phone": row.get("ethic_committee_contact_phone"),
+                                "contact_email": row.get("ethic_committee_contact_email"),
+                                "contact_address": row.get("ethic_committee_contact_address"),
+                            }
                         )
-                        if result in ("inserted", "updated"):
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception(
@@ -222,6 +221,9 @@ class ChictrEthicWorker(BaseWorker):
                             exc,
                         )
                     pbar.update(1)
+                written, skipped = repo.batch_upsert_approvals(records)
+                stats["inserted"] += written
+                stats["skipped"] += skipped
             # endregion
         # endregion
         # region 3. 提交并统计
@@ -260,6 +262,7 @@ class ChictrEthicWorker(BaseWorker):
 
             with session_scope(cfg) as write_session:
                 repo = TrialsEthicCommitteeApprovalRepository(write_session)
+                records: list[dict[str, Any]] = []
                 for row in rows:
                     name = (row.get("ethic_committee_name") or "").strip()
                     if not name:
@@ -268,24 +271,22 @@ class ChictrEthicWorker(BaseWorker):
                         continue
                     registration_number = (row.get("registration_number") or "").strip()
                     try:
-                        result = repo.upsert(
-                            name=name,
-                            clean_name=name,
-                            category=classify_name(name),
-                            third_party_id=registration_number,
-                            source="ctr_trial",
-                            approval_date=row.get("ethic_committee_approval_date"),
-                            review_conclusion=row.get("ethic_committee_approved"),
-                            approval_number=row.get("ethic_committee_no"),
-                            contact_name=row.get("ethic_committee_contact_name"),
-                            contact_phone=row.get("ethic_committee_contact_phone"),
-                            contact_email=row.get("ethic_committee_contact_email"),
-                            contact_address=row.get("ethic_committee_contact_address"),
+                        records.append(
+                            {
+                                "name": name,
+                                "clean_name": name,
+                                "category": classify_name(name),
+                                "third_party_id": registration_number,
+                                "source": "ctr_trial",
+                                "approval_date": row.get("ethic_committee_approval_date"),
+                                "review_conclusion": row.get("ethic_committee_approved"),
+                                "approval_number": row.get("ethic_committee_no"),
+                                "contact_name": row.get("ethic_committee_contact_name"),
+                                "contact_phone": row.get("ethic_committee_contact_phone"),
+                                "contact_email": row.get("ethic_committee_contact_email"),
+                                "contact_address": row.get("ethic_committee_contact_address"),
+                            }
                         )
-                        if result in ("inserted", "updated"):
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception(
@@ -295,6 +296,9 @@ class ChictrEthicWorker(BaseWorker):
                             exc,
                         )
                     pbar.update(1)
+                written, skipped = repo.batch_upsert_approvals(records)
+                stats["inserted"] += written
+                stats["skipped"] += skipped
         except Exception as exc:
             logger.exception("CTR 详情表子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1

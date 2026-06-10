@@ -393,6 +393,45 @@ class NmpaDatasearchBrowser:
         )
         return result
 
+    def search_only(self, keyword: str) -> NmpaSearchOutcome:
+        """在结果列表页搜索关键词，仅返回匹配到的 f0，不打开详情页.
+
+        Args:
+            keyword: 搜索关键词（通常为 clean_name）
+
+        Returns:
+            单次搜索 outcome；成功时 ``status=ok`` 且 ``matched_f0`` 有值。
+        """
+        search_data = self._search_keyword(keyword)
+        if search_data is None:
+            return NmpaSearchOutcome(keyword, "failed", message="搜索接口失败")
+        records = extract_nmpa_search_list(search_data)
+        if not records:
+            return NmpaSearchOutcome(keyword, "no_data", message="无数据")
+        matched_f0 = pick_shortest_nmpa_f0(records)
+        if matched_f0 is None:
+            return NmpaSearchOutcome(keyword, "no_data", message="无有效 f0")
+        return NmpaSearchOutcome(keyword, "ok", matched_f0=matched_f0, message="search_only")
+
+    def _search_keyword(self, keyword: str) -> Any | None:
+        """执行一次结果页搜索并返回接口 JSON，失败时返回 None."""
+        wait_ms = self._wait_ms
+        search_input = self.page.locator(NMPA_RESULT_SEARCH_INPUT_SELECTOR)
+        search_button = self.page.locator(NMPA_RESULT_SEARCH_BUTTON_SELECTOR)
+        search_input.wait_for(state="visible", timeout=wait_ms)
+        search_input.fill(keyword, timeout=wait_ms)
+        search_button.wait_for(state="visible", timeout=wait_ms)
+
+        try:
+            with self.page.expect_response(NMPA_SEARCH_API_PATTERN, timeout=wait_ms) as response_info:
+                search_button.click(timeout=wait_ms)
+            response = response_info.value
+            if response.status != 200:
+                return None
+            return response.json()
+        except Exception:
+            return None
+
     def _open_target_page(self) -> None:
         """导航到 NMPA 首页并等待 config 接口与页面加载."""
         self._log("  正在打开: {}", NMPA_TARGET_URL)
