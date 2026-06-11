@@ -23,7 +23,8 @@ class TrialCompanyName(BaseModel):
         Index("idx_trials_company_name_is_manual_id", "is_manual", "id"),
         Index("idx_trials_company_name_is_manual_clean_name", "is_manual", "clean_name"),
         Index(
-            "uq_trials_company_name_third_party_id_source",
+            "uq_trials_company_name_name_third_party_id_source",
+            "name",
             "third_party_id",
             "source",
             unique=True,

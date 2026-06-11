@@ -1,13 +1,14 @@
 """申办方中文匹配 run 模块.
 
 对 ``trials_company`` 中 ``category`` 为 ``cn_pure`` 或 ``cn_eng_mixed``、``match_status=0`` 的记录，
-通过 NMPA 药品数据查询页面搜索匹配企业名称，保存详情 HTML 并将匹配到的 f0 回写 DB。
+通过 NMPA 药品数据查询页面搜索匹配企业名称，保存详情 HTML 并将匹配到的 f0 回写到 ``name``。
 每条记录仅尝试一次，完成后 ``match_status`` 置 1（无论是否匹配到）。
 
 处理流程:
     1. 统计待处理总数，按 ``thread_count`` 划分 ID 区间
-    2. 各子线程按区间从 DB 取数，每线程只开启一次 Playwright；单条失败可重启浏览器并从当前记录续跑
-    3. 详情 HTML 命名为 ``{clean_name}.html``
+    2. 各子线程按区间从 DB 取数，先按 ``clean_name`` 查本地详情 HTML；存在则直接解析回写
+    3. 本地文件不存在时，每线程只开启一次 Playwright；单条失败可重启浏览器并从当前记录续跑
+    4. 详情 HTML 命名为 ``{clean_name}.html``
 
 统计口径:
     - inserted: NMPA 匹配成功并已回写

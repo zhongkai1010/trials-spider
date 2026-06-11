@@ -358,11 +358,11 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         matched_f0: str | None = None,
         detail_fields: dict[str, str] | None = None,
     ) -> bool:
-        """完成一次 cn_match 尝试：将 match_status 置 1，并回写 NMPA 匹配结果.
+        """完成一次 cn_match_nmpa 尝试：将 match_status 置 1，并回写 NMPA 匹配结果.
 
         Args:
             record_id: 记录主键 id
-            matched_f0: NMPA 匹配到的 f0；为空表示未匹配到
+            matched_f0: NMPA 匹配到的 f0；为空表示未匹配到。匹配成功时只更新 name，不改 clean_name。
             detail_fields: NMPA 详情页解析字段；仅白名单字段会被回写
 
         Returns:
@@ -375,7 +375,7 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         setattr(row, "match_status", 1)
         matched = (matched_f0 or "").strip()
         if matched:
-            setattr(row, "clean_name", matched)
+            setattr(row, "name", matched)
             setattr(row, "is_manual", 1)
         for field_name, value in (detail_fields or {}).items():
             if field_name not in NMPA_DETAIL_FIELD_NAMES:

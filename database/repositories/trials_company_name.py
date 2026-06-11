@@ -1,6 +1,6 @@
 """trials_company_name -- Repository
 
-企业名称汇总表按 (third_party_id, source) 判断存在；``is_manual=0`` 时更新名称与事件字段，否则插入。
+企业名称汇总表按 (name, third_party_id, source) 判断存在；``is_manual=0`` 时更新事件字段，否则插入。
 """
 
 from __future__ import annotations
@@ -24,33 +24,13 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
 
     model = TrialCompanyName
 
-    def get_or_none_by_source_key(
-        self,
-        third_party_id: str,
-        source: str,
-    ) -> TrialCompanyName | None:
-        """按 (third_party_id, source) 查询记录.
-
-        Args:
-            third_party_id: 第三方数据源 ID
-            source: 来源标识
-
-        Returns:
-            匹配的模型实例，或 None
-        """
-        tpid = (third_party_id or "").strip()
-        src = (source or "").strip()
-        if not tpid or not src:
-            return None
-        return self.get_or_none(third_party_id=tpid, source=src)
-
     def get_or_none_by_key(
         self,
         name: str,
         third_party_id: str,
         source: str,
     ) -> TrialCompanyName | None:
-        """按 (name, third_party_id, source) 查询记录（历史兼容，写入请用 ``get_or_none_by_source_key``）.
+        """按 (name, third_party_id, source) 查询记录.
 
         Args:
             name: 企业名称
@@ -60,7 +40,12 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         Returns:
             匹配的模型实例，或 None
         """
-        return self.get_or_none(name=name, third_party_id=third_party_id, source=source)
+        n = (name or "").strip()
+        tpid = (third_party_id or "").strip()
+        src = (source or "").strip()
+        if not n or not tpid or not src:
+            return None
+        return self.get_or_none(name=n, third_party_id=tpid, source=src)
 
     def count_all_non_manual(self) -> int:
         """统计 is_manual=0 的记录总数.
@@ -417,15 +402,18 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         setattr(row, "is_manual", is_manual)
 
     @staticmethod
-    def _dedupe_records_by_source_key(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """按 (third_party_id, source) 去重，同键保留列表中最后一条。"""
-        by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    def _dedupe_records_by_key(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """按 (name, third_party_id, source) 去重，保留首次出现的企业顺序。"""
+        by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
         for rec in records:
+            name = (rec.get("name") or "").strip()
             tpid = (rec.get("third_party_id") or "").strip()
             src = (rec.get("source") or "").strip()
-            if not tpid or not src:
+            if not name or not tpid or not src:
                 continue
-            by_key[(tpid, src)] = rec
+            key = (name, tpid, src)
+            if key not in by_key:
+                by_key[key] = rec
         return list(by_key.values())
 
     def _upsert_record_in_session(
@@ -441,7 +429,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         if not n or not tpid or not src:
             return "skipped"
 
-        existing = self.get_or_none_by_source_key(tpid, src)
+        existing = self.get_or_none_by_key(n, tpid, src)
         if existing:
             if int(getattr(existing, "is_manual") or 0):
                 return "skipped"
@@ -489,7 +477,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         event_summary: str | None = None,
         is_manual: int = 0,
     ) -> str:
-        """按 (third_party_id, source) upsert 企业名称.
+        """按 (name, third_party_id, source) upsert 企业名称.
 
         - 已存在且 ``is_manual=1``：跳过，不覆盖
         - 已存在且 ``is_manual=0``：更新 name、clean_name、category、event_date、event_summary
@@ -550,9 +538,9 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
     ) -> int:
         """批量 upsert 企业名称，所有记录在单个事务中提交.
 
-        按 (third_party_id, source) 去重后逐条判断：
+        按 (name, third_party_id, source) 去重后逐条判断：
         - 存在且 is_manual=1 则跳过（仍计入返回条数）
-        - 存在且 is_manual=0 则更新 name、clean_name、category、event_date、event_summary
+        - 存在且 is_manual=0 则更新 clean_name、category、event_date、event_summary
         - 不存在则新增
         commit 使用进程内写锁 + database locked 重试；遇唯一约束冲突时 rollback 后逐条重试。
 
@@ -568,7 +556,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         if not records:
             return 0
 
-        deduped = self._dedupe_records_by_source_key(records)
+        deduped = self._dedupe_records_by_key(records)
         if not deduped:
             return 0
 

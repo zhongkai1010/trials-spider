@@ -207,6 +207,19 @@ def build_nmpa_detail_filename(keyword: str, matched_name: str) -> str:
     return f"{left}.html"
 
 
+def build_nmpa_detail_path(save_dir: Path, clean_name: str) -> Path:
+    """根据 clean_name 构建本地详情 HTML 路径.
+
+    Args:
+        save_dir: 详情 HTML 保存目录。
+        clean_name: 当前 ``trials_company.clean_name``，也是详情文件名来源。
+
+    Returns:
+        ``save_dir / {clean_name}.html``。这里不要求文件一定存在。
+    """
+    return save_dir / build_nmpa_detail_filename(clean_name, "")
+
+
 def _normalize_nmpa_detail_text(text: str) -> str:
     """清洗详情页单元格文本：反转义、去首尾空白、压缩横向空白."""
     value = unescape(text or "").replace("\xa0", " ")
@@ -361,6 +374,46 @@ def parse_nmpa_detail_html(html: str, region_data: RegionJson | None = None) -> 
         fields["country"] = "中国"
     _fill_region_fields_from_address(fields, region_data)
     return fields
+
+
+def load_existing_nmpa_detail_outcome(
+    clean_name: str,
+    save_dir: Path,
+    *,
+    region_data: RegionJson | None = None,
+) -> NmpaSearchOutcome | None:
+    """若本地已存在 ``{clean_name}.html``，直接解析为匹配结果.
+
+    Args:
+        clean_name: 当前 DB 记录的 clean_name。
+        save_dir: 详情 HTML 保存目录。
+        region_data: 地址解析 JSON；传入时会根据详情地址补全 city/district。
+
+    Returns:
+        文件不存在时返回 None；文件存在时返回 ``status="ok"`` 的
+        :class:`NmpaSearchOutcome`，其中 ``matched_f0`` 取详情页解析出的企业名称，
+        ``detail_fields`` 为详情字段。
+
+    Raises:
+        OSError: 文件存在但读取失败。
+    """
+    detail_path = build_nmpa_detail_path(save_dir, clean_name)
+    if not detail_path.exists() or not detail_path.is_file():
+        return None
+
+    html = detail_path.read_text(encoding="utf-8")
+    detail_fields = parse_nmpa_detail_html(html, region_data=region_data)
+    matched_f0 = str(detail_fields.get("clean_name") or clean_name or "").strip()
+    if matched_f0:
+        detail_fields["clean_name"] = matched_f0
+    return NmpaSearchOutcome(
+        keyword=clean_name,
+        status="ok",
+        matched_f0=matched_f0,
+        save_path=detail_path,
+        detail_fields=detail_fields,
+        message="existing_detail_file",
+    )
 
 
 def extract_nmpa_search_list(search_data: Any) -> list[dict[str, Any]]:
@@ -1024,6 +1077,38 @@ def _finish_matched_row(
     runtime.restart_count = 0
 
 
+def _finish_existing_detail_file_row(
+    cfg: DatabaseConfig,
+    runtime: _NmpaBatchRuntime,
+    *,
+    record_id: int,
+    clean_name: str,
+    outcome: NmpaSearchOutcome,
+    logger: logging.Logger,
+    thread_id: int,
+) -> None:
+    """处理本地已存在详情文件的记录：不走浏览器，直接解析并回写 DB."""
+    db_result = _finish_nmpa_match_row(
+        cfg,
+        record_id=record_id,
+        clean_name=clean_name,
+        matched_f0=outcome.matched_f0,
+        detail_fields=outcome.detail_fields,
+        logger=logger,
+    )
+    _add_db_result(runtime.stats, db_result)
+    if db_result == "inserted":
+        logger.info(
+            "  [线程{}] {}: 命中本地详情文件, {}, 已解析 {}",
+            thread_id,
+            clean_name,
+            outcome.matched_f0,
+            outcome.save_path.name if outcome.save_path else "",
+        )
+    runtime.row_index += 1
+    runtime.restart_count = 0
+
+
 def _finish_unmatched_row(
     cfg: DatabaseConfig,
     runtime: _NmpaBatchRuntime,
@@ -1132,7 +1217,7 @@ def apply_nmpa_company_match_result(
     """完成一次 cn_match 并回写 trials_company.
 
     无论是否匹配到 f0，均将 ``match_status`` 置 1；
-    匹配成功时同时回写 ``clean_name`` 与详情页解析字段.
+    匹配成功时回写 ``name`` 与详情页解析字段，保留原 ``clean_name``。
     """
     return repo.finish_cn_match_attempt(
         record_id,
@@ -1183,9 +1268,11 @@ def process_nmpa_company_match_rows(
     max_browser_restarts: int = MAX_BROWSER_RESTARTS,
     region_data: RegionJson | None = None,
 ) -> dict[str, int]:
-    """单线程内共用 Playwright 会话，逐条 NMPA 搜索、保存详情并回写 f0.
+    """单线程内逐条处理 NMPA 匹配、详情解析和 DB 回写.
 
-    每个线程默认只开启一次浏览器；单条失败时可重启浏览器并从当前记录重试。
+    每条记录先检查 ``save_path/{clean_name}.html``；文件存在时直接解析并回写，
+    不打开浏览器搜索。文件不存在时，每个线程默认只开启一次浏览器；
+    单条失败时可重启浏览器并从当前记录重试。
     NMPA 搜索成功（status=ok）时进度条 +1。
 
     Returns:
@@ -1203,6 +1290,32 @@ def process_nmpa_company_match_rows(
                 row = rows[runtime.row_index]
                 record_id = int(row.get("id") or 0)
                 clean_name = str(row.get("clean_name") or "").strip()
+
+                # 详情 HTML 已存在时优先复用本地文件，避免重复打开浏览器搜索。
+                try:
+                    existing_outcome = load_existing_nmpa_detail_outcome(
+                        clean_name,
+                        save_path,
+                        region_data=region_data,
+                    )
+                except Exception as exc:
+                    logger.exception("  [线程{}] {}: 读取本地详情文件失败: {}", thread_id, clean_name, exc)
+                    runtime.stats["error"] += 1
+                    runtime.row_index += 1
+                    continue
+
+                if existing_outcome is not None:
+                    _tick_pbar(pbar, _lock)
+                    _finish_existing_detail_file_row(
+                        cfg,
+                        runtime,
+                        record_id=record_id,
+                        clean_name=clean_name,
+                        outcome=existing_outcome,
+                        logger=logger,
+                        thread_id=thread_id,
+                    )
+                    continue
 
                 if session is None:
                     # 首条或重启后：重新走完整 NMPA 引导进入列表页

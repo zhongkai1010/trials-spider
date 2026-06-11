@@ -22,6 +22,7 @@ from typing import Any, ClassVar
 import sqlalchemy as sa
 
 from common.base_worker import BaseWorker
+from common.company_split import split_company_names
 from database import get_session_local, init_db
 from database.models import CDETimelineCompany
 from database.repositories.cde_accept import CDEAcceptRepository
@@ -182,39 +183,10 @@ class CompanyTimelineWorker(BaseWorker):
             return 0, 1
 
     @staticmethod
-    def _split_companies(raw: str) -> list[str]:
-        """按 ``;`` 拆分企业名称，过滤无效值。
-
-        清洗规则：
-        1. 去除首尾空白
-        2. 去除首尾单引号和斜杠
-        3. 过滤掉 ``-`` 纯占位符
-        4. 过滤掉包含 2 个及以上 ``-`` 的无效值（如 ``----``、
-           ``---`` 等占位串），防止脏数据写入
-        5. 去重，保留首次出现顺序
-        """
-        if not raw:
-            return []
-        parts = raw.split(";")
-        seen: set[str] = set()
-        result = []
-        for p in parts:
-            p = p.strip().strip("'").strip("/").strip()
-            if not p or p in ("-", "无") or p.upper() == "N/A":
-                continue
-            if p.count("-") >= 2:
-                continue
-            if p in seen:
-                continue
-            seen.add(p)
-            result.append(p)
-        return result
-
-    @staticmethod
     def _process_accept(row) -> list:
         raw = getattr(row, "company_name", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_accept"]
-        companies = CompanyTimelineWorker._split_companies(raw)
+        companies = split_company_names(raw)
         return [
             {
                 "company_name": c,
@@ -234,7 +206,7 @@ class CompanyTimelineWorker(BaseWorker):
     def _process_accept_review(row) -> list:
         raw = getattr(row, "company_name", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_accept_review"]
-        companies = CompanyTimelineWorker._split_companies(raw)
+        companies = split_company_names(raw)
         return [
             {
                 "company_name": c,
@@ -254,7 +226,7 @@ class CompanyTimelineWorker(BaseWorker):
     def _process_communication(row) -> list:
         raw = getattr(row, "applicant_unit", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_communication"]
-        companies = CompanyTimelineWorker._split_companies(raw)
+        companies = split_company_names(raw)
         return [
             {
                 "company_name": c,
@@ -274,7 +246,7 @@ class CompanyTimelineWorker(BaseWorker):
     def _process_priority(row) -> list:
         raw = getattr(row, "registrant", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_priority"]
-        companies = CompanyTimelineWorker._split_companies(raw)
+        companies = split_company_names(raw)
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
         records = []
         for c in companies:
@@ -297,7 +269,7 @@ class CompanyTimelineWorker(BaseWorker):
     def _process_breakthrough(row) -> list:
         raw = getattr(row, "registrant", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_breakthrough"]
-        companies = CompanyTimelineWorker._split_companies(raw)
+        companies = split_company_names(raw)
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
         records = []
         for c in companies:
@@ -320,7 +292,7 @@ class CompanyTimelineWorker(BaseWorker):
     def _process_consultation(row) -> list:
         raw = getattr(row, "marketing_authorization_holder", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_consultation"]
-        companies = CompanyTimelineWorker._split_companies(raw)
+        companies = split_company_names(raw)
         records = []
         for c in companies:
             records.append(
@@ -342,7 +314,7 @@ class CompanyTimelineWorker(BaseWorker):
     def _process_default(row, default_event_date: dict[str, str] | None = None) -> list:
         raw = getattr(row, "applicant_name", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_default"]
-        companies = CompanyTimelineWorker._split_companies(raw)
+        companies = split_company_names(raw)
         accept_id = getattr(row, "accept_id", None) or ""
         date_map = default_event_date or {}
         event_date = date_map.get(accept_id) or None
@@ -367,7 +339,7 @@ class CompanyTimelineWorker(BaseWorker):
     def _process_market_drug(row) -> list:
         raw = getattr(row, "companys", "") or ""
         meta = CompanyTimelineWorker._SOURCE_META["cde_market_drug"]
-        companies = CompanyTimelineWorker._split_companies(raw)
+        companies = split_company_names(raw)
         event_date = getattr(row, "public_notice_date", None) or getattr(row, "createddate", None)
         records = []
         for c in companies:
@@ -392,7 +364,7 @@ class CompanyTimelineWorker(BaseWorker):
 
         meta_holder = CompanyTimelineWorker._SOURCE_META["cde_chemical_drug_holder"]
         holder_raw = getattr(row, "marketing_authorization_holder", "") or ""
-        holder_companies = CompanyTimelineWorker._split_companies(holder_raw)
+        holder_companies = split_company_names(holder_raw)
         for c in holder_companies:
             records.append(
                 {
@@ -410,7 +382,7 @@ class CompanyTimelineWorker(BaseWorker):
 
         meta_manufacturer = CompanyTimelineWorker._SOURCE_META["cde_chemical_drug_manufacturer"]
         manufacturer_raw = getattr(row, "manufacturer", "") or ""
-        manufacturer_companies = CompanyTimelineWorker._split_companies(manufacturer_raw)
+        manufacturer_companies = split_company_names(manufacturer_raw)
         for c in manufacturer_companies:
             records.append(
                 {

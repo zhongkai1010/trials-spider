@@ -31,6 +31,7 @@ from sqlalchemy import func, select
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
+from common.company_split import split_company_names
 from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
@@ -74,7 +75,7 @@ class CdeCompanyWorker(BaseWorker):
 
     从 CDE 各业务表按序号区间多线程分片读取，
     拆分企业名称后批量 upsert 到 trials_company_name；
-    按 (third_party_id, source) 判重，``is_manual=0`` 时更新名称与分类/事件字段。
+    按 (name, third_party_id, source) 判重，``is_manual=0`` 时更新分类/事件字段。
     """
 
     SECTION: ClassVar[str] = "cde"
@@ -333,7 +334,7 @@ class CdeCompanyWorker(BaseWorker):
     ) -> None:
         """将待写入批次提交到目标库并累加统计.
 
-        经 ``TrialsCompanyNameRepository.batch_upsert`` 按 (third_party_id, source)
+        经 ``TrialsCompanyNameRepository.batch_upsert`` 按 (name, third_party_id, source)
         插入或更新；已存在且 ``is_manual=1`` 的记录不覆盖。
 
         Args:
@@ -445,33 +446,6 @@ class CdeCompanyWorker(BaseWorker):
         return stats
 
     @staticmethod
-    def _split_companies(raw: str) -> list[str]:
-        """按 ``;`` 拆分企业名称，过滤无效值.
-
-        Args:
-            raw: 原始企业名称字段，可能含多个企业
-
-        Returns:
-            去重后的有效企业名称列表
-        """
-        if not raw:
-            return []
-        parts = raw.split(";")
-        seen: set[str] = set()
-        result: list[str] = []
-        for part in parts:
-            name = part.strip().strip("'").strip("/").strip()
-            if not name or name in ("-", "无") or name.upper() == "N/A":
-                continue
-            if name.count("-") >= 2:
-                continue
-            if name in seen:
-                continue
-            seen.add(name)
-            result.append(name)
-        return result
-
-    @staticmethod
     def _join_summary(parts: list[Any]) -> str:
         """将非空字段拼接为事件摘要.
 
@@ -526,7 +500,7 @@ class CdeCompanyWorker(BaseWorker):
             return []
 
         # 拆分企业名称
-        companies = CdeCompanyWorker._split_companies(raw_company)
+        companies = split_company_names(raw_company)
         if not companies:
             return []
 
@@ -874,8 +848,8 @@ class CdeCompanyWorker(BaseWorker):
 
         holder_raw = getattr(row, "marketing_authorization_holder", "") or ""
         manufacturer_raw = getattr(row, "manufacturer", "") or ""
-        holder_companies = CdeCompanyWorker._split_companies(holder_raw)
-        manufacturer_companies = CdeCompanyWorker._split_companies(manufacturer_raw)
+        holder_companies = split_company_names(holder_raw)
+        manufacturer_companies = split_company_names(manufacturer_raw)
         if not holder_companies and not manufacturer_companies:
             return []
 
