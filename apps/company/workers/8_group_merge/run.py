@@ -1,18 +1,19 @@
 """分组聚合公司标准表 run 模块.
 
 按 clean_name 对 trials_company_name 中的已清洗记录分组，
-根据 clean_name 计算 category，将标准名及同组 clean_name 别名列表写入 trials_company。
+将同组原始 name 去重排序后写入 aliases，并聚合写入 trials_company。
 """
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
-from common.json_utils import merge_aliases_cn_json
+from common.json_utils import loads_json_string_list, merge_aliases_cn_json
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -75,7 +76,7 @@ class GroupMergeWorker(BaseWorker):
             return self.empty_result(ok=True)
 
         with self.step(3, "按 clean_name 分组聚合"):
-            # key = 标准名（clean_name）；value.aliases_json = 同组内 clean_name 去重 JSON 数组
+            # key = 标准名（clean_name）；value.aliases_json = 同组内原始 name 去重排序 JSON 数组
             groups: dict[str, dict[str, Any]] = defaultdict(
                 lambda: {
                     "aliases_json": "",
@@ -85,8 +86,13 @@ class GroupMergeWorker(BaseWorker):
                 cn = (row.get("clean_name") or "").strip()
                 if not cn:
                     continue
-                # aliases 写入源表 clean_name（不再使用原始 name）
-                groups[cn]["aliases_json"] = merge_aliases_cn_json(groups[cn]["aliases_json"], cn)
+                name = (row.get("name") or "").strip()
+                if name:
+                    groups[cn]["aliases_json"] = merge_aliases_cn_json(groups[cn]["aliases_json"], name)
+
+            for info in groups.values():
+                aliases = loads_json_string_list(info["aliases_json"])
+                info["aliases_json"] = json.dumps(sorted(aliases), ensure_ascii=False) if aliases else ""
 
             self.logger.info("  clean_name 分组数: {}", len(groups))
 
@@ -113,7 +119,7 @@ class GroupMergeWorker(BaseWorker):
                                 {
                                     "name": clean_name,
                                     "clean_name": clean_name,
-                                    # aliases 为同组 trials_company_name.clean_name 去重列表
+                                    # aliases 为同组 trials_company_name.name 去重排序列表
                                     "aliases": info["aliases_json"] or None,
                                     "category": category,
                                 }

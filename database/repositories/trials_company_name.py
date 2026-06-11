@@ -354,6 +354,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         record_id: int,
         *,
         new_clean_name: str,
+        category: str | None = None,
         country: str | None = None,
         province: str | None = None,
         city: str | None = None,
@@ -366,6 +367,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         Args:
             record_id: 记录主键 id
             new_clean_name: 匹配后的 clean_name
+            category: 语言分类
             country: 国家
             province: 省
             city: 市
@@ -390,6 +392,8 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             setattr(row, "district", district)
         if address is not None:
             setattr(row, "address", address)
+        if category is not None:
+            setattr(row, "category", category)
         setattr(row, "is_manual", is_manual)
         self._finalize(commit=True)
         return True

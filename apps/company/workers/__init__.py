@@ -15,8 +15,8 @@ _WORKER_DIRS = {
     "cn_pure_cleansing": "5_cn_pure_cleansing",
     "eng_pure_cleansing": "6_eng_pure_cleansing",
     "none_lang_cleansing": "7_none_lang_cleansing",
-    "name_noise": "8_name_noise",
-    "group_merge": "9_group_merge",
+    "group_merge": "8_group_merge",
+    "cn_match_nmpa": "9_cn_match_nmpa",
     "cn_match": "10_cn_match",
 }
 
@@ -28,8 +28,8 @@ _WORKER_CLASSES = {
     "cn_pure_cleansing": "CnPureCleansingWorker",
     "eng_pure_cleansing": "EngPureCleansingWorker",
     "none_lang_cleansing": "NoneLangCleansingWorker",
-    "name_noise": "NameNoiseWorker",
     "group_merge": "GroupMergeWorker",
+    "cn_match_nmpa": "CnMatchNmpaWorker",
     "cn_match": "CnMatchWorker",
 }
 
@@ -51,8 +51,8 @@ CnEngMixedCleansingWorker = _get_worker("cn_eng_mixed_cleansing")
 CnPureCleansingWorker = _get_worker("cn_pure_cleansing")
 EngPureCleansingWorker = _get_worker("eng_pure_cleansing")
 NoneLangCleansingWorker = _get_worker("none_lang_cleansing")
-NameNoiseWorker = _get_worker("name_noise")
 GroupMergeWorker = _get_worker("group_merge")
+CnMatchNmpaWorker = _get_worker("cn_match_nmpa")
 CnMatchWorker = _get_worker("cn_match")
 
 __all__ = [
@@ -63,7 +63,7 @@ __all__ = [
     "CnPureCleansingWorker",
     "EngPureCleansingWorker",
     "NoneLangCleansingWorker",
-    "NameNoiseWorker",
     "GroupMergeWorker",
+    "CnMatchNmpaWorker",
     "CnMatchWorker",
 ]

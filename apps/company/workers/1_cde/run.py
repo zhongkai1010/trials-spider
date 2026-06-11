@@ -520,16 +520,21 @@ class CdeCompanyWorker(BaseWorker):
         Returns:
             upsert 记录列表
         """
+        # 判断是否为临床试验机构
         tpid = CdeCompanyWorker._str_or_none(third_party_id)
         if not tpid:
             return []
 
+        # 拆分企业名称
         companies = CdeCompanyWorker._split_companies(raw_company)
         if not companies:
             return []
 
+        # 拼接事件摘要
         event_summary = CdeCompanyWorker._join_summary(summary_parts)
+        # 转换事件日期
         event_date_str = CdeCompanyWorker._str_or_none(event_date)
+        # 构建 upsert 记录
         records: list[UpsertRecord] = []
         for name in companies:
             records.append(

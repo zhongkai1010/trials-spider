@@ -1,7 +1,7 @@
 """申办方名称清理与标准化。
 
 依次执行 10 个 Worker，从 CDE、CDE 临床试验数据源收集申办方名称，
-规范化后按语言分类清洗、去噪声、聚合标准表、中文 API 匹配。
+规范化后按语言分类清洗、聚合标准表、NMPA 匹配与 aliases 中文匹配。
 """
 
 import database.models  # noqa: F401 — 注册 ORM 表元数据
@@ -10,11 +10,11 @@ from workers import (
     CdeCompanyWorker,
     CdeTrialCompanyWorker,
     CnEngMixedCleansingWorker,
+    CnMatchNmpaWorker,
     CnMatchWorker,
     CnPureCleansingWorker,
     EngPureCleansingWorker,
     GroupMergeWorker,
-    NameNoiseWorker,
     NoneLangCleansingWorker,
     NormalizeNameWorker,
 )
@@ -27,8 +27,8 @@ _WORKER_CLASSES = [
     CnPureCleansingWorker,
     EngPureCleansingWorker,
     NoneLangCleansingWorker,
-    NameNoiseWorker,
     GroupMergeWorker,
+    CnMatchNmpaWorker,
     CnMatchWorker,
 ]
 

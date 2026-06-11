@@ -17,6 +17,28 @@ from database.repositories.base import BaseRepository
 from database.utils import retry_on_database_lock
 
 CN_MATCH_CATEGORIES: tuple[str, ...] = ("cn_pure", "cn_eng_mixed")
+NMPA_DETAIL_FIELD_NAMES: tuple[str, ...] = (
+    "clean_name",
+    "country",
+    "province",
+    "city",
+    "district",
+    "address",
+    "license_number",
+    "unified_social_credit_code",
+    "classification_code",
+    "legal_representative",
+    "enterprise_principal",
+    "quality_principal",
+    "production_principal",
+    "quality_authorized_person",
+    "production_scope",
+    "issuing_authority",
+    "valid_until",
+    "issue_date",
+    "remarks",
+    "license_status",
+)
 
 _BATCH_COMMIT_LOCK = threading.RLock()
 
@@ -334,12 +356,14 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         record_id: int,
         *,
         matched_f0: str | None = None,
+        detail_fields: dict[str, str] | None = None,
     ) -> bool:
-        """完成一次 cn_match 尝试：将 match_status 置 1，匹配成功时回写 clean_name.
+        """完成一次 cn_match 尝试：将 match_status 置 1，并回写 NMPA 匹配结果.
 
         Args:
             record_id: 记录主键 id
             matched_f0: NMPA 匹配到的 f0；为空表示未匹配到
+            detail_fields: NMPA 详情页解析字段；仅白名单字段会被回写
 
         Returns:
             更新成功返回 True，记录不存在返回 False
@@ -353,6 +377,12 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         if matched:
             setattr(row, "clean_name", matched)
             setattr(row, "is_manual", 1)
+        for field_name, value in (detail_fields or {}).items():
+            if field_name not in NMPA_DETAIL_FIELD_NAMES:
+                continue
+            text = str(value or "").strip()
+            if text or field_name in {"city", "district"}:
+                setattr(row, field_name, text)
         self._finalize(commit=True)
         return True
 
@@ -376,6 +406,32 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
             pass
         s = raw.strip()
         return [s] if s else []
+
+    def fetch_all_for_alias_cn_match(self) -> list[dict[str, Any]]:
+        """展开 trials_company.aliases，供 10_cn_match 按 alias 命中标准企业.
+
+        仅将 ``aliases`` JSON 数组中的项作为可匹配键，不含标准表 ``name`` / ``clean_name`` 自身。
+
+        Returns:
+            字典列表，每项含 ``alias`` 及对应标准企业字段。
+        """
+        rows = self.session.query(self.model).all()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            base = {
+                "standard_id": int(getattr(row, "id") or 0),
+                "name": str(getattr(row, "name") or "").strip(),
+                "clean_name": str(getattr(row, "clean_name") or "").strip(),
+                "category": str(getattr(row, "category") or "").strip() or None,
+                "country": str(getattr(row, "country") or "").strip() or None,
+                "province": str(getattr(row, "province") or "").strip() or None,
+                "city": str(getattr(row, "city") or "").strip() or None,
+                "district": str(getattr(row, "district") or "").strip() or None,
+                "address": str(getattr(row, "address") or "").strip() or None,
+            }
+            for alias in self._parse_aliases_list(str(getattr(row, "aliases") or "")):
+                result.append({"alias": alias, **base})
+        return result
 
     def fetch_all_for_cn_match(self) -> list[dict[str, Any]]:
         """查询标准企业全量记录并展开 aliases，供 cn_match 构建索引.

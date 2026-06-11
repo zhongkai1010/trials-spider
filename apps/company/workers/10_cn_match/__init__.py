@@ -1,4 +1,4 @@
-"""申办方中文匹配 worker 包."""
+"""申办方 aliases 中文匹配 worker 包."""
 
 from .run import CnMatchConfig, CnMatchWorker
 
