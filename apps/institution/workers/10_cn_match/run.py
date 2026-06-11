@@ -226,6 +226,8 @@ class CnMatchWorker(BaseWorker):
                             payload = self._standard_payload(standard_row)
                             if not any(payload.values()):
                                 continue
+                            # 标准机构为人工维护时才置 trials_institution_name.is_manual=1
+                            mark_manual = int(standard_row.get("is_manual") or 0) == 1
                             updated = repo.bulk_update_cn_match_by_clean_name(
                                 old_clean_name=clean_name,
                                 new_clean_name=payload["new_clean_name"],
@@ -234,6 +236,7 @@ class CnMatchWorker(BaseWorker):
                                 city=payload["city"],
                                 district=payload["district"],
                                 address=payload["address"],
+                                mark_manual=mark_manual,
                             )
                             stats["inserted"] += updated
                             stats["matched_groups"] += 1

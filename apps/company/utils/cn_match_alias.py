@@ -34,6 +34,8 @@ def apply_company_alias_match_to_entity(
 ) -> bool:
     """将命中的标准企业字段回写到 trials_company_name 实体（不 commit）.
 
+    仅当 ``standard_row["is_manual"] == 1`` 时才会把 ``trials_company_name.is_manual`` 置 1。
+
     Args:
         row: 待更新的 ORM 实体
         standard_row: alias 索引中的标准企业记录
@@ -53,5 +55,7 @@ def apply_company_alias_match_to_entity(
         value = standard_row.get(field)
         if value is not None:
             setattr(row, field, value)
-    setattr(row, "is_manual", 1)
+    # 仅当标准企业 trials_company.is_manual=1 时，才锁定 trials_company_name 为人工维护
+    if int(standard_row.get("is_manual") or 0):
+        setattr(row, "is_manual", 1)
     return True

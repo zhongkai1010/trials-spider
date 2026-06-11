@@ -246,22 +246,22 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
             normalized.append(text)
         return json.dumps(sorted(normalized), ensure_ascii=False)
 
-    def build_alias_to_clean_name_map(self) -> dict[str, str]:
-        """构建 alias → clean_name 的映射表.
+    def build_alias_to_clean_name_map(self) -> dict[str, dict[str, Any]]:
+        """构建 alias → 标准伦理委员会匹配信息映射.
 
         遍历所有标准伦理委员会记录，将 aliases JSON 数组中的每一项
-        映射到其对应的 clean_name。
+        映射到其 clean_name 及 is_manual（同键保留首条）。
 
         Returns:
-            key 为别名（aliases 数组中的每一项），
-            value 为对应 clean_name 的映射字典
+            key 为别名，value 含 ``clean_name``、``is_manual``
         """
         rows = self.session.query(self.model).all()
-        mapping: dict[str, str] = {}
+        mapping: dict[str, dict[str, Any]] = {}
         for r in rows:
             clean_name = str(getattr(r, "clean_name") or "").strip()
             if not clean_name:
                 continue
+            is_manual = int(getattr(r, "is_manual") or 0)
             aliases_raw = str(getattr(r, "aliases") or "").strip()
             if not aliases_raw:
                 continue
@@ -276,7 +276,7 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
                     continue
                 a = alias.strip()
                 if a and a not in mapping:
-                    mapping[a] = clean_name
+                    mapping[a] = {"clean_name": clean_name, "is_manual": is_manual}
         return mapping
 
     def upsert(

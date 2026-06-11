@@ -24,6 +24,8 @@ def apply_standard_match(
     address = str(standard_row.get("address") or "").strip() or None
     if not (standard_clean_name or country or province or city or district or address):
         return False
+    # 仅当标准机构 trials_institution.is_manual=1 时，才锁定 trials_institution_name
+    mark_manual = int(standard_row.get("is_manual") or 0) == 1
     repo.update_name_location_and_manual(
         record_id,
         clean_name=standard_clean_name,
@@ -32,7 +34,7 @@ def apply_standard_match(
         city=city,
         district=district,
         address=address,
-        is_manual=1,
+        mark_manual=mark_manual,
     )
     return True
 

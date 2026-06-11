@@ -2,7 +2,8 @@
 
 对 ``trials_company_name`` 中 ``is_manual=0`` 的记录按 id 区间多线程处理：
 预加载 ``trials_company`` 并展开 ``aliases`` 索引，若记录的原始 ``name`` 与某标准企业的
-``aliases`` 完全相等，则将标准企业字段回写至 ``trials_company_name`` 并置 ``is_manual=1``。
+``aliases`` 完全相等，则将标准企业字段回写至 ``trials_company_name``；
+仅当命中的 ``trials_company.is_manual=1`` 时，才将 ``trials_company_name.is_manual`` 置 1。
 
 统计口径:
     - inserted: alias 命中并成功回写

@@ -2,7 +2,8 @@
 
 将 trials_ethic_committee_approval 中 is_manual=0 的记录
 与 trials_ethic_committee 的 aliases 进行匹配，
-匹配成功则更新 clean_name 并标记 is_manual=1。
+匹配成功则更新 clean_name；仅当命中的 trials_ethic_committee.is_manual=1 时，
+才将 trials_ethic_committee_approval.is_manual 置 1。
 """
 
 from __future__ import annotations
@@ -121,7 +122,7 @@ class MatchEthicWorker(BaseWorker):
         self,
         cfg: MatchEthicConfig,
         task_ranges: list[list[int]],
-        alias_map: dict[str, str],
+        alias_map: dict[str, dict[str, Any]],
     ) -> list[dict[str, int]]:
         pbar_lock = threading.Lock()
 
@@ -145,7 +146,7 @@ class MatchEthicWorker(BaseWorker):
         candidate_ids: list[int],
         thread_id: int,
         cfg: MatchEthicConfig,
-        alias_map: dict[str, str],
+        alias_map: dict[str, dict[str, Any]],
         logger: Logger,
         position: int = 0,
         worker_name: str = "伦理委员会间匹配",
@@ -177,9 +178,18 @@ class MatchEthicWorker(BaseWorker):
                             continue
                         matched = alias_map.get(name)
                         if matched:
+                            matched_clean = str(matched.get("clean_name") or "").strip()
                             existing_clean = str(row.get("clean_name") or "").strip()
-                            if matched != existing_clean:
-                                updates.append({"id": record_id, "clean_name": matched})
+                            if matched_clean and matched_clean != existing_clean:
+                                # 仅标准伦理委员会 is_manual=1 时才锁定 approval 记录
+                                mark_manual = int(matched.get("is_manual") or 0) == 1
+                                updates.append(
+                                    {
+                                        "id": record_id,
+                                        "clean_name": matched_clean,
+                                        "mark_manual": mark_manual,
+                                    }
+                                )
                                 stats["inserted"] += 1
                             else:
                                 stats["skipped"] += 1

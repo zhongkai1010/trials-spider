@@ -428,6 +428,7 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
                 "city": str(getattr(row, "city") or "").strip() or None,
                 "district": str(getattr(row, "district") or "").strip() or None,
                 "address": str(getattr(row, "address") or "").strip() or None,
+                "is_manual": int(getattr(row, "is_manual") or 0),
             }
             for alias in self._parse_aliases_list(str(getattr(row, "aliases") or "")):
                 result.append({"alias": alias, **base})

@@ -363,6 +363,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                         "city": city,
                         "district": district,
                         "address": address,
+                        "is_manual": int(getattr(r, "is_manual") or 0),
                     }
                 )
         return result

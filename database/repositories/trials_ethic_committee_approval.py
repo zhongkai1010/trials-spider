@@ -232,16 +232,18 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             self._finalize(commit=True)
 
     def batch_update_clean_name_and_set_manual(self, updates: list[dict[str, Any]]) -> int:
-        """批量更新 clean_name 并标记 is_manual=1，单事务提交."""
-        rows = [
-            {
+        """批量更新 clean_name；``mark_manual=True`` 时同时将 is_manual 置 1."""
+        rows: list[dict[str, Any]] = []
+        for row in updates:
+            if not row.get("id"):
+                continue
+            item: dict[str, Any] = {
                 "id": int(row["id"]),
                 "clean_name": str(row.get("clean_name") or ""),
-                "is_manual": 1,
             }
-            for row in updates
-            if row.get("id")
-        ]
+            if int(row.get("mark_manual") or 0):
+                item["is_manual"] = 1
+            rows.append(item)
         if not rows:
             return 0
         self.session.bulk_update_mappings(self.model, rows)

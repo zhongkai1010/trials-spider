@@ -414,7 +414,7 @@ class CnSimilarityApplyWorker(BaseWorker):
                             district=str(op.get("district") or "").strip() or None,
                             address=str(op.get("address") or "").strip() or None,
                             category="cn_pure",
-                            is_manual=1,
+                            mark_manual=True,
                         )
                         if affected > 0:
                             updated_sum += affected

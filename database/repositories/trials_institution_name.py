@@ -453,8 +453,9 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         district: Optional[str] = None,
         address: Optional[str] = None,
         is_manual: int = 1,
+        mark_manual: bool = True,
     ) -> None:
-        """按 id 更新 clean_name + 位置信息,并置 is_manual."""
+        """按 id 更新 clean_name + 位置信息；``mark_manual=True`` 时置 ``is_manual``."""
         inst = self.session.get(self.model, record_id)
         if not inst:
             return
@@ -470,7 +471,8 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
             setattr(inst, "district", district)
         if address is not None:
             setattr(inst, "address", address)
-        setattr(inst, "is_manual", is_manual)
+        if mark_manual:
+            setattr(inst, "is_manual", is_manual)
         self._finalize(commit=True)
 
     def bulk_update_by_clean_name(
@@ -528,14 +530,19 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         district: Optional[str],
         address: Optional[str],
         category: str = "cn_pure",
-        is_manual: int = 1,
+        mark_manual: bool = True,
     ) -> int:
-        """按 clean_name 批量写回中文标准匹配结果。"""
+        """按 clean_name 批量写回中文标准匹配结果。
+
+        ``mark_manual=True`` 时将命中行的 ``is_manual`` 置 1；否则只更新机构字段。
+        """
         old_value = (old_clean_name or "").strip()
         if not old_value:
             return 0
 
-        values: dict[str, Any] = {"is_manual": is_manual}
+        values: dict[str, Any] = {}
+        if mark_manual:
+            values["is_manual"] = 1
         if new_clean_name is not None:
             values["clean_name"] = new_clean_name
         if country is not None:
@@ -548,7 +555,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
             values["district"] = district
         if address is not None:
             values["address"] = address
-        if len(values) <= 1:
+        if not values:
             return 0
 
         updated = (
