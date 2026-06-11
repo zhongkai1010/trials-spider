@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from loguru import logger
-from sqlalchemy import Table, inspect, text
+from sqlalchemy import Index, Table, inspect, text
 from sqlalchemy.engine import Engine
 
 
@@ -13,12 +13,30 @@ class SchemaMismatchError(RuntimeError):
     """数据库结构与 ORM 模型不一致。"""
 
 
+def _column_unique_index_name(table: Table, column_name: str) -> str:
+    """列级 ``unique=True`` 对应的命名唯一索引（与校验口径一致）。"""
+    return f"uq_{table.name}_{column_name}"
+
+
+def _iter_column_unique_indexes(table: Table) -> list[tuple[str, object]]:
+    """返回列级唯一约束对应的 ``(索引名, Column)``（跳过 id 与已在 __table_args__ 声明的索引）。"""
+    explicit_names = {idx.name for idx in table.indexes}
+    pairs: list[tuple[str, object]] = []
+    for column in table.columns:
+        if not column.unique or column.name == "id":
+            continue
+        name = _column_unique_index_name(table, column.name)
+        if name in explicit_names:
+            continue
+        pairs.append((name, column))
+    return pairs
+
+
 def _expected_index_names(table: Table) -> set[str]:
     """ORM 表期望的索引名（含 unique 列对应的 uq_ 索引）。"""
     names = {idx.name for idx in table.indexes}
-    for column in table.columns:
-        if column.unique and column.name != "id":
-            names.add(f"uq_{table.name}_{column.name}")
+    for idx_name, _ in _iter_column_unique_indexes(table):
+        names.add(idx_name)
     return names
 
 
@@ -42,7 +60,11 @@ def create_missing_tables(engine: Engine, tables: Sequence[Table]) -> None:
 
 
 def create_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
-    """为已存在的表补齐 ORM 定义但库中缺失的索引（仅新增，不删改）。"""
+    """为已存在的表补齐 ORM 定义但库中缺失的索引（仅新增，不删改）。
+
+    除 ``__table_args__`` 中的 ``Index`` 外，也会为列级 ``unique=True``（如 ``sync_guid``）
+    创建 ``uq_{表名}_{列名}`` 命名唯一索引；旧库可能仅有 ``sqlite_autoindex_*``。
+    """
     inspector = inspect(engine)
     for table in tables:
         if not inspector.has_table(table.name):
@@ -53,6 +75,13 @@ def create_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
                 continue
             index.create(bind=engine, checkfirst=True)
             logger.debug("  创建索引: {} ({})", index.name, table.name)
+            actual_indexes.add(index.name)
+
+        for idx_name, column in _iter_column_unique_indexes(table):
+            if idx_name in actual_indexes:
+                continue
+            Index(idx_name, column, unique=True).create(bind=engine, checkfirst=True)
+            logger.debug("  创建唯一索引: {} ({})", idx_name, table.name)
 
 
 def validate_schema_against_models(engine: Engine, tables: Sequence[Table]) -> None:

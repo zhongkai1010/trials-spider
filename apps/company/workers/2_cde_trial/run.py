@@ -300,7 +300,7 @@ class CdeTrialCompanyWorker(BaseWorker):
         batch_size = max(1, cfg.upsert_batch_size)
 
         try:
-            with session_scope(cde_trial_db_path) as read_session, session_scope(cfg) as write_session:
+            with session_scope(DatabaseConfig(database_path=cde_trial_db_path)) as read_session, session_scope(cfg) as write_session:
                 repo = TrialsCompanyNameRepository(write_session)
                 rows = CdeTrialCompanyWorker._fetch_sponsor_join_rows_by_index(
                     read_session,

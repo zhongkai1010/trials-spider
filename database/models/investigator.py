@@ -65,6 +65,7 @@ class TrialInvestigator(BaseModel):
         Index("idx_trials_investigator_institution_clean_name", "institution_clean_name"),
         Index("idx_trials_investigator_institution_name", "institution_name"),
         Index("idx_trials_investigator_clean_name", "clean_name"),
+        Index("idx_trials_investigator_clean_inst", "clean_name", "institution_clean_name"),
         Index("idx_trials_investigator_is_manual", "is_manual"),
         Index("idx_trials_investigator_name", "name"),
         Index(
