@@ -13,6 +13,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
@@ -66,7 +67,7 @@ class EngPureCleansingWorker(BaseWorker):
 
     def _execute_steps(self) -> dict[str, Any]:
         # ── 数据流：trials_ethic_committee_approval.category=eng_pure ──
-        #  对每条记录的 clean_name 做清洗（去冗余空格、统一大小写等），
+        #  对每条记录的 clean_name 做清洗，并按 new_clean_name 重算 category；
         #  仅当 clean_name 有变化时写回。
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
@@ -141,7 +142,7 @@ class EngPureCleansingWorker(BaseWorker):
         pbar_lock: threading.Lock | None = None,
     ) -> dict[str, int]:
         # ── 单线程清洗指定索引区间的 eng_pure 记录 ──
-        #  TODO: 后续补充具体清洗逻辑（clean_eng_pure_ethic_name）。
+        #  清洗后调用 classify_name 刷新 category（如洗成空串则归为 none_lang）。
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         total = len(candidate_ids)
@@ -168,7 +169,8 @@ class EngPureCleansingWorker(BaseWorker):
                             continue
                         new_clean_name = clean_eng_pure_name(old_clean_name)
                         if new_clean_name != old_clean_name:
-                            updates.append({"id": record_id, "clean_name": new_clean_name})
+                            new_category = classify_name(new_clean_name)
+                            updates.append({"id": record_id, "clean_name": new_clean_name, "category": new_category})
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -182,7 +184,7 @@ class EngPureCleansingWorker(BaseWorker):
                         )
                     with _lock:
                         pbar.update(1)
-                repo.batch_update_clean_name(updates)
+                repo.batch_update_clean_name_and_category(updates)
         except Exception as exc:
             logger.exception("ENG_PURE 子线程处理失败: rows={}, error={}", total, exc)
             stats["error"] += 1

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from typing import Any
 
 from common.json_utils import merge_aliases_cn_json
@@ -78,7 +79,9 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
         return [
             {
                 "id": int(getattr(r, "id") or 0),
+                "name": str(getattr(r, "name") or ""),
                 "clean_name": str(getattr(r, "clean_name") or ""),
+                "aliases": str(getattr(r, "aliases") or ""),
             }
             for r in rows
         ]
@@ -115,6 +118,133 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
         self.session.bulk_update_mappings(self.model, rows)
         self._finalize(commit=True)
         return len(rows)
+
+    def apply_institution_matches_with_merge(self, matches: list[dict[str, Any]]) -> tuple[int, int, int]:
+        """按机构匹配结果更新记录；目标 (name, clean_name) 冲突时合并 aliases 并删除冗余行。
+
+        Args:
+            matches: 匹配结果列表，每项含 record_id、目标机构字段及原始 name/aliases。
+
+        Returns:
+            (updated, merged_deleted, skipped) 主记录更新数、合并删除数、跳过数。
+        """
+        if not matches:
+            return 0, 0, 0
+
+        groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        for match in matches:
+            target_name = str(match.get("name") or "").strip()
+            target_clean_name = str(match.get("clean_name") or "").strip()
+            if not target_name:
+                continue
+            groups[(target_name, target_clean_name)].append(match)
+
+        updated = 0
+        merged_deleted = 0
+        skipped = 0
+
+        for (target_name, target_clean_name), items in groups.items():
+            existing_main = self.get_or_none(name=target_name, clean_name=target_clean_name)
+            candidate_ids = sorted(
+                int(item["record_id"])
+                for item in items
+                if item.get("record_id")
+            )
+            if not candidate_ids:
+                skipped += len(items)
+                continue
+
+            if existing_main is not None:
+                main_id = int(existing_main.id)
+                if main_id in candidate_ids:
+                    duplicate_ids = [rid for rid in candidate_ids if rid != main_id]
+                else:
+                    duplicate_ids = candidate_ids[:]
+            else:
+                main_id = candidate_ids[0]
+                duplicate_ids = candidate_ids[1:]
+
+            main_entity = self.session.get(self.model, main_id)
+            if main_entity is None:
+                skipped += len(items)
+                continue
+            if int(getattr(main_entity, "is_manual") or 0) == 1:
+                skipped += len(items)
+                continue
+
+            inst_fields = items[0]
+            alias_items = self._collect_institution_merge_aliases(
+                main_entity,
+                duplicate_ids,
+                target_name=target_name,
+                target_clean_name=target_clean_name,
+            )
+
+            setattr(main_entity, "name", target_name)
+            setattr(main_entity, "clean_name", target_clean_name)
+            setattr(main_entity, "province", str(inst_fields.get("province") or ""))
+            setattr(main_entity, "city", str(inst_fields.get("city") or ""))
+            setattr(main_entity, "district", str(inst_fields.get("district") or ""))
+            setattr(main_entity, "address", str(inst_fields.get("address") or ""))
+            setattr(main_entity, "aliases", self._build_sorted_aliases_json(alias_items))
+
+            for dup_id in duplicate_ids:
+                dup_entity = self.session.get(self.model, dup_id)
+                if dup_entity is None or int(dup_entity.id) == main_id:
+                    continue
+                self.session.delete(dup_entity)
+                merged_deleted += 1
+
+            updated += 1
+
+        self._finalize(commit=True)
+        return updated, merged_deleted, skipped
+
+    def _collect_institution_merge_aliases(
+        self,
+        main_entity: TrialEthicCommittee,
+        duplicate_ids: list[int],
+        *,
+        target_name: str,
+        target_clean_name: str,
+    ) -> list[str]:
+        """收集主记录与冗余记录的别名来源。"""
+        alias_items: list[str] = []
+        alias_items.extend(self._parse_aliases_list(str(getattr(main_entity, "aliases") or "")))
+
+        main_name = str(getattr(main_entity, "name") or "").strip()
+        main_clean = str(getattr(main_entity, "clean_name") or "").strip()
+        if main_name and main_name not in (target_name, target_clean_name):
+            alias_items.append(main_name)
+        if main_clean and main_clean not in (target_name, target_clean_name, main_name):
+            alias_items.append(main_clean)
+
+        for dup_id in duplicate_ids:
+            dup_entity = self.session.get(self.model, dup_id)
+            if dup_entity is None:
+                continue
+            dup_name = str(getattr(dup_entity, "name") or "").strip()
+            dup_clean = str(getattr(dup_entity, "clean_name") or "").strip()
+            if dup_name:
+                alias_items.append(dup_name)
+            if dup_clean and dup_clean not in (target_name, target_clean_name):
+                alias_items.append(dup_clean)
+            alias_items.extend(self._parse_aliases_list(str(getattr(dup_entity, "aliases") or "")))
+
+        return alias_items
+
+    @staticmethod
+    def _build_sorted_aliases_json(alias_items: list[str]) -> str:
+        """别名去重后按字典序排序并序列化为 JSON。"""
+        seen: set[str] = set()
+        normalized: list[str] = []
+        for item in alias_items:
+            text = (item or "").strip()
+            if not text or text in seen:
+                continue
+            seen.add(text)
+            normalized.append(text)
+        return json.dumps(sorted(normalized), ensure_ascii=False)
 
     def build_alias_to_clean_name_map(self) -> dict[str, str]:
         """构建 alias → clean_name 的映射表.

@@ -1,8 +1,10 @@
 """伦理委员会匹配机构 run 模块.
 
-将 trials_ethic_committee 中 is_manual=0 的记录
-与 trials_institution 的 aliases 进行匹配，
-匹配成功则更新 clean_name 并标记 is_manual=1。
+将 trials_ethic_committee 中 is_manual=0 的记录，
+用 clean_name 与 trials_institution 匹配
+（clean_name 相等或 aliases 包含该 clean_name），
+匹配成功则同步 name/clean_name/省市区地址；
+目标 (name, clean_name) 冲突时合并 aliases 并删除冗余记录。
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ class MatchInstitutionConfig(DatabaseConfig):
     log_filename: str = ""
     enabled: bool = True
     thread_count: int = 20
+    institution_database_path: str = ""
 
 
 class MatchInstitutionWorker(BaseWorker):
@@ -53,20 +56,28 @@ class MatchInstitutionWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="ethic.match_institution.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        institution_database_path = self.config.get(sec, "institution_database_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
+            self.logger.info("  伦理库路径: {}", db_cfg.database_path)
+            self.logger.info("  机构库路径: {}", institution_database_path)
         return MatchInstitutionConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
             thread_count=max(1, thread_count),
+            institution_database_path=institution_database_path,
         )
 
     def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
+            institution_database_path = self.require_str(
+                cfg.institution_database_path,
+                "institution_database_path",
+            )
 
         with self.step(2, "获取 trials_ethic_committee 中 is_manual=0 的记录总数"):
             try:
@@ -83,17 +94,22 @@ class MatchInstitutionWorker(BaseWorker):
             if total_rows <= 0:
                 return self.empty_result(ok=True)
 
-        with self.step(3, "构建机构 alias → clean_name 映射表"):
+        with self.step(3, "构建机构匹配索引"):
             try:
-                with get_session_local()() as session:
-                    alias_map = TrialInstitutionRepository(session).build_alias_to_clean_name_map()
+                inst_cfg = DatabaseConfig(
+                    database_path=institution_database_path,
+                    use_wal_mode=cfg.use_wal_mode,
+                    busy_timeout_ms=cfg.busy_timeout_ms,
+                )
+                with session_scope(inst_cfg) as session:
+                    match_index = TrialInstitutionRepository(session).build_match_index()
             except Exception as exc:
                 raise DatabaseError(
-                    "构建机构别名映射表失败",
-                    context={"database_path": database_path},
+                    "构建机构匹配索引失败",
+                    context={"institution_database_path": institution_database_path},
                     cause=exc,
                 ) from exc
-            self.logger.info("  机构别名映射数量: {}", len(alias_map))
+            self.logger.info("  机构匹配索引数量: {}", len(match_index))
 
         with self.step(4, "划分任务范围"):
             try:
@@ -108,21 +124,47 @@ class MatchInstitutionWorker(BaseWorker):
             task_ranges = _split_items(candidate_ids, cfg.thread_count)
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
-        with self.step(5, "多线程匹配与更新"):
-            results = self._run_thread_match(cfg, task_ranges, alias_map)
+        with self.step(5, "多线程匹配"):
+            results = self._run_thread_match(cfg, task_ranges, match_index)
 
-        with self.step(6, "汇总结果", end_division=False):
-            agg = self.aggregate_thread_results(results)
-            total = agg["inserted"] + agg["skipped"] + agg["error"]
+        with self.step(6, "合并写入 trials_ethic_committee"):
+            all_matches: list[dict[str, Any]] = []
+            match_skipped = 0
+            match_error = 0
+            for result in results:
+                all_matches.extend(result.get("matches", []))
+                match_skipped += int(result.get("skipped", 0))
+                match_error += int(result.get("error", 0))
+            self.logger.info("  匹配命中数: {}", len(all_matches))
+            try:
+                with session_scope(cfg) as session:
+                    updated, merged_deleted, apply_skipped = TrialEthicCommitteeRepository(
+                        session
+                    ).apply_institution_matches_with_merge(all_matches)
+            except Exception as exc:
+                raise DatabaseError(
+                    "合并写入伦理委员会标准表失败",
+                    context={"database_path": database_path},
+                    cause=exc,
+                ) from exc
+            self.logger.info("  更新主记录数: {}", updated)
+            self.logger.info("  合并删除冗余记录数: {}", merged_deleted)
+            self.logger.info("  写入跳过数: {}", apply_skipped)
 
-        return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
+        with self.step(7, "汇总结果", end_division=False):
+            inserted = updated
+            skipped = match_skipped + apply_skipped
+            error = match_error
+            total = inserted + skipped + error
+
+        return self.make_result(total, inserted, skipped, error)
 
     def _run_thread_match(
         self,
         cfg: MatchInstitutionConfig,
         task_ranges: list[list[int]],
-        alias_map: dict[str, str],
-    ) -> list[dict[str, int]]:
+        match_index: dict[str, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
         pbar_lock = threading.Lock()
 
         def _submit(executor, idx, rng):
@@ -131,7 +173,7 @@ class MatchInstitutionWorker(BaseWorker):
                 rng,
                 idx,
                 cfg,
-                alias_map,
+                match_index,
                 self.logger,
                 idx - 1,
                 self.worker_name,
@@ -145,14 +187,16 @@ class MatchInstitutionWorker(BaseWorker):
         candidate_ids: list[int],
         thread_id: int,
         cfg: MatchInstitutionConfig,
-        alias_map: dict[str, str],
+        match_index: dict[str, dict[str, Any]],
         logger: Logger,
         position: int = 0,
         worker_name: str = "匹配机构",
         pbar_lock: threading.Lock | None = None,
-    ) -> dict[str, int]:
+    ) -> dict[str, Any]:
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
-        stats = {"inserted": 0, "skipped": 0, "error": 0}
+        matches: list[dict[str, Any]] = []
+        skipped = 0
+        error = 0
         total = len(candidate_ids)
         pbar = create_tqdm(
             total=total,
@@ -165,24 +209,35 @@ class MatchInstitutionWorker(BaseWorker):
             with session_scope(cfg) as session:
                 repo = TrialEthicCommitteeRepository(session)
                 rows = repo.fetch_by_ids(candidate_ids)
-                updates: list[dict[str, Any]] = []
                 for row in rows:
                     try:
                         record_id = int(row.get("id") or 0)
                         clean_name = str(row.get("clean_name") or "").strip()
                         if not clean_name:
-                            stats["skipped"] += 1
+                            skipped += 1
                             with _lock:
                                 pbar.update(1)
                             continue
-                        matched = alias_map.get(clean_name)
-                        if matched and matched != clean_name:
-                            updates.append({"id": record_id, "clean_name": matched})
-                            stats["inserted"] += 1
+                        matched_inst = match_index.get(clean_name)
+                        if matched_inst:
+                            matches.append(
+                                {
+                                    "record_id": record_id,
+                                    "old_name": str(row.get("name") or "").strip(),
+                                    "old_clean_name": clean_name,
+                                    "old_aliases": str(row.get("aliases") or ""),
+                                    "name": matched_inst["name"],
+                                    "clean_name": matched_inst["clean_name"],
+                                    "province": matched_inst["province"],
+                                    "city": matched_inst["city"],
+                                    "district": matched_inst["district"],
+                                    "address": matched_inst["address"],
+                                }
+                            )
                         else:
-                            stats["skipped"] += 1
+                            skipped += 1
                     except Exception as exc:
-                        stats["error"] += 1
+                        error += 1
                         logger.exception(
                             "MATCH_INSTITUTION 处理失败: id={}, clean_name={}, error={}",
                             row.get("id"),
@@ -191,14 +246,13 @@ class MatchInstitutionWorker(BaseWorker):
                         )
                     with _lock:
                         pbar.update(1)
-                repo.batch_update_clean_name_and_set_manual(updates)
         except Exception as exc:
             logger.exception("MATCH_INSTITUTION 子线程处理失败: rows={}, error={}", total, exc)
-            stats["error"] += 1
+            error += 1
         finally:
             with _lock:
                 pbar.close()
-        return stats
+        return {"matches": matches, "skipped": skipped, "error": error, "inserted": 0}
 
 
 if __name__ == "__main__":

@@ -1,22 +1,28 @@
-"""无语言信息名称清洗辅助函数.
+"""无语言伦理委员会名称清洗（none_lang_cleansing worker 专用）。
 
-提供无语言信息伦理委员会名称的规则化清洗逻辑, 供 6_none_lang_cleansing worker 调用.
+对外仅暴露 ``clean_none_lang_name``：统一写回空字符串。
+
+说明:
+- 供 ``7_none_lang_cleansing`` worker 批量更新 ``clean_name`` 时调用。
+- ``category=none_lang`` 记录不保留原始文本，便于后续按空名重算分类或人工处理。
 """
 
 from __future__ import annotations
 
 
 def clean_none_lang_name(text: str | None) -> str:
-    """无语言信息伦理委员会名称清洗统一入口.
+    """无语言伦理委员会名称清洗统一入口。
+
+    示例:
+        - ``"N/A"`` -> ``""``
+        - ``"---"`` -> ``""``
+        - ``None`` -> ``""``
 
     Args:
-        text: 待清洗的原始名称（可能为 None 或空字符串）。
+        text: 输入名称（当前实现忽略具体取值）。
 
     Returns:
-        清洗后的名称字符串；若输入为空则返回空字符串。
-
-    TODO: 后续补充具体清洗逻辑。
+        空字符串 ``""``。
     """
-    if not text:
-        return ""
-    return text.strip()
+    _ = text
+    return ""

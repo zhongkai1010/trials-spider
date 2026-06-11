@@ -464,3 +464,48 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                 if a and a not in mapping:
                     mapping[a] = clean_name
         return mapping
+
+    def build_match_index(self) -> dict[str, dict[str, Any]]:
+        """构建机构匹配索引。
+
+        将 clean_name 及 aliases 中的每一项作为 key，
+        映射到 name/clean_name/省市区地址等标准字段。
+        同一 key 以首次写入为准。
+
+        Returns:
+            {lookup_key: 机构标准字段字典} 映射。
+        """
+        rows = self.session.query(self.model).all()
+        mapping: dict[str, dict[str, Any]] = {}
+
+        def _add_key(key: str, record: dict[str, Any]) -> None:
+            if key and key not in mapping:
+                mapping[key] = record
+
+        for r in rows:
+            record = {
+                "name": str(getattr(r, "name") or "").strip(),
+                "clean_name": str(getattr(r, "clean_name") or "").strip(),
+                "province": str(getattr(r, "province") or "").strip(),
+                "city": str(getattr(r, "city") or "").strip(),
+                "district": str(getattr(r, "district") or "").strip(),
+                "address": str(getattr(r, "address") or "").strip(),
+            }
+            clean_name = record["clean_name"]
+            if clean_name:
+                _add_key(clean_name, record)
+
+            aliases_raw = str(getattr(r, "aliases") or "").strip()
+            if not aliases_raw:
+                continue
+            try:
+                parsed = json.loads(aliases_raw)
+            except Exception:
+                continue
+            if not isinstance(parsed, list):
+                continue
+            for alias in parsed:
+                if not isinstance(alias, str):
+                    continue
+                _add_key(alias.strip(), record)
+        return mapping

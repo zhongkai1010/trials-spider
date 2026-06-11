@@ -13,6 +13,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
@@ -65,6 +66,8 @@ class NoneLangCleansingWorker(BaseWorker):
         )
 
     def _execute_steps(self) -> dict[str, Any]:
+        # ── 数据流：trials_ethic_committee_approval.category=none_lang ──
+        #  将 clean_name 统一写空，并按 new_clean_name 重算 category。
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
@@ -137,6 +140,7 @@ class NoneLangCleansingWorker(BaseWorker):
         worker_name: str = "无语言清洗",
         pbar_lock: threading.Lock | None = None,
     ) -> dict[str, int]:
+        # ── 单线程将 none_lang 记录的 clean_name 写空并刷新 category ──
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         total = len(candidate_ids)
@@ -163,7 +167,8 @@ class NoneLangCleansingWorker(BaseWorker):
                             continue
                         new_clean_name = clean_none_lang_name(old_clean_name)
                         if new_clean_name != old_clean_name:
-                            updates.append({"id": record_id, "clean_name": new_clean_name})
+                            new_category = classify_name(new_clean_name)
+                            updates.append({"id": record_id, "clean_name": new_clean_name, "category": new_category})
                             stats["inserted"] += 1
                         else:
                             stats["skipped"] += 1
@@ -177,7 +182,7 @@ class NoneLangCleansingWorker(BaseWorker):
                         )
                     with _lock:
                         pbar.update(1)
-                repo.batch_update_clean_name(updates)
+                repo.batch_update_clean_name_and_category(updates)
         except Exception as exc:
             logger.exception("NONE_LANG 子线程处理失败: rows={}, error={}", total, exc)
             stats["error"] += 1
