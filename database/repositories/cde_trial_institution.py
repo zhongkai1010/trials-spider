@@ -44,6 +44,32 @@ class CDETrialInstitutionRepository(BaseRepository[CDETrialInstitution]):
             int(foreign or 0),
         )
 
+    def count_centers_by_registration_numbers(self, regs: list[str]) -> dict[str, tuple[int, int, int]]:
+        """批量统计多个登记号的参与中心数（总数、国内、国外）。"""
+        registration_numbers = [reg.strip() for reg in regs if (reg or "").strip()]
+        if not registration_numbers:
+            return {}
+        m = self.model
+        rows = (
+            self.session.query(
+                m.registration_number,
+                func.count(),
+                func.sum(case((m.country_or_region == "中国", 1), else_=0)),
+                func.sum(case((m.country_or_region != "中国", 1), else_=0)),
+            )
+            .filter(m.registration_number.in_(registration_numbers))
+            .group_by(m.registration_number)
+            .all()
+        )
+        return {
+            str(reg): (
+                int(total or 0),
+                int(domestic or 0),
+                int(foreign or 0),
+            )
+            for reg, total, domestic, foreign in rows
+        }
+
     def upsert(
         self,
         registration_number: str,

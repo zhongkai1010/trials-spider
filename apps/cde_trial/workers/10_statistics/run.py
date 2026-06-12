@@ -223,19 +223,19 @@ class StatisticsWorker(BaseWorker):
     def _compute_statistics(
         row: dict,
         *,
-        drug_repo: CDETrialDrugRepository,
-        inst_repo: CDETrialInstitutionRepository,
-        inv_repo: CDETrialInvestigatorRepository,
-        eth_repo: CDETrialEthicRepository,
+        drug_count_map: dict[str, int],
+        center_count_map: dict[str, tuple[int, int, int]],
+        pi_count_map: dict[str, int],
+        approval_date_map: dict[str, str | None],
     ) -> dict:
         """根据单条试验原始记录计算全部统计指标。
 
         Args:
             row: 数据库查询返回的一行试验记录（dict 形式）。
-            drug_repo: 药物仓储，用于查询试验药物数量。
-            inst_repo: 机构仓储，用于查询试验中心数量。
-            inv_repo: 研究者仓储，用于查询主要研究者数量。
-            eth_repo: 伦理仓储，用于查询最早伦理批准日期。
+            drug_count_map: 登记号到试验药物数量的映射。
+            center_count_map: 登记号到试验中心数量的映射。
+            pi_count_map: 登记号到主要研究者数量的映射。
+            approval_date_map: 登记号到最早伦理批准日期的映射。
 
         Returns:
             包含所有统计指标字段的字典，key 为统计表列名。
@@ -301,7 +301,7 @@ class StatisticsWorker(BaseWorker):
         # ========================
         # 4. 试验药物统计
         # ========================
-        result["test_drug_count"] = drug_repo.count_by_registration_number(reg)
+        result["test_drug_count"] = drug_count_map.get(reg, 0)
         result["control_drug_count"] = 0
 
         # ========================
@@ -332,7 +332,7 @@ class StatisticsWorker(BaseWorker):
         # ========================
         # 6. 试验中心统计
         # ========================
-        total_centers, domestic_centers, foreign_centers = inst_repo.count_centers_by_registration_number(reg)
+        total_centers, domestic_centers, foreign_centers = center_count_map.get(reg, (0, 0, 0))
         result["participating_center_count"] = total_centers
         result["domestic_center_count"] = domestic_centers
         result["foreign_center_count"] = foreign_centers
@@ -344,7 +344,7 @@ class StatisticsWorker(BaseWorker):
         # ========================
         # 7. 主要研究者统计
         # ========================
-        result["pi_count"] = inv_repo.count_principal_by_registration_number(reg)
+        result["pi_count"] = pi_count_map.get(reg, 0)
 
         # ========================
         # 8. 时间节点与周期统计
@@ -357,7 +357,7 @@ class StatisticsWorker(BaseWorker):
         result["trial_total_duration_days"] = StatisticsWorker._days_between(consent_dom, completion_dom)
 
         # 启动时间 = 最早伦理批准 → 首例知情同意
-        earliest_approval = StatisticsWorker._parse_date(val(eth_repo.min_approval_date_by_registration_number(reg)))
+        earliest_approval = StatisticsWorker._parse_date(val(approval_date_map.get(reg)))
         result["startup_time_days"] = StatisticsWorker._days_between(earliest_approval, consent_dom)
 
         # 招募周期 = 首例入组 → 试验完成
@@ -490,6 +490,12 @@ class StatisticsWorker(BaseWorker):
             ]
             # 按索引范围分页查询已解析的试验记录
             rows = trials_repo.fetch_parsed_range(start_index, total, columns=_stats_columns)
+            # 预加载当前批次的关联统计，避免每条试验重复访问 4 张明细表
+            registration_numbers = [val(row.get("registration_number")) or "" for row in rows]
+            drug_count_map = drug_repo.count_by_registration_numbers(registration_numbers)
+            center_count_map = inst_repo.count_centers_by_registration_numbers(registration_numbers)
+            pi_count_map = inv_repo.count_principal_by_registration_numbers(registration_numbers)
+            approval_date_map = eth_repo.min_approval_date_by_registration_numbers(registration_numbers)
             # 逐条处理
             for r in rows:
                 reg = val(r.get("registration_number"))
@@ -502,10 +508,10 @@ class StatisticsWorker(BaseWorker):
                     # 调用核心统计计算方法
                     stats = StatisticsWorker._compute_statistics(
                         r,
-                        drug_repo=drug_repo,
-                        inst_repo=inst_repo,
-                        inv_repo=inv_repo,
-                        eth_repo=eth_repo,
+                        drug_count_map=drug_count_map,
+                        center_count_map=center_count_map,
+                        pi_count_map=pi_count_map,
+                        approval_date_map=approval_date_map,
                     )
                     # 将统计结果写入统计表（暂不提交，累积批量）
                     stats_repo.upsert_row(stats, commit=False)

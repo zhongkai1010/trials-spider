@@ -51,6 +51,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
         city: Optional[str] = None,
         district: Optional[str] = None,
         address: Optional[str] = None,
+        commit: bool = True,
     ) -> str:
         """按 (name, clean_name) upsert。
 
@@ -66,6 +67,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
             city: 市。
             district: 区。
             address: 地址。
+            commit: 是否立即提交，默认 True。
 
         Returns:
             "inserted" | "updated" | "skipped"
@@ -96,7 +98,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
             if address is not None:
                 setattr(existing, "address", address)
 
-            self._finalize(commit=True)
+            self._finalize(commit=commit)
 
             return "updated"
         else:
@@ -114,7 +116,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                 )
             )
 
-            self._finalize(commit=True)
+            self._finalize(commit=commit)
 
             return "inserted"
 

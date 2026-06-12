@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -18,7 +17,7 @@ from apps.cde_trial.constants import APP_NAME, FILE_ENCODING, LAST_UPDATED_COUNT
 from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.file import get_html_files, read_files_batch_async, read_status_value
+from common.file import get_html_files, read_files_batch, read_status_value
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
@@ -173,7 +172,8 @@ class ParserWorker(BaseWorker):
                 while current <= end_index and current < len(file_list_paths):
                     file_batch_end = min(current + config.file_batch_size - 1, end_index, len(file_list_paths) - 1)
                     file_batch_paths = [file_list_paths[i] for i in range(current, file_batch_end + 1)]
-                    read_result = asyncio.run(read_files_batch_async(file_batch_paths, FILE_ENCODING, logger, process_id))
+                    # 在线程内使用同步批量读取，避免重复创建 asyncio 事件循环
+                    read_result = read_files_batch(file_batch_paths, FILE_ENCODING, logger, process_id)
                     for file in file_batch_paths:
                         if file not in read_result:
                             error_count += 1

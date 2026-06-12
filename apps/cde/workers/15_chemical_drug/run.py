@@ -158,7 +158,8 @@ class ChemicalDrugWorker(BaseWorker):
         with self.step(9, "解析 HTML 写入数据库"):
             import_result: dict[str, int] = {"inserted": 0, "skipped": 0, "error": 0}
             if save_dir_s and Path(save_dir_s).is_dir():
-                import_result = self._parse_details_from_dir(cfg)
+                with self.tqdm_console_guard():
+                    import_result = self._parse_details_from_dir(cfg)
             else:
                 self.logger.info("  跳过（save_dir 未配置或目录不存在）")
 
@@ -272,6 +273,12 @@ class ChemicalDrugWorker(BaseWorker):
             return {"inserted": 0, "skipped": 0, "error": 0}
 
         inserted, skipped, err = 0, 0, 0
+        pbar = create_tqdm(
+            total=len(paths),
+            desc="详情解析入库",
+            unit="个",
+            leave=True,
+        )
         try:
             init_db(cfg)
             with get_session_local()() as session:
@@ -280,6 +287,7 @@ class ChemicalDrugWorker(BaseWorker):
                     id_code = path.stem.strip()
                     if not id_code:
                         err += 1
+                        pbar.update(1)
                         continue
                     try:
                         html = path.read_text(encoding="utf-8")
@@ -290,8 +298,11 @@ class ChemicalDrugWorker(BaseWorker):
                     except Exception as exc:
                         self.logger.exception("  详情入库失败 {}: {}", path.name, exc)
                         err += 1
+                    pbar.update(1)
         except Exception as exc:
             raise DatabaseError("解析详情入库失败", context={"save_dir": save_dir_s}, cause=exc) from exc
+        finally:
+            pbar.close()
 
         self.logger.info("  详情 HTML 入库完成: 文件数={}, 更新={}, 跳过={}, 失败={}", len(paths), inserted, skipped, err)
         return {"inserted": inserted, "skipped": skipped, "error": err}

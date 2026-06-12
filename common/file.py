@@ -177,6 +177,23 @@ def get_file_content(file_path: str, encoding: str = "utf-8") -> str:
         raise ValueError(f"文件编码错误（尝试使用 {encoding} 编码）: {e}")
 
 
+def read_files_batch(
+    files: list[Path],
+    encoding: str,
+    logger: Logger,
+    process_id: int,
+) -> dict[Path, str]:
+    """同步批量读取文件内容，读取失败的文件会被省略。"""
+    results: dict[Path, str] = {}
+    for path in files:
+        try:
+            with open(path, encoding=encoding) as f:
+                results[path] = f.read()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("线程 {}: 读取文件失败: {}，错误: {}", process_id, path, e)
+    return results
+
+
 def read_status_value(
     status_file: Path,
     key: str,

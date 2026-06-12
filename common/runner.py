@@ -19,7 +19,7 @@ from common.config import (
     load_config,
     load_database_config,
 )
-from common.constants import CONFIG_FILE
+from common.constants import CONFIG_FILE, RESULT_OK
 from common.log import close_file_sink, load_log_config, setup_app_logger, setup_worker_logger
 from database import create_tables, init_db
 
@@ -54,9 +54,9 @@ def _run_workers(
             logger.warning("<blue>[{}] 已禁用，跳过</blue>", name)
             logger.info("<blue>{}</blue>", "=" * 60)
             continue
-        # logger.info("<blue>{}</blue>", "=" * 60)
-        # logger.info("<blue>[{}] Worker 开始执行 </blue>", name)
-        # logger.info("<blue>{}</blue>", "=" * 60)
+        logger.info("<blue>{}</blue>", "=" * 60)
+        logger.info("<blue>[{}] Worker 开始执行</blue>", name)
+        logger.info("<blue>{}</blue>", "=" * 60)
         log_cfg = load_log_config(config, section)
         worker_logger = setup_worker_logger(config, section)
         worker = worker_cls(config, worker_logger)
@@ -66,9 +66,15 @@ def _run_workers(
             result = worker.execute()
             elapsed_minutes = (time.perf_counter() - started) / 60
             worker.log_execute_summary(result, elapsed_minutes=elapsed_minutes)
+            status = "成功" if result.get(RESULT_OK, False) else "部分失败"
+            logger.info("<blue>{}</blue>", "=" * 60)
+            logger.info("<blue>[{}] Worker 执行完成</blue>", name)
+            logger.info("  执行状态: {}", status)
+            if elapsed_minutes is not None:
+                logger.info("  运行时间: {:.2f} 分钟", elapsed_minutes)
+            logger.info("<blue>{}</blue>", "=" * 60)
         finally:
             close_file_sink(log_cfg.log_target)
-        logger.info("")
 
 
 def run_standard_pipeline(

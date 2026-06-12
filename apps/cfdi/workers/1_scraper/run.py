@@ -219,50 +219,68 @@ class ScraperWorker(BaseWorker):
         Raises:
             DatabaseError: 数据库写入失败。
         """
-        result = post_request(
-            url=cfg.base_url,
-            logger=logger,
-            data={"pageSize": page_size, "curPage": start_page},
-            params={"method": method},
-            headers=ScraperWorker._api_headers(cfg),
-            timeout=cfg.timeout,
-            retry_count=cfg.retry_count,
-            request_delay=cfg.request_delay,
-        )
-        if not isinstance(result, dict) or not result.get("success"):
-            logger.error("  {}数据请求返回格式错误", label)
-            return 0, 0
-
-        data_list = result.get("data", [])
-        if not data_list:
-            logger.info(
-                "  {}数据采集完成，起始页={}，每页数量={}，无数据",
-                label,
-                start_page,
-                page_size,
+        total_insert_count = 0
+        total_skip_count = 0
+        current_page = max(1, start_page)
+        effective_page_size = max(1, page_size)
+        init_db(cfg)
+        while True:
+            # 按页循环抓取，直到 API 返回空列表，避免 page_size 超限时漏抓后续页
+            result = post_request(
+                url=cfg.base_url,
+                logger=logger,
+                data={"pageSize": effective_page_size, "curPage": current_page},
+                params={"method": method},
+                headers=ScraperWorker._api_headers(cfg),
+                timeout=cfg.timeout,
+                retry_count=cfg.retry_count,
+                request_delay=cfg.request_delay,
             )
-            return 0, 0
+            if not isinstance(result, dict) or not result.get("success"):
+                logger.error("  {}数据第 {} 页请求返回格式错误", label, current_page)
+                break
 
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CFDIInstitutionRepository(session)
-                insert_count, skip_count = repo.batch_insert_from_api(data_list)
-        except Exception as exc:
-            raise DatabaseError(
-                f"{label}数据写入数据库失败",
-                cause=exc,
-            ) from exc
+            data_list = result.get("data", [])
+            if not data_list:
+                logger.info("  {}数据第 {} 页无数据，分页采集结束", label, current_page)
+                break
+
+            try:
+                with get_session_local()() as session:
+                    repo = CFDIInstitutionRepository(session)
+                    insert_count, skip_count = repo.batch_insert_from_api(data_list)
+            except Exception as exc:
+                raise DatabaseError(
+                    f"{label}数据第 {current_page} 页写入数据库失败",
+                    cause=exc,
+                ) from exc
+
+            total_insert_count += insert_count
+            total_skip_count += skip_count
+            logger.info(
+                "  {}数据第 {} 页完成，每页数量={}，返回={}，插入={}，跳过={}",
+                label,
+                current_page,
+                effective_page_size,
+                len(data_list),
+                insert_count,
+                skip_count,
+            )
+
+            # 返回数量少于 page_size 说明已到最后一页
+            if len(data_list) < effective_page_size:
+                break
+            current_page += 1
 
         logger.info(
-            "  {}数据采集完成，起始页={}，每页数量={}，插入={}，跳过={}",
+            "  {}数据分页采集完成，起始页={}，结束页={}，插入={}，跳过={}",
             label,
             start_page,
-            page_size,
-            insert_count,
-            skip_count,
+            current_page,
+            total_insert_count,
+            total_skip_count,
         )
-        return insert_count, skip_count
+        return total_insert_count, total_skip_count
 
 
 if __name__ == "__main__":

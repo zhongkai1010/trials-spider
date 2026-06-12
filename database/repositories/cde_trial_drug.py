@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from sqlalchemy import func
+
 from database.models import CDETrialDrug
 from database.repositories.base import BaseRepository
 
@@ -25,6 +27,19 @@ class CDETrialDrugRepository(BaseRepository[CDETrialDrug]):
         if not rn:
             return 0
         return self.count(registration_number=rn)
+
+    def count_by_registration_numbers(self, regs: list[str]) -> dict[str, int]:
+        """批量统计多个登记号的试验药明细条数。"""
+        registration_numbers = [reg.strip() for reg in regs if (reg or "").strip()]
+        if not registration_numbers:
+            return {}
+        rows = (
+            self.session.query(self.model.registration_number, func.count())
+            .filter(self.model.registration_number.in_(registration_numbers))
+            .group_by(self.model.registration_number)
+            .all()
+        )
+        return {str(reg): int(count or 0) for reg, count in rows}
 
     def upsert(
         self,

@@ -19,6 +19,18 @@ from database.types import DatabaseConfig
 from database.utils import load_database_config
 
 
+def _target_level_path_key(row: dict[str, Any]) -> tuple[str, str, str, str, str, str]:
+    """构建带层级的路径键，与 region_standard_flat 查询映射保持一致。"""
+    return (
+        str(row.get("target_level") or ""),
+        str(row.get("country_name") or "中国"),
+        str(row.get("province_name") or ""),
+        str(row.get("city_name") or ""),
+        str(row.get("district_name") or ""),
+        str(row.get("street_name") or ""),
+    )
+
+
 @dataclass
 class ClassificationConfig(DatabaseConfig):
     """[classification] 行政区域数据归类配置。"""
@@ -155,14 +167,8 @@ class ClassificationWorker(BaseWorker):
 
             # region 2. 统一格式并 upsert 到 region_standard_flat
             unified_rows = build_country_unified_rows(country_rows)
-            step_inserted = 0
-            step_skipped = 0
-            for r in unified_rows:
-                status = flat_repo.upsert(r, self.logger)
-                if status == "inserted":
-                    step_inserted += 1
-                else:
-                    step_skipped += 1
+            # 国家代码数据只追加不存在的路径，批量查询可避免逐条 exists+commit
+            step_inserted, step_skipped = flat_repo.upsert_many_skip_existing(unified_rows, self.logger)
             self.logger.info(
                 "  步骤2 完成: 处理 {} 条, 新增 {} 条, 跳过 {} 条",
                 len(unified_rows),
@@ -196,14 +202,8 @@ class ClassificationWorker(BaseWorker):
             # endregion
 
             # region 2. upsert 到 region_standard_flat
-            step_inserted = 0
-            step_skipped = 0
-            for r in xzqh_rows:
-                status = flat_repo.upsert(r, self.logger)
-                if status == "inserted":
-                    step_inserted += 1
-                else:
-                    step_skipped += 1
+            # 行政区划汇总数据按路径批量写入，降低 SQLite 提交次数
+            step_inserted, step_skipped = flat_repo.upsert_many_skip_existing(xzqh_rows, self.logger)
             self.logger.info(
                 "  步骤3 完成: 处理 {} 条, 新增 {} 条, 跳过 {} 条 (区县层级 TODO 后续完善)",
                 len(xzqh_rows),
@@ -241,34 +241,33 @@ class ClassificationWorker(BaseWorker):
             step_updated = 0
             step_skipped = 0
             total_rows = len(dmfw_rows)
+            # 预加载标准表路径到 id 的映射，避免 dmfw 每条记录一次查询
+            flat_id_map = flat_repo.get_target_level_path_id_map()
+            update_rows: list[dict[str, Any]] = []
+            insert_rows: list[dict[str, Any]] = []
 
             with self.tqdm_console_guard():
                 pbar = create_tqdm(total=total_rows, desc="dmfw 归类写入", unit="条")
                 try:
                     for r in dmfw_rows:
-                        row_id = flat_repo.get_id_by_target_level_path(
-                            target_level=(r.get("target_level") or "").strip(),
-                            province_name=(r.get("province_name") or ""),
-                            city_name=(r.get("city_name") or ""),
-                            district_name=(r.get("district_name") or ""),
-                            street_name=(r.get("street_name") or ""),
-                        )
+                        row_id = flat_id_map.get(_target_level_path_key(r))
                         if row_id is not None:
-                            flat_repo.update_code_and_type(
-                                row_id=row_id,
-                                ad_code=(r.get("ad_code") or ""),
-                                admin_type=(r.get("admin_type") or ""),
+                            # 已有路径只更新编码和行政类型，保持原有归类行不重复插入
+                            update_rows.append(
+                                {
+                                    "row_id": row_id,
+                                    "ad_code": (r.get("ad_code") or ""),
+                                    "admin_type": (r.get("admin_type") or ""),
+                                }
                             )
-                            step_updated += 1
                         else:
-                            status = flat_repo.upsert(r, self.logger)
-                            if status == "inserted":
-                                step_inserted += 1
-                            else:
-                                step_skipped += 1
+                            # 新路径集中走批量插入，避免逐条 commit
+                            insert_rows.append(r)
                         pbar.update(1)
                 finally:
                     pbar.close()
+            step_updated = flat_repo.update_code_and_type_many(update_rows)
+            step_inserted, step_skipped = flat_repo.upsert_many_skip_existing(insert_rows, self.logger)
             # endregion
 
             self.logger.info(
@@ -303,6 +302,7 @@ class ClassificationWorker(BaseWorker):
 
             # region 2. 邮编反查并更新
             updated_postal = 0
+            postal_updates: list[dict[str, Any]] = []
             for uf in uf_rows:
                 row_id = uf.get("id")
                 target_level = (uf.get("target_level") or "").strip()
@@ -310,16 +310,19 @@ class ClassificationWorker(BaseWorker):
                 city_name = uf.get("city_name") or ""
                 district_name = uf.get("district_name") or ""
 
+                # 缺少主键或省份时无法可靠反查邮编，直接跳过
                 if not row_id or not province_name:
                     continue
 
                 postal_code = ""
+                # 城市层级按省+地市反查邮编
                 if target_level == "city" and city_name:
                     postal_code = xzqh_repo.get_postal_code_for_city(
                         province_raw=province_name,
                         prefecture_raw=city_name,
                     )
                 elif target_level == "district" and district_name:
+                    # 区县层级优先带城市名反查，直辖市等无城市名场景使用空地市兜底
                     if city_name:
                         postal_code = xzqh_repo.get_postal_code_for_district(
                             province_raw=province_name,
@@ -333,9 +336,11 @@ class ClassificationWorker(BaseWorker):
                             county_raw=district_name,
                         )
 
+                # 只收集有效邮编，最后批量提交降低写入次数
                 if postal_code:
-                    flat_repo.update_postal_code(row_id=row_id, postal_code=postal_code)
-                    updated_postal += 1
+                    postal_updates.append({"row_id": row_id, "postal_code": postal_code})
+
+            updated_postal = flat_repo.update_postal_code_many(postal_updates)
 
             self.logger.info(
                 "  步骤5 完成: 共处理 {} 条城市/区县记录, 成功更新邮编 {} 条",

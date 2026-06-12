@@ -48,6 +48,7 @@ from database.models import (
     CDEReviewSupplement,
 )
 from database.repositories.trials_drug_name import TrialsDrugNameRepository
+from database.repositories.cde_accept import CDEAcceptRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -765,19 +766,14 @@ def _build_default_event_date_map(cde_db_path: str) -> dict[str, str]:
     """
     init_db(DatabaseConfig(database_path=cde_db_path))
     with get_session_local()() as session:
-        default_rows = session.query(CDEDefault).all()
-        accept_ids = {(getattr(r, "accept_id", "") or "").strip() for r in default_rows}
+        default_rows = session.query(CDEDefault.accept_id).all()
+        accept_ids = {(row[0] or "").strip() for row in default_rows}
         accept_ids = {aid for aid in accept_ids if aid}
         if not accept_ids:
             return {}
 
-        accept_rows = session.query(CDEAccept).all()
-        accept_date_map: dict[str, str] = {}
-        for row in accept_rows:
-            aid = (getattr(row, "accept_id", "") or "").strip()
-            date_val = (getattr(row, "acceptance_date", "") or "").strip()
-            if aid and date_val and aid in accept_ids:
-                accept_date_map[aid] = date_val
+        accept_repo = CDEAcceptRepository(session)
+        accept_date_map = accept_repo.get_acceptance_date_map(list(accept_ids))
 
     result: dict[str, str] = {}
     for aid, date_str in accept_date_map.items():

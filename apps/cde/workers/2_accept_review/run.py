@@ -27,7 +27,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.log import Logger
 from common.tqdm import create_tqdm
-from database import get_session_local, init_db
+from database import session_scope
 from database.repositories.cde_accept_review import CDEAcceptReviewRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
@@ -234,10 +234,11 @@ class AcceptReviewWorker(BaseWorker):
                         data = click_laypage_confirm(content, page, logger=logger, timeout_ms=timeout_ms)
                         records = (data.get("data") or {}).get("records") or []
 
-                        for rec in records:
-                            inc, skp = AcceptReviewWorker._upsert_one(cfg, rec, logger)
-                            inserted += inc
-                            skipped += skp
+                        # 每页返回记录一次性写入，避免逐条打开会话和提交造成写锁竞争
+                        inc, skp, fail = AcceptReviewWorker._upsert_page_records(cfg, records, logger)
+                        inserted += inc
+                        skipped += skp
+                        err += fail
                         pbar.update(1)
                         current_page = this_page + 1
 
@@ -270,28 +271,45 @@ class AcceptReviewWorker(BaseWorker):
         return {"inserted": inserted, "skipped": skipped, "error": err}
 
     @staticmethod
-    def _upsert_one(
+    def _upsert_page_records(
         cfg: AcceptReviewConfig,
-        record: dict[str, Any],
+        records: list[dict[str, Any]],
         logger: Logger,
-    ) -> tuple[int, int]:
-        """将单条 API record 写入 cde_accept_review 表。
+    ) -> tuple[int, int, int]:
+        """将单页 API records 批量写入 cde_accept_review 表。
 
         Args:
             cfg: worker 配置（含 ``database_path``）。
-            record: API 返回的单条 record。
+            records: API 返回的单页 records。
             logger: 日志器。
 
         Returns:
-            ``(inserted, skipped)``。
+            ``(inserted, skipped, error)``。
         """
+        if not records:
+            return 0, 0, 0
         try:
-            init_db(cfg)
-            with get_session_local()() as session:
+            with session_scope(cfg) as session:
                 repo = CDEAcceptReviewRepository(session)
-                return repo.upsert(record)
-        except Exception:
-            raise
+                written, skipped = repo.upsert_many(records, commit=False)
+                return written, skipped, 0
+        except Exception as exc:
+            logger.warning("  批量写入在审品种失败，回退逐条重试: {}", exc)
+            inserted, skipped, error = 0, 0, 0
+            with session_scope(cfg) as session:
+                repo = CDEAcceptReviewRepository(session)
+                # 单页批量失败时逐条回退，避免一条脏数据丢弃整页记录
+                for record in records:
+                    try:
+                        inc, skp = repo.upsert_many([record], commit=False)
+                        session.commit()
+                        inserted += inc
+                        skipped += skp
+                    except Exception as item_exc:
+                        session.rollback()
+                        error += 1
+                        logger.exception("  在审品种单条写入失败 acceptidCODE={}: {}", record.get("acceptidCODE"), item_exc)
+            return inserted, skipped, error
 
 
 if __name__ == "__main__":

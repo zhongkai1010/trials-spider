@@ -8,7 +8,7 @@ import json
 import logging
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from database.models import RegionStandardFlat
 from database.repositories.base import BaseRepository
@@ -20,8 +20,45 @@ TARGET_LEVEL_DISTRICT = "district"
 TARGET_LEVEL_STREET = "street"
 
 
+def _path_key(row: dict[str, Any]) -> tuple[str, str, str, str, str]:
+    """提取 region_standard_flat 唯一路径键。"""
+    return (
+        str(row.get("country_name") or ""),
+        str(row.get("province_name") or ""),
+        str(row.get("city_name") or ""),
+        str(row.get("district_name") or ""),
+        str(row.get("street_name") or ""),
+    )
+
+
 class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
     model = RegionStandardFlat
+
+    @staticmethod
+    def _row_to_model_data(row: dict[str, Any]) -> dict[str, Any]:
+        """将统一行转换为 ORM 字段字典。"""
+        search_keywords = row.get("search_keywords") or []
+        if isinstance(search_keywords, str):
+            search_keywords_json = search_keywords
+        else:
+            search_keywords_json = json.dumps(search_keywords, ensure_ascii=False)
+        return {
+            "target_name": row.get("target_name") or "",
+            "target_level": row.get("target_level") or "",
+            "ad_code": row.get("ad_code") or "",
+            "country_name": row.get("country_name") or "",
+            "province_name": row.get("province_name") or "",
+            "city_name": row.get("city_name") or "",
+            "district_name": row.get("district_name") or "",
+            "street_name": row.get("street_name") or "",
+            "full_path": row.get("full_path") or "",
+            "search_keywords": search_keywords_json,
+            "iso2_code": row.get("iso2_code") or "",
+            "iso3_code": row.get("iso3_code") or "",
+            "postal_code": row.get("postal_code") or "",
+            "source_type": row.get("source_type") or "",
+            "admin_type": row.get("admin_type") or "",
+        }
 
     def list_by_province(self, province: str) -> list[RegionStandardFlat]:
 
@@ -74,33 +111,96 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         if existing:
             return "skipped"
 
-        search_keywords = row.get("search_keywords") or []
-        if isinstance(search_keywords, str):
-            search_keywords_json = search_keywords
-        else:
-            search_keywords_json = json.dumps(search_keywords, ensure_ascii=False)
-
-        self.session.add(
-            self.model(
-                target_name=target_name,
-                target_level=target_level,
-                ad_code=row.get("ad_code") or "",
-                country_name=country_name,
-                province_name=province_name,
-                city_name=city_name,
-                district_name=district_name,
-                street_name=street_name,
-                full_path=row.get("full_path") or "",
-                search_keywords=search_keywords_json,
-                iso2_code=row.get("iso2_code") or "",
-                iso3_code=row.get("iso3_code") or "",
-                postal_code=row.get("postal_code") or "",
-                source_type=row.get("source_type") or "",
-                admin_type=row.get("admin_type") or "",
-            )
-        )
+        self.session.add(self.model(**self._row_to_model_data(row)))
         self._finalize(commit=True)
         return "inserted"
+
+    def upsert_many_skip_existing(
+        self,
+        rows: list[dict[str, Any]],
+        logger: Optional[logging.Logger] = None,
+        *,
+        commit: bool = True,
+    ) -> tuple[int, int]:
+        """批量插入不存在的标准区域行，已存在路径保持跳过。"""
+        if not rows:
+            return 0, 0
+        candidate_rows = []
+        for row in rows:
+            target_level = (row.get("target_level") or "").strip()
+            target_name = (row.get("target_name") or "").strip()
+            if not target_level or not target_name:
+                if logger:
+                    logger.debug("  跳过写入: 缺少 target_level/target_name => {}", row)
+                continue
+            candidate_rows.append(row)
+        existing_keys = self._load_existing_path_keys(candidate_rows)
+        inserted = 0
+        skipped = len(rows) - len(candidate_rows)
+        for row in candidate_rows:
+            key = _path_key(row)
+            if key in existing_keys:
+                skipped += 1
+                continue
+            self.session.add(self.model(**self._row_to_model_data(row)))
+            existing_keys.add(key)
+            inserted += 1
+        self._finalize(commit=commit)
+        return inserted, skipped
+
+    def _load_existing_path_keys(self, rows: list[dict[str, Any]]) -> set[tuple[str, str, str, str, str]]:
+        """批量加载已存在的唯一路径键。"""
+        wanted_keys = {_path_key(row) for row in rows}
+        if not wanted_keys:
+            return set()
+        all_rows = self.session.query(
+            self.model.country_name,
+            self.model.province_name,
+            self.model.city_name,
+            self.model.district_name,
+            self.model.street_name,
+        ).all()
+        return {
+            (
+                str(country_name or ""),
+                str(province_name or ""),
+                str(city_name or ""),
+                str(district_name or ""),
+                str(street_name or ""),
+            )
+            for country_name, province_name, city_name, district_name, street_name in all_rows
+            if (
+                str(country_name or ""),
+                str(province_name or ""),
+                str(city_name or ""),
+                str(district_name or ""),
+                str(street_name or ""),
+            )
+            in wanted_keys
+        }
+
+    def get_target_level_path_id_map(self) -> dict[tuple[str, str, str, str, str, str], int]:
+        """一次性加载 ``target_level + 路径`` 到 id 的映射。"""
+        rows = self.session.query(
+            self.model.id,
+            self.model.target_level,
+            self.model.country_name,
+            self.model.province_name,
+            self.model.city_name,
+            self.model.district_name,
+            self.model.street_name,
+        ).all()
+        return {
+            (
+                str(target_level or ""),
+                str(country_name or ""),
+                str(province_name or ""),
+                str(city_name or ""),
+                str(district_name or ""),
+                str(street_name or ""),
+            ): int(row_id)
+            for row_id, target_level, country_name, province_name, city_name, district_name, street_name in rows
+        }
 
     def get_id_by_path(
         self,
@@ -170,6 +270,26 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
             setattr(inst, "admin_type", admin_type)
             self._finalize(commit=True)
 
+    def update_code_and_type_many(self, updates: list[dict[str, Any]], *, commit: bool = True) -> int:
+        """批量更新行政区划编码和管理类型。"""
+        updated = 0
+        for item in updates:
+            row_id = int(item.get("row_id") or 0)
+            if row_id <= 0:
+                continue
+            self.session.execute(
+                update(self.model)
+                .where(self.model.id == row_id)
+                .values(
+                    ad_code=item.get("ad_code") or "",
+                    admin_type=item.get("admin_type") or "",
+                )
+            )
+            updated += 1
+        if updated > 0:
+            self._finalize(commit=commit)
+        return updated
+
     def update_postal_code(self, *, row_id: int, postal_code: str) -> None:
         """TBD."""
         if not postal_code:
@@ -178,6 +298,24 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         if inst:
             setattr(inst, "postal_code", postal_code)
             self._finalize(commit=True)
+
+    def update_postal_code_many(self, updates: list[dict[str, Any]], *, commit: bool = True) -> int:
+        """批量更新邮编。"""
+        updated = 0
+        for item in updates:
+            row_id = int(item.get("row_id") or 0)
+            postal_code = str(item.get("postal_code") or "").strip()
+            if row_id <= 0 or not postal_code:
+                continue
+            self.session.execute(
+                update(self.model)
+                .where(self.model.id == row_id)
+                .values(postal_code=postal_code)
+            )
+            updated += 1
+        if updated > 0:
+            self._finalize(commit=commit)
+        return updated
 
     def iter_city_and_district(self) -> list[dict[str, Any]]:
         """TBD."""

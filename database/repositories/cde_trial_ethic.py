@@ -29,6 +29,20 @@ class CDETrialEthicRepository(BaseRepository[CDETrialEthic]):
         m = self.model
         return self.session.query(func.min(m.approval_date)).filter(m.registration_number == rn).scalar()
 
+    def min_approval_date_by_registration_numbers(self, regs: list[str]) -> dict[str, str | None]:
+        """批量取多个登记号最早的伦理批准日期。"""
+        registration_numbers = [reg.strip() for reg in regs if (reg or "").strip()]
+        if not registration_numbers:
+            return {}
+        m = self.model
+        rows = (
+            self.session.query(m.registration_number, func.min(m.approval_date))
+            .filter(m.registration_number.in_(registration_numbers))
+            .group_by(m.registration_number)
+            .all()
+        )
+        return {str(reg): approval_date for reg, approval_date in rows}
+
     def fetch_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
         """按 ``[offset, offset+limit)`` 区间分页查询。
 

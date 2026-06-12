@@ -50,6 +50,7 @@ from database.models import (
     CDEReviewNew,
     CDEReviewSupplement,
 )
+from database.repositories.cde_accept import CDEAcceptRepository
 from database.repositories.trials_company_name import TrialsCompanyNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
@@ -731,17 +732,8 @@ class CdeCompanyWorker(BaseWorker):
             if not accept_ids:
                 return {}
 
-            accept_date_map: dict[str, str] = {}
-            accept_ids_list = sorted(accept_ids)
-            chunk_size = 500
-            for i in range(0, len(accept_ids_list), chunk_size):
-                chunk = accept_ids_list[i : i + chunk_size]
-                rows = session.query(CDEAccept.accept_id, CDEAccept.acceptance_date).filter(CDEAccept.accept_id.in_(chunk)).all()
-                for aid, date_val in rows:
-                    aid_str = (aid or "").strip()
-                    date_str = (date_val or "").strip()
-                    if aid_str and date_str:
-                        accept_date_map[aid_str] = date_str
+            accept_repo = CDEAcceptRepository(session)
+            accept_date_map = accept_repo.get_acceptance_date_map(list(accept_ids))
 
         result: dict[str, str] = {}
         for aid, date_str in accept_date_map.items():

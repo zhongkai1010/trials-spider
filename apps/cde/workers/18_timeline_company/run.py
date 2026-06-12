@@ -37,6 +37,9 @@ from database.repositories.cde_priority import CDEPriorityRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
+_READ_BATCH_SIZE = 1000
+_INSERT_BATCH_SIZE = 1000
+
 
 @dataclass
 class CompanyTimelineConfig(DatabaseConfig):
@@ -164,20 +167,28 @@ class CompanyTimelineWorker(BaseWorker):
             init_db(cfg)
             with get_session_local()() as session:
                 repo = repo_cls(session)
-                rows = repo.list_by(limit=-1)
-                all_records: list = []
+                total_rows = repo.count_all()
+                total_written = 0
                 kwargs = process_kwargs or {}
-                for row in rows:
-                    records = process_func(row, **kwargs)
-                    if records:
-                        all_records.extend(records)
-                if all_records:
-                    session.execute(sa.insert(CDETimelineCompany), all_records)
-                    with CompanyTimelineWorker._commit_lock:
-                        session.commit()
-                count = len(all_records)
-                self.logger.info("  写入 {} 条", count)
-                return count, 0
+                for offset in range(0, total_rows, _READ_BATCH_SIZE):
+                    # 分页读取源表，避免企业拆分后目标记录在内存中持续累积
+                    rows = repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
+                    batch_records: list = []
+                    for row in rows:
+                        records = process_func(row, **kwargs)
+                        if records:
+                            batch_records.extend(records)
+
+                    for start in range(0, len(batch_records), _INSERT_BATCH_SIZE):
+                        # 分片插入并及时提交，减少大事务对 SQLite 写锁的占用
+                        insert_batch = batch_records[start : start + _INSERT_BATCH_SIZE]
+                        session.execute(sa.insert(CDETimelineCompany), insert_batch)
+                        with CompanyTimelineWorker._commit_lock:
+                            session.commit()
+                        total_written += len(insert_batch)
+
+                self.logger.info("  写入 {} 条", total_written)
+                return total_written, 0
         except Exception as exc:
             self.logger.exception("  写入失败 - {}", exc)
             return 0, 1
@@ -406,20 +417,18 @@ def _build_default_event_date_map(cfg) -> dict[str, str]:
     init_db(cfg)
     with get_session_local()() as session:
         default_repo = CDEDefaultRepository(session)
-        default_rows = default_repo.list_by(limit=-1)
-        accept_ids = {getattr(r, "accept_id", "") or "" for r in default_rows}
+        total_rows = default_repo.count_all()
+        accept_ids: set[str] = set()
+        for offset in range(0, total_rows, _READ_BATCH_SIZE):
+            # 只提取 cde_default 涉及的 accept_id，避免全量扫描 cde_accept
+            default_rows = default_repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
+            accept_ids.update((getattr(r, "accept_id", "") or "").strip() for r in default_rows)
         accept_ids = {aid for aid in accept_ids if aid}
         if not accept_ids:
             return {}
 
         accept_repo = CDEAcceptRepository(session)
-        accept_rows = accept_repo.list_by(limit=-1)
-        accept_date_map: dict[str, str] = {}
-        for row in accept_rows:
-            aid = (getattr(row, "accept_id", "") or "").strip()
-            date_val = (getattr(row, "acceptance_date", "") or "").strip()
-            if aid and date_val and aid in accept_ids:
-                accept_date_map[aid] = date_val
+        accept_date_map = accept_repo.get_acceptance_date_map(list(accept_ids))
 
     result: dict[str, str] = {}
     for aid, date_str in accept_date_map.items():

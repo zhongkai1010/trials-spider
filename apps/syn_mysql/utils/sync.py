@@ -24,6 +24,53 @@ def _empty_result() -> dict[str, int]:
     return {"processed": 0, "inserted": 0, "skipped": 0, "error": 0}
 
 
+def _insert_rows_with_fallback(
+    mysql_conn: Any,
+    target_table: str,
+    col_list: str,
+    common_cols: list[str],
+    rows: list[dict[str, Any]],
+    logger: logging.Logger,
+) -> tuple[int, int]:
+    """批量写入失败时逐条回退，避免单条脏数据导致整批丢失。"""
+    if not rows:
+        return 0, 0
+
+    try:
+        mysql_conn.begin()
+        cur = mysql_conn.cursor()
+        try:
+            inserted = insert_rows_ignore(cur, target_table, col_list, common_cols, rows)
+        finally:
+            cur.close()
+        mysql_conn.commit()
+        return inserted, 0
+    except Exception as exc:
+        mysql_conn.rollback()
+        logger.warning("  批量写入失败，改为逐条回退: {}", exc)
+
+    inserted = 0
+    errors = 0
+    for row in rows:
+        try:
+            mysql_conn.begin()
+            cur = mysql_conn.cursor()
+            try:
+                inserted += insert_rows_ignore(cur, target_table, col_list, common_cols, [row])
+            finally:
+                cur.close()
+            mysql_conn.commit()
+        except Exception as exc:
+            mysql_conn.rollback()
+            errors += 1
+            logger.warning(
+                "  单条写入失败 sync_guid={}: {}",
+                str(row.get("sync_guid") or "").strip(),
+                exc,
+            )
+    return inserted, errors
+
+
 def sync_one_table(
     cfg: Any,
     source_db_path: str,
@@ -88,7 +135,6 @@ def sync_one_table(
                 batch = [dict(r) for r in rows]
                 offset += len(batch)
 
-                mysql_conn.begin()
                 try:
                     mcur = mysql_conn.cursor()
                     try:
@@ -118,18 +164,25 @@ def sync_one_table(
                             to_insert.append(r)
 
                         skipped_in_batch = len(batch) - len(to_insert)
-                        inserted = insert_rows_ignore(mcur, target_table, col_list, common_cols, to_insert)
                     finally:
                         mcur.close()
-
-                    mysql_conn.commit()
                 except Exception:
                     mysql_conn.rollback()
                     raise
 
+                inserted, errors = _insert_rows_with_fallback(
+                    mysql_conn,
+                    target_table,
+                    col_list,
+                    common_cols,
+                    to_insert,
+                    logger,
+                )
+
                 stats["processed"] += len(batch)
                 stats["inserted"] += inserted
                 stats["skipped"] += skipped_in_batch
+                stats["error"] += errors
                 pbar.update(len(batch))
 
         return stats

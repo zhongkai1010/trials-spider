@@ -55,3 +55,21 @@ class CDEAcceptReviewRepository(BaseRepository[CDEAcceptReview]):
         written, _ = self.batch_upsert([data], unique_keys=["acceptid_code"])
 
         return (written, 0)
+
+    def upsert_many(
+        self,
+        records: list[dict[str, Any]],
+        *,
+        commit: bool = True,
+    ) -> tuple[int, int]:
+        """批量 upsert 在审品种记录。
+
+        Args:
+            records: API 返回的 record 字典列表。
+            commit: 是否自动提交，默认 True。
+
+        Returns:
+            ``(written, skipped)``。
+        """
+        rows = [self._record_to_data(record) for record in records]
+        return self.batch_upsert(rows, unique_keys=["acceptid_code"], commit=commit)

@@ -9,7 +9,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.json_utils import normalize_string_list
 from common.log import Logger
-from database import get_session_local, init_db, session_scope
+from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
@@ -204,8 +204,7 @@ class StandardWorker(BaseWorker):
         error = 0
 
         grouped_by_clean: dict[str, dict] = {}
-        init_db(standard_config)
-        with get_session_local()() as session:
+        with session_scope(standard_config) as session:
             standard_repo = TrialInstitutionRepository(session)
             # region 1. 按 clean_name 聚合 aliases 与地址字段
             for it in standard_rows:
@@ -275,18 +274,20 @@ class StandardWorker(BaseWorker):
                     aliases_sorted = sorted(aliases_norm, key=lambda x: (len(str(x)), str(x)))
                     aliases_json = json.dumps(aliases_sorted, ensure_ascii=False) if aliases_sorted else None
 
-                    # upsert 标准机构记录（含 aliases JSON）
-                    result = standard_repo.upsert(
-                        name=name_val,
-                        clean_name=clean_name_val,
-                        aliases=aliases_json,
-                        is_manual=0,
-                        country=item.get("country"),
-                        province=item.get("province"),
-                        city=item.get("city"),
-                        district=item.get("district"),
-                        address=item.get("address"),
-                    )
+                    # 单条写入使用 savepoint 隔离，批量提交时脏数据不影响其他记录
+                    with session.begin_nested():
+                        result = standard_repo.upsert(
+                            name=name_val,
+                            clean_name=clean_name_val,
+                            aliases=aliases_json,
+                            is_manual=0,
+                            country=item.get("country"),
+                            province=item.get("province"),
+                            city=item.get("city"),
+                            district=item.get("district"),
+                            address=item.get("address"),
+                            commit=False,
+                        )
 
                     if result == "inserted":
                         inserted += 1

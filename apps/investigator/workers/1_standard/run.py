@@ -238,20 +238,22 @@ class StandardWorker(BaseWorker):
                     address = sync_payload.get("address") if sync_payload else None
 
                     try:
-                        # upsert 标准研究者记录
-                        result = investigators_repo.upsert(
-                            name=principal_investigator,
-                            clean_name=principal_investigator,
-                            institution_name=canonical_institution_name,
-                            institution_clean_name=canonical_institution_name,
-                            specialty_name=specialty_name,
-                            country=country,
-                            province=province,
-                            city=city,
-                            district=district,
-                            address=address,
-                            is_manual=0,
-                        )
+                        # 单条写入使用 savepoint 隔离，线程结束时统一提交以降低写入次数
+                        with write_session.begin_nested():
+                            result = investigators_repo.upsert(
+                                name=principal_investigator,
+                                clean_name=principal_investigator,
+                                institution_name=canonical_institution_name,
+                                institution_clean_name=canonical_institution_name,
+                                specialty_name=specialty_name,
+                                country=country,
+                                province=province,
+                                city=city,
+                                district=district,
+                                address=address,
+                                is_manual=0,
+                                commit=False,
+                            )
                         if result in ("inserted", "updated"):
                             stats["inserted"] += 1
                         else:

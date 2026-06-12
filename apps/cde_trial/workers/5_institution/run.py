@@ -159,6 +159,9 @@ class InstitutionWorker(BaseWorker):
                             session.commit()
                         trials_since_commit = 0
                 except Exception as e:
+                    # 当前试验提取失败时回滚本批事务，避免脏数据进入后续提交
+                    session.rollback()
+                    trials_since_commit = 0
                     error_count += 1
                     logger.exception("线程 {}: registration_number={} 处理失败: {}", process_id, reg, e)
                 pbar.set_postfix(注册号=reg[:20] if reg else "")
