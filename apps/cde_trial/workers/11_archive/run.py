@@ -12,13 +12,21 @@
 from __future__ import annotations
 
 import shutil
-import zipfile
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
 from apps.cde_trial.constants import CDE_CONFIG_SECTION, LAST_UPDATED_COUNT_KEY
+from apps.cde_trial.utils.archive_zip import (
+    default_zip_threads,
+    describe_zip_backend,
+    find_7z_executable,
+    normalize_zip_backend,
+    normalize_zip_compression,
+    pack_files_to_zip,
+    remove_files_parallel,
+)
 from apps.cde_trial.utils.file import stem_to_reg_no
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
@@ -37,6 +45,11 @@ class ArchiveConfig(BrowserConfig, DatabaseConfig):
     download_dir: str = ""
     save_dir: str = ""
     status_file: str = ""
+    zip_compression: str = "stored"
+    zip_backend: str = "auto"
+    seven_zip_path: str = ""
+    zip_threads: int = 0
+    zip_delete_workers: int = 8
 
 
 class ArchiveWorker(BaseWorker):
@@ -52,11 +65,27 @@ class ArchiveWorker(BaseWorker):
         download_dir = self.config.get(CDE_CONFIG_SECTION, "download_dir", fallback="")
         save_dir = self.config.get(CDE_CONFIG_SECTION, "save_dir", fallback="")
         status_file = self.config.get(CDE_CONFIG_SECTION, "status_file", fallback="status.json")
+        zip_compression = normalize_zip_compression(
+            self.config.get(sec, "zip_compression", fallback="stored"),
+        )
+        zip_backend = normalize_zip_backend(self.config.get(sec, "zip_backend", fallback="auto"))
+        seven_zip_path = self.config.get(sec, "seven_zip_path", fallback="").strip()
+        seven_zip_exe = find_7z_executable(seven_zip_path)
+        zip_threads = default_zip_threads(self.config.getint(sec, "zip_threads", fallback=0))
+        zip_delete_workers = self.config.getint(sec, "zip_delete_workers", fallback=8)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  下载目录: {}", download_dir)
             self.logger.info("  归档目录: {}", save_dir)
             self.logger.info("  状态文件: {}", status_file)
+            self.logger.info("  zip 压缩模式: {}", zip_compression)
+            self.logger.info(
+                "  zip 打包后端: {}（配置={}，线程数={}）",
+                describe_zip_backend(zip_backend, seven_zip_exe),
+                zip_backend,
+                zip_threads,
+            )
+            self.logger.info("  打包后并行删除线程数: {}", max(1, zip_delete_workers))
         return ArchiveConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
@@ -64,6 +93,11 @@ class ArchiveWorker(BaseWorker):
             download_dir=download_dir,
             save_dir=save_dir,
             status_file=status_file,
+            zip_compression=zip_compression,
+            zip_backend=zip_backend,
+            seven_zip_path=seven_zip_path,
+            zip_threads=zip_threads,
+            zip_delete_workers=max(1, zip_delete_workers),
         )
 
     def _execute_steps(self) -> dict[str, Any]:
@@ -153,7 +187,7 @@ class ArchiveWorker(BaseWorker):
                 if not file_list:
                     self.logger.info("  下载目录下无文件，跳过打包")
                 else:
-                    success_paths: list = []
+                    success_paths: list[Path] = []
                     with self.tqdm_console_guard():
                         pbar = create_tqdm(
                             total=len(file_list),
@@ -163,27 +197,30 @@ class ArchiveWorker(BaseWorker):
                             position=0,
                         )
                         try:
-                            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                                for file_path in file_list:
-                                    try:
-                                        zf.write(file_path, arcname=file_path.name)
-                                        archived_count += 1
-                                        success_paths.append(file_path)
-                                    except OSError as e:
-                                        error_count += 1
-                                        self.logger.exception("  打包失败: {}, 错误: {}", file_path.name, e)
-                                    finally:
-                                        pbar.update(1)
+                            archived_count, error_count, success_paths = pack_files_to_zip(
+                                zip_path,
+                                file_list,
+                                zip_compression=cfg.zip_compression,
+                                zip_backend=cfg.zip_backend,
+                                seven_zip_path=cfg.seven_zip_path,
+                                zip_threads=cfg.zip_threads,
+                                progress_cb=lambda _n: pbar.update(1),
+                                on_pack_error=lambda path, err: self.logger.exception(
+                                    "  打包失败: {}, 错误: {}",
+                                    path.name,
+                                    err,
+                                ),
+                            )
                         finally:
                             pbar.close()
                     self.logger.info("  打包完成: {}，成功={}，失败={}", zip_path, archived_count, error_count)
-                    for file_path in success_paths:
-                        try:
-                            file_path.unlink()  # 打包成功后删除源文件
-                        except OSError as e:
-                            self.logger.warning("  删除已打包文件失败: {}, {}", file_path.name, e)
-                    if success_paths:
-                        self.logger.info("  已删除下载目录中已打包的 {} 个文件", len(success_paths))
+                    deleted = remove_files_parallel(
+                        success_paths,
+                        cfg.zip_delete_workers,
+                        self.logger,
+                    )
+                    if deleted:
+                        self.logger.info("  已删除下载目录中已打包的 {} 个文件", deleted)
             except OSError as e:
                 self.logger.exception("  创建或写入 zip 失败: {}", e)
                 error_count += 1

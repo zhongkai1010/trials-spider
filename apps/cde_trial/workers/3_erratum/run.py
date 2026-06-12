@@ -9,11 +9,12 @@ import aiofiles
 from playwright.async_api import async_playwright
 
 from apps.cde_trial.constants import TOTAL_ITEMS_KEY, get_target_url
-from apps.cde_trial.utils.browser import fetch_single_page_content
+from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_total_items
+from apps.cde_trial.utils.file import collect_existing_old_page_numbers
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
-from common.file import read_status_value
+from common.file import read_status_value, write_status_value
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database.types import DatabaseConfig
@@ -74,14 +75,44 @@ class ErratumWorker(BaseWorker):
             if not cfg.enabled:
                 self.logger.info("  未启用，跳过")
                 return self.make_result(0, 0, 0, 0)
+            self.require_str(cfg.target_url, "target_url")
 
         with self.step(2, "获取总记录数"):
             status_file_path = Path(cfg.download_dir) / cfg.status_file
-            total_items = read_status_value(status_file_path, TOTAL_ITEMS_KEY, self.logger, "总记录数")
-            if total_items is None or total_items <= 0:
-                self.logger.info("  总记录数为空，跳过")
-                return self.make_result(0, 0, 0, 0)
-            self.logger.info("  总记录数: {}", total_items)
+            cached_total_items = read_status_value(
+                status_file_path,
+                TOTAL_ITEMS_KEY,
+                self.logger,
+                "总记录数",
+            )
+            self.logger.info("  从网站获取当前总记录数")
+            total_items = await get_trial_total_items(
+                cfg.target_url,
+                cfg,
+                self.logger,
+                max_refresh_retries=cfg.max_refresh_retries,
+            )
+            if total_items <= 0:
+                if cached_total_items is not None and cached_total_items > 0:
+                    total_items = cached_total_items
+                    self.logger.warning(
+                        "  网站总记录数无效，使用 status 缓存 total_items={}",
+                        cached_total_items,
+                    )
+                else:
+                    self.logger.info("  总记录数为空，跳过")
+                    return self.make_result(0, 0, 0, 0)
+            else:
+                write_status_value(
+                    status_file_path,
+                    TOTAL_ITEMS_KEY,
+                    total_items,
+                    self.logger,
+                    "总记录数",
+                )
+                if cached_total_items is not None and cached_total_items != total_items:
+                    self.logger.info("  总记录数变化: {} -> {}", cached_total_items, total_items)
+            self.logger.info("  当前总记录数: {}", total_items)
 
         with self.step(3, "获取下载目录状态文件，计算缺失页码"):
             download_dir = Path(cfg.download_dir)
@@ -90,15 +121,9 @@ class ErratumWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 0)
             html_files = list(download_dir.glob("*.html"))
             self.logger.info("  已有 HTML 文件数: {}", len(html_files))
-            existing_pages: set = set()
-            for f in html_files:
-                parts = f.stem.split("-")
-                try:
-                    existing_pages.add(int(parts[1]))
-                except (ValueError, IndexError):
-                    pass
+            existing_pages = collect_existing_old_page_numbers(download_dir)
             all_pages = set(range(1, total_items + 1))
-            missing_pages = sorted(all_pages - existing_pages)  # 差集得到缺失页码，升序排列
+            missing_pages = sorted(all_pages - existing_pages)
             self.logger.info("  缺失页码数: {}", len(missing_pages))
             if not missing_pages:
                 self.logger.info("  无缺失页码，跳过")

@@ -101,3 +101,17 @@ def parse_download_dir_files(download_dir: Path) -> dict[int, set[int]]:
             by_total[total_in_file] = set()
         by_total[total_in_file].add(page_num)
     return by_total
+
+
+def collect_existing_old_page_numbers(download_dir: Path) -> set[int]:
+    """从「总条数-页码-注册号.html」文件名中收集第二段页码（old_number_items）。"""
+    pages: set[int] = set()
+    if not download_dir.is_dir():
+        return pages
+    for path in download_dir.glob("*.html"):
+        if not path.is_file():
+            continue
+        m = FILENAME_PATTERN.match(path.name)
+        if m:
+            pages.add(int(m.group(2)))
+    return pages

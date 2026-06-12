@@ -25,7 +25,6 @@ _WORKER_CLASSES = [
     ScraperWorker,
     UpdateWorker,
     ErratumWorker,
-    CompareWorker,
     ParserWorker,
     InstitutionWorker,
     InvestigatorWorker,
@@ -35,6 +34,7 @@ _WORKER_CLASSES = [
     StatisticsWorker,
     ArchiveWorker,
     UnregisterWorker,
+    CompareWorker,
 ]
 
 
