@@ -14,7 +14,7 @@ trials-spider-company.db 的 trials_company_name 表。
 8. cde_priority
 9. cde_breakthrough
 10. cde_default
-11. cde_consultation
+11. cde_conditional
 12. cde_market_drug
 13. cde_chemical_drug
 14. 汇总结果
@@ -42,7 +42,7 @@ from database.models import (
     CDEBreakthrough,
     CDEChemicalDrug,
     CDECommunication,
-    CDEConsultation,
+    CDEConditional,
     CDEDefault,
     CDEMarketDrug,
     CDEPriority,
@@ -89,7 +89,7 @@ class CdeCompanyWorker(BaseWorker):
         "cde_communication": ("沟通交流", "申请单位"),
         "cde_priority": ("优先审评", "注册申请人"),
         "cde_breakthrough": ("突破性治疗", "注册申请人"),
-        "cde_consultation": ("附条件批准", "上市许可持有人"),
+        "cde_conditional": ("附条件批准", "上市许可持有人"),
         "cde_default": ("默示许可", "申请人"),
         "cde_market_drug": ("上市药品", "企业"),
         "cde_chemical_drug": ("上市化学药品", "企业"),
@@ -146,7 +146,7 @@ class CdeCompanyWorker(BaseWorker):
             (8, "cde_priority", CDEPriority, CdeCompanyWorker._build_priority_records),
             (9, "cde_breakthrough", CDEBreakthrough, CdeCompanyWorker._build_breakthrough_records),
             (10, "cde_default", CDEDefault, CdeCompanyWorker._build_default_records),
-            (11, "cde_consultation", CDEConsultation, CdeCompanyWorker._build_consultation_records),
+            (11, "cde_conditional", CDEConditional, CdeCompanyWorker._build_consultation_records),
             (12, "cde_market_drug", CDEMarketDrug, CdeCompanyWorker._build_market_drug_records),
             (13, "cde_chemical_drug", CDEChemicalDrug, CdeCompanyWorker._build_chemical_drug_records),
         ]
@@ -782,12 +782,12 @@ class CdeCompanyWorker(BaseWorker):
         )
 
     @staticmethod
-    def _build_consultation_records(row: CDEConsultation) -> list[UpsertRecord]:
-        """cde_consultation 行转 upsert 记录."""
-        meta = CdeCompanyWorker._SOURCE_META["cde_consultation"]
+    def _build_consultation_records(row: CDEConditional) -> list[UpsertRecord]:
+        """cde_conditional 行转 upsert 记录."""
+        meta = CdeCompanyWorker._SOURCE_META["cde_conditional"]
         return CdeCompanyWorker._build_company_records(
             getattr(row, "marketing_authorization_holder", "") or "",
-            source="cde_consultation",
+            source="cde_conditional",
             third_party_id=getattr(row, "id", None),
             event_date=getattr(row, "conditional_approval_date", None),
             summary_parts=[

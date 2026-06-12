@@ -10,18 +10,17 @@ from typing import Any
 
 import requests
 
-# 腾讯地图 WebService 地理编码
-TENCENT_MAP_API_KEY = "2E3BZ-7KDWX-NZ34R-7GXUH-AFPT7-XEBBZ"
 TENCENT_MAP_API_URL = "https://apis.map.qq.com/ws/geocoder/v1/"
 
 
-def call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10) -> dict[str, Any] | None:
+def call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10, *, api_key: str = "") -> dict[str, Any] | None:
     """调用腾讯地图地理编码 API.
 
     Args:
         address: 地址字符串.
         logger: 日志对象.
         timeout: 请求超时时间(秒), 默认 10 秒.
+        api_key: 腾讯地图 WebService API Key.
 
     Returns:
         API 返回的 result 字典; 请求失败或业务错误时返回 None.
@@ -29,9 +28,13 @@ def call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10) -
     if not address or not address.strip():
         return None
 
+    if not api_key:
+        logger.warning("腾讯地图 API Key 未配置，跳过地理编码请求")
+        return None
+
     try:
         params = {
-            "key": TENCENT_MAP_API_KEY,
+            "key": api_key,
             "address": address.strip(),
         }
         response = requests.get(TENCENT_MAP_API_URL, params=params, timeout=timeout)

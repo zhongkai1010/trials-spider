@@ -2,9 +2,42 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from common.mysql import build_common_columns_ordered, connect_mysql, load_mysql_column_names
+
+_IDENTIFIER_RE = re.compile(r'^[a-zA-Z_][a-zA-Z0-9_]*$')
+
+
+def _safe_identifier(name: str, kind: str = "标识符") -> str:
+    """校验 SQL 标识符合法性，防止注入。
+
+    Args:
+        name: 待校验的表名或列名。
+        kind: 标识符类型描述，用于错误信息。
+
+    Returns:
+        反引号包裹的安全标识符。
+
+    Raises:
+        ValueError: 标识符包含非法字符。
+    """
+    if not name or not _IDENTIFIER_RE.match(name):
+        raise ValueError(f"非法{kind}: {name!r}")
+    return f"`{name}`"
+
+
+def _safe_col_list(common_cols: list[str]) -> str:
+    """将列名列表转为反引号包裹的逗号分隔字符串。
+
+    Args:
+        common_cols: 列名列表。
+
+    Returns:
+        反引号包裹的列名字符串，如 `` `col1`, `col2` ``。
+    """
+    return ", ".join(_safe_identifier(c, "列名") for c in common_cols)
 
 
 def connect_web_mysql(cfg: Any):
@@ -33,8 +66,9 @@ def truncate_table(conn: Any, table_name: str) -> int:
     Returns:
         删除的行数。
     """
+    safe_table = _safe_identifier(table_name, "表名")
     with conn.cursor() as cur:
-        cur.execute(f"DELETE FROM {table_name}")
+        cur.execute(f"DELETE FROM {safe_table}")
         deleted = int(cur.rowcount or 0)
     conn.commit()
     return deleted
@@ -62,8 +96,19 @@ def build_common_columns(target_cols: list[str], source_cols: list[str]) -> list
 
 
 def exists_one(cursor: Any, table_name: str, where_sql: str, params: tuple[Any, ...]) -> bool:
-    """判断是否存在满足 where 条件的记录。"""
-    cursor.execute(f"SELECT id FROM {table_name} WHERE {where_sql} LIMIT 1", params)
+    """判断是否存在满足 where 条件的记录。
+
+    Args:
+        cursor: MySQL cursor。
+        table_name: 目标表名。
+        where_sql: WHERE 子句（不含 WHERE 关键字），仅允许简单列条件。
+        params: 参数化查询参数。
+
+    Returns:
+        存在返回 True。
+    """
+    safe_table = _safe_identifier(table_name, "表名")
+    cursor.execute(f"SELECT id FROM {safe_table} WHERE {where_sql} LIMIT 1", params)
     return cursor.fetchone() is not None
 
 
@@ -90,11 +135,12 @@ def fetch_existing_sync_guids(
         return set()
 
     existing: set[str] = set()
+    safe_table = _safe_identifier(table_name, "表名")
     for i in range(0, len(guids), chunk_size):
         chunk = guids[i : i + chunk_size]
         placeholders = ", ".join(["%s"] * len(chunk))
         cursor.execute(
-            f"SELECT sync_guid FROM {table_name} WHERE sync_guid IN ({placeholders})",
+            f"SELECT sync_guid FROM {safe_table} WHERE sync_guid IN ({placeholders})",
             tuple(chunk),
         )
         rows = cursor.fetchall()
@@ -133,17 +179,18 @@ def fetch_existing_column_values(
         return set()
 
     existing: set[str] = set()
-    col = column.replace("`", "").replace("'", "").replace('"', "")
+    safe_col = _safe_identifier(column, "列名")
+    safe_table = _safe_identifier(table_name, "表名")
     for i in range(0, len(vals), chunk_size):
         chunk = vals[i : i + chunk_size]
         placeholders = ", ".join(["%s"] * len(chunk))
         cursor.execute(
-            f"SELECT `{col}` FROM {table_name} WHERE `{col}` IN ({placeholders})",
+            f"SELECT {safe_col} FROM {safe_table} WHERE {safe_col} IN ({placeholders})",
             tuple(chunk),
         )
         rows = cursor.fetchall()
         for row in rows:
-            val = row.get(col) if isinstance(row, dict) else row[0]
+            val = row.get(column) if isinstance(row, dict) else row[0]
             if val:
                 existing.add(str(val))
     return existing
@@ -151,9 +198,11 @@ def fetch_existing_column_values(
 
 def insert_row(cursor: Any, table_name: str, col_list: str, common_cols: list[str], row: dict[str, Any]) -> None:
     """按公共列顺序插入单行。"""
+    safe_table = _safe_identifier(table_name, "表名")
+    safe_cols = _safe_col_list(common_cols)
     placeholders = ", ".join(["%s"] * len(common_cols))
     cursor.execute(
-        f"INSERT INTO {table_name} ({col_list}) VALUES ({placeholders})",
+        f"INSERT INTO {safe_table} ({safe_cols}) VALUES ({placeholders})",
         tuple(row[c] for c in common_cols),
     )
 
@@ -182,8 +231,10 @@ def insert_rows_ignore(
     if not rows:
         return 0
 
+    safe_table = _safe_identifier(table_name, "表名")
+    safe_cols = _safe_col_list(common_cols)
     placeholders = ", ".join(["%s"] * len(common_cols))
-    sql = f"INSERT IGNORE INTO {table_name} ({col_list}) VALUES ({placeholders})"
+    sql = f"INSERT IGNORE INTO {safe_table} ({safe_cols}) VALUES ({placeholders})"
     params = [tuple(row.get(c) for c in common_cols) for row in rows]
     cursor.executemany(sql, params)
     # executemany 后 rowcount 通常为插入成功的总行数（IGNORE 的重复行不计入）
@@ -201,8 +252,10 @@ def insert_rows(
     if not rows:
         return 0
 
+    safe_table = _safe_identifier(table_name, "表名")
+    safe_cols = _safe_col_list(common_cols)
     placeholders = ", ".join(["%s"] * len(common_cols))
-    sql = f"INSERT INTO {table_name} ({col_list}) VALUES ({placeholders})"
+    sql = f"INSERT INTO {safe_table} ({safe_cols}) VALUES ({placeholders})"
     params = [tuple(row.get(c) for c in common_cols) for row in rows]
     cursor.executemany(sql, params)
     return int(getattr(cursor, "rowcount", 0) or 0)

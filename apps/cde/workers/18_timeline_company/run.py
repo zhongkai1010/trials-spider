@@ -7,7 +7,7 @@
 步骤5: 从 cde_communication 写入时间线
 步骤6: 从 cde_priority 写入时间线
 步骤7: 从 cde_breakthrough 写入时间线
-步骤8: 从 cde_consultation 写入时间线
+步骤8: 从 cde_conditional 写入时间线
 步骤9: 从 cde_default 写入时间线
 步骤10: 从 cde_market_drug 写入时间线
 步骤11: 从 cde_chemical_drug 写入时间线
@@ -30,7 +30,7 @@ from database.repositories.cde_accept_review import CDEAcceptReviewRepository
 from database.repositories.cde_breakthrough import CDEBreakthroughRepository
 from database.repositories.cde_chemical_drug import CDEChemicalDrugRepository
 from database.repositories.cde_communication import CDECommunicationRepository
-from database.repositories.cde_consultation import CDEConsultationRepository
+from database.repositories.cde_conditional import CDEConditionalRepository
 from database.repositories.cde_default import CDEDefaultRepository
 from database.repositories.cde_market_drug import CDEMarketDrugRepository
 from database.repositories.cde_priority import CDEPriorityRepository
@@ -59,7 +59,7 @@ class CompanyTimelineWorker(BaseWorker):
         "cde_communication": ("沟通交流", "申请单位"),
         "cde_priority": ("优先审评", "注册申请人"),
         "cde_breakthrough": ("突破性治疗", "注册申请人"),
-        "cde_consultation": ("附条件批准", "上市许可持有人"),
+        "cde_conditional": ("附条件批准", "上市许可持有人"),
         "cde_default": ("默示许可", "申请人"),
         "cde_market_drug": ("上市药品", "企业"),
         "cde_chemical_drug_holder": ("上市化学药品", "上市许可持有人"),
@@ -122,8 +122,8 @@ class CompanyTimelineWorker(BaseWorker):
             total += count
             errors += err
 
-        with self.step(8, "从 cde_consultation 写入时间线"):
-            count, err = self._process_table(cfg, CDEConsultationRepository, self._process_consultation)
+        with self.step(8, "从 cde_conditional 写入时间线"):
+            count, err = self._process_table(cfg, CDEConditionalRepository, self._process_consultation)
             total += count
             errors += err
 
@@ -291,7 +291,7 @@ class CompanyTimelineWorker(BaseWorker):
     @staticmethod
     def _process_consultation(row) -> list:
         raw = getattr(row, "marketing_authorization_holder", "") or ""
-        meta = CompanyTimelineWorker._SOURCE_META["cde_consultation"]
+        meta = CompanyTimelineWorker._SOURCE_META["cde_conditional"]
         companies = split_company_names(raw)
         records = []
         for c in companies:
@@ -304,7 +304,7 @@ class CompanyTimelineWorker(BaseWorker):
                     "event_date": getattr(row, "conditional_approval_date", None),
                     "drug_name": getattr(row, "variety_name", None),
                     "accept_id": None,
-                    "source_table": "cde_consultation",
+                    "source_table": "cde_conditional",
                     "source_id": getattr(row, "id", None),
                 }
             )

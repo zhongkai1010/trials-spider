@@ -2,11 +2,32 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 
 import pymysql
 import pymysql.cursors
 from pymysql.connections import Connection as PyMySQLConnection
+
+_IDENTIFIER_RE = re.compile(r'^[a-zA-Z_][a-zA-Z0-9_]*$')
+
+
+def _safe_identifier(name: str, kind: str = "标识符") -> str:
+    """校验 SQL 标识符合法性，防止注入。
+
+    Args:
+        name: 待校验的表名或列名。
+        kind: 标识符类型描述，用于错误信息。
+
+    Returns:
+        反引号包裹的安全标识符。
+
+    Raises:
+        ValueError: 标识符包含非法字符。
+    """
+    if not name or not _IDENTIFIER_RE.match(name):
+        raise ValueError(f"非法{kind}: {name!r}")
+    return f"`{name}`"
 
 
 def connect_mysql(
@@ -67,7 +88,8 @@ def load_sqlite_table_columns(conn: sqlite3.Connection, table_name: str) -> list
     Returns:
         列名列表，顺序与 ``PRAGMA table_info`` 一致。
     """
-    rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+    safe_table = _safe_identifier(table_name, "表名")
+    rows = conn.execute(f"PRAGMA table_info({safe_table})").fetchall()
     return [str(row[1]) for row in rows]
 
 

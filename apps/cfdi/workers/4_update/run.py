@@ -73,7 +73,7 @@ class UpdateWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="cfdi_update.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=5)
-        update_count = self.config.getint(sec, "max_page_count", fallback=500)
+        update_count = self.config.getint(sec, "update_count", fallback=500)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  下载目录: {}", download_dir)
@@ -286,8 +286,8 @@ class UpdateWorker(BaseWorker):
                         thread_id,
                         logger,
                         timeout=cfg.timeout,
-                        retry_count=3,
-                        request_delay=1.0,
+                        retry_count=cfg.retry_count,
+                        request_delay=cfg.request_delay,
                     )
                     if success:
                         inserted += 1

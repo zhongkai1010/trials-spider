@@ -31,6 +31,7 @@ class GeocoderConfig(DatabaseConfig):
     log_filename: str = ""
     enabled: bool = True
     request_delay: float = 0.1
+    api_key: str = ""
 
 
 class GeocoderWorker(BaseWorker):
@@ -50,15 +51,21 @@ class GeocoderWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="cfdi_geocoder.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         request_delay = self.config.getfloat(sec, "request_delay", fallback=0.1)
+        api_key = self.config.get(sec, "api_key", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  请求延迟: %.2f 秒", request_delay)
+            if api_key:
+                self.logger.info("  API Key 已配置")
+            else:
+                self.logger.warning("  API Key 未配置，地理编码将跳过")
         return GeocoderConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
             request_delay=request_delay,
+            api_key=api_key,
         )
 
     def _execute_steps(self) -> dict[str, Any]:
@@ -142,6 +149,7 @@ class GeocoderWorker(BaseWorker):
                                 registration_number,
                                 address,
                                 self.logger,
+                                api_key=cfg.api_key,
                             )
                             success_count += inserted
                             error_count += failed
@@ -166,6 +174,8 @@ class GeocoderWorker(BaseWorker):
         registration_number: str,
         address: str,
         logger: Logger,
+        *,
+        api_key: str = "",
     ) -> tuple[int, int]:
         """对单条记录调用 API 并写入省市区。
 
@@ -174,11 +184,12 @@ class GeocoderWorker(BaseWorker):
             registration_number: 备案号。
             address: 地址字符串。
             logger: 日志对象。
+            api_key: 腾讯地图 API Key。
 
         Returns:
             (成功 0/1, 失败 0/1)。
         """
-        result = call_geocoder_api(address, logger)
+        result = call_geocoder_api(address, logger, api_key=api_key)
         if not result:
             logger.warning(
                 "  地理编码 API 无可用结果: registration_number={}, address={}",

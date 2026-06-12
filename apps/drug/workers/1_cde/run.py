@@ -13,7 +13,7 @@ trials-spider-drug.db 的 trials_drug_name 表。
 7. cde_priority
 8. cde_breakthrough
 9. cde_default
-10. cde_consultation
+10. cde_conditional
 11. cde_market_drug
 12. cde_chemical_drug
 13. 汇总结果
@@ -39,7 +39,7 @@ from database.models import (
     CDEAcceptReview,
     CDEBreakthrough,
     CDEChemicalDrug,
-    CDEConsultation,
+    CDEConditional,
     CDEDefault,
     CDEMarketDrug,
     CDEPriority,
@@ -85,7 +85,7 @@ class CdeDrugWorker(BaseWorker):
         "cde_priority": "优先审评",
         "cde_breakthrough": "突破性治疗",
         "cde_default": "默示许可",
-        "cde_consultation": "附条件批准",
+        "cde_conditional": "附条件批准",
         "cde_market_drug": "上市药品",
         "cde_chemical_drug": "上市化学药品",
     }
@@ -137,7 +137,7 @@ class CdeDrugWorker(BaseWorker):
             (7, "cde_priority", CDEPriority, CdeDrugWorker._build_priority_records),
             (8, "cde_breakthrough", CDEBreakthrough, CdeDrugWorker._build_breakthrough_records),
             (9, "cde_default", CDEDefault, CdeDrugWorker._build_default_records),
-            (10, "cde_consultation", CDEConsultation, CdeDrugWorker._build_consultation_records),
+            (10, "cde_conditional", CDEConditional, CdeDrugWorker._build_consultation_records),
             (11, "cde_market_drug", CDEMarketDrug, CdeDrugWorker._build_market_drug_records),
             (12, "cde_chemical_drug", CDEChemicalDrug, CdeDrugWorker._build_chemical_drug_records),
         ]
@@ -666,10 +666,10 @@ class CdeDrugWorker(BaseWorker):
         return [rec] if rec else []
 
     @staticmethod
-    def _build_consultation_records(row: CDEConsultation) -> list[UpsertRecord]:
-        """cde_consultation 行转 upsert 记录（品种名称 → name）."""
+    def _build_consultation_records(row: CDEConditional) -> list[UpsertRecord]:
+        """cde_conditional 行转 upsert 记录（品种名称 → name）."""
         rec = CdeDrugWorker._make_drug_record(
-            source="cde_consultation",
+            source="cde_conditional",
             name=getattr(row, "variety_name", "") or "",
             third_party_id=getattr(row, "id", None),
             event_date=getattr(row, "conditional_approval_date", None),

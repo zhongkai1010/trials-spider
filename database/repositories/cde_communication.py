@@ -2,7 +2,7 @@
 
 沟通交流任务公示按 application_number 唯一 upsert
 
-迁移自 ``apps/cde/database/cde_consultation.py``
+迁移自 ``apps/cde/database/cde_conditional.py``
 
 """
 

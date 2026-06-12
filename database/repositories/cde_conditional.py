@@ -1,4 +1,4 @@
-"""cde_consultation -- Repository
+"""cde_conditional -- Repository
 
 附条件批准品种公示按 (variety_name, indication) 唯一 upsert
 
@@ -8,12 +8,12 @@
 
 from typing import Any, Optional
 
-from database.models import CDEConsultation
+from database.models import CDEConditional
 from database.repositories.base import BaseRepository
 
 
-class CDEConsultationRepository(BaseRepository[CDEConsultation]):
-    model = CDEConsultation
+class CDEConditionalRepository(BaseRepository[CDEConditional]):
+    model = CDEConditional
 
     def exists_by_variety_indication(self, variety: str, indication: str) -> bool:
 

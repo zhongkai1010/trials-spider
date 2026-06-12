@@ -11,7 +11,7 @@ from urllib.parse import urljoin
 
 from selectolax.parser import HTMLParser
 
-from utils.download import download_image_to_base64
+from apps.region.utils.download import download_image_to_base64
 
 
 def _text(node: Any) -> str:

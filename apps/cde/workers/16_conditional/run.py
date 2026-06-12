@@ -24,7 +24,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.log import Logger
 from database import get_session_local, init_db
-from database.repositories.cde_consultation import CDEConsultationRepository
+from database.repositories.cde_conditional import CDEConditionalRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -43,7 +43,7 @@ class ConditionalConfig(BrowserConfig, DatabaseConfig):
 
 
 class ConditionalWorker(BaseWorker):
-    """附条件批准品种 Worker：多线程逐页抓取品种数据并写入 cde_consultation 表。"""
+    """附条件批准品种 Worker：多线程逐页抓取品种数据并写入 cde_conditional 表。"""
 
     SECTION: ClassVar[str] = "conditional"
 
@@ -304,7 +304,7 @@ class ConditionalWorker(BaseWorker):
         records: list[dict[str, Any]],
         logger: Logger,
     ) -> tuple[int, int]:
-        """将 API records 批量写入 cde_consultation 表。
+        """将 API records 批量写入 cde_conditional 表。
 
         Args:
             cfg: worker 配置（含 ``database_path``）。
@@ -319,7 +319,7 @@ class ConditionalWorker(BaseWorker):
         try:
             init_db(cfg)
             with get_session_local()() as session:
-                repo = CDEConsultationRepository(session)
+                repo = CDEConditionalRepository(session)
                 return repo.upsert_batch(records)
         except Exception:
             raise

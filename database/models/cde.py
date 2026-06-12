@@ -334,18 +334,18 @@ class CDEMarketDrug(BaseModel):
     public_notice_date = Column(String, comment="公示日期")
 
 
-class CDEConsultation(BaseModel):
-    """附条件批准公示表"""
+class CDEConditional(BaseModel):
+    """附条件批准品种表"""
 
-    __tablename__ = "cde_consultation"
+    __tablename__ = "cde_conditional"
     __table_args__ = (
-        Index("idx_cde_consultation_certificate_validity", "certificate_validity"),
-        Index("idx_cde_consultation_conditional_approval_date", "conditional_approval_date"),
-        Index("idx_cde_consultation_conditional_study_years", "conditional_study_years"),
-        Index("idx_cde_consultation_indication", "indication"),
-        Index("idx_cde_consultation_marketing_authorization_holder", "marketing_authorization_holder"),
-        Index("idx_cde_consultation_variety_status", "variety_status"),
-        Index("uq_cde_consultation_variety_name_indication", "variety_name", "indication", unique=True),
+        Index("idx_cde_conditional_certificate_validity", "certificate_validity"),
+        Index("idx_cde_conditional_conditional_approval_date", "conditional_approval_date"),
+        Index("idx_cde_conditional_conditional_study_years", "conditional_study_years"),
+        Index("idx_cde_conditional_indication", "indication"),
+        Index("idx_cde_conditional_marketing_authorization_holder", "marketing_authorization_holder"),
+        Index("idx_cde_conditional_variety_status", "variety_status"),
+        Index("uq_cde_conditional_variety_name_indication", "variety_name", "indication", unique=True),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")

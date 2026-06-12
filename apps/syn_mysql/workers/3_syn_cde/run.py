@@ -30,7 +30,7 @@ _CDE_TABLE_NAMES: tuple[str, ...] = (
     "cde_problem",
     "cde_default",
     "cde_market_drug",
-    "cde_consultation",
+    "cde_conditional",
     "cde_material_api",
     "cde_material_certificate",
     "cde_material_package",

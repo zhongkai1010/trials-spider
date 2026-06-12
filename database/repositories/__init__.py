@@ -20,7 +20,7 @@ from .cde_accept_review import CDEAcceptReviewRepository
 from .cde_breakthrough import CDEBreakthroughRepository
 from .cde_chemical_drug import CDEChemicalDrugRepository
 from .cde_communication import CDECommunicationRepository
-from .cde_consultation import CDEConsultationRepository
+from .cde_conditional import CDEConditionalRepository
 from .cde_default import CDEDefaultRepository
 from .cde_market_drug import CDEMarketDrugRepository
 from .cde_material_api import CDEMaterialApiRepository
@@ -74,7 +74,7 @@ __all__ = [
     "CDEBreakthroughRepository",
     "CDEChemicalDrugRepository",
     "CDECommunicationRepository",
-    "CDEConsultationRepository",
+    "CDEConditionalRepository",
     "CDEDefaultRepository",
     "CDEMarketDrugRepository",
     "CDEMaterialApiRepository",

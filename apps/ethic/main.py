@@ -1,7 +1,8 @@
 """伦理委员会名称清理与标准化。
 
-依次执行 8 个 Worker，从 CDE、ChiCTR 数据源收集伦理委员会名称，
-规范化后按语言分类清洗，最终聚合写入标准伦理委员会表。
+依次执行 10 个 Worker，从 CDE、ChiCTR 数据源收集伦理委员会名称，
+规范化后按语言分类清洗，最终聚合写入标准伦理委员会表，
+再匹配机构与伦理委员会关联。
 """
 
 import database.models  # noqa: F401 — 注册 ORM 表元数据
@@ -13,6 +14,8 @@ from workers import (
     CnPureCleansingWorker,
     EngPureCleansingWorker,
     GroupMergeWorker,
+    MatchEthicWorker,
+    MatchInstitutionWorker,
     NoneLangCleansingWorker,
     NormalizeNameWorker,
 )
@@ -26,6 +29,8 @@ _WORKER_CLASSES = [
     EngPureCleansingWorker,
     NoneLangCleansingWorker,
     GroupMergeWorker,
+    MatchInstitutionWorker,
+    MatchEthicWorker,
 ]
 
 if __name__ == "__main__":

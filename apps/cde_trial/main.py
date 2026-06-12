@@ -37,5 +37,11 @@ _WORKER_CLASSES = [
     UnregisterWorker,
 ]
 
-if __name__ == "__main__":
+
+def main() -> None:
+    """CDE 临床试验数据采集入口函数。"""
     run_standard_pipeline(_WORKER_CLASSES, __file__)
+
+
+if __name__ == "__main__":
+    main()
