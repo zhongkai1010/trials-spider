@@ -142,11 +142,13 @@ class CnMatchNmpaWorker(BaseWorker):
                         is_manual=0,
                         match_status=0,
                         categories=CN_MATCH_CATEGORIES,
+                        require_clean_name_chinese=True,
                     )
                     id_bounds = repo.get_cn_match_candidate_id_bounds(
                         is_manual=0,
                         match_status=0,
                         categories=CN_MATCH_CATEGORIES,
+                        require_clean_name_chinese=True,
                     )
             except Exception as exc:
                 raise DatabaseError(
@@ -270,6 +272,7 @@ class CnMatchNmpaWorker(BaseWorker):
                         is_manual=0,
                         match_status=0,
                         categories=CN_MATCH_CATEGORIES,
+                        require_clean_name_chinese=True,
                     )
                     if not rows:
                         break
@@ -284,7 +287,7 @@ class CnMatchNmpaWorker(BaseWorker):
             if not nmpa_rows:
                 return stats
 
-            # region 4. 本线程独立进度条：NMPA 搜到结果（ok）时 +1
+            # region 4. 本线程独立进度条：每处理完一条 +1，postfix 展示已匹配数
             pbar = create_tqdm(
                 total=len(nmpa_rows),
                 desc=f"{worker_name}-线程{thread_id}[id:{start_id}-{end_id}]",

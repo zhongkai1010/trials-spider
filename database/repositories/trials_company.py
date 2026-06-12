@@ -17,8 +17,8 @@ from database.repositories.base import BaseRepository
 from database.utils import retry_on_database_lock
 
 CN_MATCH_CATEGORIES: tuple[str, ...] = ("cn_pure", "cn_eng_mixed")
+_CHINESE_CHAR_GLOB = "*[\u4e00-\u9fff]*"
 NMPA_DETAIL_FIELD_NAMES: tuple[str, ...] = (
-    "clean_name",
     "country",
     "province",
     "city",
@@ -229,6 +229,7 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         is_manual: int = 0,
         match_status: int = 0,
         categories: tuple[str, ...] = CN_MATCH_CATEGORIES,
+        require_clean_name_chinese: bool = False,
     ) -> int:
         """统计 cn_match 候选记录总数.
 
@@ -243,9 +244,12 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         return (
             self.session.query(self.model)
             .filter(
-                self.model.is_manual == is_manual,
-                self.model.match_status == match_status,
-                self.model.category.in_(categories),
+                *self._cn_match_candidate_filters(
+                    is_manual=is_manual,
+                    match_status=match_status,
+                    categories=categories,
+                    require_clean_name_chinese=require_clean_name_chinese,
+                )
             )
             .count()
         )
@@ -256,14 +260,18 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         is_manual: int = 0,
         match_status: int = 0,
         categories: tuple[str, ...] = CN_MATCH_CATEGORIES,
+        require_clean_name_chinese: bool = False,
     ) -> tuple[int, int] | None:
         """获取 cn_match 候选记录 id 边界。"""
         row = (
             self.session.query(func.min(self.model.id), func.max(self.model.id))
             .filter(
-                self.model.is_manual == is_manual,
-                self.model.match_status == match_status,
-                self.model.category.in_(categories),
+                *self._cn_match_candidate_filters(
+                    is_manual=is_manual,
+                    match_status=match_status,
+                    categories=categories,
+                    require_clean_name_chinese=require_clean_name_chinese,
+                )
             )
             .one()
         )
@@ -280,6 +288,7 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         is_manual: int = 0,
         match_status: int = 0,
         categories: tuple[str, ...] = CN_MATCH_CATEGORIES,
+        require_clean_name_chinese: bool = False,
     ) -> list[dict[str, Any]]:
         """分页查询 cn_match 候选记录.
 
@@ -296,9 +305,12 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         rows = (
             self.session.query(self.model)
             .filter(
-                self.model.is_manual == is_manual,
-                self.model.match_status == match_status,
-                self.model.category.in_(categories),
+                *self._cn_match_candidate_filters(
+                    is_manual=is_manual,
+                    match_status=match_status,
+                    categories=categories,
+                    require_clean_name_chinese=require_clean_name_chinese,
+                )
             )
             .order_by(self.model.id)
             .offset(offset)
@@ -325,14 +337,18 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         is_manual: int = 0,
         match_status: int = 0,
         categories: tuple[str, ...] = CN_MATCH_CATEGORIES,
+        require_clean_name_chinese: bool = False,
     ) -> list[dict[str, Any]]:
         """按 id 窗口 keyset 查询 cn_match 候选记录。"""
         rows = (
             self.session.query(self.model)
             .filter(
-                self.model.is_manual == is_manual,
-                self.model.match_status == match_status,
-                self.model.category.in_(categories),
+                *self._cn_match_candidate_filters(
+                    is_manual=is_manual,
+                    match_status=match_status,
+                    categories=categories,
+                    require_clean_name_chinese=require_clean_name_chinese,
+                ),
                 self.model.id >= min_id,
                 self.model.id <= max_id,
                 self.model.id > after_id,
@@ -350,6 +366,29 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
             }
             for r in rows
         ]
+
+    def _cn_match_candidate_filters(
+        self,
+        *,
+        is_manual: int,
+        match_status: int,
+        categories: tuple[str, ...],
+        require_clean_name_chinese: bool,
+    ) -> list[Any]:
+        """组装 cn_match 候选记录的公共过滤条件。"""
+        filters: list[Any] = [
+            self.model.is_manual == is_manual,
+            self.model.match_status == match_status,
+            self.model.category.in_(categories),
+        ]
+        if require_clean_name_chinese:
+            filters.extend(
+                [
+                    self.model.clean_name.isnot(None),
+                    self.model.clean_name.op("GLOB")(_CHINESE_CHAR_GLOB),
+                ]
+            )
+        return filters
 
     def finish_cn_match_attempt(
         self,

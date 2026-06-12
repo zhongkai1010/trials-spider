@@ -90,6 +90,8 @@ class _NmpaBatchRuntime:
     stats: dict[str, int] = field(default_factory=lambda: {"inserted": 0, "skipped": 0, "error": 0})
     row_index: int = 0
     restart_count: int = 0
+    pbar: Any = None
+    pbar_lock: threading.Lock | None = None
 
 
 class NmpaBrowserStepError(RuntimeError):
@@ -993,12 +995,15 @@ def _add_db_result(stats: dict[str, int], db_result: _MatchRowOutcome) -> None:
     stats[db_result] += 1
 
 
-def _tick_pbar(pbar: Any, pbar_lock: threading.Lock) -> None:
-    """NMPA 搜到有效结果时更新进度条；无进度条时跳过."""
+def _advance_pbar(runtime: _NmpaBatchRuntime) -> None:
+    """每完成一条记录处理后更新进度条，并展示已匹配数."""
+    pbar = runtime.pbar
     if pbar is None:
         return
-    with pbar_lock:
+    lock = runtime.pbar_lock if runtime.pbar_lock is not None else threading.Lock()
+    with lock:
         pbar.update(1)
+        pbar.set_postfix(已匹配=runtime.stats.get("inserted", 0))
 
 
 def _close_runtime_session(browser: Any, context: Any) -> tuple[None, None, None]:
@@ -1075,6 +1080,7 @@ def _finish_matched_row(
     runtime.row_index += 1
     # 当前记录已成功处理，重置连续重启计数
     runtime.restart_count = 0
+    _advance_pbar(runtime)
 
 
 def _finish_existing_detail_file_row(
@@ -1107,6 +1113,7 @@ def _finish_existing_detail_file_row(
         )
     runtime.row_index += 1
     runtime.restart_count = 0
+    _advance_pbar(runtime)
 
 
 def _finish_unmatched_row(
@@ -1132,6 +1139,7 @@ def _finish_unmatched_row(
     runtime.row_index += 1
     # 无匹配也视为一次完整尝试，清零重启计数
     runtime.restart_count = 0
+    _advance_pbar(runtime)
 
 
 def _handle_unknown_outcome(
@@ -1273,16 +1281,15 @@ def process_nmpa_company_match_rows(
     每条记录先检查 ``save_path/{clean_name}.html``；文件存在时直接解析并回写，
     不打开浏览器搜索。文件不存在时，每个线程默认只开启一次浏览器；
     单条失败时可重启浏览器并从当前记录重试。
-    NMPA 搜索成功（status=ok）时进度条 +1。
+    每完成一条记录（无论是否匹配成功）进度条 +1，postfix 展示已匹配数。
 
     Returns:
         inserted / skipped / error 计数
     """
-    runtime = _NmpaBatchRuntime()
+    runtime = _NmpaBatchRuntime(pbar=pbar, pbar_lock=pbar_lock)
     browser: Any = None
     context: Any = None
     session: NmpaDatasearchBrowser | None = None
-    _lock = pbar_lock if pbar_lock is not None else threading.Lock()
 
     with sync_playwright() as playwright:
         try:
@@ -1302,10 +1309,10 @@ def process_nmpa_company_match_rows(
                     logger.exception("  [线程{}] {}: 读取本地详情文件失败: {}", thread_id, clean_name, exc)
                     runtime.stats["error"] += 1
                     runtime.row_index += 1
+                    _advance_pbar(runtime)
                     continue
 
                 if existing_outcome is not None:
-                    _tick_pbar(pbar, _lock)
                     _finish_existing_detail_file_row(
                         cfg,
                         runtime,
@@ -1384,18 +1391,27 @@ def process_nmpa_company_match_rows(
                     continue
 
                 # 处理 NMPA 搜索结果
-                if outcome.status == "ok" and outcome.matched_f0:
-                    # 仅匹配成功时推进 tqdm，与 Worker 进度条语义一致
-                    _tick_pbar(pbar, _lock)
-                    _finish_matched_row(
-                        cfg,
-                        runtime,
-                        record_id=record_id,
-                        clean_name=clean_name,
-                        outcome=outcome,
-                        logger=logger,
-                        thread_id=thread_id,
-                    )
+                if outcome.status == "ok":
+                    if outcome.matched_f0:
+                        _finish_matched_row(
+                            cfg,
+                            runtime,
+                            record_id=record_id,
+                            clean_name=clean_name,
+                            outcome=outcome,
+                            logger=logger,
+                            thread_id=thread_id,
+                        )
+                    else:
+                        _finish_unmatched_row(
+                            cfg,
+                            runtime,
+                            record_id=record_id,
+                            clean_name=clean_name,
+                            logger=logger,
+                            thread_id=thread_id,
+                            message=outcome.message or "无匹配结果",
+                        )
                     continue
 
                 if outcome.status == "no_data":
