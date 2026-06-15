@@ -280,7 +280,7 @@ class StandardWorker(BaseWorker):
                             name=name_val,
                             clean_name=clean_name_val,
                             aliases=aliases_json,
-                            is_manual=0,
+                            is_manual=1,
                             country=item.get("country"),
                             province=item.get("province"),
                             city=item.get("city"),

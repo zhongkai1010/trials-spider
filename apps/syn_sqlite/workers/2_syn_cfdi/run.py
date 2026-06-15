@@ -1,0 +1,109 @@
+﻿"""CFDI 数据同步 Worker。
+
+从 MySQL cfdi_* 表同步到 CFDI SQLite，按 sync_guid 去重。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, ClassVar
+
+from common.base_worker import BaseWorker
+from utils.sync_worker import TABLE_MAPPING, run_mysql_sqlite_table_sync
+
+
+@dataclass
+class SynCFDIConfig:
+    """[syn_cfdi] 与 [database] 合并后的配置。"""
+
+    section: str = "syn_cfdi"
+    name: str = ""
+    log_filename: str = ""
+    enabled: bool = True
+    thread_count: int = 1
+
+    cfdi_database_path: str = ""
+
+    web_db_host: str = "127.0.0.1"
+    web_db_port: int = 33061
+    web_db_user: str = "root"
+    web_db_password: str = ""
+    web_db_database: str = "trials-web-api"
+
+    busy_timeout_ms: int = 60000
+    use_wal_mode: bool = True
+
+
+class SynCFDIWorker(BaseWorker):
+    """CFDI 数据同步 Worker。"""
+
+    SECTION: ClassVar[str] = "syn_cfdi"
+
+    _TABLES: ClassVar[list[TABLE_MAPPING]] = [
+        ("cfdi_institution", "cfdi_institution"),
+        ("cfdi_investigator", "cfdi_investigator"),
+        ("cfdi_inspection", "cfdi_inspection"),
+        ("cfdi_institution_change", "cfdi_institution_change"),
+    ]
+
+    def load_config(self) -> Any:
+        sec = self.SECTION
+        db_sec = "database"
+
+        def _g(key: str, fallback: str = "") -> str:
+            return self.config.get(db_sec, key, fallback=fallback).strip()
+
+        name = self.config.get(sec, "name", fallback="同步 CFDI 数据").strip() or "同步 CFDI 数据"
+        log_filename = self.config.get(sec, "log_filename", fallback="").strip() or ""
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        thread_count = max(1, self.config.getint(sec, "thread_count", fallback=1))
+
+        cfdi_database_path = _g("cfdi_database_path", "")
+
+        web_db_host = _g("web_db_host", "127.0.0.1") or "127.0.0.1"
+        web_db_port = self.config.getint(db_sec, "web_db_port", fallback=33061)
+        web_db_user = _g("web_db_user", "root") or "root"
+        web_db_password = _g("web_db_password", "")
+        web_db_database = _g("web_db_database", "trials-web-api") or "trials-web-api"
+
+        busy_timeout_ms = self.config.getint(db_sec, "busy_timeout_ms", fallback=60000)
+        use_wal_mode = self.config.getboolean(db_sec, "use_wal_mode", fallback=True)
+
+        if self.logger:
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  cfdi 数据库: {}", cfdi_database_path)
+            self.logger.info("  同步源: Web MySQL ({}:{}/{})", web_db_host, web_db_port, web_db_database)
+            self.logger.info("  同步表数量: {}", len(self._TABLES))
+
+        return SynCFDIConfig(
+            section=sec,
+            name=name,
+            log_filename=log_filename,
+            enabled=enabled,
+            thread_count=thread_count,
+            cfdi_database_path=cfdi_database_path,
+            web_db_host=web_db_host,
+            web_db_port=web_db_port,
+            web_db_user=web_db_user,
+            web_db_password=web_db_password,
+            web_db_database=web_db_database,
+            busy_timeout_ms=busy_timeout_ms,
+            use_wal_mode=use_wal_mode,
+        )
+
+    def _execute_steps(self) -> dict[str, Any]:
+        with self.step(1, "加载配置和初始化"):
+            cfg: SynCFDIConfig = self.load_config_safe()
+            if not cfg.enabled:
+                self.logger.info("  任务已禁用")
+                return self.make_result(0, 0, 0, 0)
+            target_db = Path(cfg.cfdi_database_path)
+            if not target_db.parent.exists():
+                target_db.parent.mkdir(parents=True, exist_ok=True)
+
+        return run_mysql_sqlite_table_sync(self, cfg, target_db, self._TABLES)
+
+
+if __name__ == "__main__":
+    SynCFDIWorker.main()
