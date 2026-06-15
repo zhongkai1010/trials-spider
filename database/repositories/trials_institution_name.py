@@ -46,11 +46,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         """查询候选记录最小/最大 id。"""
         from sqlalchemy import func
 
-        row = (
-            self.session.query(func.min(self.model.id), func.max(self.model.id))
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .one()
-        )
+        row = self.session.query(func.min(self.model.id), func.max(self.model.id)).filter(self.model.category == category, self.model.is_manual == is_manual).one()
         return int(row[0] or 0), int(row[1] or 0)
 
     def ensure_cn_match_indexes(self) -> None:
@@ -61,16 +57,12 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         """
         self.session.execute(
             text(
-                "CREATE INDEX IF NOT EXISTS "
-                "idx_trials_institution_name_category_manual_id "
-                "ON trials_institution_name(category, is_manual, id)",
+                "CREATE INDEX IF NOT EXISTS idx_trials_institution_name_category_manual_id ON trials_institution_name(category, is_manual, id)",
             ),
         )
         self.session.execute(
             text(
-                "CREATE INDEX IF NOT EXISTS "
-                "idx_trials_institution_name_category_manual_clean "
-                "ON trials_institution_name(category, is_manual, clean_name)",
+                "CREATE INDEX IF NOT EXISTS idx_trials_institution_name_category_manual_clean ON trials_institution_name(category, is_manual, clean_name)",
             ),
         )
         self._commit_with_retry("trials_institution_name.ensure_cn_match_indexes")
@@ -81,23 +73,10 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
 
     def fetch_auto_names_keyset(self, start_idx: int, limit: int) -> list[dict[str, Any]]:
         """按序号区间 keyset 分页读取 ``is_manual=0`` 记录（避免大 OFFSET 全表扫描）。"""
-        start_id = (
-            self.session.query(self.model.id)
-            .filter(self.model.is_manual == 0)
-            .order_by(self.model.id)
-            .offset(start_idx)
-            .limit(1)
-            .scalar()
-        )
+        start_id = self.session.query(self.model.id).filter(self.model.is_manual == 0).order_by(self.model.id).offset(start_idx).limit(1).scalar()
         if start_id is None:
             return []
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_manual == 0, self.model.id >= start_id)
-            .order_by(self.model.id)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_manual == 0, self.model.id >= start_id).order_by(self.model.id).limit(limit).all()
         return [
             {
                 "id": int(getattr(r, "id") or 0),

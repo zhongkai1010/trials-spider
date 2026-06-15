@@ -103,5 +103,3 @@ def normalize_name(name: str) -> str:
     text = collapse_whitespace(text)
     text = remove_trial_institution_terms(text)
     return text
-
-

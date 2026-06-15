@@ -204,11 +204,7 @@ def _is_institution_only_name(text: str) -> bool:
         return False
 
     prefix = _strip_institution_tail(s)
-    name_words = [
-        word
-        for word in _filter_words(prefix, drop=_ROLE_NOISE_WORDS).split()
-        if word not in _TRAILING_INSTITUTION_WORDS
-    ]
+    name_words = [word for word in _filter_words(prefix, drop=_ROLE_NOISE_WORDS).split() if word not in _TRAILING_INSTITUTION_WORDS]
     if len(name_words) >= 2:
         return False
     return True

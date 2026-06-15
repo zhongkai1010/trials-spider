@@ -67,11 +67,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
 
     def get_non_manual_id_bounds(self) -> tuple[int, int] | None:
         """获取非人工记录的最小和最大 id。"""
-        min_id, max_id = (
-            self.session.query(func.min(self.model.id), func.max(self.model.id))
-            .filter(self.model.is_manual == 0)
-            .one()
-        )
+        min_id, max_id = self.session.query(func.min(self.model.id), func.max(self.model.id)).filter(self.model.is_manual == 0).one()
         if min_id is None or max_id is None:
             return None
         return int(min_id), int(max_id)
@@ -95,13 +91,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         limit: int,
     ) -> list[TrialInvestigatorName]:
         """按 id keyset 窗口读取 ORM 记录。"""
-        return (
-            self.session.query(self.model)
-            .filter(self.model.id >= min_id, self.model.id <= max_id, self.model.id > after_id)
-            .order_by(self.model.id)
-            .limit(limit)
-            .all()
-        )
+        return self.session.query(self.model).filter(self.model.id >= min_id, self.model.id <= max_id, self.model.id > after_id).order_by(self.model.id).limit(limit).all()
 
     def fetch_non_manual_entities_id_window(
         self,
@@ -152,14 +142,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         limit: int,
     ) -> list[dict[str, Any]]:
         """分页查询 is_manual=0 的记录."""
-        rows = (
-            self.session.query(self.model)
-            .filter(self.model.is_manual == 0)
-            .order_by(self.model.id)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        rows = self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
                 "id": int(getattr(r, "id") or 0),
@@ -190,17 +173,13 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         """确保中文研究者匹配依赖的组合索引存在。"""
         self.session.execute(
             text(
-                "CREATE INDEX IF NOT EXISTS "
-                "idx_trials_investigator_name_manual_clean_inst "
-                "ON trials_investigator_name(is_manual, clean_name, institution_clean_name)",
+                "CREATE INDEX IF NOT EXISTS idx_trials_investigator_name_manual_clean_inst ON trials_investigator_name(is_manual, clean_name, institution_clean_name)",
             ),
         )
         # 标准表二元键索引，加速 EXISTS 子查询
         self.session.execute(
             text(
-                "CREATE INDEX IF NOT EXISTS "
-                "idx_trials_investigator_clean_inst "
-                "ON trials_investigator(clean_name, institution_clean_name)",
+                "CREATE INDEX IF NOT EXISTS idx_trials_investigator_clean_inst ON trials_investigator(clean_name, institution_clean_name)",
             ),
         )
         self._finalize(commit=True)

@@ -21,16 +21,15 @@ from apps.region.utils.search_keywords import (
     build_province_keywords,
     build_street_keywords,
 )
-from database.repositories.region_dmfw_mca import RegionDmfwMcaRepository
 
 
 def build_dmfw_flat_rows(
-    session,
+    records: list[dict[str, Any]],
     logger: logging.Logger,
 ) -> list[dict[str, Any]]:
-    """从 region_dmfw_mca 构建 province/city/district/street 等层级的统一表行.
+    """从 region_dmfw_mca 的原始记录构建 province/city/district/street 等层级的统一表行。
 
-    规则：
+    纯转换函数，不访问数据库；数据查询由调用方（Worker 层）完成。
     - level=1: 省级，target_level="province"，target_name=province
     - level=2: 地级市，target_level="city"，target_name=city
     - level=3: 区/县，target_level="district"，target_name=district
@@ -41,10 +40,6 @@ def build_dmfw_flat_rows(
     - 如果某条记录缺少对应层级名称（如 level=3 但 district 为空），则跳过该条。
     - search_keywords 仅保留本级 target_name 相关关键词，不写入上级行政区名称。
     """
-    repo = RegionDmfwMcaRepository(session)
-    records = repo.get_all_rows()
-    logger.info("  region_dmfw_mca 总记录数: {}", len(records))
-
     rows: list[dict[str, Any]] = []
 
     level_map = {

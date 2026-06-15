@@ -13,11 +13,21 @@ from sqlalchemy import select, update
 from database.models import RegionStandardFlat
 from database.repositories.base import BaseRepository
 
-COUNTRY_NAME_CHINA = "中国"
-TARGET_LEVEL_PROVINCE = "province"
-TARGET_LEVEL_CITY = "city"
-TARGET_LEVEL_DISTRICT = "district"
-TARGET_LEVEL_STREET = "street"
+# 常量从 apps.region.constants 统一导入，避免与业务侧重复定义
+try:
+    from apps.region.constants import (  # type: ignore[import-untyped]
+        COUNTRY_NAME_CHINA,
+        TARGET_LEVEL_CITY,
+        TARGET_LEVEL_DISTRICT,
+        TARGET_LEVEL_PROVINCE,
+        TARGET_LEVEL_STREET,
+    )
+except ImportError:
+    COUNTRY_NAME_CHINA = "中国"
+    TARGET_LEVEL_PROVINCE = "province"
+    TARGET_LEVEL_CITY = "city"
+    TARGET_LEVEL_DISTRICT = "district"
+    TARGET_LEVEL_STREET = "street"
 
 
 def _path_key(row: dict[str, Any]) -> tuple[str, str, str, str, str]:
@@ -121,11 +131,22 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         logger: Optional[logging.Logger] = None,
         *,
         commit: bool = True,
+        batch_size: int = 500,
     ) -> tuple[int, int]:
-        """批量插入不存在的标准区域行，已存在路径保持跳过。"""
+        """批量插入不存在的标准区域行，已存在路径保持跳过，分批提交，单批失败逐条回退。
+
+        Args:
+            rows: 统一格式字典列表
+            logger: 日志记录器
+            commit: 是否在方法结束时 commit（False 由调用方控制）
+            batch_size: 每批提交条数，默认 500
+
+        Returns:
+            (新增条数, 跳过条数)
+        """
         if not rows:
             return 0, 0
-        candidate_rows = []
+        candidate_rows: list[dict[str, Any]] = []
         for row in rows:
             target_level = (row.get("target_level") or "").strip()
             target_name = (row.get("target_name") or "").strip()
@@ -135,18 +156,42 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
                 continue
             candidate_rows.append(row)
         existing_keys = self._load_existing_path_keys(candidate_rows)
-        inserted = 0
-        skipped = len(rows) - len(candidate_rows)
-        for row in candidate_rows:
-            key = _path_key(row)
-            if key in existing_keys:
-                skipped += 1
-                continue
-            self.session.add(self.model(**self._row_to_model_data(row)))
-            existing_keys.add(key)
-            inserted += 1
-        self._finalize(commit=commit)
-        return inserted, skipped
+        invalid = len(rows) - len(candidate_rows)
+
+        # region 内部分批处理函数（不单独 commit）
+        def _process_batch(batch: list[dict[str, Any]]) -> tuple[int, int]:
+            ins, skp = 0, 0
+            for row in batch:
+                key = _path_key(row)
+                if key in existing_keys:
+                    skp += 1
+                    continue
+                self.session.add(self.model(**self._row_to_model_data(row)))
+                existing_keys.add(key)
+                ins += 1
+            return ins, skp
+        # endregion
+
+        total_ins, total_skp = 0, invalid
+        # region 分批提交，单批失败逐条回退
+        for i in range(0, len(candidate_rows), batch_size):
+            batch = candidate_rows[i : i + batch_size]
+            try:
+                ins, skp = _process_batch(batch)
+                self._finalize(commit=commit)
+                total_ins += ins
+                total_skp += skp
+            except Exception:
+                for row in batch:
+                    try:
+                        ins, skp = _process_batch([row])
+                        self._finalize(commit=commit)
+                        total_ins += ins
+                        total_skp += skp
+                    except Exception:
+                        total_skp += 1
+        # endregion
+        return total_ins, total_skp
 
     def _load_existing_path_keys(self, rows: list[dict[str, Any]]) -> set[tuple[str, str, str, str, str]]:
         """批量加载已存在的唯一路径键。"""
@@ -263,7 +308,13 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         return int(getattr(inst, "id")) if inst is not None else None
 
     def update_code_and_type(self, *, row_id: int, ad_code: str, admin_type: str) -> None:
-        """TBD."""
+        """按主键更新单条记录的 ad_code 和 admin_type 并立即提交。
+
+        Args:
+            row_id: 主键 ID。
+            ad_code: 行政区划编码。
+            admin_type: 管理类型。
+        """
         inst = self.session.get(self.model, row_id)
         if inst:
             setattr(inst, "ad_code", ad_code)
@@ -291,7 +342,12 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         return updated
 
     def update_postal_code(self, *, row_id: int, postal_code: str) -> None:
-        """TBD."""
+        """按主键更新单条记录的邮编并立即提交。
+
+        Args:
+            row_id: 主键 ID。
+            postal_code: 邮编字符串，为空时跳过。
+        """
         if not postal_code:
             return
         inst = self.session.get(self.model, row_id)
@@ -307,18 +363,21 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
             postal_code = str(item.get("postal_code") or "").strip()
             if row_id <= 0 or not postal_code:
                 continue
-            self.session.execute(
-                update(self.model)
-                .where(self.model.id == row_id)
-                .values(postal_code=postal_code)
-            )
+            self.session.execute(update(self.model).where(self.model.id == row_id).values(postal_code=postal_code))
             updated += 1
         if updated > 0:
             self._finalize(commit=commit)
         return updated
 
     def iter_city_and_district(self) -> list[dict[str, Any]]:
-        """TBD."""
+        """查询 region_standard_flat 中 target_level 为 city 和 district 的记录。
+
+        用于邮编反查：遍历所有城市/区县级记录，按省、市、区县名称匹配
+        region_xzqh_mca 表中的邮编。
+
+        Returns:
+            字典列表，每项含 id、target_level、province_name、city_name、district_name。
+        """
         rows = self.session.query(self.model).filter(self.model.target_level.in_(["city", "district"])).all()
         return [
             {
@@ -332,7 +391,12 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         ]
 
     def get_all_rows(self) -> list[dict[str, Any]]:
-        """TBD."""
+        """查询 region_standard_flat 全量记录并按路径、层级、目标名称排序。
+
+        Returns:
+            字典列表，含 target_name / target_level / ad_code / 各层级名称
+            / full_path / search_keywords / postal_code / source_type 等全字段。
+        """
         rows = (
             self.session.query(self.model)
             .order_by(

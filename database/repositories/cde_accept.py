@@ -41,13 +41,7 @@ class CDEAcceptRepository(BaseRepository[CDEAccept]):
 
         result: dict[str, str] = {}
         for chunk in _chunked(clean_ids, _IN_QUERY_CHUNK):
-            rows = (
-                self.session.execute(
-                    select(CDEAccept.accept_id, CDEAccept.acceptance_date).where(CDEAccept.accept_id.in_(chunk))
-                )
-                .mappings()
-                .all()
-            )
+            rows = self.session.execute(select(CDEAccept.accept_id, CDEAccept.acceptance_date).where(CDEAccept.accept_id.in_(chunk))).mappings().all()
             for row in rows:
                 aid = str(row["accept_id"] or "").strip()
                 date_val = str(row["acceptance_date"] or "").strip()

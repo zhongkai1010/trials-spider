@@ -16,11 +16,12 @@ if str(ROOT) not in sys.path:
 import importlib
 
 _engine_module = importlib.import_module("database.engine")
+from sqlalchemy import inspect, text
+
 from database.engine import init_db
 from database.setup.migrate import create_missing_indexes, create_missing_tables, validate_schema_against_models
 from database.setup.registry import tables_for_db_path
 from database.types import DatabaseConfig
-from sqlalchemy import inspect, text
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)

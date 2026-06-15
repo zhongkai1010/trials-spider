@@ -138,9 +138,7 @@ class MatchInstitutionWorker(BaseWorker):
             self.logger.info("  匹配命中数: {}", len(all_matches))
             try:
                 with session_scope(cfg) as session:
-                    updated, merged_deleted, apply_skipped = TrialEthicCommitteeRepository(
-                        session
-                    ).apply_institution_matches_with_merge(all_matches)
+                    updated, merged_deleted, apply_skipped = TrialEthicCommitteeRepository(session).apply_institution_matches_with_merge(all_matches)
             except Exception as exc:
                 raise DatabaseError(
                     "合并写入伦理委员会标准表失败",

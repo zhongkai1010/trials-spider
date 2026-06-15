@@ -221,11 +221,7 @@ def rule_pick_space_segment_with_company(text: str) -> str:
 
     merged = _merge_spaced_company_parts(parts)
     suffix_only = {"有限公司", "股份有限公司", "有限责任公司"}
-    company_indices = [
-        idx
-        for idx, part in enumerate(merged)
-        if _COMPANY_MARKER in part and part not in suffix_only and part not in _CN_ROLE_PREFIXES
-    ]
+    company_indices = [idx for idx, part in enumerate(merged) if _COMPANY_MARKER in part and part not in suffix_only and part not in _CN_ROLE_PREFIXES]
     if len(company_indices) == 1:
         idx = company_indices[0]
         prefix_parts = [part for part in merged[:idx] if part not in _CN_ROLE_PREFIXES]

@@ -8,8 +8,9 @@
 import logging
 from typing import Any
 
-from playwright.sync_api import Page
 from selectolax.parser import HTMLParser
+
+from apps.region.utils.html_helpers import extract_node_text
 
 # td name -> 表字段（单字段取文本，无编码）
 _TD_NAME_TO_FIELD = {
@@ -25,16 +26,6 @@ _TD_NAME_TO_FIELD = {
     "youBian": "postal_code",
     "quHuaDaiMa1": "admin_division_code",
 }
-
-
-def _text(node: Any) -> str:
-    if node is None:
-        return ""
-    fn = getattr(node, "text", None)
-    if callable(fn):
-        t = fn(deep=True, separator=" ", strip=True)
-        return (t if isinstance(t, str) else str(t or "")).strip()
-    return (str(getattr(node, "text", "") or "")).strip()
 
 
 def parse_html_to_list(html: str, logger: logging.Logger) -> list[dict[str, Any]]:
@@ -60,18 +51,8 @@ def parse_html_to_list(html: str, logger: logging.Logger) -> list[dict[str, Any]
             td = tr.css_first(f"td[name={name}]")
             if td is None:
                 continue
-            row_dict[field] = _text(td)
+            row_dict[field] = extract_node_text(td)
         if row_dict:
             result.append(row_dict)
 
     return result
-
-
-def parse_page_to_list(page: Page, logger: logging.Logger) -> list[dict[str, Any]]:
-    """解析当前页面中的表格，返回与 region_xzqh_mca 字段对应的字典列表。"""
-    try:
-        html = page.content()
-    except Exception as e:
-        logger.warning("  获取页面 HTML 失败: {}", e)
-        return []
-    return parse_html_to_list(html, logger)

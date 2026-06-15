@@ -6,7 +6,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-_IDENTIFIER_RE = re.compile(r'^[a-zA-Z_][a-zA-Z0-9_]*$')
+_IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 
 
 def _safe_identifier(name: str, kind: str = "标识符") -> str:

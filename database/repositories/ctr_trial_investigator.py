@@ -72,11 +72,7 @@ class CTRTrialInvestigatorRepository(BaseRepository[CTRTrialInvestigator]):
 
     def get_processable_id_bounds(self) -> tuple[int, int] | None:
         """获取可处理 CTR 研究者记录的最小和最大 id。"""
-        min_id, max_id = (
-            self.session.query(func.min(self.model.id), func.max(self.model.id))
-            .filter(*self._processable_filter())
-            .one()
-        )
+        min_id, max_id = self.session.query(func.min(self.model.id), func.max(self.model.id)).filter(*self._processable_filter()).one()
         if min_id is None or max_id is None:
             return None
         return int(min_id), int(max_id)

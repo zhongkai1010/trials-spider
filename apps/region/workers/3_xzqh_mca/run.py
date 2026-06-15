@@ -30,93 +30,13 @@ class XzqhMcaConfig(DatabaseConfig, BrowserConfig):
 
 
 class XzqhMcaWorker(BaseWorker):
-    """采集全国行政区划信息 Worker：抓取民政部页面、解析 HTML 并写入 region_xzqh_mca 表。"""
+    """采集全国行政区划信息 Worker：抓取民政部页面、解析 HTML 并写入 region_xzqh_mca 表。
+
+    当前为单线程运行，使用 BrowserManager 上下文管理器管理浏览器生命周期。
+    若未来需要多线程抓取，需按规范重构为每线程独立 browser 模式。
+    """
 
     SECTION: ClassVar[str] = "xzqh_mca"
-
-    def load_config(self) -> Any:
-        """加载 xzqh_mca 节点配置。
-
-        Returns:
-            解析后的 XzqhMcaConfig 实例。
-        """
-        db_cfg = load_database_config(self.config, self.logger)
-        browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "xzqh_mca"
-        name = self.config.get(sec, "name", fallback="采集全国行政区划信息")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        log_filename = self.config.get(sec, "log_filename", fallback="region_xzqh_mca.log")
-        web_url = self.config.get(sec, "web_url", fallback="")
-        download_dir = self.config.get(sec, "download_dir", fallback="")
-        if self.logger:
-            self.logger.info("  任务名称: {}", name)
-            self.logger.info("  日志文件名: {}", log_filename)
-            self.logger.info("  行政区划网址: {}", web_url)
-            self.logger.info("  下载文件路径: {}", download_dir)
-        return XzqhMcaConfig(
-            **asdict(db_cfg),
-            **asdict(browser_cfg),
-            name=name,
-            enabled=enabled,
-            log_filename=log_filename,
-            web_url=web_url,
-            download_dir=download_dir,
-        )
-
-    def _execute_steps(self) -> dict[str, Any]:
-        """按步骤执行：配置校验 → 检查缓存 → 抓取 HTML → 解析 → 入库 → 汇总。
-
-        Returns:
-            含 total、inserted、skipped、error 等键的统计字典。
-        """
-        # region 步骤1: 加载配置并校验 URL 与下载目录
-        with self.step(1, "加载配置和初始化"):
-            cfg = self.load_config_safe()
-            web_url = self.require_str(cfg.web_url, "web_url")
-            download_dir = Path(self.require_str(cfg.download_dir, "download_dir")).resolve()
-        # endregion
-
-        # region 步骤2: 检查今日 HTML 是否已缓存
-        with self.step(2, "检查今日 HTML 文件是否已存在"):
-            html_filepath = download_dir / f"{date.today():%Y%m%d}.html"
-            if html_filepath.exists():
-                # 今日文件已存在，跳过后续采集
-                self.logger.info("  今日文件已存在, 路径: {}, 跳过后续步骤", html_filepath)
-                return self.empty_result(ok=True)
-        # endregion
-
-        # region 步骤3: 浏览器打开页面并保存 HTML
-        with self.step(3, "打开网页连接, 加载完成后保存至 download_dir"):
-            try:
-                self._save_html(cfg, web_url, download_dir, html_filepath)
-            except BrowserError as exc:
-                return self.on_step_error(exc)
-        # endregion
-
-        # region 步骤4: 解析 HTML 为记录列表
-        with self.step(4, "读取文件内容, 解析网页"):
-            try:
-                rows = self._parse_html(html_filepath)
-            except ScrapeError as exc:
-                return self.on_step_error(exc)
-            total = len(rows)
-        # endregion
-
-        # region 步骤5: 写入 region_xzqh_mca 表
-        with self.step(5, "根据列表数据写入 region_xzqh_mca 表"):
-            try:
-                inserted, error = self._insert_rows(cfg, rows)
-            except DatabaseError as exc:
-                return self.on_step_error(exc)
-        # endregion
-
-        # region 步骤6: 汇总统计
-        with self.step(6, "汇总结果", end_division=False):
-            self.logger.info("  总解析条数: {}", total)
-            self.logger.info("  成功写入: {}, 错误: {}", inserted, error)
-        # endregion
-
-        return self.make_result(total, inserted, 0, error)
 
     def _save_html(self, browser_config, web_url: str, download_dir: Path, html_filepath: Path) -> None:
         """用浏览器打开页面并将 HTML 保存到本地文件（GBK 编码）。
@@ -145,6 +65,7 @@ class XzqhMcaWorker(BaseWorker):
                         )
                     # region 2. 保存页面 HTML 到本地
                     download_dir.mkdir(parents=True, exist_ok=True)
+                    # 目标站（民政部行政区划查询页）为 GBK 编码，保存为 GBK 以保持原始字符
                     html_filepath.write_text(page.content(), encoding="gbk")
                     self.logger.info("  已保存至 {}", html_filepath)
                     # endregion
@@ -222,6 +143,90 @@ class XzqhMcaWorker(BaseWorker):
                 context={"section": self.section},
                 cause=exc,
             ) from exc
+
+    def _execute_steps(self) -> dict[str, Any]:
+        """按步骤执行：配置校验 → 检查缓存 → 抓取 HTML → 解析 → 入库 → 汇总。
+
+        Returns:
+            含 total、inserted、skipped、error 等键的统计字典。
+        """
+        # region 步骤1: 加载配置并校验 URL 与下载目录
+        with self.step(1, "加载配置和初始化"):
+            cfg = self.load_config_safe()
+            web_url = self.require_str(cfg.web_url, "web_url")
+            download_dir = Path(self.require_str(cfg.download_dir, "download_dir")).resolve()
+        # endregion
+
+        # region 步骤2: 检查今日 HTML 是否已缓存
+        with self.step(2, "检查今日 HTML 文件是否已存在"):
+            html_filepath = download_dir / f"{date.today():%Y%m%d}.html"
+            if html_filepath.exists():
+                # 今日文件已存在，跳过后续采集
+                self.logger.info("  今日文件已存在, 路径: {}, 跳过后续步骤", html_filepath)
+                return self.empty_result(ok=True)
+        # endregion
+
+        # region 步骤3: 浏览器打开页面并保存 HTML
+        with self.step(3, "打开网页连接, 加载完成后保存至 download_dir"):
+            try:
+                self._save_html(cfg, web_url, download_dir, html_filepath)
+            except BrowserError as exc:
+                return self.on_step_error(exc)
+        # endregion
+
+        # region 步骤4: 解析 HTML 为记录列表
+        with self.step(4, "读取文件内容, 解析网页"):
+            try:
+                rows = self._parse_html(html_filepath)
+            except ScrapeError as exc:
+                return self.on_step_error(exc)
+            total = len(rows)
+        # endregion
+
+        # region 步骤5: 写入 region_xzqh_mca 表
+        with self.step(5, "根据列表数据写入 region_xzqh_mca 表"):
+            try:
+                inserted, error = self._insert_rows(cfg, rows)
+            except DatabaseError as exc:
+                return self.on_step_error(exc)
+        # endregion
+
+        # region 步骤6: 汇总统计
+        with self.step(6, "汇总结果", end_division=False):
+            self.logger.info("  总解析条数: {}", total)
+            self.logger.info("  成功写入: {}, 错误: {}", inserted, error)
+        # endregion
+
+        return self.make_result(total, inserted, 0, error)
+
+    def load_config(self) -> Any:
+        """加载 xzqh_mca 节点配置。
+
+        Returns:
+            解析后的 XzqhMcaConfig 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        browser_cfg = load_browser_config(self.config, self.logger)
+        sec = "xzqh_mca"
+        name = self.config.get(sec, "name", fallback="采集全国行政区划信息")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        log_filename = self.config.get(sec, "log_filename", fallback="region_xzqh_mca.log")
+        web_url = self.config.get(sec, "web_url", fallback="")
+        download_dir = self.config.get(sec, "download_dir", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  行政区划网址: {}", web_url)
+            self.logger.info("  下载文件路径: {}", download_dir)
+        return XzqhMcaConfig(
+            **asdict(db_cfg),
+            **asdict(browser_cfg),
+            name=name,
+            enabled=enabled,
+            log_filename=log_filename,
+            web_url=web_url,
+            download_dir=download_dir,
+        )
 
 
 if __name__ == "__main__":

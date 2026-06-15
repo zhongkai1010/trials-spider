@@ -89,9 +89,7 @@ class NoneLangCleansingWorker(BaseWorker):
                     return self.empty_result(ok=True)
                 min_id, max_id = bounds
                 task_ranges = self.split_task_ranges(max_id - min_id + 1, cfg.thread_count, start_index=min_id)
-                stats = self.aggregate_thread_results(
-                    self._run_thread_on_id_ranges(cfg, task_ranges, self.logger, self.worker_name)
-                )
+                stats = self.aggregate_thread_results(self._run_thread_on_id_ranges(cfg, task_ranges, self.logger, self.worker_name))
             except Exception as exc:
                 self.logger.exception("  批量处理失败: {}", exc)
                 return self.make_result(total, 0, 0, total)
@@ -205,4 +203,3 @@ class NoneLangCleansingWorker(BaseWorker):
 
 if __name__ == "__main__":
     NoneLangCleansingWorker.main()
-

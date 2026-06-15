@@ -70,12 +70,7 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
             return []
         rows = []
         for chunk in _chunked_ids(ids):
-            rows.extend(
-                self.session.query(self.model)
-                .filter(self.model.id.in_(chunk))
-                .order_by(self.model.id)
-                .all()
-            )
+            rows.extend(self.session.query(self.model).filter(self.model.id.in_(chunk)).order_by(self.model.id).all())
         return [
             {
                 "id": int(getattr(r, "id") or 0),
@@ -145,11 +140,7 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
 
         for (target_name, target_clean_name), items in groups.items():
             existing_main = self.get_or_none(name=target_name, clean_name=target_clean_name)
-            candidate_ids = sorted(
-                int(item["record_id"])
-                for item in items
-                if item.get("record_id")
-            )
+            candidate_ids = sorted(int(item["record_id"]) for item in items if item.get("record_id"))
             if not candidate_ids:
                 skipped += len(items)
                 continue

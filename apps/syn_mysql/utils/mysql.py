@@ -7,7 +7,7 @@ from typing import Any
 
 from common.mysql import build_common_columns_ordered, connect_mysql, load_mysql_column_names
 
-_IDENTIFIER_RE = re.compile(r'^[a-zA-Z_][a-zA-Z0-9_]*$')
+_IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 
 
 def _safe_identifier(name: str, kind: str = "标识符") -> str:

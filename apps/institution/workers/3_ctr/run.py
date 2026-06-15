@@ -18,6 +18,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.models import CTRTrialInstitution
@@ -25,7 +26,6 @@ from database.repositories.ctr_trial_institution import CTRTrialInstitutionRepos
 from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from common.name_classify import classify_name
 
 
 @dataclass
@@ -145,22 +145,10 @@ class CtrWorker(BaseWorker):
         limit: int,
     ) -> list[CTRTrialInstitution]:
         """按 id 排序后的行序号区间读取（避免大 OFFSET 全表扫描）."""
-        start_id = (
-            read_session.query(CTRTrialInstitution.id)
-            .order_by(CTRTrialInstitution.id)
-            .offset(start_idx)
-            .limit(1)
-            .scalar()
-        )
+        start_id = read_session.query(CTRTrialInstitution.id).order_by(CTRTrialInstitution.id).offset(start_idx).limit(1).scalar()
         if start_id is None:
             return []
-        return (
-            read_session.query(CTRTrialInstitution)
-            .filter(CTRTrialInstitution.id >= start_id)
-            .order_by(CTRTrialInstitution.id)
-            .limit(limit)
-            .all()
-        )
+        return read_session.query(CTRTrialInstitution).filter(CTRTrialInstitution.id >= start_id).order_by(CTRTrialInstitution.id).limit(limit).all()
 
     @staticmethod
     def _build_upsert_record(row: CTRTrialInstitution) -> dict[str, Any] | None:

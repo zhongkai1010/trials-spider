@@ -39,7 +39,7 @@ def build_province_keywords(province_raw: str) -> tuple[str, list[str]]:
     if not main:
         main = text
 
-    # 步骤 2: 拆解括号内容为多个别名 (滇、云 -> ["滇", "云"])
+    # 步骤 1: 拆解括号内容为多个别名 (滇、云 -> ["滇", "云"])
     alias_tokens: list[str] = []
     if inside:
         normalized_inside = inside.replace("、", ",").replace("，", ",").replace("／", ",").replace("/", ",")

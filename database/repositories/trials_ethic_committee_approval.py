@@ -84,12 +84,7 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         先固定 ID 集合，再在线程中按 ID 读取和更新，避免边更新 category
         边使用 OFFSET 分页导致跳行。
         """
-        rows = (
-            self.session.query(self.model.id)
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .order_by(self.model.id)
-            .all()
-        )
+        rows = self.session.query(self.model.id).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).all()
         return [int(row[0]) for row in rows if row[0] is not None]
 
     def fetch_all_non_manual_ids(self) -> list[int]:
@@ -103,12 +98,7 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
             return []
         rows = []
         for chunk in _chunked_ids(ids):
-            rows.extend(
-                self.session.query(self.model)
-                .filter(self.model.id.in_(chunk))
-                .order_by(self.model.id)
-                .all()
-            )
+            rows.extend(self.session.query(self.model).filter(self.model.id.in_(chunk)).order_by(self.model.id).all())
         return [
             {
                 "id": int(getattr(r, "id") or 0),
@@ -204,11 +194,7 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         Returns:
             实际写入的记录数。
         """
-        rows = [
-            {"id": int(row["id"]), "clean_name": str(row.get("clean_name") or "")}
-            for row in updates
-            if row.get("id")
-        ]
+        rows = [{"id": int(row["id"]), "clean_name": str(row.get("clean_name") or "")} for row in updates if row.get("id")]
         if not rows:
             return 0
         self.session.bulk_update_mappings(self.model, rows)

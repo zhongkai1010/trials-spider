@@ -117,11 +117,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         Returns:
             ``(min_id, max_id)``；无记录时返回 None。
         """
-        row = (
-            self.session.query(func.min(self.model.id), func.max(self.model.id))
-            .filter(self.model.is_manual == 0)
-            .one()
-        )
+        row = self.session.query(func.min(self.model.id), func.max(self.model.id)).filter(self.model.is_manual == 0).one()
         min_id, max_id = row
         if min_id is None or max_id is None:
             return None
@@ -137,11 +133,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         Returns:
             ``(min_id, max_id)``；无记录时返回 None。
         """
-        row = (
-            self.session.query(func.min(self.model.id), func.max(self.model.id))
-            .filter(self.model.category == category, self.model.is_manual == is_manual)
-            .one()
-        )
+        row = self.session.query(func.min(self.model.id), func.max(self.model.id)).filter(self.model.category == category, self.model.is_manual == is_manual).one()
         min_id, max_id = row
         if min_id is None or max_id is None:
             return None

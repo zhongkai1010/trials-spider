@@ -127,8 +127,8 @@ def pack_files_to_zip(
 ) -> tuple[int, int, list[Path]]:
     """将多个文件写入 zip。
 
-    ``zip_backend=auto`` 时优先 7-Zip，找不到可执行文件则回退 ``zipfile``。
- 7z 要求所有源文件位于同一目录，且会打包该目录下全部文件（与步骤 6 列举一致）。
+       ``zip_backend=auto`` 时优先 7-Zip，找不到可执行文件则回退 ``zipfile``。
+    7z 要求所有源文件位于同一目录，且会打包该目录下全部文件（与步骤 6 列举一致）。
     """
     seven_zip_exe = find_7z_executable(seven_zip_path)
     backend = resolve_zip_backend(zip_backend, seven_zip_exe)

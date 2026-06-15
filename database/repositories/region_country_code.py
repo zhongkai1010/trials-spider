@@ -31,62 +31,100 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
 
         return self.get_or_none(name_zh=name_zh)
 
-    def upsert_many(self, rows: list[dict[str, Any]]) -> tuple[int, int]:
-        """按中文简称（name_zh）唯一 upsert.
+    def upsert_many(self, rows: list[dict[str, Any]], batch_size: int = 500) -> tuple[int, int]:
+        """按中文简称（name_zh）唯一 upsert，分批提交，单批失败逐条回退。
+
+        预加载已有 name_zh 集合到内存，避免逐条 get_or_none 查询；
+        按 batch_size 分批提交，单批异常时退化到逐条写入。
 
         Args:
             rows: 字典列表
+            batch_size: 每批提交条数，默认 500
 
         Returns:
             (新增条数, 更新条数)
         """
         if not rows:
             return 0, 0
-        inserted = 0
-        updated = 0
-        for r in rows:
-            name_zh = (r.get("name_zh") or "").strip()
-            if not name_zh:
-                continue
-            existing = self.get_or_none(name_zh=name_zh)
-            if existing:
-                for field in (
-                    "name_en",
-                    "iso2",
-                    "iso3",
-                    "numeric_code",
-                    "phone_code",
-                    "domain_suffix",
-                    "remark",
-                    "icon",
-                ):
-                    if field in r:
-                        setattr(existing, field, r[field] or "")
-                updated += 1
-            else:
-                self.session.add(
-                    self.model(
-                        name_zh=name_zh,
-                        name_en=r.get("name_en") or "",
-                        iso2=r.get("iso2") or "",
-                        iso3=r.get("iso3") or "",
-                        numeric_code=r.get("numeric_code") or "",
-                        phone_code=r.get("phone_code") or "",
-                        domain_suffix=r.get("domain_suffix") or "",
-                        remark=r.get("remark") or "",
-                        icon=r.get("icon") or "",
+
+        # region 预加载已有 name_zh 集合，避免逐条 get_or_none
+        existing_names: set[str] = {r[0] for r in self.session.query(self.model.name_zh).all()}
+        # endregion
+
+        _update_fields = (
+            "name_en", "iso2", "iso3", "numeric_code",
+            "phone_code", "domain_suffix", "remark", "icon",
+        )
+
+        # region 内部分批处理函数（不单独 commit）
+        def _process_batch(batch: list[dict[str, Any]]) -> tuple[int, int]:
+            ins, upd = 0, 0
+            for r in batch:
+                name_zh = (r.get("name_zh") or "").strip()
+                if not name_zh:
+                    continue
+                if name_zh in existing_names:
+                    existing = self.get_or_none(name_zh=name_zh)
+                    if existing is not None:
+                        for field in _update_fields:
+                            if field in r:
+                                setattr(existing, field, r[field] or "")
+                        upd += 1
+                else:
+                    self.session.add(
+                        self.model(
+                            name_zh=name_zh,
+                            name_en=r.get("name_en") or "",
+                            iso2=r.get("iso2") or "",
+                            iso3=r.get("iso3") or "",
+                            numeric_code=r.get("numeric_code") or "",
+                            phone_code=r.get("phone_code") or "",
+                            domain_suffix=r.get("domain_suffix") or "",
+                            remark=r.get("remark") or "",
+                            icon=r.get("icon") or "",
+                        )
                     )
-                )
-                inserted += 1
-        self._finalize(commit=True)
-        return inserted, updated
+                    existing_names.add(name_zh)
+                    ins += 1
+            return ins, upd
+        # endregion
+
+        total_ins, total_upd = 0, 0
+        # region 分批提交，单批失败逐条回退
+        for i in range(0, len(rows), batch_size):
+            batch = rows[i : i + batch_size]
+            try:
+                ins, upd = _process_batch(batch)
+                self._finalize(commit=True)
+                total_ins += ins
+                total_upd += upd
+            except Exception:
+                for r in batch:
+                    try:
+                        ins, upd = _process_batch([r])
+                        self._finalize(commit=True)
+                        total_ins += ins
+                        total_upd += upd
+                    except Exception:
+                        pass
+        # endregion
+        return total_ins, total_upd
 
     def count_all(self) -> int:
-        """TBD."""
+        """返回 region_country_code 表中所有记录的总数。
+
+        Returns:
+            记录总数。
+        """
         return super().count_all()
 
     def get_basic_rows(self) -> list[dict[str, Any]]:
-        """TBD."""
+        """查询 region_country_code 所有行，仅返回归类所需的基础字段。
+
+        Returns:
+            字典列表，每项含 name_zh、name_en、iso2、iso3、numeric_code、
+            phone_code、domain_suffix。
+        """
         rows = self.session.query(self.model).all()
         return [
             {

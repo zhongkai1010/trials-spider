@@ -19,7 +19,6 @@ from apps.region.utils.search_keywords import (
     build_prefecture_keywords,
     build_province_keywords,
 )
-from database.repositories.region_xzqh_mca import RegionXzqhMcaRepository
 
 
 def _filter_keywords_by_target_name(target_name: str, keywords: list[str]) -> list[str]:
@@ -42,29 +41,25 @@ def _filter_keywords_by_target_name(target_name: str, keywords: list[str]) -> li
 
 
 def build_xzqh_province_city_rows(
-    session,
+    province_records: list[str],
+    prefectures_by_province: dict[str, list[str]],
+    counties_by_province_prefecture: dict[tuple[str, str], list[str]],
     logger: logging.Logger,
 ) -> list[dict[str, Any]]:
-    """从 region_xzqh_mca 构建省/市/区县层级的统一表行.
+    """从预查询的分组数据构建省/市/区县层级的统一表行（纯转换，不访问数据库）。
 
-    返回的每个 dict 仅包含统一表的一部分字段:
-    - target_level（province / city / district）
-    - target_name
-    - country_name / province_name / city_name / district_name
-    - full_path
-    - search_keywords (List[str])
-    - source_type = "xzqh_mca"
+    Args:
+        province_records: 省份名称列表（已去重）。
+        prefectures_by_province: 省份名称 → 地市名称列表的映射。
+        counties_by_province_prefecture: (省份, 地市) → 区县名称列表的映射。
+        logger: 日志记录器。
+
+    Returns:
+        统一表行列表，包含 target_level / target_name / 层级路径 / search_keywords 等字段。
     """
     rows: list[dict[str, Any]] = []
 
-    repo = RegionXzqhMcaRepository(session)
-
-    # 省级
-    province_records = repo.get_distinct_provinces()
-    logger.info("  region_xzqh_mca 省级数量: {}", len(province_records))
-
-    for prov_row in province_records:
-        province_raw = (prov_row.get("province") or "").strip()
+    for province_raw in province_records:
         if not province_raw:
             continue
 
@@ -95,9 +90,9 @@ def build_xzqh_province_city_rows(
         )
 
         # 地市级（prefecture）
-        city_records = repo.get_distinct_prefectures_by_province(province_raw)
-        for city_row in city_records:
-            prefecture_raw = (city_row.get("prefecture") or "").strip()
+        prefecture_names = prefectures_by_province.get(province_raw, [])
+        for prefecture_raw in prefecture_names:
+            prefecture_raw = prefecture_raw.strip()
             if not prefecture_raw:
                 continue
 
@@ -134,9 +129,9 @@ def build_xzqh_province_city_rows(
             )
 
             # 区/县级（county）
-            county_records = repo.get_distinct_counties_by_province_prefecture(province_raw, prefecture_raw)
-            for county_row in county_records:
-                district_raw = (county_row.get("county") or "").strip()
+            county_records = counties_by_province_prefecture.get((province_raw, prefecture_raw), [])
+            for district_raw in county_records:
+                district_raw = district_raw.strip()
                 if not district_raw:
                     continue
 

@@ -35,12 +35,7 @@ class CDETrialEthicRepository(BaseRepository[CDETrialEthic]):
         if not registration_numbers:
             return {}
         m = self.model
-        rows = (
-            self.session.query(m.registration_number, func.min(m.approval_date))
-            .filter(m.registration_number.in_(registration_numbers))
-            .group_by(m.registration_number)
-            .all()
-        )
+        rows = self.session.query(m.registration_number, func.min(m.approval_date)).filter(m.registration_number.in_(registration_numbers)).group_by(m.registration_number).all()
         return {str(reg): approval_date for reg, approval_date in rows}
 
     def fetch_range(self, offset: int, limit: int) -> list[dict[str, Any]]:

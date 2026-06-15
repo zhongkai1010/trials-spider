@@ -117,12 +117,7 @@ def apply_separator_center(text: str) -> str:
     if "(" in text or "（" in text:
         return text
     parts = text.rsplit("中心", 1)
-    if len(parts) == 2 and (
-        parts[1].startswith("医院")
-        or parts[1].startswith("人民医院")
-        or parts[1].startswith("中央医院")
-        or parts[1].startswith("附属医院")
-    ):
+    if len(parts) == 2 and (parts[1].startswith("医院") or parts[1].startswith("人民医院") or parts[1].startswith("中央医院") or parts[1].startswith("附属医院")):
         return text
     return parts[0] + "中心"
 

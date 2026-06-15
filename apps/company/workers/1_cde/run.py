@@ -30,8 +30,8 @@ from typing import Any, Callable, ClassVar
 from sqlalchemy import func, select
 
 from common.base_worker import BaseWorker
-from common.exceptions import DatabaseError
 from common.company_split import split_company_names
+from common.exceptions import DatabaseError
 from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm

@@ -423,11 +423,7 @@ def main() -> int:
     for path in files:
         process_file(path, database_path, apply=args.apply, stats=stats, region_data=region_data)
 
-    print(
-        "统计: "
-        f"total={stats.total}, parsed={stats.parsed}, renamed={stats.renamed}, "
-        f"updated={stats.updated}, skipped_empty={stats.skipped_empty}, errors={stats.errors}"
-    )
+    print(f"统计: total={stats.total}, parsed={stats.parsed}, renamed={stats.renamed}, updated={stats.updated}, skipped_empty={stats.skipped_empty}, errors={stats.errors}")
     for message in stats.messages[: max(0, args.show_messages)]:
         print(message)
     if len(stats.messages) > args.show_messages:

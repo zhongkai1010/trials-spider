@@ -12,16 +12,7 @@ from urllib.parse import urljoin
 from selectolax.parser import HTMLParser
 
 from apps.region.utils.download import download_image_to_base64
-
-
-def _text(node: Any) -> str:
-    if node is None:
-        return ""
-    fn = getattr(node, "text", None)
-    if callable(fn):
-        t = fn(deep=True, separator=" ", strip=True)
-        return (t if isinstance(t, str) else str(t or "")).strip()
-    return (str(getattr(node, "text", "") or "")).strip()
+from apps.region.utils.html_helpers import extract_node_text
 
 
 def _resolve_icon_url(web_url: str, img_src: str) -> str:
@@ -101,14 +92,14 @@ def parse_html_to_list(
         else:
             icon_value = icon_url
 
-        name_zh = _text(tds[3])
-        name_en = _text(tds[4])
-        iso2 = _text(tds[5])
-        iso3 = _text(tds[6])
-        numeric_code = _text(tds[7])
-        phone_code = _text(tds[8])
-        domain_suffix = _text(tds[9])
-        remark = _text(tds[10])
+        name_zh = extract_node_text(tds[3])
+        name_en = extract_node_text(tds[4])
+        iso2 = extract_node_text(tds[5])
+        iso3 = extract_node_text(tds[6])
+        numeric_code = extract_node_text(tds[7])
+        phone_code = extract_node_text(tds[8])
+        domain_suffix = extract_node_text(tds[9])
+        remark = extract_node_text(tds[10])
 
         rows.append(
             {

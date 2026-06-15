@@ -33,85 +33,6 @@ class GenerateWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "generate"
 
-    def load_config(self) -> Any:
-        """加载 generate 节点配置。
-
-        Returns:
-            解析后的 GenerateConfig 实例。
-        """
-        db_cfg = load_database_config(self.config, self.logger)
-        sec = "generate"
-        name = self.config.get(sec, "name", fallback="生成地址 JSON")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        log_filename = self.config.get(sec, "log_filename", fallback="region_generate_address.log")
-        output_path = self.config.get(sec, "output_path", fallback=str(data_dir() / "region_standard_flat" / "address.json"))
-        if self.logger:
-            self.logger.info("  任务名称: {}", name)
-            self.logger.info("  日志文件名: {}", log_filename)
-            self.logger.info("  address.json 输出路径: {}", output_path)
-        return GenerateConfig(
-            **asdict(db_cfg),
-            name=name,
-            enabled=enabled,
-            log_filename=log_filename,
-            output_path=output_path,
-        )
-
-    def _execute_steps(self) -> dict[str, Any]:
-        """按步骤执行：初始化 → 查询 → 构建结构 → 写文件。
-
-        Returns:
-            标准结果 dict。
-        """
-        # region 步骤1: 加载配置和初始化
-        with self.step(1, "加载配置和初始化"):
-            generate_config = self.load_config_safe()
-            if not generate_config.enabled:
-                self.logger.info("  generate 任务未启用(enabled = False)，直接跳过")
-                return self.empty_result(ok=True)
-
-            try:
-                init_db(generate_config)
-            except Exception as exc:
-                return self.on_step_error(DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc))
-
-            output_path = self._resolve_output_path(self.require_str(generate_config.output_path, "output_path"))
-            self.logger.info("  address.json 输出路径: {}", output_path)
-        # endregion
-
-        total = 0
-        error = 0
-        rows: list[Any] = []
-        region_data = None
-
-        # region 步骤2: 查询 region_standard_flat 全量数据
-        with self.step(2, "查询 region_standard_flat 全量数据"):
-            try:
-                rows, total = self._step_query_rows()
-            except DatabaseError as exc:
-                return self.on_step_error(exc)
-        # endregion
-
-        # region 步骤3: 构建 address.json 数据结构
-        with self.step(3, "构建 address.json 数据结构"):
-            try:
-                region_data = build_region_json_structure(rows, total, self.logger)
-            except Exception as exc:
-                return self.on_step_error(ScrapeError("构建 address.json 数据结构失败", context={"section": self.section}, cause=exc))
-        # endregion
-
-        # region 步骤4: 写入 address.json
-        with self.step(4, "写入 address.json"):
-            if region_data is None:
-                return self.on_step_error(ScrapeError("无数据结构，无法写入", context={"section": self.section}))
-            try:
-                self._write_json(output_path, region_data)
-            except ScrapeError as exc:
-                return self.on_step_error(exc)
-        # endregion
-
-        return self.make_result(total, 0, 0, error)
-
     def _step_query_rows(self) -> tuple[list[Any], int]:
         """查询 region_standard_flat 全量行。
 
@@ -182,6 +103,85 @@ class GenerateWorker(BaseWorker):
                 context={"path": str(output_path), "section": self.section},
                 cause=exc,
             ) from exc
+
+    def _execute_steps(self) -> dict[str, Any]:
+        """按步骤执行：初始化 → 查询 → 构建结构 → 写文件。
+
+        Returns:
+            标准结果 dict。
+        """
+        # region 步骤1: 加载配置和初始化
+        with self.step(1, "加载配置和初始化"):
+            generate_config = self.load_config_safe()
+            if not generate_config.enabled:
+                self.logger.info("  generate 任务未启用(enabled = False)，直接跳过")
+                return self.empty_result(ok=True)
+
+            try:
+                init_db(generate_config)
+            except Exception as exc:
+                return self.on_step_error(DatabaseError("初始化数据库失败", context={"section": self.section}, cause=exc))
+
+            output_path = self._resolve_output_path(self.require_str(generate_config.output_path, "output_path"))
+            self.logger.info("  address.json 输出路径: {}", output_path)
+        # endregion
+
+        total = 0
+        error = 0
+        rows: list[Any] = []
+        region_data = None
+
+        # region 步骤2: 查询 region_standard_flat 全量数据
+        with self.step(2, "查询 region_standard_flat 全量数据"):
+            try:
+                rows, total = self._step_query_rows()
+            except DatabaseError as exc:
+                return self.on_step_error(exc)
+        # endregion
+
+        # region 步骤3: 构建 address.json 数据结构
+        with self.step(3, "构建 address.json 数据结构"):
+            try:
+                region_data = build_region_json_structure(rows, total, self.logger)
+            except Exception as exc:
+                return self.on_step_error(ScrapeError("构建 address.json 数据结构失败", context={"section": self.section}, cause=exc))
+        # endregion
+
+        # region 步骤4: 写入 address.json
+        with self.step(4, "写入 address.json"):
+            if region_data is None:
+                return self.on_step_error(ScrapeError("无数据结构，无法写入", context={"section": self.section}))
+            try:
+                self._write_json(output_path, region_data)
+            except ScrapeError as exc:
+                return self.on_step_error(exc)
+        # endregion
+
+        return self.make_result(total, 0, 0, error)
+
+    def load_config(self) -> Any:
+        """加载 generate 节点配置。
+
+        Returns:
+            解析后的 GenerateConfig 实例。
+        """
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "generate"
+        name = self.config.get(sec, "name", fallback="生成地址 JSON")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        log_filename = self.config.get(sec, "log_filename", fallback="region_generate_address.log")
+        output_path = self.config.get(sec, "output_path", fallback=str(data_dir() / "region_standard_flat" / "address.json"))
+        if self.logger:
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  address.json 输出路径: {}", output_path)
+        return GenerateConfig(
+            **asdict(db_cfg),
+            name=name,
+            enabled=enabled,
+            log_filename=log_filename,
+            output_path=output_path,
+        )
 
 
 if __name__ == "__main__":

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """名称语言分类工具。"""
 
 from __future__ import annotations

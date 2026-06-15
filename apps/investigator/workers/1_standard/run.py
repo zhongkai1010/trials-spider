@@ -18,6 +18,7 @@ from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.standard_institutions import find_sync_payload_for_institution_name
 
+
 @dataclass
 class StandardConfig(DatabaseConfig):
     """[standard] 标准研究者信息基础数据配置."""

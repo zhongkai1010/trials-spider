@@ -39,35 +39,58 @@ class DmfwMcaWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "dmfw_mca"
 
-    def load_config(self) -> Any:
-        """加载 dmfw_mca 节点配置。
+    def _run_level_task(
+        self,
+        cfg,
+        get_list_url: str,
+        download_dir: Path,
+        *,
+        level: int,
+        progress_desc: str,
+    ) -> int:
+        """按指定层级批量请求 getList 并写入 region_dmfw_mca 表。
+
+        Args:
+            cfg: 含 batch_count、database_path 等的配置。
+            get_list_url: getList API 地址。
+            download_dir: 当日响应 JSON 保存目录。
+            level: 待采集的父级层级（1/2/3 对应二/三/四级子节点）。
+            progress_desc: tqdm 进度条描述前缀。
 
         Returns:
-            解析后的 DmfwMcaConfig 实例。
+            本层级新写入条数。
+
+        Raises:
+            DatabaseError: 分级采集或写入失败。
         """
-        db_cfg = load_database_config(self.config, self.logger)
-        sec = "dmfw_mca"
-        name = self.config.get(sec, "name", fallback="采集国家地理信息数据库")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        log_filename = self.config.get(sec, "log_filename", fallback="region_dmfw_mca.log")
-        get_list_url = self.config.get(sec, "get_list_url", fallback="https://dmfw.mca.gov.cn/9095/xzqh/getList")
-        batch_count = self.config.getint(sec, "batch_count", fallback=10)
-        download_dir = self.config.get(sec, "download_dir", fallback="")
-        if self.logger:
-            self.logger.info("  任务名称: {}", name)
-            self.logger.info("  日志文件名: {}", log_filename)
-            self.logger.info("  getList 请求地址: {}", get_list_url)
-            self.logger.info("  批量请求数量: {}", batch_count)
-            self.logger.info("  下载文件路径: {}", download_dir)
-        return DmfwMcaConfig(
-            **asdict(db_cfg),
-            name=name,
-            enabled=enabled,
-            log_filename=log_filename,
-            get_list_url=get_list_url,
-            batch_count=batch_count,
-            download_dir=download_dir,
-        )
+        try:
+            # region 1. 打开会话并执行分级 task
+            with get_session_local()() as session:
+                repo = RegionDmfwMcaRepository(session)
+                with self.tqdm_console_guard():
+                    parents = repo.get_rows_by_level(level)
+                    n = fetch_level_children(
+                        parents,
+                        get_list_url,
+                        repo,
+                        self.logger,
+                        progress_desc,
+                        cfg.batch_count,
+                        level,
+                        download_dir,
+                    )
+                    if n:
+                        self.logger.info("  批量写入 {} 条", n)
+                    return n
+            # endregion
+        except DatabaseError:
+            raise
+        except Exception as exc:
+            raise DatabaseError(
+                "分级采集失败",
+                context={"level": level, "section": self.section},
+                cause=exc,
+            ) from exc
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：配置校验 → 一级数据 → 二/三/四级分级采集 → 汇总。
@@ -177,58 +200,35 @@ class DmfwMcaWorker(BaseWorker):
 
         return self.make_result(inserted_total, inserted_total, 0, 0)
 
-    def _run_level_task(
-        self,
-        cfg,
-        get_list_url: str,
-        download_dir: Path,
-        *,
-        level: int,
-        progress_desc: str,
-    ) -> int:
-        """按指定层级批量请求 getList 并写入 region_dmfw_mca 表。
-
-        Args:
-            cfg: 含 batch_count、database_path 等的配置。
-            get_list_url: getList API 地址。
-            download_dir: 当日响应 JSON 保存目录。
-            level: 待采集的父级层级（1/2/3 对应二/三/四级子节点）。
-            progress_desc: tqdm 进度条描述前缀。
+    def load_config(self) -> Any:
+        """加载 dmfw_mca 节点配置。
 
         Returns:
-            本层级新写入条数。
-
-        Raises:
-            DatabaseError: 分级采集或写入失败。
+            解析后的 DmfwMcaConfig 实例。
         """
-        try:
-            # region 1. 打开会话并执行分级 task
-            with get_session_local()() as session:
-                repo = RegionDmfwMcaRepository(session)
-                with self.tqdm_console_guard():
-                    parents = repo.get_rows_by_level(level)
-                    n = fetch_level_children(
-                        parents,
-                        get_list_url,
-                        repo,
-                        self.logger,
-                        progress_desc,
-                        cfg.batch_count,
-                        level,
-                        download_dir,
-                    )
-                    if n:
-                        self.logger.info("  批量写入 {} 条", n)
-                    return n
-            # endregion
-        except DatabaseError:
-            raise
-        except Exception as exc:
-            raise DatabaseError(
-                "分级采集失败",
-                context={"level": level, "section": self.section},
-                cause=exc,
-            ) from exc
+        db_cfg = load_database_config(self.config, self.logger)
+        sec = "dmfw_mca"
+        name = self.config.get(sec, "name", fallback="采集国家地理信息数据库")
+        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        log_filename = self.config.get(sec, "log_filename", fallback="region_dmfw_mca.log")
+        get_list_url = self.config.get(sec, "get_list_url", fallback="https://dmfw.mca.gov.cn/9095/xzqh/getList")
+        batch_count = self.config.getint(sec, "batch_count", fallback=10)
+        download_dir = self.config.get(sec, "download_dir", fallback="")
+        if self.logger:
+            self.logger.info("  任务名称: {}", name)
+            self.logger.info("  日志文件名: {}", log_filename)
+            self.logger.info("  getList 请求地址: {}", get_list_url)
+            self.logger.info("  批量请求数量: {}", batch_count)
+            self.logger.info("  下载文件路径: {}", download_dir)
+        return DmfwMcaConfig(
+            **asdict(db_cfg),
+            name=name,
+            enabled=enabled,
+            log_filename=log_filename,
+            get_list_url=get_list_url,
+            batch_count=batch_count,
+            download_dir=download_dir,
+        )
 
 
 if __name__ == "__main__":
