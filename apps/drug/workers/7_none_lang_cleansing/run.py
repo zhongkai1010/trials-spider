@@ -1,7 +1,7 @@
 """无语言信息药品名称清洗 run 模块.
 
-对 trials_drug_name 中 category=none_lang 的记录
-进行 clean_name 后处理，调用 utils.name_none_lang 清洗逻辑。
+对 trials_drug_name 中 category=none_lang 的记录，
+将 ``clean_name`` 统一写为空字符串（调用 ``utils.name_none_lang``）。
 """
 
 from __future__ import annotations
@@ -116,7 +116,7 @@ class NoneLangCleansingWorker(BaseWorker):
 
     @staticmethod
     def _clean_one_entity(row: TrialDrugName, logger: Logger) -> _RecordOutcome:
-        """清洗单条 ORM 记录：仅更新 clean_name（category 不变，不立即 commit）."""
+        """清洗单条 ORM 记录：将 clean_name 写为 ``""``（category 不变）."""
         record_id = int(getattr(row, "id") or 0)
         old_clean_name = str(getattr(row, "clean_name") or "")
 

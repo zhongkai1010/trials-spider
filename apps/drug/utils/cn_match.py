@@ -101,6 +101,11 @@ def build_standard_index_for_cn_match(
     return standard_index
 
 
+def _is_manual_from_standard_row(standard_row: Mapping[str, Any]) -> int:
+    """从标准药品记录解析 is_manual（与 trials_drug.is_manual 一致）."""
+    return 1 if int(standard_row.get("is_manual") or 0) else 0
+
+
 def apply_drug_cn_match_result(
     repo: TrialsDrugNameRepository,
     *,
@@ -112,6 +117,7 @@ def apply_drug_cn_match_result(
     """将 API 匹配结果回写到 trials_drug_name.
 
     优先按 API 返回的 full_name 在标准药品索引中查找；命中则回写 clean_name 与药品属性字段。
+    ``is_manual`` 取自命中的 ``trials_drug`` 记录，不再固定写 1。
 
     Args:
         repo: 药品名称仓储
@@ -134,7 +140,7 @@ def apply_drug_cn_match_result(
             drug_type=str(local_hit.get("drug_type") or "").strip() or None,
             dosage_form=str(local_hit.get("dosage_form") or "").strip() or None,
             specification=str(local_hit.get("specification") or "").strip() or None,
-            is_manual=1,
+            is_manual=_is_manual_from_standard_row(local_hit),
         )
 
     if not isinstance(api_data, dict):
@@ -154,5 +160,5 @@ def apply_drug_cn_match_result(
         drug_type=str(standard_row.get("drug_type") or api_data.get("drug_type") or "").strip() or None,
         dosage_form=str(standard_row.get("dosage_form") or api_data.get("dosage_form") or "").strip() or None,
         specification=str(standard_row.get("specification") or api_data.get("specification") or "").strip() or None,
-        is_manual=1,
+        is_manual=_is_manual_from_standard_row(standard_row),
     )

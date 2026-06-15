@@ -10,8 +10,8 @@ from typing import Any, ClassVar
 from apps.region.utils.parser_country_code import parse_html_to_list
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.browser_manager import BrowserManager
-from common.exceptions import BrowserError, DatabaseError, ScrapeError
+from common.exceptions import DatabaseError, ScrapeError
+from common.http import get_request_text
 from database import get_session_local, init_db
 from database.repositories.region_country_code import RegionCountryCodeRepository
 from database.types import DatabaseConfig
@@ -30,50 +30,38 @@ class CountryCodeConfig(DatabaseConfig, BrowserConfig):
 
 
 class CountryCodeWorker(BaseWorker):
-    """国家/区划代码 Worker：抓取民政部页面、解析 HTML 并写入 region_country_code 表。
-
-    当前为单线程运行，使用 BrowserManager 上下文管理器管理浏览器生命周期。
-    若未来需要多线程抓取，需按规范重构为每线程独立 browser 模式。
-    """
+    """国家/区划代码 Worker：下载 guojiadaima 页面、解析 HTML 并写入 region_country_code 表。"""
 
     SECTION: ClassVar[str] = "country_code"
 
     def _save_html(self, cfg, web_url: str, download_dir: Path, html_filepath: Path) -> None:
-        """用浏览器打开页面并将 HTML 保存到本地文件。
+        """用 HTTP GET 下载页面 HTML 并保存到本地文件。
 
         Args:
-            cfg: country_code 配置对象（含浏览器相关字段）。
+            cfg: country_code 配置对象（含 ``page_timeout`` 等字段）。
             web_url: 目标页面 URL。
             download_dir: HTML 保存目录。
             html_filepath: 当日 HTML 文件路径。
 
         Raises:
-            BrowserError: 页面未初始化或保存失败。
+            ScrapeError: 下载或保存失败。
         """
         try:
-            from playwright.sync_api import sync_playwright
-
-            # region 1. 启动浏览器并打开页面
-            with sync_playwright() as playwright:
-                with BrowserManager(playwright, cfg, web_url) as manager:
-                    page = manager.page
-                    if page is None:
-                        # 页面未初始化
-                        raise BrowserError(
-                            "浏览器页面未初始化",
-                            context={"web_url": web_url, "section": self.section},
-                        )
-                    # region 2. 保存页面 HTML 到本地
-                    download_dir.mkdir(parents=True, exist_ok=True)
-                    html_filepath.write_text(page.content(), encoding="utf-8")
-                    self.logger.info("  已保存至 {}", html_filepath)
-                    # endregion
-            # endregion
-        except BrowserError:
+            download_dir.mkdir(parents=True, exist_ok=True)
+            html_content = get_request_text(
+                web_url,
+                self.logger,
+                timeout=cfg.page_timeout / 1000.0,
+                retry_count=3,
+                request_delay=1.0,
+            )
+            html_filepath.write_text(html_content, encoding="utf-8")
+            self.logger.info("  已保存至 {}", html_filepath)
+        except ScrapeError:
             raise
         except Exception as exc:
-            raise BrowserError(
-                "打开页面或保存失败",
+            raise ScrapeError(
+                "下载页面 HTML 失败",
                 context={"web_url": web_url, "section": self.section},
                 cause=exc,
             ) from exc
@@ -172,7 +160,7 @@ class CountryCodeWorker(BaseWorker):
         with self.step(3, "打开 web_url 链接，保存到 download_dir"):
             try:
                 self._save_html(cfg, web_url, download_dir, html_filepath)
-            except BrowserError as exc:
+            except ScrapeError as exc:
                 return self.on_step_error(exc)
         # endregion
 

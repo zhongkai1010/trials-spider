@@ -14,10 +14,11 @@ class TrialDrugName(BaseModel):
     __table_args__ = (
         Index("idx_trials_drug_name_name", "name"),
         Index(
-            "uq_trials_drug_name_name_third_party_id_source",
+            "uq_trials_drug_name_name_third_party_id_source_company_name",
             "name",
             "third_party_id",
             "source",
+            "company_name",
             unique=True,
         ),
     )
@@ -30,6 +31,7 @@ class TrialDrugName(BaseModel):
     specification = Column(String, comment="规格")
     registration_class = Column(String, comment="注册分类")
     company_name = Column(String, comment="企业名称（申请单位/注册申请人/上市许可持有人等）")
+    company_clean_name = Column(String, comment="企业清洗后名称")
     category = Column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
     event_date = Column(String, comment="事件日期")
     event_summary = Column(Text, comment="事件摘要")

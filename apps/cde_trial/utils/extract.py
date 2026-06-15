@@ -6,6 +6,7 @@ from typing import Any
 
 import orjson
 
+from common.company_split import split_company_names
 from common.str_utils import prefer, val
 
 
@@ -202,6 +203,61 @@ def extract_investigators(row: dict[str, Any]) -> list[dict[str, Any]]:
         if prev is None or int(item.get("is_principal_investigator") or 0) == 1:
             deduped[key] = item
     return list(deduped.values())
+
+
+def parse_applicant_institution_names(raw: Any) -> list[str]:
+    """从 ``applicant_name`` JSON 字符串解析申办方名称列表.
+
+    字段通常为 JSON 字符串数组（如 ``["企业A","企业B"]``）；每项仍会经
+    ``split_company_names`` 拆分并去重。解析失败时回退为普通文本拆分。
+
+    Args:
+        raw: ``cde_trial.applicant_name`` 原始值。
+
+    Returns:
+        去重后的企业名称列表；无有效名称时返回空列表。
+    """
+    seen: set[str] = set()
+    result: list[str] = []
+
+    def _collect(text: str) -> None:
+        for name in split_company_names(text):
+            if name in seen:
+                continue
+            seen.add(name)
+            result.append(name)
+
+    if raw is None:
+        return []
+    text = str(raw).strip()
+    if not text:
+        return []
+
+    try:
+        parsed = orjson.loads(text)
+    except (orjson.JSONDecodeError, TypeError):
+        _collect(text)
+        return result
+
+    if isinstance(parsed, list):
+        for item in parsed:
+            if isinstance(item, str):
+                _collect(item)
+            elif isinstance(item, dict):
+                for key in ("institution_name", "name", "company_name"):
+                    value = item.get(key)
+                    if value:
+                        _collect(str(value))
+                        break
+        if result:
+            return result
+
+    if isinstance(parsed, str):
+        _collect(parsed)
+        return result
+
+    _collect(text)
+    return result
 
 
 def extract_sponsors(row: dict[str, Any]) -> list[dict[str, Any]]:

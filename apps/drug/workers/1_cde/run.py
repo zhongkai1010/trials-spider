@@ -29,6 +29,7 @@ from typing import Any, Callable, ClassVar
 from sqlalchemy import func, select
 
 from common.base_worker import BaseWorker
+from common.company_split import split_company_names
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.name_classify import classify_name
@@ -64,6 +65,7 @@ class CdeDrugConfig(DatabaseConfig):
     log_filename: str = ""
     enabled: bool = True
     thread_count: int = 20
+    upsert_batch_size: int = 1000
     cde_db_path: str = ""
 
 
@@ -71,7 +73,8 @@ class CdeDrugWorker(BaseWorker):
     """CDE 药品名称收集 Worker。
 
     从 CDE 各业务表按序号区间多线程分片读取，
-    组装药品字段后 upsert 到 trials_drug_name。
+    拆分企业名称后 upsert 到 trials_drug_name；
+    按 (name, third_party_id, source, company_name) 判重。
     """
 
     SECTION: ClassVar[str] = "cde"
@@ -103,16 +106,20 @@ class CdeDrugWorker(BaseWorker):
         filename = self.config.get(sec, "log_filename", fallback="drug.cde.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        upsert_batch_size = self.config.getint(sec, "upsert_batch_size", fallback=1000)
         cde_db_path = self.config.get(sec, "cde_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  CDE 数据库路径: {}", cde_db_path)
+            self.logger.info("  并发线程数: {}", max(1, thread_count))
+            self.logger.info("  upsert 批量大小: {}", max(1, upsert_batch_size))
         return CdeDrugConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=filename,
             enabled=enabled,
             thread_count=max(1, thread_count),
+            upsert_batch_size=max(1, upsert_batch_size),
             cde_db_path=cde_db_path,
         )
 
@@ -291,6 +298,36 @@ class CdeDrugWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _fetch_source_rows_by_index(
+        read_session: Any,
+        model_cls: type[Any],
+        start_idx: int,
+        limit: int,
+    ) -> list[Any]:
+        """按 id 排序后的行序号区间读取源表（避免大 OFFSET 全表扫描）."""
+        start_id = read_session.query(model_cls.id).order_by(model_cls.id).offset(start_idx).limit(1).scalar()
+        if start_id is None:
+            return []
+        return read_session.query(model_cls).filter(model_cls.id >= start_id).order_by(model_cls.id).limit(limit).all()
+
+    @staticmethod
+    def _flush_upsert_batch(
+        repo: TrialsDrugNameRepository,
+        pending: list[UpsertRecord],
+        stats: dict[str, int],
+        cfg: CdeDrugConfig,
+    ) -> None:
+        """将待写入批次提交到目标库并累加统计."""
+        if not pending:
+            return
+        stats["inserted"] += repo.batch_upsert(
+            pending,
+            max_retries=max(1, cfg.db_max_retries),
+            retry_delay=max(0.0, cfg.db_retry_delay),
+        )
+        pending.clear()
+
+    @staticmethod
     def _process_range(
         start_idx: int,
         end_idx: int,
@@ -329,11 +366,13 @@ class CdeDrugWorker(BaseWorker):
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         limit = end_idx - start_idx + 1
+        pending: list[UpsertRecord] = []
+        batch_size = max(1, cfg.upsert_batch_size)
 
         try:
             with session_scope(DatabaseConfig(database_path=cde_db_path)) as read_session, session_scope(cfg) as write_session:
                 repo = TrialsDrugNameRepository(write_session)
-                rows = read_session.query(model_cls).order_by(model_cls.id).offset(start_idx).limit(limit).all()
+                rows = CdeDrugWorker._fetch_source_rows_by_index(read_session, model_cls, start_idx, limit)
                 pbar = create_tqdm(
                     total=len(rows),
                     desc=f"{worker_name}-{table_name}-线程{thread_id}[{start_idx}-{end_idx}]",
@@ -343,32 +382,18 @@ class CdeDrugWorker(BaseWorker):
                 )
                 for row in rows:
                     upsert_records = build_records(row, **build_kwargs)
-                    if not upsert_records:
+                    if not upsert_records:  # 本行无有效药品名
                         stats["skipped"] += 1
                         with _lock:
                             pbar.update(1)
                         continue
 
-                    for rec in upsert_records:
-                        result = repo.upsert(
-                            name=rec["name"],
-                            third_party_id=rec["third_party_id"],
-                            source=rec["source"],
-                            category=rec.get("category"),
-                            drug_type=rec.get("drug_type"),
-                            dosage_form=rec.get("dosage_form"),
-                            specification=rec.get("specification"),
-                            registration_class=rec.get("registration_class"),
-                            company_name=rec.get("company_name"),
-                            event_date=rec.get("event_date"),
-                            event_summary=rec.get("event_summary"),
-                        )
-                        if result in ("inserted", "updated"):
-                            stats["inserted"] += 1
-                        else:
-                            stats["skipped"] += 1
+                    pending.extend(upsert_records)
+                    if len(pending) >= batch_size:  # 达到批量阈值后写入目标库
+                        CdeDrugWorker._flush_upsert_batch(repo, pending, stats, cfg)
                     with _lock:
                         pbar.update(1)
+                CdeDrugWorker._flush_upsert_batch(repo, pending, stats, cfg)
                 with _lock:
                     pbar.close()
             logger.info(
@@ -461,7 +486,7 @@ class CdeDrugWorker(BaseWorker):
             dosage_form: 剂型
             specification: 规格
             registration_class: 注册分类
-            company_name: 企业名称
+            company_name: 已拆分后的单个企业名称
 
         Returns:
             upsert 记录字典，或 None
@@ -475,6 +500,7 @@ class CdeDrugWorker(BaseWorker):
         clean_name = (name or "").strip()
         label = CdeDrugWorker._EVENT_LABELS.get(source, source)
         parts = [label, *(summary_parts or [])]
+        company = CdeDrugWorker._str_or_none(company_name)
         return {
             "name": clean_name,
             "third_party_id": tpid,
@@ -484,15 +510,69 @@ class CdeDrugWorker(BaseWorker):
             "dosage_form": CdeDrugWorker._str_or_none(dosage_form),
             "specification": CdeDrugWorker._str_or_none(specification),
             "registration_class": CdeDrugWorker._str_or_none(registration_class),
-            "company_name": CdeDrugWorker._str_or_none(company_name),
+            "company_name": company,
+            "company_clean_name": company,
             "event_date": CdeDrugWorker._str_or_none(event_date),
             "event_summary": CdeDrugWorker._join_summary(parts),
         }
 
     @staticmethod
+    def _make_drug_records(
+        *,
+        source: str,
+        name: str,
+        third_party_id: Any,
+        event_date: Any = None,
+        summary_parts: list[Any] | None = None,
+        drug_type: Any = None,
+        dosage_form: Any = None,
+        specification: Any = None,
+        registration_class: Any = None,
+        company_name: Any = None,
+    ) -> list[UpsertRecord]:
+        """按拆分后的企业名称生成 upsert 记录列表.
+
+        原始 ``company_name`` 若包含多个企业，则除 ``company_name`` 外其余字段相同；
+        拆分结果去重后若仅一个企业，则只写入一条。
+        """
+        companies = split_company_names(str(company_name or ""))
+        if not companies:
+            rec = CdeDrugWorker._make_drug_record(
+                source=source,
+                name=name,
+                third_party_id=third_party_id,
+                event_date=event_date,
+                summary_parts=summary_parts,
+                drug_type=drug_type,
+                dosage_form=dosage_form,
+                specification=specification,
+                registration_class=registration_class,
+                company_name=None,
+            )
+            return [rec] if rec else []
+
+        records: list[UpsertRecord] = []
+        for comp in companies:
+            rec = CdeDrugWorker._make_drug_record(
+                source=source,
+                name=name,
+                third_party_id=third_party_id,
+                event_date=event_date,
+                summary_parts=summary_parts,
+                drug_type=drug_type,
+                dosage_form=dosage_form,
+                specification=specification,
+                registration_class=registration_class,
+                company_name=comp,
+            )
+            if rec:
+                records.append(rec)
+        return records
+
+    @staticmethod
     def _build_accept_records(row: CDEAccept) -> list[UpsertRecord]:
         """cde_accept 行转 upsert 记录."""
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_accept",
             name=getattr(row, "drug_name", "") or "",
             third_party_id=getattr(row, "acceptid_code", None),
@@ -507,12 +587,11 @@ class CdeDrugWorker(BaseWorker):
                 getattr(row, "acceptance_date", None),
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_accept_review_records(row: CDEAcceptReview) -> list[UpsertRecord]:
         """cde_accept_review 行转 upsert 记录."""
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_accept_review",
             name=getattr(row, "drug_name", "") or "",
             third_party_id=getattr(row, "acceptid_code", None),
@@ -527,14 +606,13 @@ class CdeDrugWorker(BaseWorker):
                 getattr(row, "acceptance_date", None),
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_review_new_records(row: CDEReviewNew) -> list[UpsertRecord]:
         """cde_review_new 行转 upsert 记录."""
         review_task_class = getattr(row, "review_task_class", "") or ""
         event_label = f"审评新报任务公示-{review_task_class}" if review_task_class else "新报公示"
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_review_new",
             name=getattr(row, "drug_name", "") or "",
             third_party_id=getattr(row, "accept_id", None),
@@ -551,12 +629,11 @@ class CdeDrugWorker(BaseWorker):
                 getattr(row, "center_entry_time", None),
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_review_supplement_records(row: CDEReviewSupplement) -> list[UpsertRecord]:
         """cde_review_supplement 行转 upsert 记录."""
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_review_supplement",
             name=getattr(row, "drug_name", "") or "",
             third_party_id=getattr(row, "accept_id", None),
@@ -572,12 +649,11 @@ class CdeDrugWorker(BaseWorker):
                 getattr(row, "review_department", None),
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_review_direct_records(row: CDEReviewDirect) -> list[UpsertRecord]:
         """cde_review_direct 行转 upsert 记录."""
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_review_direct",
             name=getattr(row, "drug_name", "") or "",
             third_party_id=getattr(row, "accept_id", None),
@@ -591,13 +667,12 @@ class CdeDrugWorker(BaseWorker):
                 getattr(row, "acceptance_date", None),
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_priority_records(row: CDEPriority) -> list[UpsertRecord]:
         """cde_priority 行转 upsert 记录."""
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_priority",
             name=getattr(row, "drug_name", "") or "",
             third_party_id=getattr(row, "prid_code", None),
@@ -615,13 +690,12 @@ class CdeDrugWorker(BaseWorker):
                 getattr(row, "reason", None),
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_breakthrough_records(row: CDEBreakthrough) -> list[UpsertRecord]:
         """cde_breakthrough 行转 upsert 记录."""
         event_date = getattr(row, "publicity_date", None) or getattr(row, "application_date", None)
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_breakthrough",
             name=getattr(row, "drug_name", "") or "",
             third_party_id=getattr(row, "bcnid_code", None),
@@ -637,7 +711,6 @@ class CdeDrugWorker(BaseWorker):
                 getattr(row, "reason", None),
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_default_records(
@@ -648,7 +721,7 @@ class CdeDrugWorker(BaseWorker):
         accept_id = getattr(row, "accept_id", None) or ""
         date_map = default_event_date_map or {}
         event_date = date_map.get(str(accept_id).strip()) if accept_id else None
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_default",
             name=getattr(row, "drug_name", "") or "",
             third_party_id=accept_id or getattr(row, "nid_code", None),
@@ -664,12 +737,11 @@ class CdeDrugWorker(BaseWorker):
                 event_date,
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_consultation_records(row: CDEConditional) -> list[UpsertRecord]:
         """cde_conditional 行转 upsert 记录（品种名称 → name）."""
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_conditional",
             name=getattr(row, "variety_name", "") or "",
             third_party_id=getattr(row, "id", None),
@@ -682,13 +754,12 @@ class CdeDrugWorker(BaseWorker):
                 getattr(row, "variety_status", None),
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_market_drug_records(row: CDEMarketDrug) -> list[UpsertRecord]:
         """cde_market_drug 行转 upsert 记录（drgnamecn → name）."""
         event_date = getattr(row, "public_notice_date", None) or getattr(row, "createddate", None)
-        rec = CdeDrugWorker._make_drug_record(
+        return CdeDrugWorker._make_drug_records(
             source="cde_market_drug",
             name=getattr(row, "drgnamecn", "") or "",
             third_party_id=getattr(row, "acceptid_code", None),
@@ -703,17 +774,17 @@ class CdeDrugWorker(BaseWorker):
                 getattr(row, "createddate", None),
             ],
         )
-        return [rec] if rec else []
 
     @staticmethod
     def _build_chemical_drug_records(row: CDEChemicalDrug) -> list[UpsertRecord]:
         """cde_chemical_drug 行转 upsert 记录.
 
-        通用名写一条；商品名与通用名不同时另写一条（同 third_party_id，不同 name）。
+        上市许可持有人按 ``split_company_names`` 拆分；每个企业分别写入通用名，
+        商品名与通用名不同时再各写一条。
         """
         id_code = getattr(row, "id_code", None)
         event_date = getattr(row, "approval_date", None)
-        company_name = getattr(row, "marketing_authorization_holder", None)
+        holder_raw = getattr(row, "marketing_authorization_holder", "") or ""
         base_summary = [
             getattr(row, "approval_number", None),
             getattr(row, "active_ingredient", None),
@@ -722,36 +793,41 @@ class CdeDrugWorker(BaseWorker):
             getattr(row, "manufacturer", None),
         ]
 
-        records: list[UpsertRecord] = []
-        generic_rec = CdeDrugWorker._make_drug_record(
-            source="cde_chemical_drug",
-            name=getattr(row, "drug_name", "") or "",
-            third_party_id=id_code,
-            event_date=event_date,
-            drug_type=None,
-            dosage_form=getattr(row, "dosage_form", None),
-            specification=getattr(row, "strength", None),
-            company_name=company_name,
-            summary_parts=[*base_summary, "通用名"],
-        )
-        if generic_rec:
-            records.append(generic_rec)
+        companies = split_company_names(holder_raw)
+        if not companies:
+            companies = [None]
 
         product_name = getattr(row, "product_name", "") or ""
         generic_name = getattr(row, "drug_name", "") or ""
-        if product_name.strip() and product_name.strip() != generic_name.strip():
-            product_rec = CdeDrugWorker._make_drug_record(
-                source="cde_chemical_drug",
-                name=product_name,
-                third_party_id=id_code,
-                event_date=event_date,
-                dosage_form=getattr(row, "dosage_form", None),
-                specification=getattr(row, "strength", None),
-                company_name=company_name,
-                summary_parts=[*base_summary, "商品名", f"通用名:{generic_name}"],
+
+        records: list[UpsertRecord] = []
+        for comp in companies:
+            records.extend(
+                CdeDrugWorker._make_drug_records(
+                    source="cde_chemical_drug",
+                    name=generic_name,
+                    third_party_id=id_code,
+                    event_date=event_date,
+                    drug_type=None,
+                    dosage_form=getattr(row, "dosage_form", None),
+                    specification=getattr(row, "strength", None),
+                    company_name=comp,
+                    summary_parts=[*base_summary, "通用名"],
+                )
             )
-            if product_rec:
-                records.append(product_rec)
+            if product_name.strip() and product_name.strip() != generic_name.strip():
+                records.extend(
+                    CdeDrugWorker._make_drug_records(
+                        source="cde_chemical_drug",
+                        name=product_name,
+                        third_party_id=id_code,
+                        event_date=event_date,
+                        dosage_form=getattr(row, "dosage_form", None),
+                        specification=getattr(row, "strength", None),
+                        company_name=comp,
+                        summary_parts=[*base_summary, "商品名", f"通用名:{generic_name}"],
+                    )
+                )
         return records
 
 

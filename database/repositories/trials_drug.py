@@ -106,6 +106,7 @@ class TrialDrugRepository(BaseRepository[TrialDrug]):
             drug_type = str(getattr(row, "drug_type") or "").strip() or None
             dosage_form = str(getattr(row, "dosage_form") or "").strip() or None
             specification = str(getattr(row, "specification") or "").strip() or None
+            is_manual = int(getattr(row, "is_manual") or 0)
 
             aliases_list: list[str] = []
             aliases_raw = str(getattr(row, "aliases") or "").strip()
@@ -131,6 +132,7 @@ class TrialDrugRepository(BaseRepository[TrialDrug]):
                         "drug_type": drug_type,
                         "dosage_form": dosage_form,
                         "specification": specification,
+                        "is_manual": is_manual,
                     }
                 )
         return result

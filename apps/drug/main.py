@@ -1,7 +1,7 @@
 """试验用药品名称清理与标准化。
 
-依次执行 10 个 Worker，从 CDE 与 CDE 临床试验数据源收集药品名称，
-规范化后按语言分类清洗、去噪声、聚合标准表、中文 API 匹配。
+依次执行 9 个 Worker，从 CDE 与 CDE 临床试验数据源收集药品名称，
+规范化后按语言分类清洗、聚合标准表、中文 API 匹配。
 """
 
 import database.models  # noqa: F401 — 注册 ORM 表元数据
@@ -14,7 +14,6 @@ from workers import (
     CnPureCleansingWorker,
     EngPureCleansingWorker,
     GroupMergeWorker,
-    NameNoiseWorker,
     NoneLangCleansingWorker,
     NormalizeNameWorker,
 )
@@ -27,7 +26,6 @@ _WORKER_CLASSES = [
     CnPureCleansingWorker,
     EngPureCleansingWorker,
     NoneLangCleansingWorker,
-    NameNoiseWorker,
     GroupMergeWorker,
     CnMatchWorker,
 ]
