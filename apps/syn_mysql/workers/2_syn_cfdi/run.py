@@ -1,6 +1,6 @@
 """CFDI 数据同步 Worker。
 
-从 CFDI SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
+从 CFDI SQLite 迁移到 Web MySQL，按 uid 去重同步（已存在则跳过）。
 """
 
 from __future__ import annotations

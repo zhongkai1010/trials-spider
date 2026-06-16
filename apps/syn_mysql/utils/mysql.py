@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from common.mysql import build_common_columns_ordered, connect_mysql, load_mysql_column_names
+from common.mysql import UID_COLUMN, build_common_columns_ordered, connect_mysql, load_mysql_column_names
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 
@@ -112,43 +112,21 @@ def exists_one(cursor: Any, table_name: str, where_sql: str, params: tuple[Any, 
     return cursor.fetchone() is not None
 
 
-def fetch_existing_sync_guids(
+def fetch_existing_uids(
     cursor: Any,
     table_name: str,
-    sync_guids: list[str],
+    uids: list[str],
     *,
     chunk_size: int = 900,
 ) -> set[str]:
-    """批量查询 MySQL 目标表中已存在的 sync_guid。
-
-    Args:
-        cursor: MySQL cursor。
-        table_name: 目标表名。
-        sync_guids: 待检查的 sync_guid 列表。
-        chunk_size: IN 子句每批数量。
-
-    Returns:
-        已存在于目标表中的 sync_guid 集合。
-    """
-    guids = [str(g).strip() for g in sync_guids if str(g or "").strip()]
-    if not guids:
-        return set()
-
-    existing: set[str] = set()
-    safe_table = _safe_identifier(table_name, "表名")
-    for i in range(0, len(guids), chunk_size):
-        chunk = guids[i : i + chunk_size]
-        placeholders = ", ".join(["%s"] * len(chunk))
-        cursor.execute(
-            f"SELECT sync_guid FROM {safe_table} WHERE sync_guid IN ({placeholders})",
-            tuple(chunk),
-        )
-        rows = cursor.fetchall()
-        for row in rows:
-            guid = row.get("sync_guid") if isinstance(row, dict) else row[0]
-            if guid:
-                existing.add(str(guid))
-    return existing
+    """批量查询 MySQL 目标表中已存在的 uid。"""
+    return fetch_existing_column_values(
+        cursor,
+        table_name,
+        UID_COLUMN,
+        uids,
+        chunk_size=chunk_size,
+    )
 
 
 def fetch_existing_column_values(
@@ -161,8 +139,7 @@ def fetch_existing_column_values(
 ) -> set[str]:
     """批量查询 MySQL 目标表中指定列已存在的值（通用版）。
 
-    用于同步过程中检查除 sync_guid 外的其他列是否已有重复值，
-    例如 trials_institution 的 name 列。
+    用于同步过程中检查除 uid 外的其他列是否已有重复值，
 
     Args:
         cursor: MySQL cursor。

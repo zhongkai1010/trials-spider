@@ -1,6 +1,6 @@
 ﻿"""机构数据同步 Worker。
 
-从 MySQL trials_institution* 表同步到 institution SQLite，按 sync_guid 去重。
+从 MySQL trials_institution* 表同步到 institution SQLite，按 uid 去重。
 trials_institution 表额外按 name 列去重。
 """
 

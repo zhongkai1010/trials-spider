@@ -18,6 +18,8 @@ from utils.name_cfdi import clean_name as clean_cfdi_name
 from utils.name_cfdi_aliases import split_name_to_aliases
 from utils.utils import _entry_key, _norm_str_or_none
 
+CFDI_INSTITUTION_SOURCE = "CFDI"
+
 
 @dataclass
 class StandardConfig(DatabaseConfig):
@@ -150,6 +152,8 @@ class StandardWorker(BaseWorker):
                     city = _norm_str_or_none(row.get("city"))
                     district = _norm_str_or_none(row.get("district"))
                     address = _norm_str_or_none(row.get("address"))
+                    registration_time = _norm_str_or_none(row.get("registration_time"))
+                    registration_status = _norm_str_or_none(row.get("registration_status"))
                     country = "中国"
 
                     for raw_clean_name in aliases_list:
@@ -166,6 +170,9 @@ class StandardWorker(BaseWorker):
                             "city": city,
                             "district": district,
                             "address": address,
+                            "registration_time": registration_time,
+                            "registration_status": registration_status,
+                            "source": CFDI_INSTITUTION_SOURCE,
                         }
                 except Exception:
                     error_cfdi += 1
@@ -227,6 +234,9 @@ class StandardWorker(BaseWorker):
                         "city": None,
                         "district": None,
                         "address": None,
+                        "registration_time": None,
+                        "registration_status": None,
+                        "source": CFDI_INSTITUTION_SOURCE,
                     }
 
                 group = grouped_by_clean[clean_name_val]
@@ -238,6 +248,8 @@ class StandardWorker(BaseWorker):
                 v_city = _norm_str_or_none(it.get("city"))
                 v_district = _norm_str_or_none(it.get("district"))
                 v_address = _norm_str_or_none(it.get("address"))
+                v_registration_time = _norm_str_or_none(it.get("registration_time"))
+                v_registration_status = _norm_str_or_none(it.get("registration_status"))
                 if v_country is not None:
                     group["country"] = v_country
                 if v_province is not None:
@@ -248,6 +260,10 @@ class StandardWorker(BaseWorker):
                     group["district"] = v_district
                 if v_address is not None:
                     group["address"] = v_address
+                if v_registration_time is not None:
+                    group["registration_time"] = v_registration_time
+                if v_registration_status is not None:
+                    group["registration_status"] = v_registration_status
 
                 alias_seen = group["alias_seen"]
                 aliases = group["aliases"]
@@ -286,6 +302,9 @@ class StandardWorker(BaseWorker):
                             city=item.get("city"),
                             district=item.get("district"),
                             address=item.get("address"),
+                            registration_time=item.get("registration_time"),
+                            registration_status=item.get("registration_status"),
+                            source=item.get("source") or CFDI_INSTITUTION_SOURCE,
                             commit=False,
                         )
 

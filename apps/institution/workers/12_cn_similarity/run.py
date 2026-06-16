@@ -118,7 +118,7 @@ class CnSimilarityWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    standard_pairs = TrialInstitutionRepository(session).fetch_all_names_with_region_and_id()
+                    standard_pairs = TrialInstitutionRepository(session).fetch_all_names_with_region_and_uid()
             except Exception as exc:
                 raise DatabaseError(
                     "预加载标准机构名称失败",
@@ -186,7 +186,7 @@ class CnSimilarityWorker(BaseWorker):
         standard_clean_names_all: list[str],
         standard_names_by_province_city: dict[tuple[str, str], list[str]],
         standard_names_no_province: list[str],
-        standard_region_by_name: dict[str, tuple[int, str, str, str]],
+        standard_region_by_name: dict[str, tuple[str, str, str, str]],
     ) -> list[dict[str, int]]:
         """在线程池中按任务范围并发计算并写入相似度。
 
@@ -196,7 +196,7 @@ class CnSimilarityWorker(BaseWorker):
             standard_clean_names_all: 全量标准机构清洗名列表。
             standard_names_by_province_city: 按 ``(省, 市)`` 分桶的标准名列表。
             standard_names_no_province: 未填省的标准名列表。
-            standard_region_by_name: 标准名 -> ``(id, 省, 市, 区)`` 映射。
+            standard_region_by_name: 标准名 -> ``(uid, 省, 市, 区)`` 映射。
 
         Returns:
             各线程 ``_process_range`` 返回的统计字典列表。
@@ -243,7 +243,7 @@ class CnSimilarityWorker(BaseWorker):
         standard_clean_names_all: list[str],
         standard_names_by_province_city: dict[tuple[str, str], list[str]],
         standard_names_no_province: list[str],
-        standard_region_by_name: dict[str, tuple[int, str, str, str]],
+        standard_region_by_name: dict[str, tuple[str, str, str, str]],
         position: int = 0,
         worker_name: str = "中文相似度匹配",
         pbar_lock: threading.Lock | None = None,
@@ -259,7 +259,7 @@ class CnSimilarityWorker(BaseWorker):
             standard_clean_names_all: 全量标准机构清洗名列表。
             standard_names_by_province_city: 按 ``(省, 市)`` 分桶的标准名列表。
             standard_names_no_province: 未填省的标准名列表。
-            standard_region_by_name: 标准名 -> ``(id, 省, 市, 区)`` 映射。
+            standard_region_by_name: 标准名 -> ``(uid, 省, 市, 区)`` 映射。
             position: tqdm 纵向位置；默认 0。
             worker_name: 进度条前缀名称。
             pbar_lock: 多线程共享的 tqdm 锁；为 None 时新建锁。
@@ -369,7 +369,13 @@ class CnSimilarityWorker(BaseWorker):
                             best_target = ""
 
                         if best_target:
-                            target_id, target_province, target_city, target_district = standard_region_by_name.get(best_target, (None, "", "", ""))
+                            target_uid, target_province, target_city, target_district = standard_region_by_name.get(
+                                best_target,
+                                ("", "", "", ""),
+                            )
+                            if not target_uid:
+                                stats["skipped"] += 1
+                                continue
                             insert_batch.append(
                                 (
                                     clean_name,
@@ -385,7 +391,7 @@ class CnSimilarityWorker(BaseWorker):
                                     best_score_01,
                                     source,
                                     third_party_id,
-                                    target_id,
+                                    target_uid,
                                 )
                             )
                             if len(insert_batch) >= batch_size:

@@ -1,6 +1,6 @@
 """CDE 药品审评数据同步 Worker。
 
-从 spider-cde SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
+从 spider-cde SQLite 迁移到 Web MySQL，按 uid 去重同步（已存在则跳过）。
 同步表与 ``database/models/cde.py`` 中 ORM 定义一致。
 """
 

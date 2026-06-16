@@ -11,6 +11,9 @@ from pymysql.connections import Connection as PyMySQLConnection
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 
+# 跨 SQLite / MySQL 同步用的唯一标识列名
+UID_COLUMN = "uid"
+
 
 def _safe_identifier(name: str, kind: str = "标识符") -> str:
     """校验 SQL 标识符合法性，防止注入。

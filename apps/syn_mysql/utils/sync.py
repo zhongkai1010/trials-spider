@@ -5,13 +5,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from common.mysql import UID_COLUMN, build_common_columns_ordered
 from common.tqdm import create_tqdm
 
 from .mysql import (
-    build_common_columns,
     connect_web_mysql,
     fetch_existing_column_values,
-    fetch_existing_sync_guids,
     insert_rows_ignore,
     load_columns as load_mysql_columns,
 )
@@ -22,6 +21,10 @@ CHUNK_SIZE = 1000
 
 def _empty_result() -> dict[str, int]:
     return {"processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+
+def _extract_uid(row: dict[str, Any]) -> str:
+    return str(row.get(UID_COLUMN) or "").strip()
 
 
 def _insert_rows_with_fallback(
@@ -63,11 +66,7 @@ def _insert_rows_with_fallback(
         except Exception as exc:
             mysql_conn.rollback()
             errors += 1
-            logger.warning(
-                "  单条写入失败 sync_guid={}: {}",
-                str(row.get("sync_guid") or "").strip(),
-                exc,
-            )
+            logger.warning("  单条写入失败 uid={}: {}", _extract_uid(row), exc)
     return inserted, errors
 
 
@@ -81,34 +80,24 @@ def sync_one_table(
     chunk_size: int = CHUNK_SIZE,
     skip_if_columns: list[str] | None = None,
 ) -> dict[str, int]:
-    """通用同步：源 SQLite → 目标 MySQL（按 sync_guid 去重）。
+    """通用同步：源 SQLite → 目标 MySQL（按 uid 去重）。
 
     从 ``source_db_path`` 的 ``source_table`` 分页读取全量行，
-    若 ``sync_guid`` 已存在于 MySQL ``target_table`` 则跳过，否则写入。
-
-    Args:
-        cfg: worker 配置对象（须包含 web_db_* 字段和 busy_timeout_ms/use_wal_mode）。
-        source_db_path: 源 SQLite 数据库路径。
-        source_table: 源表名。
-        target_table: 目标 MySQL 表名。
-        logger: 日志记录器。
-        pbar_desc: 进度条描述文本。
-        chunk_size: 每批处理行数。
-        skip_if_columns: 额外去重列名列表，若这些列的值已在目标表中存在则跳过该行。
-            例如 trials_institution 需传入 ["name"]。
-
-    Returns:
-        {"processed": int, "inserted": int, "skipped": int, "error": int}
+    若 ``uid`` 已存在于 MySQL ``target_table`` 则跳过，否则写入。
     """
     src_conn = open_sqlite(source_db_path, cfg.busy_timeout_ms, cfg.use_wal_mode)
     mysql_conn = connect_web_mysql(cfg)
     try:
         target_cols = load_mysql_columns(mysql_conn, target_table)
         source_cols = load_sqlite_columns(src_conn, source_table)
-        common_cols = build_common_columns(target_cols, source_cols)
-        if not common_cols or "sync_guid" not in common_cols:
+        if UID_COLUMN not in source_cols:
+            logger.error("  源表 {} 缺少 uid 列", source_table)
+            return {"processed": 0, "inserted": 0, "skipped": 0, "error": 1}
+
+        common_cols = build_common_columns_ordered(target_cols, source_cols)
+        if not common_cols or UID_COLUMN not in common_cols:
             logger.error(
-                "  公共列为空或缺少 sync_guid 列: {} -> {}",
+                "  公共列为空或缺少 uid 列: {} -> {}",
                 source_table,
                 target_table,
             )
@@ -138,21 +127,29 @@ def sync_one_table(
                 try:
                     mcur = mysql_conn.cursor()
                     try:
-                        guids = [str(r.get("sync_guid") or "").strip() for r in batch]
-                        existing = fetch_existing_sync_guids(mcur, target_table, guids)
+                        uid_values = [_extract_uid(r) for r in batch]
+                        existing = fetch_existing_column_values(
+                            mcur,
+                            target_table,
+                            UID_COLUMN,
+                            uid_values,
+                        )
 
-                        # 额外去重列：检查这些列的值是否已存在于目标表中
                         extra_existing: dict[str, set[str]] = {}
                         for col in extra_cols:
                             col_vals = [str(r.get(col) or "").strip() for r in batch]
-                            extra_existing[col] = fetch_existing_column_values(mcur, target_table, col, col_vals)
+                            extra_existing[col] = fetch_existing_column_values(
+                                mcur,
+                                target_table,
+                                col,
+                                col_vals,
+                            )
 
                         to_insert: list[dict[str, Any]] = []
                         for r in batch:
-                            guid = str(r.get("sync_guid") or "").strip()
-                            if not guid or guid in existing:
+                            uid = _extract_uid(r)
+                            if not uid or uid in existing:
                                 continue
-                            # 检查额外去重列
                             extra_skip = False
                             for col in extra_cols:
                                 val = str(r.get(col) or "").strip()

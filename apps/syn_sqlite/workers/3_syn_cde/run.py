@@ -1,6 +1,6 @@
 ﻿"""CDE 药品审评数据同步 Worker。
 
-从 MySQL cde_* 表同步到 CDE SQLite，按 sync_guid 去重。
+从 MySQL cde_* 表同步到 CDE SQLite，按 uid 去重。
 同步表与 ``database/models/cde.py`` 中 ORM 定义一致。
 """
 

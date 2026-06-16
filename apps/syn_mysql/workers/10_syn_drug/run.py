@@ -1,6 +1,6 @@
 """药品标准数据同步 Worker。
 
-从 trials-spider SQLite 迁移到 Web MySQL，按 ``sync_guid`` 去重同步（已存在则跳过）。
+从 trials-spider SQLite 迁移到 Web MySQL，按 uid 去重同步（已存在则跳过）。
 同步表与 ``database/models/drug.py`` 中 ORM 定义一致。
 """
 

@@ -62,7 +62,7 @@ def create_missing_tables(engine: Engine, tables: Sequence[Table]) -> None:
 def create_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
     """为已存在的表补齐 ORM 定义但库中缺失的索引（仅新增，不删改）。
 
-    除 ``__table_args__`` 中的 ``Index`` 外，也会为列级 ``unique=True``（如 ``sync_guid``）
+    除 ``__table_args__`` 中的 ``Index`` 外，也会为列级 ``unique=True``（如 ``uid``）
     创建 ``uq_{表名}_{列名}`` 命名唯一索引；旧库可能仅有 ``sqlite_autoindex_*``。
     """
     inspector = inspect(engine)

@@ -43,6 +43,43 @@ def open_sqlite(db_path: str | Path, busy_timeout_ms: int = 60000, use_wal: bool
     return conn
 
 
+def load_columns(conn: sqlite3.Connection, table_name: str) -> list[str]:
+    """读取 SQLite 表列名。"""
+    safe_table = _safe_identifier(table_name, "表名")
+    rows = conn.execute(f"PRAGMA table_info({safe_table})").fetchall()
+    return [str(row[1]) for row in rows]
+
+
+def fetch_existing_column_values(
+    conn: sqlite3.Connection,
+    table_name: str,
+    column: str,
+    values: list[str],
+    *,
+    chunk_size: int = 900,
+) -> set[str]:
+    """批量查询 SQLite 目标表中指定列已存在的值。"""
+    vals = [str(v).strip() for v in values if str(v or "").strip()]
+    if not vals:
+        return set()
+
+    existing: set[str] = set()
+    safe_col = _safe_identifier(column, "列名")
+    safe_table = _safe_identifier(table_name, "表名")
+    for i in range(0, len(vals), chunk_size):
+        chunk = vals[i : i + chunk_size]
+        placeholders = ", ".join(["?"] * len(chunk))
+        rows = conn.execute(
+            f"SELECT {safe_col} FROM {safe_table} WHERE {safe_col} IN ({placeholders})",
+            tuple(chunk),
+        ).fetchall()
+        for row in rows:
+            val = row[column]
+            if val:
+                existing.add(str(val))
+    return existing
+
+
 def table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
     """判断 SQLite 表是否存在。
 

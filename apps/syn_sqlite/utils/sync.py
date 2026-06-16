@@ -5,16 +5,20 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from common.mysql import UID_COLUMN, build_common_columns_ordered
 from common.tqdm import create_tqdm
 
 from .mysql import (
-    build_common_columns,
     connect_web_mysql,
-    fetch_existing_sync_guids,
     fetch_rows as fetch_mysql_rows,
     load_columns as load_mysql_columns,
 )
-from .sqlite import insert_rows_ignore, load_columns as load_sqlite_columns, open_sqlite, table_exists as sqlite_table_exists
+from .sqlite import (
+    fetch_existing_column_values,
+    insert_rows_ignore,
+    load_columns as load_sqlite_columns,
+    open_sqlite,
+)
 
 CHUNK_SIZE = 1000
 
@@ -24,6 +28,10 @@ def _empty_result() -> dict[str, int]:
     return {"processed": 0, "inserted": 0, "skipped": 0, "error": 0}
 
 
+def _extract_uid(row: dict[str, Any]) -> str:
+    return str(row.get(UID_COLUMN) or "").strip()
+
+
 def _insert_rows_with_fallback(
     sqlite_conn: Any,
     target_table: str,
@@ -31,18 +39,7 @@ def _insert_rows_with_fallback(
     rows: list[dict[str, Any]],
     logger: logging.Logger,
 ) -> tuple[int, int]:
-    """批量写入失败时逐条回退，避免单条脏数据导致整批丢失。
-
-    Args:
-        sqlite_conn: SQLite 连接。
-        target_table: 目标表名。
-        common_cols: 公共列。
-        rows: 待写入行。
-        logger: 日志记录器。
-
-    Returns:
-        (写入数, 错误数)
-    """
+    """批量写入失败时逐条回退，避免单条脏数据导致整批丢失。"""
     if not rows:
         return 0, 0
 
@@ -52,7 +49,6 @@ def _insert_rows_with_fallback(
     except Exception as exc:
         logger.warning("  批量写入失败，改为逐条回退: %s", exc)
 
-    # 逐条回退：确保仅脏数据丢失而非整批
     inserted = 0
     errors = 0
     for row in rows:
@@ -61,11 +57,7 @@ def _insert_rows_with_fallback(
             inserted += 1
         except Exception as exc:
             errors += 1
-            logger.warning(
-                "  单条写入失败 sync_guid=%s: %s",
-                str(row.get("sync_guid") or "").strip(),
-                exc,
-            )
+            logger.warning("  单条写入失败 uid=%s: %s", _extract_uid(row), exc)
     return inserted, errors
 
 
@@ -79,35 +71,34 @@ def sync_one_table(
     chunk_size: int = CHUNK_SIZE,
     skip_if_columns: list[str] | None = None,
 ) -> dict[str, int]:
-    """通用同步：源 MySQL → 目标 SQLite（按 sync_guid 去重）。
+    """通用同步：源 MySQL → 目标 SQLite（按 uid 去重）。
 
     从 MySQL ``source_table`` 分页读取全量行，
-    若 ``sync_guid`` 已存在于 SQLite ``target_table`` 则跳过，否则写入。
-
-    Args:
-        cfg: worker 配置对象（须包含 web_db_* 字段和 busy_timeout_ms/use_wal_mode）。
-        target_db_path: 目标 SQLite 数据库路径。
-        source_table: 源 MySQL 表名。
-        target_table: 目标 SQLite 表名。
-        logger: 日志记录器。
-        pbar_desc: 进度条描述文本。
-        chunk_size: 每批处理行数。
-        skip_if_columns: 额外去重列名列表，若这些列的值已在目标表中存在则跳过该行。
-
-    Returns:
-        {"processed": int, "inserted": int, "skipped": int, "error": int}
+    若 ``uid`` 已存在于 SQLite ``target_table`` 则跳过，否则写入。
     """
     mysql_conn = connect_web_mysql(cfg)
     try:
-        # 按源 MySQL 表顺序加载列名（目标 SQLite 保持相同列顺序）
         source_cols = load_mysql_columns(mysql_conn, source_table)
         if not source_cols:
             logger.error("  源表 %s 无列，跳过", source_table)
             return _empty_result()
-        common_cols = source_cols
-        if "sync_guid" not in common_cols:
-            logger.error("  源表 %s 缺少 sync_guid 列", source_table)
+
+        if UID_COLUMN not in source_cols:
+            logger.error("  源表 %s 缺少 uid 列", source_table)
             return {"processed": 0, "inserted": 0, "skipped": 0, "error": 1}
+
+        sqlite_conn = open_sqlite(target_db_path, cfg.busy_timeout_ms, cfg.use_wal_mode)
+        try:
+            target_cols = load_sqlite_columns(sqlite_conn, target_table)
+        finally:
+            sqlite_conn.close()
+
+        common_cols = build_common_columns_ordered(target_cols, source_cols)
+        if UID_COLUMN not in common_cols:
+            logger.error("  目标表 %s 缺少 uid 列或与源表无公共列", target_table)
+            return {"processed": 0, "inserted": 0, "skipped": 0, "error": 1}
+
+        col_list = ", ".join(common_cols)
 
         extra_cols = [c for c in (skip_if_columns or []) if c in common_cols]
         if skip_if_columns and not extra_cols:
@@ -116,7 +107,6 @@ def sync_one_table(
                 skip_if_columns,
             )
 
-        col_list = ", ".join(common_cols)
         stats = _empty_result()
         total_rows = count_table_rows(mysql_conn, source_table)
         offset = 0
@@ -130,16 +120,20 @@ def sync_one_table(
                 batch = [dict(r) for r in rows]
                 offset += len(batch)
 
-                # 打开 SQLite 连接，检查已存在 sync_guid
                 sqlite_conn = open_sqlite(target_db_path, cfg.busy_timeout_ms, cfg.use_wal_mode)
                 try:
-                    guids = [str(r.get("sync_guid") or "").strip() for r in batch]
-                    existing = fetch_existing_sync_guids(sqlite_conn, target_table, guids)
+                    uid_values = [_extract_uid(r) for r in batch]
+                    existing = fetch_existing_column_values(
+                        sqlite_conn,
+                        target_table,
+                        UID_COLUMN,
+                        uid_values,
+                    )
 
                     to_insert: list[dict[str, Any]] = []
                     for r in batch:
-                        guid = str(r.get("sync_guid") or "").strip()
-                        if not guid or guid in existing:
+                        uid = _extract_uid(r)
+                        if not uid or uid in existing:
                             continue
                         to_insert.append(r)
 
@@ -147,7 +141,6 @@ def sync_one_table(
                 finally:
                     sqlite_conn.close()
 
-                # 写入新增行
                 inserted, errors = _insert_rows_with_fallback(
                     sqlite_conn=open_sqlite(target_db_path, cfg.busy_timeout_ms, cfg.use_wal_mode),
                     target_table=target_table,
@@ -171,17 +164,10 @@ def sync_one_table(
 
 
 def count_table_rows(conn: Any, table_name: str) -> int:
-    """统计 MySQL 表总行数。
-
-    Args:
-        conn: MySQL 连接。
-        table_name: 表名。
-
-    Returns:
-        总行数，表不存在时返回 0。
-    """
+    """统计 MySQL 表总行数。"""
     try:
         from .mysql import count_table_rows as _count
+
         return _count(conn, table_name)
     except Exception:
         return 0
@@ -192,16 +178,7 @@ def count_source_rows(
     source_table: str,
     logger: logging.Logger,
 ) -> int:
-    """统计源 MySQL 表总行数（表不存在时返回 0）。
-
-    Args:
-        cfg: worker 配置。
-        source_table: 源表名。
-        logger: 日志记录器。
-
-    Returns:
-        总行数。
-    """
+    """统计源 MySQL 表总行数（表不存在时返回 0）。"""
     conn = connect_web_mysql(cfg)
     try:
         return count_table_rows(conn, source_table)

@@ -84,6 +84,7 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
             t = tuple(row)
             if len(t) < 14:
                 continue
+            target_uid = str(t[13] or "").strip() or None
             objs.append(
                 self.model(
                     source_name=str(t[0] or ""),
@@ -99,7 +100,7 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
                     similarity=t[10],
                     source=t[11],
                     third_party_id=t[12],
-                    target_id=t[13],
+                    target_id=target_uid,
                 )
             )
         if not objs:

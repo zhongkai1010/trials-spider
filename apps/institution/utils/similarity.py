@@ -49,37 +49,37 @@ def denoise_cn_institution_text(
 
 
 def build_cn_similarity_standard_indexes(
-    standard_pairs: list[tuple[int, str, str, str, str]],
+    standard_pairs: list[tuple[str, str, str, str, str]],
 ) -> tuple[
     list[str],
-    dict[str, tuple[int, str, str, str]],
+    dict[str, tuple[str, str, str, str]],
     dict[tuple[str, str], list[str]],
     list[str],
 ]:
     """由标准机构拉取结果构造 cn_similarity 所需的名称索引与按省+市分桶数据.
 
     Args:
-        standard_pairs: 每项为 (standard_id, province, city, district, name), 与
-            fetch_all_standard_names_with_region_and_id 返回值一致.
+        standard_pairs: 每项为 (uid, province, city, district, name), 与
+            fetch_all_names_with_region_and_uid 返回值一致.
 
     Returns:
         (standard_clean_names_all, standard_region_by_name, standard_names_by_province_city,
         standard_names_no_province):
         - standard_clean_names_all: 全量名称去重列表(保序)
-        - standard_region_by_name: name -> (id, province, city, district), 同名后者覆盖前者
+        - standard_region_by_name: name -> (uid, province, city, district), 同名后者覆盖前者
         - standard_names_by_province_city: (省, 市) 均已 trim; 标准库无市则为 (省, "")
         - standard_names_no_province: 标准库未填省的名称列表(去重保序)
     """
     standard_clean_names_all: list[str] = []
-    standard_region_by_name: dict[str, tuple[int, str, str, str]] = {}
+    standard_region_by_name: dict[str, tuple[str, str, str, str]] = {}
     seen_all: set[str] = set()
     seen_by_region: dict[tuple[str, str], set[str]] = defaultdict(set)
     standard_names_by_province_city: dict[tuple[str, str], list[str]] = defaultdict(list)
     standard_names_no_province: list[str] = []
     seen_no_province: set[str] = set()
 
-    for sid, province, city, district, name in standard_pairs:
-        standard_region_by_name[name] = (sid, province, city, district)
+    for uid, province, city, district, name in standard_pairs:
+        standard_region_by_name[name] = (uid, province, city, district)
         if name not in seen_all:
             seen_all.add(name)
             standard_clean_names_all.append(name)

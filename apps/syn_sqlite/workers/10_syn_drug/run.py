@@ -1,6 +1,6 @@
 ﻿"""药品标准数据同步 Worker。
 
-从 MySQL trials_drug* 表同步到 drug SQLite，按 sync_guid 去重。
+从 MySQL trials_drug* 表同步到 drug SQLite，按 uid 去重。
 """
 
 from __future__ import annotations

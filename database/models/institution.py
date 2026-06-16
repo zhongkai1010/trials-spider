@@ -64,6 +64,9 @@ class TrialInstitution(BaseModel):
     city = Column(String, comment="市")
     district = Column(String, comment="区")
     address = Column(String, comment="地址")
+    registration_time = Column(String, comment="登记时间")
+    source = Column(String, comment="数据来源")
+    registration_status = Column(String, comment="登记状态")
     is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
 
 
@@ -92,4 +95,4 @@ class TrialInstitutionSimilarity(BaseModel):
     similarity = Column(Float, comment="相似度")
     source = Column(String, comment="来源")
     third_party_id = Column(String, comment="第三方ID")
-    target_id = Column(Integer, comment="目标ID")
+    target_id = Column(String(36), comment="目标唯一标识")

@@ -51,6 +51,9 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
         city: Optional[str] = None,
         district: Optional[str] = None,
         address: Optional[str] = None,
+        registration_time: Optional[str] = None,
+        registration_status: Optional[str] = None,
+        source: Optional[str] = None,
         commit: bool = True,
     ) -> str:
         """按 (name, clean_name) upsert。
@@ -67,6 +70,9 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
             city: 市。
             district: 区。
             address: 地址。
+            registration_time: 登记时间。
+            registration_status: 登记状态。
+            source: 数据来源。
             commit: 是否立即提交，默认 True。
 
         Returns:
@@ -98,6 +104,15 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
             if address is not None:
                 setattr(existing, "address", address)
 
+            if registration_time is not None:
+                setattr(existing, "registration_time", registration_time)
+
+            if registration_status is not None:
+                setattr(existing, "registration_status", registration_status)
+
+            if source is not None:
+                setattr(existing, "source", source)
+
             self._finalize(commit=commit)
 
             return "updated"
@@ -112,6 +127,9 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                     city=city,
                     district=district,
                     address=address,
+                    registration_time=registration_time,
+                    registration_status=registration_status,
+                    source=source,
                     is_manual=1 if int(is_manual) == 1 else 0,
                 )
             )
@@ -241,16 +259,41 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
             if auto_commit:
                 self._finalize(commit=True)
 
+    def update_aliases_by_uid(
+        self,
+        *,
+        standard_uid: str,
+        aliases_json: Optional[str],
+        auto_commit: bool = True,
+    ) -> None:
+        """按 uid 更新别名。
+
+        Args:
+            standard_uid: 标准机构 uid。
+            aliases_json: 别名 JSON 字符串。
+            auto_commit: 是否自动提交。
+        """
+        uid = (standard_uid or "").strip()
+        if not uid:
+            return
+        inst = self.session.query(self.model).filter(self.model.uid == uid).first()
+        if inst:
+            setattr(inst, "aliases", aliases_json)
+
+            if auto_commit:
+                self._finalize(commit=True)
+
     def fetch_all(self) -> list[dict[str, Any]]:
         """拉取全部记录。
 
         Returns:
-            字典列表，每项含 id/name/clean_name/aliases/地区/address/is_manual。
+            字典列表，每项含 id/uid/name/clean_name/aliases/地区/address/is_manual。
         """
         rows = self.session.query(self.model).all()
         return [
             {
                 "id": int(getattr(r, "id") or 0),
+                "uid": str(getattr(r, "uid") or "").strip(),
                 "name": str(getattr(r, "name") or ""),
                 "clean_name": str(getattr(r, "clean_name") or ""),
                 "aliases": str(getattr(r, "aliases") or ""),
@@ -270,7 +313,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
         Returns:
             去重的 clean_name 字符串列表。
         """
-        pairs = self.fetch_all_names_with_region_and_id()
+        pairs = self.fetch_all_names_with_region_and_uid()
         seen: set[str] = set()
         result: list[str] = []
         for _, _, _, _, name in pairs:
@@ -280,25 +323,27 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
             result.append(name)
         return result
 
-    def fetch_all_names_with_region_and_id(self) -> list[tuple[int, str, str, str, str]]:
-        """拉取所有名称（含别名展开）并附带地区与 id。
+    def fetch_all_names_with_region_and_uid(self) -> list[tuple[str, str, str, str, str]]:
+        """拉取所有名称（含别名展开）并附带地区与 uid。
 
         Returns:
-            (id, province, city, district, name) 元组列表。
+            (uid, province, city, district, name) 元组列表。
         """
         rows = self.session.query(self.model).all()
-        seen: set[tuple[int, str, str, str, str]] = set()
-        result: list[tuple[int, str, str, str, str]] = []
+        seen: set[tuple[str, str, str, str, str]] = set()
+        result: list[tuple[str, str, str, str, str]] = []
 
         for r in rows:
-            sid = int(getattr(r, "id") or 0)
+            uid = str(getattr(r, "uid") or "").strip()
+            if not uid:
+                continue
             province = str(getattr(r, "province") or "").strip()
             city = str(getattr(r, "city") or "").strip()
             district = str(getattr(r, "district") or "").strip()
 
             s = str(getattr(r, "clean_name") or "").strip()
             if s:
-                key = (sid, province, city, district, s)
+                key = (uid, province, city, district, s)
                 if key not in seen:
                     seen.add(key)
                     result.append(key)
@@ -318,7 +363,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                 aa = a.strip()
                 if not aa:
                     continue
-                key = (sid, province, city, district, aa)
+                key = (uid, province, city, district, aa)
                 if key in seen:
                     continue
                 seen.add(key)
@@ -370,14 +415,14 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                 )
         return result
 
-    def fetch_by_id_map(self) -> dict[int, dict[str, Any]]:
-        """拉取全部记录并以 id 为键构建映射。
+    def fetch_by_uid_map(self) -> dict[str, dict[str, Any]]:
+        """拉取全部记录并以 uid 为键构建映射。
 
         Returns:
-            {id: 记录字典} 映射。
+            {uid: 记录字典} 映射。
         """
         rows = self.fetch_all()
-        return {r["id"]: r for r in rows if r.get("id")}
+        return {r["uid"]: r for r in rows if r.get("uid")}
 
     def merge_duplicates_by_clean_name(self) -> dict[str, int]:
         """按 clean_name 合并重复记录，保留最早的一条，其余删除。

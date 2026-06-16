@@ -1,6 +1,6 @@
 ﻿"""伦理委员会数据同步 Worker。
 
-从 MySQL trials_ethic* 表同步到 ethic SQLite，按 sync_guid 去重。
+从 MySQL trials_ethic* 表同步到 ethic SQLite，按 uid 去重。
 """
 
 from __future__ import annotations
