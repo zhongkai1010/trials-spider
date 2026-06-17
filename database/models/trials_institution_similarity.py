@@ -19,6 +19,7 @@ class TrialInstitutionSimilarity(BaseModel):
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    name = Column(String, nullable=False, comment="名称")
     source_name = Column(String, nullable=False, comment="源名称")
     source_name_len = Column(Integer, comment="源名称长度")
     source_province = Column(String, comment="源省份")

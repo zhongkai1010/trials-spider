@@ -38,12 +38,12 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
             similarity_followup_above: 相似度阈值（含等于）
 
         Returns:
-            每行含 id, source_name, target_id, similarity
+            每行含 id, name, source_name, target_id, similarity
         """
         sql = text("""
-            SELECT id, source_name, target_id, similarity
+            SELECT id, name, source_name, target_id, similarity
             FROM (
-                SELECT id, source_name, target_id, similarity,
+                SELECT id, name, source_name, target_id, similarity,
                        ROW_NUMBER() OVER (
                            PARTITION BY source_name
                            ORDER BY similarity DESC, id ASC
@@ -59,7 +59,7 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
             ORDER BY similarity DESC, id ASC
         """)
         rows = self.session.execute(sql, {"threshold": similarity_followup_above}).fetchall()
-        return [{"id": r[0], "source_name": r[1], "target_id": r[2], "similarity": r[3]} for r in rows]
+        return [{"id": r[0], "name": r[1], "source_name": r[2], "target_id": r[3], "similarity": r[4]} for r in rows]
 
     def clear(self) -> int:
         """清空表并返回删除前的记录数."""
@@ -75,31 +75,32 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
         """批量插入相似度结果.
 
         每项为:
-        (source_name, source_name_len, source_province, source_city, source_district,
+        (name, source_name, source_name_len, source_province, source_city, source_district,
          target_name, target_name_len, target_province, target_city, target_district,
          similarity, source, third_party_id, target_id)
         """
         objs: list[TrialInstitutionSimilarity] = []
         for row in rows:
             t = tuple(row)
-            if len(t) < 14:
+            if len(t) < 15:
                 continue
-            target_uid = str(t[13] or "").strip() or None
+            target_uid = str(t[14] or "").strip() or None
             objs.append(
                 self.model(
-                    source_name=str(t[0] or ""),
-                    source_name_len=t[1],
-                    source_province=t[2],
-                    source_city=t[3],
-                    source_district=t[4],
-                    target_name=str(t[5] or ""),
-                    target_name_len=t[6],
-                    target_province=t[7],
-                    target_city=t[8],
-                    target_district=t[9],
-                    similarity=t[10],
-                    source=t[11],
-                    third_party_id=t[12],
+                    name=str(t[0] or ""),
+                    source_name=str(t[1] or ""),
+                    source_name_len=t[2],
+                    source_province=t[3],
+                    source_city=t[4],
+                    source_district=t[5],
+                    target_name=str(t[6] or ""),
+                    target_name_len=t[7],
+                    target_province=t[8],
+                    target_city=t[9],
+                    target_district=t[10],
+                    similarity=t[11],
+                    source=t[12],
+                    third_party_id=t[13],
                     target_id=target_uid,
                 )
             )

@@ -6,13 +6,12 @@
 - ``source_province`` 与 ``target_province`` 均非空且一致
 - 同一 ``source_name`` 仅保留相似度最高的一条
 
-将 ``source_name`` 合并进 ``trials_institution.aliases``（去重排序），并把
+将 ``name`` 合并进 ``trials_institution.aliases``（去重排序），并把
 ``trials_institution_name`` 同步为标准机构字段（不标记人工维护）。
 """
 
 from __future__ import annotations
 
-import json
 import threading
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -21,7 +20,7 @@ from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
-from common.json_utils import loads_json_string_list
+from common.json_utils import loads_json_string_list, merge_aliases_cn_batch
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -39,23 +38,9 @@ class CNSimilarityApplyConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 20
-    similarity_followup_above: float = 0.89
-    clear_similarity_after_apply: bool = True
-
-
-def _sorted_aliases_json(existing_json: str | None, additions: set[str]) -> str | None:
-    """合并 aliases 增量，去重后按 (长度, 字典序) 排序。"""
-    # 解析现有 aliases JSON 数组
-    existing = loads_json_string_list(existing_json)
-    existing_set = set(existing)
-    # 过滤已存在及空白别名
-    to_add = {name.strip() for name in additions if name.strip() and name.strip() not in existing_set}
-    if not to_add:
-        return existing_json if existing_json is not None else json.dumps([], ensure_ascii=False)
-    # 去重后按长度、字典序排序
-    merged = sorted(existing_set | to_add, key=lambda x: (len(x), x))
-    return json.dumps(merged, ensure_ascii=False)
+    thread_count: int = 20  # 并发线程数
+    similarity_followup_above: float = 0.89  # 落库相似度阈值（>=此值才落库）
+    clear_similarity_after_apply: bool = True  # 落库后是否清空相似度表
 
 
 def _standard_fields(std: Mapping[str, object]) -> dict[str, str]:
@@ -81,7 +66,7 @@ class CnSimilarityApplyWorker(BaseWorker):
         Returns:
             解析后的 ``CNSimilarityApplyConfig`` 实例。
         """
-        db_cfg = load_database_config(self.config, self.logger)
+        db_cfg = load_database_config(self.config, self.logger)  # 加载数据库公共配置
         sec = "cn_similarity_apply"
         # 基础任务配置
         name = self.config.get(sec, "name", fallback="相似度匹配落库")
@@ -91,11 +76,11 @@ class CnSimilarityApplyWorker(BaseWorker):
         # 落库阈值与收尾行为
         similarity_followup_above = self.config.getfloat(sec, "similarity_followup_above", fallback=0.89)
         clear_similarity_after_apply = self.config.getboolean(sec, "clear_similarity_after_apply", fallback=True)
-        if self.logger:
+        if self.logger:  # 有日志器时输出配置摘要
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  相似度阈值 similarity_followup_above: {:.4f}", similarity_followup_above)
             self.logger.info("  落库后清空相似度表: {}", clear_similarity_after_apply)
-        return CNSimilarityApplyConfig(
+        return CNSimilarityApplyConfig(  # 合并数据库配置与业务配置
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
@@ -114,8 +99,7 @@ class CnSimilarityApplyWorker(BaseWorker):
         # region 步骤1: 加载配置并校验数据库路径
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
-            if not cfg.enabled:
-                # 未启用则直接返回
+            if not cfg.enabled:  # 未启用则直接返回
                 self.logger.info("  当前任务未启用(enabled=False)，直接返回")
                 return self.empty_result(ok=True)
             self.require_str(cfg.database_path, "database_path")
@@ -126,7 +110,7 @@ class CnSimilarityApplyWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    pending_rows = TrialsInstitutionSimilarityRepository(session).fetch_followup_deduped_rows_all(
+                    pending_rows = TrialsInstitutionSimilarityRepository(session).fetch_followup_deduped_rows_all(  # 按阈值去重拉取
                         cfg.similarity_followup_above,
                     )
             except Exception as exc:
@@ -137,7 +121,7 @@ class CnSimilarityApplyWorker(BaseWorker):
                 ) from exc
             pending_total = len(pending_rows)
             self.logger.info("  待处理去重后的 similarity 记录总数: {}", pending_total)
-            if pending_total <= 0:
+            if pending_total <= 0:  # 无待处理记录，直接返回成功
                 return self.empty_result(ok=True)
         # endregion
 
@@ -146,7 +130,7 @@ class CnSimilarityApplyWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    standards_by_uid = TrialInstitutionRepository(session).fetch_by_uid_map()
+                    standards_by_uid = TrialInstitutionRepository(session).fetch_by_uid_map()  # 构建 uid → 标准机构映射
             except Exception as exc:
                 raise DatabaseError(
                     "预加载标准机构表失败",
@@ -158,28 +142,27 @@ class CnSimilarityApplyWorker(BaseWorker):
 
         # region 步骤4: 按线程数划分任务区间
         with self.step(4, "划分任务范围"):
-            task_ranges = self.split_task_ranges(pending_total, cfg.thread_count)
+            task_ranges = self.split_task_ranges(pending_total, cfg.thread_count)  # 按记录数等分区间
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
         # endregion
 
         # region 步骤5: 多线程组装写库参数（不写库）
         with self.step(5, "多线程组装 name_operations / alias_additions（不写库）"):
-            fetch_stats = self._run_thread_fetch(cfg, task_ranges, pending_rows, standards_by_uid)
-            merged_name_operations = fetch_stats["name_operations"]
-            merged_alias_additions = fetch_stats["alias_additions"]
+            fetch_stats = self._run_thread_fetch(cfg, task_ranges, pending_rows, standards_by_uid)  # 多线程并发组装
+            merged_name_operations = fetch_stats["name_operations"]  # 合并后的 name 同步操作列表
+            merged_alias_additions = fetch_stats["alias_additions"]  # 合并后的 aliases 增量
             assemble_error = fetch_stats["error"]
         # endregion
 
         # region 步骤6: 单线程写回 trials_institution_name
         with self.step(6, "统一更新 trials_institution_name"):
-            updated_rows, zero_hits, name_err = self._apply_name_operations(cfg, merged_name_operations)
+            updated_rows, zero_hits, name_err = self._apply_name_operations(cfg, merged_name_operations)  # 单线程批量写回
         # endregion
 
         # region 步骤7: 单线程写回 trials_institution.aliases
         with self.step(7, "统一回写 trials_institution.aliases"):
             alias_err = 0
-            if name_err:
-                # names 失败时不写 aliases，避免两表状态不一致
+            if name_err:  # names 失败时不写 aliases，避免两表状态不一致
                 self.logger.warning("  names 更新失败，跳过 aliases 回写")
             else:
                 alias_err = self._apply_alias_additions(cfg, standards_by_uid, merged_alias_additions)
@@ -188,9 +171,9 @@ class CnSimilarityApplyWorker(BaseWorker):
         # region 步骤8: 落库成功后清空 similarity 表
         with self.step(8, "清空 trials_institution_similarity"):
             cleared = 0
-            if name_err or alias_err:
+            if name_err or alias_err:  # 落库未完全成功，保留数据供重试
                 self.logger.warning("  落库未完全成功，保留 similarity 表数据")
-            elif cfg.clear_similarity_after_apply:
+            elif cfg.clear_similarity_after_apply:  # 配置允许清空
                 try:
                     init_db(cfg)
                     with get_session_local()() as session:
@@ -205,8 +188,8 @@ class CnSimilarityApplyWorker(BaseWorker):
 
         # region 步骤9: 汇总统计
         with self.step(9, "汇总结果", end_division=False):
-            error = assemble_error + name_err + alias_err
-            skipped = max(0, pending_total - updated_rows - error)
+            error = assemble_error + name_err + alias_err  # 三阶段错误合并
+            skipped = max(0, pending_total - updated_rows - error)  # 剩余即为跳过数
         # endregion
 
         return self.make_result(pending_total, updated_rows, skipped, error)
@@ -219,9 +202,9 @@ class CnSimilarityApplyWorker(BaseWorker):
         standards_by_uid: dict[str, dict[str, Any]],
     ) -> dict[str, Any]:
         """在线程池中并发组装落库操作。"""
-        pbar_lock = threading.Lock()
-        merged_name_operations: list[dict[str, str]] = []
-        merged_alias_additions: dict[str, set[str]] = defaultdict(set)
+        pbar_lock = threading.Lock()  # 多线程共享进度条锁
+        merged_name_operations: list[dict[str, str]] = []  # 合并后的 name 同步操作
+        merged_alias_additions: dict[str, set[str]] = defaultdict(set)  # 合并后的 aliases 增量
         error = 0
 
         def _submit(executor, idx, rng):
@@ -236,7 +219,7 @@ class CnSimilarityApplyWorker(BaseWorker):
                 self.logger,
                 pending_rows,
                 standards_by_uid,
-                idx - 1,
+                idx - 1,  # tqdm 纵向位置
                 self.worker_name,
                 pbar_lock,
             )
@@ -247,12 +230,12 @@ class CnSimilarityApplyWorker(BaseWorker):
         for stats in results:
             error += int(stats.get("error", 0) or 0)
             ops = stats.get("name_operations", [])
-            if isinstance(ops, list):
+            if isinstance(ops, list):  # 合并 name 同步操作列表
                 for item in ops:
                     if isinstance(item, dict):
                         merged_name_operations.append({str(k): str(v) for k, v in item.items()})
             additions = stats.get("alias_additions", {})
-            if isinstance(additions, dict):
+            if isinstance(additions, dict):  # 合并 aliases 增量集合
                 for target_uid, names in additions.items():
                     uid = str(target_uid or "").strip()
                     if not uid:
@@ -282,13 +265,13 @@ class CnSimilarityApplyWorker(BaseWorker):
         pbar_lock: threading.Lock | None = None,
     ) -> dict[str, object]:
         """处理指定区间的 similarity 记录，仅组装写库参数。"""
-        _ = cfg
+        _ = cfg  # 保留参数位，当前线程内不直接使用 cfg
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats: dict[str, object] = {"processed": 0, "skipped": 0, "error": 0}
-        name_operations: list[dict[str, str]] = []
-        alias_additions: dict[str, set[str]] = defaultdict(set)
+        name_operations: list[dict[str, str]] = []  # 待同步的 name 操作列表
+        alias_additions: dict[str, set[str]] = defaultdict(set)  # 待追加的 aliases 增量
 
-        slice_rows = list(pending_rows[start_idx : end_idx + 1])
+        slice_rows = list(pending_rows[start_idx : end_idx + 1])  # 切片当前区间
         total = len(slice_rows)
         if total <= 0:
             return {**stats, "name_operations": name_operations, "alias_additions": {}}
@@ -302,64 +285,67 @@ class CnSimilarityApplyWorker(BaseWorker):
         )
 
         try:
-            work_items: list[tuple[str, str]] = []
-            target_to_sources: dict[str, set[str]] = defaultdict(set)
+            work_items: list[tuple[str, str]] = []  # (source_name, target_uid) 有效工作项
+            target_to_sources: dict[str, set[str]] = defaultdict(set)  # target_uid → 名称集合(name + source_name)
 
             # region 1. 解析 similarity 行，收集 source_name -> target_uid
-            for row in slice_rows:
+            for row in slice_rows:  # 遍历区间内每条 similarity 记录
                 try:
                     stats["processed"] = int(stats["processed"]) + 1
                     source_name = str(row.get("source_name") or "").strip()
+                    name = str(row.get("name") or "").strip()
                     target_uid = str(row.get("target_id") or "").strip()
 
-                    if not source_name or not target_uid:
+                    if not source_name or not target_uid:  # 缺关键字段跳过
                         stats["skipped"] = int(stats["skipped"]) + 1
                     else:
-                        work_items.append((source_name, target_uid))
-                        target_to_sources[target_uid].add(source_name)
+                        work_items.append((source_name, target_uid))  # 记录有效工作项
+                        if name:  # 有原始名称则加入 aliases 增量
+                            target_to_sources[target_uid].add(name)
+                        target_to_sources[target_uid].add(source_name)  # 清洗名也加入 aliases 增量
                 except Exception as exc:
                     stats["error"] = int(stats["error"]) + 1
                     logger.exception("CN_SIMILARITY_APPLY 解析行失败: row={}, error={}", row, exc)
-                with _lock:
+                with _lock:  # 加锁更新共享进度条
                     pbar.update(1)
             # endregion
 
             # region 2. 校验 target_uid 对应的标准机构是否有效
-            skipped_targets: set[str] = set()
+            skipped_targets: set[str] = set()  # 无效的 target_uid
             target_std: dict[str, Mapping[str, object]] = {}
-            for target_uid in sorted(target_to_sources.keys()):
-                std = standards_by_uid.get(target_uid)
-                if not std:
+            for target_uid in sorted(target_to_sources.keys()):  # 遍历所有 target_uid
+                std = standards_by_uid.get(target_uid)  # 查找标准机构快照
+                if not std:  # 快照中不存在
                     skipped_targets.add(target_uid)
                     continue
-                if not str(std.get("clean_name") or "").strip():
+                if not str(std.get("clean_name") or "").strip():  # 标准机构清洗名为空
                     skipped_targets.add(target_uid)
                     continue
                 target_std[target_uid] = std
             # endregion
 
-            # region 3. 计算 aliases 增量（source_name 不在现有 aliases 中才追加）
+            # region 3. 计算 aliases 增量（name / source_name 不在现有 aliases 中才追加）
             for target_uid in sorted(target_to_sources.keys()):
-                if target_uid in skipped_targets:
+                if target_uid in skipped_targets:  # 无效 target 跳过
                     continue
                 std = target_std[target_uid]
-                existing_aliases = set(loads_json_string_list(str(std.get("aliases") or "")))
-                for source_name in target_to_sources[target_uid]:
-                    if source_name not in existing_aliases:
-                        alias_additions[target_uid].add(source_name)
+                existing_aliases = set(loads_json_string_list(str(std.get("aliases") or "")))  # 解析现有 aliases
+                for _name in target_to_sources[target_uid]:  # 遍历原始名称
+                    if _name not in existing_aliases:  # 不在现有 aliases 中才追加
+                        alias_additions[target_uid].add(_name)
             # endregion
 
             # region 4. 组装 trials_institution_name 同步操作
-            for source_name, target_uid in work_items:
-                if target_uid in skipped_targets:
+            for source_name, target_uid in work_items:  # 遍历有效工作项
+                if target_uid in skipped_targets:  # 无效 target 跳过
                     stats["skipped"] = int(stats["skipped"]) + 1
                     continue
                 std = target_std[target_uid]
-                fields = _standard_fields(std)
-                if not fields["new_clean_name"]:
+                fields = _standard_fields(std)  # 提取标准机构字段
+                if not fields["new_clean_name"]:  # 标准清洗名为空跳过
                     stats["skipped"] = int(stats["skipped"]) + 1
                     continue
-                name_operations.append({"old_clean_name": source_name, **fields})
+                name_operations.append({"old_clean_name": source_name, **fields})  # 组装 old_clean_name → 标准字段 操作
             # endregion
         except Exception as exc:
             stats["error"] = int(stats["error"]) + 1
@@ -385,18 +371,18 @@ class CnSimilarityApplyWorker(BaseWorker):
         operations: list[dict[str, str]],
     ) -> tuple[int, int, int]:
         """将组装好的操作写回 ``trials_institution_name``。"""
-        if not operations:
+        if not operations:  # 无操作直接返回
             self.logger.info("  无待同步的 trials_institution_name 操作")
             return 0, 0, 0
 
-        updated_sum = 0
-        zero_hits = 0
+        updated_sum = 0  # 受影响行总数
+        zero_hits = 0  # 操作未命中数
         err = 0
         pbar = create_tqdm(total=len(operations), desc="names 回写", unit="条", position=0, leave=True)
         try:
             with session_scope(cfg) as session:
                 names_repo = TrialsInstitutionNameRepository(session)
-                for op in operations:
+                for op in operations:  # 逐条执行 name 同步操作
                     old_clean_name = str(op.get("old_clean_name") or "").strip()
                     try:
                         # 按 old_clean_name 批量同步标准机构字段，不标记人工维护
@@ -409,7 +395,7 @@ class CnSimilarityApplyWorker(BaseWorker):
                             district=str(op.get("district") or "").strip() or None,
                             address=str(op.get("address") or "").strip() or None,
                             category="cn_pure",
-                            mark_manual=False,
+                            mark_manual=False,  # 相似度自动落库不标记人工维护
                         )
                         if affected > 0:
                             updated_sum += affected
@@ -424,7 +410,7 @@ class CnSimilarityApplyWorker(BaseWorker):
                             exc,
                         )
                     pbar.update(1)
-        except Exception as exc:
+        except Exception as exc:  # 整个事务失败
             self.logger.exception("  统一更新 trials_institution_name 失败: {}", exc)
             return updated_sum, zero_hits, 1
         finally:
@@ -440,7 +426,7 @@ class CnSimilarityApplyWorker(BaseWorker):
         merged_additions: dict[str, set[str]],
     ) -> int:
         """将合并后的 aliases 增量写回 ``trials_institution``。"""
-        if not merged_additions:
+        if not merged_additions:  # 无增量直接返回
             self.logger.info("  无待写回的 aliases 增量")
             return 0
 
@@ -450,12 +436,12 @@ class CnSimilarityApplyWorker(BaseWorker):
         try:
             with session_scope(cfg) as session:
                 standard_repo = TrialInstitutionRepository(session)
-                for target_uid in sorted(merged_additions.keys()):
+                for target_uid in sorted(merged_additions.keys()):  # 按 uid 排序遍历
                     names_to_add = merged_additions[target_uid]
-                    if not names_to_add:
+                    if not names_to_add:  # 空增量跳过
                         pbar.update(1)
                         continue
-                    std = standards_by_uid.get(target_uid)
+                    std = standards_by_uid.get(target_uid)  # 查找标准机构快照
                     if not std:
                         self.logger.warning("  跳过 target_uid={}：预加载快照中不存在", target_uid)
                         pbar.update(1)
@@ -463,11 +449,11 @@ class CnSimilarityApplyWorker(BaseWorker):
                     try:
                         existing_json = str(std.get("aliases") or "")
                         # 合并去重排序；与快照一致则跳过
-                        merged_json = _sorted_aliases_json(existing_json, names_to_add)
-                        if merged_json == existing_json:
+                        merged_json = merge_aliases_cn_batch(existing_json, names_to_add)
+                        if merged_json == existing_json:  # 无变化跳过
                             pbar.update(1)
                             continue
-                        standard_repo.update_aliases_by_uid(
+                        standard_repo.update_aliases_by_uid(  # 按 uid 更新 aliases
                             standard_uid=target_uid,
                             aliases_json=merged_json,
                             auto_commit=True,
@@ -481,7 +467,7 @@ class CnSimilarityApplyWorker(BaseWorker):
                             exc,
                         )
                     pbar.update(1)
-        except Exception as exc:
+        except Exception as exc:  # 整个事务失败
             self.logger.exception("  统一回写 trials_institution.aliases 失败: {}", exc)
             return 1
         finally:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -16,7 +17,7 @@ from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.exceptions import DatabaseError
-from common.json_utils import merge_aliases_cn_json
+from common.json_utils import merge_aliases_cn_batch
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
@@ -173,7 +174,20 @@ class CnBaiduBaikeWorker(BaseWorker):
                 init_db(cfg)
                 with get_session_local()() as session:
                     standard_repo = TrialInstitutionRepository(session)
-                    # region 逐条合并 old_clean_name 到标准机构 aliases
+                    names_repo = TrialsInstitutionNameRepository(session)
+                    # region 批量预查询 clean_name → name 映射
+                    all_clean_names = [str(item.get("old_clean_name") or "").strip() for item in updates]
+                    all_clean_names = [cn for cn in all_clean_names if cn]
+                    names_by_clean_name: dict[str, set[str]] = defaultdict(set)
+                    if all_clean_names:
+                        names_data = names_repo.fetch_names_by_clean_names(all_clean_names, category="cn_pure", is_manual=0)
+                        for nd in names_data:
+                            cn = nd["clean_name"]
+                            name = nd["name"]
+                            if cn and name:
+                                names_by_clean_name[cn].add(name)
+                    # endregion
+                    # region 逐条合并 old_clean_name 及对应 name 到标准机构 aliases
                     for item in updates:
                         standard_id_raw = item.get("standard_id")
                         try:
@@ -191,7 +205,8 @@ class CnBaiduBaikeWorker(BaseWorker):
                         if aliases_raw is None:
                             continue
 
-                        merged_json = merge_aliases_cn_json(aliases_raw, old_clean_name)
+                        additions = {old_clean_name} | names_by_clean_name.get(old_clean_name, set())
+                        merged_json = merge_aliases_cn_batch(aliases_raw, additions)
                         if merged_json == (aliases_raw or json.dumps([], ensure_ascii=False)):
                             continue
                         standard_repo.update_aliases(

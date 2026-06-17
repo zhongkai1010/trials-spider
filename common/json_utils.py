@@ -107,3 +107,22 @@ def merge_aliases_cn_json(existing_json: str | None, new_alias: str) -> str:
 
     merged = normalize_string_list([*_loads_aliases_json_lenient(existing_json), alias])
     return json.dumps(merged, ensure_ascii=False)
+
+
+def merge_aliases_cn_batch(existing_json: str | None, additions: set[str]) -> str | None:
+    """合并 aliases 增量，去重后按 (长度, 字典序) 排序。
+
+    Args:
+        existing_json: 现有 aliases JSON 字符串，None 视为空数组。
+        additions: 待追加的名称集合。
+
+    Returns:
+        合并排序后的 JSON 字符串；无变化时返回原 JSON。
+    """
+    existing = loads_json_string_list(existing_json)
+    existing_set = set(existing)
+    to_add = {name.strip() for name in additions if name.strip() and name.strip() not in existing_set}
+    if not to_add:
+        return existing_json if existing_json is not None else json.dumps([], ensure_ascii=False)
+    merged = sorted(existing_set | to_add, key=lambda x: (len(x), x))
+    return json.dumps(merged, ensure_ascii=False)

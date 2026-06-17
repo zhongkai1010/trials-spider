@@ -379,6 +379,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
         rows = self.session.query(self.model).all()
         result: list[dict[str, Any]] = []
         for r in rows:
+            uid = str(getattr(r, "uid") or "").strip()
             name = str(getattr(r, "name") or "").strip()
             clean_name = str(getattr(r, "clean_name") or "").strip()
             country = str(getattr(r, "country") or "").strip() or None
@@ -402,6 +403,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                     continue
                 result.append(
                     {
+                        "uid": uid,
                         "name": name,
                         "clean_name": clean_name,
                         "raw_clean_name": raw_clean_name,

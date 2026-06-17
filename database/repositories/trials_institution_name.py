@@ -12,7 +12,7 @@ from __future__ import annotations
 import threading
 from typing import Any, Optional
 
-from sqlalchemy import text
+from sqlalchemy import Distinct, func, or_
 from sqlalchemy.exc import IntegrityError
 
 from database.models import TrialInstitutionName
@@ -48,24 +48,6 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
 
         row = self.session.query(func.min(self.model.id), func.max(self.model.id)).filter(self.model.category == category, self.model.is_manual == is_manual).one()
         return int(row[0] or 0), int(row[1] or 0)
-
-    def ensure_cn_match_indexes(self) -> None:
-        """确保中文匹配 worker 依赖的组合索引存在。
-
-        现有 SQLite 文件不会因 Model 新增 Index 自动补索引，因此 worker 启动时用
-        ``CREATE INDEX IF NOT EXISTS`` 轻量兜底。
-        """
-        self.session.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS idx_trials_institution_name_category_manual_id ON trials_institution_name(category, is_manual, id)",
-            ),
-        )
-        self.session.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS idx_trials_institution_name_category_manual_clean ON trials_institution_name(category, is_manual, clean_name)",
-            ),
-        )
-        self._commit_with_retry("trials_institution_name.ensure_cn_match_indexes")
 
     def count_auto_names(self) -> int:
         """统计 ``is_manual=0`` 的记录数。"""
@@ -292,6 +274,38 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         )
 
         return [{"clean_name": r[0], "count": r[1]} for r in rows if r[0]]
+
+    def fetch_names_by_clean_names(
+        self,
+        clean_names: list[str],
+        *,
+        category: str = "cn_pure",
+        is_manual: int = 0,
+    ) -> list[dict[str, str]]:
+        """按 clean_name 列表批量查询 name 值。
+
+        Args:
+            clean_names: 待查询的 clean_name 列表。
+            category: 名称分类，默认 ``"cn_pure"``。
+            is_manual: 是否人工录入，默认 0。
+
+        Returns:
+            字典列表，每项含 clean_name、name。
+        """
+        if not clean_names:  # 空列表直接返回
+            return []
+        from sqlalchemy import func
+
+        rows = (
+            self.session.query(self.model.clean_name, self.model.name)
+            .filter(
+                self.model.clean_name.in_(clean_names),
+                self.model.category == category,
+                self.model.is_manual == is_manual,
+            )
+            .all()
+        )
+        return [{"clean_name": str(r[0] or "").strip(), "name": str(r[1] or "").strip()} for r in rows]
 
     def find_payload_by_name(self, *, name: str) -> Optional[dict[str, Optional[str]]]:
 

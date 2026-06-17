@@ -169,21 +169,6 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         if commit:
             self._finalize(commit=True)
 
-    def ensure_cn_match_indexes(self) -> None:
-        """确保中文研究者匹配依赖的组合索引存在。"""
-        self.session.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS idx_trials_investigator_name_manual_clean_inst ON trials_investigator_name(is_manual, clean_name, institution_clean_name)",
-            ),
-        )
-        # 标准表二元键索引，加速 EXISTS 子查询
-        self.session.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS idx_trials_investigator_clean_inst ON trials_investigator(clean_name, institution_clean_name)",
-            ),
-        )
-        self._finalize(commit=True)
-
     def count_cn_match_eligible(self, *, is_manual: int = 0) -> int:
         """统计二元键非空的候选记录数（clean_name + institution_clean_name）。"""
         return (

@@ -70,11 +70,10 @@ class CnMatchWorker(BaseWorker):
                 ) from exc
             self.logger.info("  标准研究者记录数: {}", standard_count)
 
-        with self.step(3, "查询候选记录并确保匹配索引"):
+        with self.step(3, "查询候选记录"):
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
                     repo = TrialsInvestigatorNameRepository(session)
-                    repo.ensure_cn_match_indexes()
                     total_rows = repo.count_auto_names(is_manual=0)
                     eligible_rows = repo.count_cn_match_eligible(is_manual=0)
             except Exception as exc:

@@ -1,4 +1,20 @@
+import re
+
 from common.name_normalize import normalize_name
+
+
+def _strip_clinical_trial_suffix(text: str) -> str:
+    """去除文本末尾的临床试验机构相关后缀。
+
+    匹配模式：``(国家)?(药物|医疗器械)?临床试验(管理)?机构$``
+
+    Args:
+        text: 已完成 normalize_name 的文本。
+
+    Returns:
+        去除后缀后的文本；无匹配时原样返回。
+    """
+    return re.sub(r"(国家)?(药物|医疗器械)?临床试验(管理)?机构$", "", text).strip()
 
 
 def _truncate_before_first_space(text: str) -> str:
@@ -16,41 +32,20 @@ def _truncate_before_first_space(text: str) -> str:
 
 
 def _truncate_before_first_paren(text: str) -> str:
-    """若文本包含 '('，按第一个括号分隔取前半段。
+    """若文本包含 '('，按第一个 '(' 分隔取前半段作为主实体。
+
+    CFDI 数据中 '(' 后均为别名、科室、院区等附属信息，取 '(' 前部分即为主实体名称。
 
     Args:
         text: 需要截断的字符串（建议已完成 strip）。
 
     Returns:
-        截断后的字符串；若未发现括号则原样返回。
+        截断后的字符串；若未发现 '(' 则原样返回。
     """
-    # 若存在右括号，通常表示括号片段更完整；此处跳过避免误截断。
-    if ")" in text:
-        return text
-
     idx = text.find("(")
     if idx < 0:
         return text
-    return text[:idx]
-
-
-def _truncate_before_first_paren_when_trailing_paren(text: str) -> str:
-    """若包含 '(' 且文本以 ')' 结尾：按第一个 '(' 分隔取前半段。
-
-    Args:
-        text: 需要判断/截断的字符串（建议已完成 strip）。
-
-    Returns:
-        截断后的字符串；若不满足条件则返回原文本。
-    """
-    if "(" not in text:
-        return text
-    if not text.endswith(")"):
-        return text
-    idx = text.find("(")
-    if idx < 0:
-        return text
-    return text[:idx]
+    return text[:idx].strip()
 
 
 def _replace_o_with_zero_if_lone_o(text: str) -> str:
@@ -69,13 +64,15 @@ def _replace_o_with_zero_if_lone_o(text: str) -> str:
 
 
 def _truncate_before_first_yaowu(text: str) -> str:
-    """若文本包含“药物”，按“药物”分隔取前面文本。
+    """若文本包含"药物"，按"药物"分隔取前面文本。
+
+    用于处理"临床试验机构"后缀剥离后残留的"药物"尾缀。
 
     Args:
         text: 需要判断/截断的字符串（建议已完成 strip）。
 
     Returns:
-        截断后的字符串；若未发现“药物”则原样返回。
+        截断后的字符串；若未发现"药物"则原样返回。
     """
     marker = "药物"
     if marker not in text:
@@ -87,34 +84,45 @@ def _truncate_before_first_yaowu(text: str) -> str:
 
 
 def clean_name(text: str | None) -> str:
-    """CFDi 场景的机构名清洗统一入口：先通用 normalize_name，再提取主实体 + 处理末尾括号别名。
+    """CFDI 场景的机构名清洗统一入口：提取单一主实体名称。
 
-    规则：
-    1) 先通用 `normalize_name` 规范化（繁简/全半角/噪声词/大小写等）
-    2) 提取“第一个机构实体”：括号内空格不截断；括号外遇空白截断
-    3) 若提取结果以括号结尾且包含左括号，认为末尾括号为“别名后缀”，截掉
+    处理流程：
+    1. normalize_name 规范化（繁转简/全角转半角/分隔符转空格等）
+    2. 剥离"临床试验机构"相关后缀（如"药物临床试验机构""医疗器械临床试验机构"）
+    3. 按 '(' 截断，去除括号内的别名/科室/院区等附属信息
+    4. 按空格截断，取第一个空格前的名称（处理多名称并列场景）
+    5. 特殊字符替换（o→〇）
+    6. 按"药物"截断（处理残留尾缀）
 
-    示例：
-    - 随州市中心医院(湖北医药学院附属随州医院) -> 随州市中心医院
-    - 山东省第二人民医院(山东省耳鼻喉医院 山东省耳鼻喉研究所) -> 山东省第二人民医院
+    Args:
+        text: 原始机构名称文本；为 None 时返回空字符串。
+
+    Returns:
+        清洗后的主实体名称。
+
+    Examples:
+        - ``"北京航天总医院临床试验机构"`` -> ``"北京航天总医院"``
+        - ``"珠海市疾病预防控制中心医疗器械临床试验机构"`` -> ``"珠海市疾病预防控制中心"``
+        - ``"邯郸市中心血站医疗器械临床试验机构"`` -> ``"邯郸市中心血站"``
+        - ``"随州市中心医院(湖北医药学院附属随州医院)"`` -> ``"随州市中心医院"``
+        - ``"山西省儿童医院 山西省妇幼保健院"`` -> ``"山西省儿童医院"``
     """
-    # 先做通用名称规范化（繁简/全半角/噪声词/大小写等）
     result = normalize_name(text or "").strip()
 
-    # region CFDI 文本结构处理（必须放在 clean_name 最后阶段）
-    # 1) 若包含 '(' 且以 ')' 结尾：按第一个 '(' 截断取前半段
-    result = _truncate_before_first_paren_when_trailing_paren(result)
+    # region CFDI 文本结构处理
+    # 1) 剥离"临床试验机构"相关后缀
+    result = _strip_clinical_trial_suffix(result)
 
-    # 2) 若包含空格：按空格截断，只保留前半段
-    result = _truncate_before_first_space(result)
-
-    # 3) 若包含 '('：若文本含 ')' 则跳过；否则按第一个 '(' 截断
+    # 2) 按 '(' 截断，取主实体（去除括号内的别名/附属信息）
     result = _truncate_before_first_paren(result)
+
+    # 3) 按空格截断，取第一个名称（处理多名称并列场景）
+    result = _truncate_before_first_space(result)
 
     # 4) 若 ASCII 字母仅由 'o' 组成：将所有 'o' 替换为中文数字 '〇'
     result = _replace_o_with_zero_if_lone_o(result)
 
-    # 5) 若包含“药物”：截断取前半段
+    # 5) 若包含"药物"：截断取前半段（处理残留尾缀）
     result = _truncate_before_first_yaowu(result)
     # endregion
 

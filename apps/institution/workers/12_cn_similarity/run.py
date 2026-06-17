@@ -35,14 +35,14 @@ class CNSimilarityConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 20
-    min_similarity_to_insert: float = 0.0
-    similarity_use_province_bucket: bool = True
-    similarity_fallback_all_when_bucket_empty: bool = True
-    cde_trial_db_path: str = ""
-    cfdi_db_path: str = ""
-    ctr_db_path: str = ""
-    standard_file: str = ""
+    thread_count: int = 20  # 并发线程数
+    min_similarity_to_insert: float = 0.0  # 最小写入相似度阈值（0-1）
+    similarity_use_province_bucket: bool = True  # 是否按省分桶缩小候选池
+    similarity_fallback_all_when_bucket_empty: bool = True  # 分桶为空时是否回退全量
+    cde_trial_db_path: str = ""  # CDE 临床试验库路径（跨库备用）
+    cfdi_db_path: str = ""  # CFDI 库路径（跨库备用）
+    ctr_db_path: str = ""  # ChiCTR 库路径（跨库备用）
+    standard_file: str = ""  # 标准机构文件路径
 
 
 class CnSimilarityWorker(BaseWorker):
@@ -56,7 +56,7 @@ class CnSimilarityWorker(BaseWorker):
         Returns:
             解析后的 ``CNSimilarityConfig`` 实例。
         """
-        db_cfg = load_database_config(self.config, self.logger)
+        db_cfg = load_database_config(self.config, self.logger)  # 加载数据库公共配置
         sec = "cn_similarity"
         name = self.config.get(sec, "name", fallback="中文相似度匹配")
         log_filename = self.config.get(sec, "log_filename", fallback="cn_similarity.log")
@@ -65,18 +65,18 @@ class CnSimilarityWorker(BaseWorker):
         min_similarity_to_insert = self.config.getfloat(sec, "min_similarity_to_insert", fallback=0.0)
         similarity_use_province_bucket = self.config.getboolean(sec, "similarity_use_province_bucket", fallback=True)
         similarity_fallback_all_when_bucket_empty = self.config.getboolean(sec, "similarity_fallback_all_when_bucket_empty", fallback=True)
-        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")
-        cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
-        ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
+        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")  # 跨节读取 CDE 库路径
+        cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")  # 跨节读取 CFDI 库路径
+        ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")  # 跨节读取 ChiCTR 库路径
         standard_file = self.config.get("institution", "standard_file", fallback="")
-        if self.logger:
+        if self.logger:  # 有日志器时输出配置摘要
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  并发线程数: {}", max(1, thread_count))
             self.logger.info(
                 "  最小写入相似度阈值 min_similarity_to_insert: %.4f",
                 min_similarity_to_insert,
             )
-        return CNSimilarityConfig(
+        return CNSimilarityConfig(  # 合并数据库配置与业务配置
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
@@ -105,7 +105,7 @@ class CnSimilarityWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    cleared = TrialsInstitutionSimilarityRepository(session).clear()
+                    cleared = TrialsInstitutionSimilarityRepository(session).clear()  # 清空旧相似度结果
                 self.logger.info("  已清空记录数: {}", cleared)
             except Exception as exc:
                 raise DatabaseError(
@@ -118,7 +118,7 @@ class CnSimilarityWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    standard_pairs = TrialInstitutionRepository(session).fetch_all_names_with_region_and_uid()
+                    standard_pairs = TrialInstitutionRepository(session).fetch_all_names_with_region_and_uid()  # 全量拉取标准机构
             except Exception as exc:
                 raise DatabaseError(
                     "预加载标准机构名称失败",
@@ -127,11 +127,11 @@ class CnSimilarityWorker(BaseWorker):
                 ) from exc
 
             (
-                standard_clean_names_all,
-                standard_region_by_name,
-                standard_names_by_province_city,
-                standard_names_no_province,
-            ) = build_cn_similarity_standard_indexes(standard_pairs)
+                standard_clean_names_all,  # 全量去重清洗名
+                standard_region_by_name,  # 清洗名 → (uid, 省, 市, 区)
+                standard_names_by_province_city,  # (省, 市) → 清洗名列表
+                standard_names_no_province,  # 未填省的标准名
+            ) = build_cn_similarity_standard_indexes(standard_pairs)  # 构建相似度匹配索引
 
             self.logger.info("  standard 名称数量(全量去重): {}", len(standard_clean_names_all))
             self.logger.info(
@@ -142,14 +142,14 @@ class CnSimilarityWorker(BaseWorker):
                 "  standard 未填省名称数量(去重): {}",
                 len(standard_names_no_province),
             )
-            if not standard_clean_names_all:
+            if not standard_clean_names_all:  # 无标准名称则直接返回
                 return self.empty_result(ok=True)
 
         with self.step(4, "获取候选记录总数（category=cn_pure 且 is_manual=0）"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(category="cn_pure", is_manual=0)
+                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(category="cn_pure", is_manual=0)  # 只统计非人工录入的中文纯名称
             except Exception as exc:
                 raise DatabaseError(
                     "查询候选记录总数失败",
@@ -157,15 +157,15 @@ class CnSimilarityWorker(BaseWorker):
                     cause=exc,
                 ) from exc
             self.logger.info("  需要处理的候选记录总数: {}", total_rows)
-            if total_rows <= 0:
+            if total_rows <= 0:  # 无候选记录，直接返回成功
                 return self.empty_result(ok=True)
 
         with self.step(5, "根据线程数和处理条数划分任务范围"):
-            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)
+            task_ranges = self.split_task_ranges(total_rows, cfg.thread_count)  # 按记录数等分区间
             self.logger.info("  线程数: {}, 任务数: {}", cfg.thread_count, len(task_ranges))
 
         with self.step(6, "多线程按任务范围处理"):
-            results = self._run_thread_fetch(
+            results = self._run_thread_fetch(  # 多线程并发计算相似度
                 cfg,
                 task_ranges,
                 standard_clean_names_all,
@@ -175,7 +175,7 @@ class CnSimilarityWorker(BaseWorker):
             )
 
         with self.step(7, "汇总结果", end_division=False):
-            agg = self.aggregate_thread_results(results)
+            agg = self.aggregate_thread_results(results)  # 合并各线程统计
 
         return self.make_result(total_rows, agg["inserted"], agg["skipped"], agg["error"])
 
@@ -201,7 +201,7 @@ class CnSimilarityWorker(BaseWorker):
         Returns:
             各线程 ``_process_range`` 返回的统计字典列表。
         """
-        pbar_lock = threading.Lock()
+        pbar_lock = threading.Lock()  # 多线程共享进度条锁
 
         def _submit(executor, idx, rng):
             """向线程池提交单个区间的处理任务。
@@ -226,7 +226,7 @@ class CnSimilarityWorker(BaseWorker):
                 standard_names_by_province_city,
                 standard_names_no_province,
                 standard_region_by_name,
-                idx - 1,
+                idx - 1,  # tqdm 纵向位置
                 self.worker_name,
                 pbar_lock,
             )
@@ -270,7 +270,7 @@ class CnSimilarityWorker(BaseWorker):
         # region 1. 初始化进度条与统计
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats = {"inserted": 0, "skipped": 0, "error": 0}
-        total = end_idx - start_idx + 1
+        total = end_idx - start_idx + 1  # 区间内候选记录数
         pbar = create_tqdm(
             total=total,
             desc=f"{worker_name}-线程{thread_id}[{start_idx + 1}-{end_idx + 1}]",
@@ -285,17 +285,17 @@ class CnSimilarityWorker(BaseWorker):
             with session_scope(cfg) as session:
                 names_repo = TrialsInstitutionNameRepository(session)
                 similarity_repo = TrialsInstitutionSimilarityRepository(session)
-                rows = names_repo.fetch_candidates_range(start_idx, total, category="cn_pure", is_manual=0)
+                rows = names_repo.fetch_candidates_range(start_idx, total, category="cn_pure", is_manual=0)  # 按区间拉取候选记录
 
-                insert_batch: list[tuple[object, ...]] = []
-                batch_size = 200
-                min_similarity = normalize_min_similarity_threshold(cfg.min_similarity_to_insert)
-                denoise_cache: dict[str, str] = {}
+                insert_batch: list[tuple[object, ...]] = []  # 批量写入缓冲区
+                batch_size = 200  # 每批写入条数
+                min_similarity = normalize_min_similarity_threshold(cfg.min_similarity_to_insert)  # 归一化阈值
+                denoise_cache: dict[str, str] = {}  # 降噪文本缓存，避免重复计算
 
-                for row in rows:
+                for row in rows:  # 逐条处理候选记录
                     try:
                         clean_name = str(row.get("clean_name") or "").strip()
-                        if not clean_name:
+                        if not clean_name:  # 清洗名为空则跳过
                             stats["skipped"] += 1
                             with _lock:
                                 pbar.update(1)
@@ -314,7 +314,7 @@ class CnSimilarityWorker(BaseWorker):
                         source_city = str(row.get("city") or "").strip()
                         source_district = str(row.get("district") or "").strip()
 
-                        name_pool = standard_name_pool_for_row(
+                        name_pool = standard_name_pool_for_row(  # 根据省/市确定候选标准名列表
                             source_province,
                             source_city,
                             use_province_bucket=cfg.similarity_use_province_bucket,
@@ -323,7 +323,7 @@ class CnSimilarityWorker(BaseWorker):
                             standard_names_no_province=standard_names_no_province,
                             fallback_all_when_bucket_empty=cfg.similarity_fallback_all_when_bucket_empty,
                         )
-                        if not name_pool:
+                        if not name_pool:  # 无候选标准名则跳过
                             stats["skipped"] += 1
                             with _lock:
                                 pbar.update(1)
@@ -331,34 +331,34 @@ class CnSimilarityWorker(BaseWorker):
 
                         best_target = ""
                         best_score_01 = 0.0
-                        query = denoise_cn_institution_text(clean_name)
+                        query = denoise_cn_institution_text(clean_name)  # 对候选名降噪
                         choices: dict[str, str] = {}
-                        for nm in name_pool:
-                            if nm in denoise_cache:
+                        for nm in name_pool:  # 遍历候选标准名，构建降噪映射
+                            if nm in denoise_cache:  # 缓存命中
                                 choices[nm] = denoise_cache[nm]
                                 continue
-                            dn = denoise_cn_institution_text(nm)
+                            dn = denoise_cn_institution_text(nm)  # 降噪标准名
                             denoise_cache[nm] = dn
                             choices[nm] = dn
-                        top_matches = process.extract(
+                        top_matches = process.extract(  # rapidfuzz 取 top-5 相似匹配
                             query,
                             choices,
                             scorer=fuzz.token_set_ratio,
                             limit=5,
                         )
                         best_score_raw = 0.0
-                        for match in top_matches:
+                        for match in top_matches:  # 在 top-5 中选最优
                             candidate_name = str(match[2] or "").strip()
                             if not candidate_name:
                                 continue
-                            score_01_raw = float(match[1]) / 100.0
-                            score_01_adjusted = apply_cn_similarity_adjustments(
+                            score_01_raw = float(match[1]) / 100.0  # 归一化到 0-1
+                            score_01_adjusted = apply_cn_similarity_adjustments(  # 应用数字标记惩罚调整
                                 score_01_raw,
                                 clean_name,
                                 candidate_name,
                                 numeric_token_markers=DEFAULT_NUMERIC_TOKEN_MARKERS,
                             )
-                            if score_01_adjusted > best_score_raw:
+                            if score_01_adjusted > best_score_raw:  # 保留最高分
                                 best_score_raw = score_01_adjusted
                                 best_target = candidate_name
 
@@ -366,18 +366,19 @@ class CnSimilarityWorker(BaseWorker):
                         if best_target and best_score_raw >= min_similarity:
                             best_score_01 = round(best_score_raw, 2)
                         else:
-                            best_target = ""
+                            best_target = ""  # 清空不达标匹配
 
-                        if best_target:
+                        if best_target:  # 有匹配目标，组装写入行
                             target_uid, target_province, target_city, target_district = standard_region_by_name.get(
                                 best_target,
                                 ("", "", "", ""),
                             )
-                            if not target_uid:
+                            if not target_uid:  # 无对应 uid 跳过
                                 stats["skipped"] += 1
                                 continue
-                            insert_batch.append(
+                            insert_batch.append(  # 加入批量写入缓冲区
                                 (
+                                    str(row.get("name") or "").strip(),
                                     clean_name,
                                     len(clean_name),
                                     source_province,
@@ -394,7 +395,7 @@ class CnSimilarityWorker(BaseWorker):
                                     target_uid,
                                 )
                             )
-                            if len(insert_batch) >= batch_size:
+                            if len(insert_batch) >= batch_size:  # 缓冲区满则刷入
                                 stats["inserted"] += similarity_repo.insert_similarity_rows(insert_batch)
                                 insert_batch.clear()
                         else:
@@ -402,7 +403,7 @@ class CnSimilarityWorker(BaseWorker):
                     except Exception as exc:
                         stats["error"] += 1
                         logger.exception("CN_SIMILARITY 处理失败: id={}, name={}, error={}", row.get("id"), row.get("name"), exc)
-                    with _lock:
+                    with _lock:  # 加锁更新共享进度条
                         pbar.update(1)
 
                 # 刷入剩余批次

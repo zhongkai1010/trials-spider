@@ -16,9 +16,9 @@ from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.name_cfdi import clean_name as clean_cfdi_name
 from utils.name_cfdi_aliases import split_name_to_aliases
-from utils.utils import _entry_key, _norm_str_or_none
+from utils.utils import entry_key, norm_str_or_none
 
-CFDI_INSTITUTION_SOURCE = "CFDI"
+CFDI_INSTITUTION_SOURCE = "CFDI"  # 数据来源标识：CFDI 监管检查数据库
 
 
 @dataclass
@@ -28,7 +28,7 @@ class StandardConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    cfdi_db_path: str = ""
+    cfdi_db_path: str = ""  # CFDI 数据库路径，用于跨库读取 cfdi_institution
 
 
 class StandardWorker(BaseWorker):
@@ -42,18 +42,18 @@ class StandardWorker(BaseWorker):
         Returns:
             解析后的 StandardConfig 实例。
         """
-        db_cfg = load_database_config(self.config, self.logger)
+        db_cfg = load_database_config(self.config, self.logger)  # 加载数据库公共配置
         sec = "standard"
         name = self.config.get(sec, "name", fallback="标准机构名称基础数据")
         log_filename = self.config.get(sec, "log_filename", fallback="standard.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
-        if self.logger:
+        cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")  # 跨节读取 CFDI 库路径
+        if self.logger:  # 有日志器时输出配置摘要
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  日志文件名: {}", log_filename)
             self.logger.info("  启用状态: {}", enabled)
             self.logger.info("  CFDI数据库路径: {}", cfdi_db_path)
-        return StandardConfig(
+        return StandardConfig(  # 合并数据库配置与业务配置
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
@@ -80,7 +80,7 @@ class StandardWorker(BaseWorker):
         with self.step(2, "从 cfdi_institution 读取并解析 standard_rows"):
             standard_rows, error_cfdi = StandardWorker._task_read_cfdi(cfg, self.logger)
             self.logger.info("  CFDI 扩展条目数: {}", len(standard_rows))
-            if error_cfdi:
+            if error_cfdi:  # CFDI 解析有错误但仍继续，仅记录警告
                 self.logger.warning(
                     "  CFDI 解析存在错误（error_cfdi={}），将尽量继续后续步骤。",
                     error_cfdi,
@@ -94,7 +94,7 @@ class StandardWorker(BaseWorker):
                 standard_rows,
                 self.logger,
             )
-            write_inserted = inserted + updated
+            write_inserted = inserted + updated  # 新增+更新均计入成功数
             self.logger.info(
                 "  写入统计: total={}, inserted={}, updated={}, 计入成功={}（inserted+updated）, skipped={}, error={}",
                 total_processed,
@@ -106,7 +106,7 @@ class StandardWorker(BaseWorker):
             )
         # endregion
 
-        total_error = error + error_cfdi
+        total_error = error + error_cfdi  # 合并读取阶段与写入阶段的错误数
         return self.make_result(total_processed, write_inserted, skipped, total_error)
 
     @staticmethod
@@ -123,13 +123,13 @@ class StandardWorker(BaseWorker):
         Returns:
             (standard_rows 列表, CFDI 解析错误计数)。
         """
-        by_key: dict[tuple[str, str], dict] = {}
+        by_key: dict[tuple[str, str], dict] = {}  # 按 (原始名称, 别名) 去重
         skipped_cfdi_empty_name = 0
         error_cfdi = 0
 
         try:
             # region 1. 全量查询 cfdi_institution
-            with session_scope(
+            with session_scope(  # 跨库读取 CFDI 数据库
                 DatabaseConfig(database_path=standard_config.cfdi_db_path, use_wal_mode=standard_config.use_wal_mode, busy_timeout_ms=standard_config.busy_timeout_ms)
             ) as session:
                 rows = CFDIInstitutionRepository(session).fetch_all()
@@ -137,31 +137,31 @@ class StandardWorker(BaseWorker):
             # endregion
 
             # region 2. 逐行解析别名并合并到 by_key
-            for row in rows or []:
+            for row in rows or []:  # 遍历 CFDI 机构记录，展开别名
                 try:
-                    institution_name = (row.get("institution_name") or "").strip()
+                    institution_name = (row.get("institution_name") or "").strip()  # 提取机构原始名称
                     if not institution_name:
                         # 空 institution_name 跳过
                         skipped_cfdi_empty_name += 1
                         continue
 
-                    clean_name_val = clean_cfdi_name(institution_name)
-                    aliases_list = split_name_to_aliases(institution_name)
+                    clean_name_val = clean_cfdi_name(institution_name)  # 清洗为标准名称
+                    aliases_list = split_name_to_aliases(institution_name)  # 拆分候选别名列表
 
-                    province = _norm_str_or_none(row.get("province"))
-                    city = _norm_str_or_none(row.get("city"))
-                    district = _norm_str_or_none(row.get("district"))
-                    address = _norm_str_or_none(row.get("address"))
-                    registration_time = _norm_str_or_none(row.get("registration_time"))
-                    registration_status = _norm_str_or_none(row.get("registration_status"))
-                    country = "中国"
+                    province = norm_str_or_none(row.get("province"))  # 省份，空值转 None
+                    city = norm_str_or_none(row.get("city"))
+                    district = norm_str_or_none(row.get("district"))
+                    address = norm_str_or_none(row.get("address"))
+                    registration_time = norm_str_or_none(row.get("registration_time"))
+                    registration_status = norm_str_or_none(row.get("registration_status"))
+                    country = "中国"  # CFDI 数据均为国内机构
 
-                    for raw_clean_name in aliases_list:
+                    for raw_clean_name in aliases_list:  # 每个别名生成一条扩展条目
                         raw = str(raw_clean_name or "").strip()
-                        if not raw:
+                        if not raw:  # 空别名跳过
                             continue
-                        key = _entry_key(institution_name, raw)
-                        by_key[key] = {
+                        key = entry_key(institution_name, raw)  # 用 (原始名, 别名) 组合去重
+                        by_key[key] = {  # 同一 key 后写入覆盖前写入，保留最新地址信息
                             "name": institution_name,
                             "clean_name": clean_name_val,
                             "raw_clean_name": raw,
@@ -174,11 +174,11 @@ class StandardWorker(BaseWorker):
                             "registration_status": registration_status,
                             "source": CFDI_INSTITUTION_SOURCE,
                         }
-                except Exception:
+                except Exception:  # 单条解析失败不影响其余记录
                     error_cfdi += 1
                     logger.exception("  CFDI 合并失败: institution_name={}", row.get("institution_name"))
             # endregion
-        except Exception as exc:
+        except Exception as exc:  # 全量查询失败，记录后返回空列表
             error_cfdi += 1
             logger.exception("  查询 cfdi_institution 全量失败: {}", exc)
 
@@ -210,12 +210,12 @@ class StandardWorker(BaseWorker):
         skipped = 0
         error = 0
 
-        grouped_by_clean: dict[str, dict] = {}
+        grouped_by_clean: dict[str, dict] = {}  # 按 clean_name 分组聚合
         with session_scope(standard_config) as session:
             standard_repo = TrialInstitutionRepository(session)
             # region 1. 按 clean_name 聚合 aliases 与地址字段
-            for it in standard_rows:
-                if not isinstance(it, dict):
+            for it in standard_rows:  # 遍历扩展条目，按清洗名称聚合
+                if not isinstance(it, dict):  # 非字典条目跳过
                     continue
                 name = str(it.get("name") or "").strip()
                 clean_name_val = str(it.get("clean_name") or "").strip()
@@ -223,7 +223,7 @@ class StandardWorker(BaseWorker):
                     # 缺 name/clean_name 的条目不参与聚合
                     continue
 
-                if clean_name_val not in grouped_by_clean:
+                if clean_name_val not in grouped_by_clean:  # 首次出现的清洗名称，初始化分组
                     grouped_by_clean[clean_name_val] = {
                         "name": name,
                         "clean_name": clean_name_val,
@@ -240,17 +240,17 @@ class StandardWorker(BaseWorker):
                     }
 
                 group = grouped_by_clean[clean_name_val]
-                if not str(group.get("name") or "").strip():
+                if not str(group.get("name") or "").strip():  # 分组中名称为空时补充
                     group["name"] = name
 
-                v_country = _norm_str_or_none(it.get("country"))
-                v_province = _norm_str_or_none(it.get("province"))
-                v_city = _norm_str_or_none(it.get("city"))
-                v_district = _norm_str_or_none(it.get("district"))
-                v_address = _norm_str_or_none(it.get("address"))
-                v_registration_time = _norm_str_or_none(it.get("registration_time"))
-                v_registration_status = _norm_str_or_none(it.get("registration_status"))
-                if v_country is not None:
+                v_country = norm_str_or_none(it.get("country"))
+                v_province = norm_str_or_none(it.get("province"))
+                v_city = norm_str_or_none(it.get("city"))
+                v_district = norm_str_or_none(it.get("district"))
+                v_address = norm_str_or_none(it.get("address"))
+                v_registration_time = norm_str_or_none(it.get("registration_time"))
+                v_registration_status = norm_str_or_none(it.get("registration_status"))
+                if v_country is not None:  # 非空地址字段补充到分组（首次非空写入）
                     group["country"] = v_country
                 if v_province is not None:
                     group["province"] = v_province
@@ -265,19 +265,22 @@ class StandardWorker(BaseWorker):
                 if v_registration_status is not None:
                     group["registration_status"] = v_registration_status
 
-                alias_seen = group["alias_seen"]
-                aliases = group["aliases"]
+                alias_seen = group["alias_seen"]  # 去重集合
+                aliases = group["aliases"]  # 有序别名列表
                 raw = str(it.get("raw_clean_name") or "").strip()
-                if raw and raw not in alias_seen:
+                if raw and raw not in alias_seen:  # 别名片段追加到列表
                     alias_seen.add(raw)
                     aliases.append(raw)
-                if clean_name_val and clean_name_val not in alias_seen:
+                if name and name not in alias_seen:  # 原始名称也作为别名
+                    alias_seen.add(name)
+                    aliases.append(name)
+                if clean_name_val and clean_name_val not in alias_seen:  # 清洗名称也作为别名
                     alias_seen.add(clean_name_val)
                     aliases.append(clean_name_val)
             # endregion
 
             # region 2. 逐组 upsert 写入标准机构表
-            for item in grouped_by_clean.values():
+            for item in grouped_by_clean.values():  # 逐组写入，单组失败不影响其余
                 try:
                     name_val = str(item.get("name") or "").strip()
                     clean_name_val = str(item.get("clean_name") or "").strip()
@@ -286,9 +289,9 @@ class StandardWorker(BaseWorker):
                         skipped += 1
                         continue
 
-                    aliases_norm = normalize_string_list(item.get("aliases") or [])
-                    aliases_sorted = sorted(aliases_norm, key=lambda x: (len(str(x)), str(x)))
-                    aliases_json = json.dumps(aliases_sorted, ensure_ascii=False) if aliases_sorted else None
+                    aliases_norm = normalize_string_list(item.get("aliases") or [])  # 去空白、去重
+                    aliases_sorted = sorted(aliases_norm, key=lambda x: (len(str(x)), str(x)))  # 短名称优先排列
+                    aliases_json = json.dumps(aliases_sorted, ensure_ascii=False) if aliases_sorted else None  # 无别名时存 NULL
 
                     # 单条写入使用 savepoint 隔离，批量提交时脏数据不影响其他记录
                     with session.begin_nested():
@@ -296,7 +299,7 @@ class StandardWorker(BaseWorker):
                             name=name_val,
                             clean_name=clean_name_val,
                             aliases=aliases_json,
-                            is_manual=1,
+                            is_manual=1,  # 标记为自动采集数据（非人工录入）
                             country=item.get("country"),
                             province=item.get("province"),
                             city=item.get("city"),
@@ -305,16 +308,16 @@ class StandardWorker(BaseWorker):
                             registration_time=item.get("registration_time"),
                             registration_status=item.get("registration_status"),
                             source=item.get("source") or CFDI_INSTITUTION_SOURCE,
-                            commit=False,
+                            commit=False,  # 不逐条提交，由 session_scope 统一提交
                         )
 
-                    if result == "inserted":
+                    if result == "inserted":  # 新增记录
                         inserted += 1
-                    elif result == "updated":
+                    elif result == "updated":  # 更新已有记录
                         updated += 1
-                    else:
+                    else:  # upsert 返回其他状态视为跳过
                         skipped += 1
-                except Exception as exc:
+                except Exception as exc:  # 单组写入失败仅记录，继续处理下一组
                     error += 1
                     logger.exception("  写入失败 (clean_name={}): {}", item.get("clean_name"), exc)
             # endregion
