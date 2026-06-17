@@ -1,9 +1,9 @@
-"""trials_institution_name -- Repository
+"""trials_institution_project -- Repository
 
 机构名称汇总表 CRUD,查询,统计与 upsert
 
-迁移自 ``apps/institution/database/trials_institution_name.py``
-及 ``apps/investigator/database/trials_institution_name.py``
+迁移自 ``apps/institution/database/trials_institution_project.py``
+及 ``apps/investigator/database/trials_institution_project.py``
 
 """
 
@@ -15,7 +15,7 @@ from typing import Any, Optional
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from database.models import TrialInstitutionName
+from database.models import TrialInstitutionProject
 from database.repositories.base import BaseRepository, _chunked
 from database.utils import retry_on_database_lock
 
@@ -23,14 +23,14 @@ from database.utils import retry_on_database_lock
 _BATCH_COMMIT_LOCK = threading.RLock()
 
 
-class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
-    model = TrialInstitutionName
+class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]):
+    model = TrialInstitutionProject
 
-    def list_by_category(self, category: str, limit: int = -1) -> list[TrialInstitutionName]:
+    def list_by_category(self, category: str, limit: int = -1) -> list[TrialInstitutionProject]:
 
         return self.list_by(category=category, limit=limit if limit > 0 else 10000)
 
-    def list_by_source(self, source: str, limit: int = -1) -> list[TrialInstitutionName]:
+    def list_by_source(self, source: str, limit: int = -1) -> list[TrialInstitutionProject]:
 
         return self.list_by(source=source, limit=limit if limit > 0 else 10000)
 
@@ -398,7 +398,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         if not ids:
             return 0, len(updates)
 
-        instance_map: dict[int, TrialInstitutionName] = {}
+        instance_map: dict[int, TrialInstitutionProject] = {}
         for chunk in _chunked(ids, 500):
             for inst in self.session.query(self.model).filter(self.model.id.in_(chunk)).all():
                 instance_map[int(inst.id)] = inst
@@ -417,7 +417,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
 
         if updated:
             self._commit_with_retry(
-                "trials_institution_name.batch_update_normalize",
+                "trials_institution_project.batch_update_normalize",
                 max_retries=max_retries,
                 retry_delay=retry_delay,
             )
@@ -557,7 +557,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
             .update(values, synchronize_session=False)
         )
         if updated:
-            self._commit_with_retry("trials_institution_name.bulk_update_cn_match_by_clean_name")
+            self._commit_with_retry("trials_institution_project.bulk_update_cn_match_by_clean_name")
         return int(updated or 0)
 
     def batch_update_location_fields(
@@ -575,7 +575,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         if not ids:
             return 0, len(updates)
 
-        instance_map: dict[int, TrialInstitutionName] = {}
+        instance_map: dict[int, TrialInstitutionProject] = {}
         for chunk in _chunked(ids, 500):
             for inst in self.session.query(self.model).filter(self.model.id.in_(chunk)).all():
                 instance_map[int(inst.id)] = inst
@@ -600,7 +600,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
 
         if updated:
             self._commit_with_retry(
-                "trials_institution_name.batch_update_location_fields",
+                "trials_institution_project.batch_update_location_fields",
                 max_retries=max_retries,
                 retry_delay=retry_delay,
             )
@@ -722,7 +722,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
 
     def _apply_auto_fields(
         self,
-        row: TrialInstitutionName,
+        row: TrialInstitutionProject,
         *,
         rec: dict[str, Any],
         is_manual: int,
@@ -749,7 +749,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         rec: dict[str, Any],
         *,
         is_manual: int,
-        existing_map: dict[tuple[Any, ...], TrialInstitutionName] | None = None,
+        existing_map: dict[tuple[Any, ...], TrialInstitutionProject] | None = None,
     ) -> str:
         """在当前 session 内 upsert 单条（不 commit）。"""
         name = (rec.get("name") or "").strip()
@@ -847,7 +847,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
                     skipped += 1
                 else:
                     written += 1
-            self._commit_with_retry("trials_institution_name.batch_upsert")
+            self._commit_with_retry("trials_institution_project.batch_upsert")
             return written, skipped
 
         result: list[tuple[int, int]] = [(0, 0)]
@@ -859,7 +859,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
             with _BATCH_COMMIT_LOCK:
                 retry_on_database_lock(
                     _batch_with_count,
-                    desc="trials_institution_name.batch_upsert",
+                    desc="trials_institution_project.batch_upsert",
                     max_retries=max_retries,
                     retry_delay=retry_delay,
                 )
@@ -894,12 +894,12 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
                     skipped += 1
                     return
                 written += 1
-                self._commit_with_retry("trials_institution_name.batch_upsert-fallback")
+                self._commit_with_retry("trials_institution_project.batch_upsert-fallback")
 
             with _BATCH_COMMIT_LOCK:
                 retry_on_database_lock(
                     _write_one,
-                    desc="trials_institution_name.batch_upsert-fallback",
+                    desc="trials_institution_project.batch_upsert-fallback",
                     max_retries=max_retries,
                     retry_delay=retry_delay,
                 )

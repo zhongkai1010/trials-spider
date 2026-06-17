@@ -17,7 +17,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution import TrialInstitutionRepository
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.cn_match import build_region_fallback_update
@@ -134,7 +134,7 @@ class CnMatchWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    repo = TrialsInstitutionNameRepository(session)
+                    repo = TrialsInstitutionProjectRepository(session)
                     total_rows = repo.count_candidates(category="cn_pure", is_manual=0)  # 只统计非人工录入的中文纯名称
             except Exception as exc:
                 raise DatabaseError(
@@ -163,7 +163,7 @@ class CnMatchWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    repo = TrialsInstitutionNameRepository(session)
+                    repo = TrialsInstitutionProjectRepository(session)
                     remaining_rows = repo.count_candidates(category="cn_pure", is_manual=0)  # 标准匹配后剩余的候选记录
                     min_id, max_id = repo.fetch_candidate_id_bounds(category="cn_pure", is_manual=0)  # 获取 ID 范围用于分片
             except Exception as exc:
@@ -220,7 +220,7 @@ class CnMatchWorker(BaseWorker):
         uid_to_names: dict[str, set[str]] = defaultdict(set)  # 标准机构 uid → 匹配到的候选 name 集合
         try:
             with session_scope(cfg) as session:
-                repo = TrialsInstitutionNameRepository(session)
+                repo = TrialsInstitutionProjectRepository(session)
                 groups = repo.fetch_candidate_clean_name_groups(category="cn_pure", is_manual=0)  # 按 clean_name 分组查询
                 self.logger.info("  候选 clean_name 分组数: {}", len(groups))
 
@@ -256,7 +256,7 @@ class CnMatchWorker(BaseWorker):
                             payload = self._standard_payload(standard_row)  # 提取可写回字段
                             if not any(payload.values()):  # 无有效字段跳过
                                 continue
-                            # 标准机构为人工维护时才置 trials_institution_name.is_manual=1
+                            # 标准机构为人工维护时才置 trials_institution_project.is_manual=1
                             mark_manual = int(standard_row.get("is_manual") or 0) == 1
                             updated = repo.bulk_update_cn_match_by_clean_name(  # 按 clean_name 批量写回
                                 old_clean_name=clean_name,
@@ -395,7 +395,7 @@ class CnMatchWorker(BaseWorker):
 
     @staticmethod
     def _flush_region_updates(
-        repo: TrialsInstitutionNameRepository,
+        repo: TrialsInstitutionProjectRepository,
         updates: list[dict[str, object]],
         stats: dict[str, int],
     ) -> None:
@@ -451,7 +451,7 @@ class CnMatchWorker(BaseWorker):
         # region 2. keyset 拉取剩余候选记录并批量写回地址解析结果
         try:
             with session_scope(cfg) as session:
-                repo = TrialsInstitutionNameRepository(session)
+                repo = TrialsInstitutionProjectRepository(session)
                 last_id = 0  # 游标，用于 keyset 分页
                 processed = 0
                 updates: list[dict[str, object]] = []  # 待批量写入缓冲区

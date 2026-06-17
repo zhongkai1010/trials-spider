@@ -66,7 +66,7 @@ from .trials_drug_name import TrialDrugName
 from .trials_ethic_committee import TrialEthicCommittee
 from .trials_ethic_committee_approval import TrialEthicCommitteeApproval
 from .trials_institution import TrialInstitution
-from .trials_institution_name import TrialInstitutionName
+from .trials_institution_project import TrialInstitutionProject
 from .trials_institution_similarity import TrialInstitutionSimilarity
 from .trials_investigator import TrialInvestigator
 from .trials_investigator_name import TrialInvestigatorName
@@ -117,7 +117,7 @@ __all__ = [
     "TrialEthicCommittee",
     "TrialEthicCommitteeApproval",
     "TrialInstitution",
-    "TrialInstitutionName",
+    "TrialInstitutionProject",
     "TrialInstitutionSimilarity",
     "TrialInvestigator",
     "TrialInvestigatorName",

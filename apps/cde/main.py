@@ -24,6 +24,8 @@ from workers import (
     ReviewDirectWorker,
     ReviewNewWorker,
     ReviewSupplementWorker,
+    TimelineCompanyCleanWorker,
+    TimelineDrugCleanWorker,
 )
 
 _WORKER_CLASSES = [
@@ -45,6 +47,8 @@ _WORKER_CLASSES = [
     ConditionalWorker,
     AcceptTimelineWorker,
     CompanyTimelineWorker,
+    TimelineCompanyCleanWorker,
+    TimelineDrugCleanWorker,
 ]
 
 if __name__ == "__main__":

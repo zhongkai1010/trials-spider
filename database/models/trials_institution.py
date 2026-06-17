@@ -14,7 +14,7 @@ class TrialInstitution(BaseModel):
     __table_args__ = (
         Index("idx_trials_institution_clean_name", "clean_name"),
         Index(
-            "idx_trials_institution_name_clean_name_unique",
+            "idx_trials_institution_project_clean_name_unique",
             "name",
             "clean_name",
             unique=True,

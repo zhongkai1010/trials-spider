@@ -1,6 +1,6 @@
 """机构名称规范化 run 模块.
 
-将 trials_institution_name 中 is_manual=0 的记录
+将 trials_institution_project 中 is_manual=0 的记录
 批量写入 clean_name 与 category。
 
 流程：
@@ -22,7 +22,7 @@ from common.name_classify import classify_name
 from common.name_normalize import normalize_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -79,11 +79,11 @@ class NormalizeNameWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "获取 trials_institution_name 中 is_manual=0 的记录总数"):
+        with self.step(2, "获取 trials_institution_project 中 is_manual=0 的记录总数"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_auto_names()
+                    total_rows = TrialsInstitutionProjectRepository(session).count_auto_names()
             except Exception as exc:
                 raise DatabaseError(
                     "查询待规范化记录总数失败",
@@ -133,7 +133,7 @@ class NormalizeNameWorker(BaseWorker):
 
     @staticmethod
     def _flush_update_batch(
-        repo: TrialsInstitutionNameRepository,
+        repo: TrialsInstitutionProjectRepository,
         pending: list[dict[str, Any]],
         stats: dict[str, int],
         cfg: NormalizeNameConfig,
@@ -170,7 +170,7 @@ class NormalizeNameWorker(BaseWorker):
 
         try:
             with session_scope(cfg) as session:
-                repo = TrialsInstitutionNameRepository(session)
+                repo = TrialsInstitutionProjectRepository(session)
                 rows = repo.fetch_auto_names_keyset(start_idx, limit)
                 pbar = create_tqdm(
                     total=len(rows),

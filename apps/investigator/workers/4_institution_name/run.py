@@ -10,7 +10,7 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
@@ -180,7 +180,7 @@ class InstitutionNameWorker(BaseWorker):
                     if not rows:
                         break
                     with session_scope(inst_cfg) as inst_session:
-                        inst_repo = TrialsInstitutionNameRepository(inst_session)
+                        inst_repo = TrialsInstitutionProjectRepository(inst_session)
                         for row in rows:
                             last_id = int(getattr(row, "id") or last_id)
                             try:

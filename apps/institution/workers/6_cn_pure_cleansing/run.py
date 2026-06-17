@@ -12,7 +12,7 @@ from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.name_cn_pure import clean_cn_pure_name
@@ -70,11 +70,11 @@ class CnPureCleansingWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计 cn_pure 候选记录总数
-        with self.step(2, "获取 trials_institution_name 中 category=cn_pure 的记录总数"):
+        with self.step(2, "获取 trials_institution_project 中 category=cn_pure 的记录总数"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
+                    total_rows = TrialsInstitutionProjectRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询 CN_PURE 名称记录总数失败",
@@ -180,7 +180,7 @@ class CnPureCleansingWorker(BaseWorker):
         try:
             # region 2. 按区间拉取 cn_pure 候选并逐条清洗
             with session_scope(cfg) as session:
-                repo = TrialsInstitutionNameRepository(session)
+                repo = TrialsInstitutionProjectRepository(session)
                 rows = repo.fetch_candidates_range(start_idx, total, category=_CATEGORY, is_manual=0)
                 for row in rows:
                     try:

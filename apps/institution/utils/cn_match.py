@@ -5,11 +5,11 @@ from typing import Literal
 
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 
 
 def apply_standard_match(
-    repo: TrialsInstitutionNameRepository,
+    repo: TrialsInstitutionProjectRepository,
     record_id: int,
     standard_row: dict[str, object] | None,
 ) -> bool:
@@ -24,7 +24,7 @@ def apply_standard_match(
     address = str(standard_row.get("address") or "").strip() or None
     if not (standard_clean_name or country or province or city or district or address):
         return False
-    # 仅当标准机构 trials_institution.is_manual=1 时，才锁定 trials_institution_name
+    # 仅当标准机构 trials_institution.is_manual=1 时，才锁定 trials_institution_project
     mark_manual = int(standard_row.get("is_manual") or 0) == 1
     repo.update_name_location_and_manual(
         record_id,
@@ -40,7 +40,7 @@ def apply_standard_match(
 
 
 def _try_hierarchy_region(
-    repo: TrialsInstitutionNameRepository,
+    repo: TrialsInstitutionProjectRepository,
     record_id: int,
     row: Mapping[str, object],
     standard_region_json: RegionJson,
@@ -70,7 +70,7 @@ def _try_hierarchy_region(
 
 
 def region_fallback_stats(
-    repo: TrialsInstitutionNameRepository,
+    repo: TrialsInstitutionProjectRepository,
     record_id: int,
     row: Mapping[str, object],
     standard_region_json: RegionJson,

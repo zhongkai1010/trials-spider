@@ -15,7 +15,7 @@ from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_sqlit
 
 _INSTITUTION_TABLE_NAMES: tuple[str, ...] = (
     "trials_institution",
-    "trials_institution_name",
+    "trials_institution_project",
     "trials_institution_similarity",
 )
 

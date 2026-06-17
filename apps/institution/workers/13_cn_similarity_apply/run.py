@@ -7,7 +7,7 @@
 - 同一 ``source_name`` 仅保留相似度最高的一条
 
 将 ``name`` 合并进 ``trials_institution.aliases``（去重排序），并把
-``trials_institution_name`` 同步为标准机构字段（不标记人工维护）。
+``trials_institution_project`` 同步为标准机构字段（不标记人工维护）。
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution import TrialInstitutionRepository
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
@@ -44,7 +44,7 @@ class CNSimilarityApplyConfig(DatabaseConfig):
 
 
 def _standard_fields(std: Mapping[str, object]) -> dict[str, str]:
-    """从标准机构记录提取写回 ``trials_institution_name`` 的字段。"""
+    """从标准机构记录提取写回 ``trials_institution_project`` 的字段。"""
     return {
         "new_clean_name": str(std.get("clean_name") or "").strip(),
         "country": str(std.get("country") or "").strip(),
@@ -154,8 +154,8 @@ class CnSimilarityApplyWorker(BaseWorker):
             assemble_error = fetch_stats["error"]
         # endregion
 
-        # region 步骤6: 单线程写回 trials_institution_name
-        with self.step(6, "统一更新 trials_institution_name"):
+        # region 步骤6: 单线程写回 trials_institution_project
+        with self.step(6, "统一更新 trials_institution_project"):
             updated_rows, zero_hits, name_err = self._apply_name_operations(cfg, merged_name_operations)  # 单线程批量写回
         # endregion
 
@@ -335,7 +335,7 @@ class CnSimilarityApplyWorker(BaseWorker):
                         alias_additions[target_uid].add(_name)
             # endregion
 
-            # region 4. 组装 trials_institution_name 同步操作
+            # region 4. 组装 trials_institution_project 同步操作
             for source_name, target_uid in work_items:  # 遍历有效工作项
                 if target_uid in skipped_targets:  # 无效 target 跳过
                     stats["skipped"] = int(stats["skipped"]) + 1
@@ -370,9 +370,9 @@ class CnSimilarityApplyWorker(BaseWorker):
         cfg: CNSimilarityApplyConfig,
         operations: list[dict[str, str]],
     ) -> tuple[int, int, int]:
-        """将组装好的操作写回 ``trials_institution_name``。"""
+        """将组装好的操作写回 ``trials_institution_project``。"""
         if not operations:  # 无操作直接返回
-            self.logger.info("  无待同步的 trials_institution_name 操作")
+            self.logger.info("  无待同步的 trials_institution_project 操作")
             return 0, 0, 0
 
         updated_sum = 0  # 受影响行总数
@@ -381,7 +381,7 @@ class CnSimilarityApplyWorker(BaseWorker):
         pbar = create_tqdm(total=len(operations), desc="names 回写", unit="条", position=0, leave=True)
         try:
             with session_scope(cfg) as session:
-                names_repo = TrialsInstitutionNameRepository(session)
+                names_repo = TrialsInstitutionProjectRepository(session)
                 for op in operations:  # 逐条执行 name 同步操作
                     old_clean_name = str(op.get("old_clean_name") or "").strip()
                     try:
@@ -411,7 +411,7 @@ class CnSimilarityApplyWorker(BaseWorker):
                         )
                     pbar.update(1)
         except Exception as exc:  # 整个事务失败
-            self.logger.exception("  统一更新 trials_institution_name 失败: {}", exc)
+            self.logger.exception("  统一更新 trials_institution_project 失败: {}", exc)
             return updated_sum, zero_hits, 1
         finally:
             pbar.close()

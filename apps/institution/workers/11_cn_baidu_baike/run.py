@@ -22,7 +22,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution import TrialInstitutionRepository
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.page_baidu_baike import get_matched_name_from_page
@@ -133,7 +133,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                 init_db(cfg)
                 with get_session_local()() as session:
                     # 仅处理手动匹配为 0 的记录
-                    grouped_rows = TrialsInstitutionNameRepository(session).fetch_grouped_clean_names(category="cn_pure", is_manual=0)
+                    grouped_rows = TrialsInstitutionProjectRepository(session).fetch_grouped_clean_names(category="cn_pure", is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询分组数据失败",
@@ -174,7 +174,7 @@ class CnBaiduBaikeWorker(BaseWorker):
                 init_db(cfg)
                 with get_session_local()() as session:
                     standard_repo = TrialInstitutionRepository(session)
-                    names_repo = TrialsInstitutionNameRepository(session)
+                    names_repo = TrialsInstitutionProjectRepository(session)
                     # region 批量预查询 clean_name → name 映射
                     all_clean_names = [str(item.get("old_clean_name") or "").strip() for item in updates]
                     all_clean_names = [cn for cn in all_clean_names if cn]
@@ -268,7 +268,7 @@ class CnBaiduBaikeWorker(BaseWorker):
 
                 init_db(cfg)
                 with get_session_local()() as session:
-                    names_repo = TrialsInstitutionNameRepository(session)
+                    names_repo = TrialsInstitutionProjectRepository(session)
                     # region 按分组 bulk_update 机构名称与地区字段
                     for row in grouped_rows:
                         old_clean_name = str(row.get("clean_name") or "").strip()

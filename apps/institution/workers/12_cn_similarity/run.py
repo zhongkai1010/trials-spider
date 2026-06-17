@@ -14,7 +14,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution import TrialInstitutionRepository
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
@@ -149,7 +149,7 @@ class CnSimilarityWorker(BaseWorker):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(category="cn_pure", is_manual=0)  # 只统计非人工录入的中文纯名称
+                    total_rows = TrialsInstitutionProjectRepository(session).count_candidates(category="cn_pure", is_manual=0)  # 只统计非人工录入的中文纯名称
             except Exception as exc:
                 raise DatabaseError(
                     "查询候选记录总数失败",
@@ -283,7 +283,7 @@ class CnSimilarityWorker(BaseWorker):
         # region 2. 拉取候选记录并计算相似度批量写入
         try:
             with session_scope(cfg) as session:
-                names_repo = TrialsInstitutionNameRepository(session)
+                names_repo = TrialsInstitutionProjectRepository(session)
                 similarity_repo = TrialsInstitutionSimilarityRepository(session)
                 rows = names_repo.fetch_candidates_range(start_idx, total, category="cn_pure", is_manual=0)  # 按区间拉取候选记录
 

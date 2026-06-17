@@ -12,7 +12,7 @@ from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -66,11 +66,11 @@ class NoneLangCleansingWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "获取 trials_institution_name 中 category=none_lang 的记录总数"):
+        with self.step(2, "获取 trials_institution_project 中 category=none_lang 的记录总数"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsInstitutionNameRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
+                    total_rows = TrialsInstitutionProjectRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询 NONE_LANG 名称记录总数失败",
@@ -180,7 +180,7 @@ class NoneLangCleansingWorker(BaseWorker):
         # region 2. 拉取候选记录并逐条清洗
         try:
             with session_scope(cfg) as session:
-                repo = TrialsInstitutionNameRepository(session)
+                repo = TrialsInstitutionProjectRepository(session)
                 rows = repo.fetch_candidates_range(start_idx, total, category=_CATEGORY, is_manual=0)
                 for row in rows:
                     try:

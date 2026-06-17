@@ -1,7 +1,7 @@
 """CTR数据机构名称清理与映射 run 模块.
 
 将 spider-ctr.db 的 ctr_trial_institution 表写入
-trials-spider-institution.db 的 trials_institution_name 表。
+trials-spider-institution.db 的 trials_institution_project 表。
 
 流程：
 1. 查源表记录总数
@@ -23,7 +23,7 @@ from common.tqdm import create_tqdm
 from database import session_scope
 from database.models import CTRTrialInstitution
 from database.repositories.ctr_trial_institution import CTRTrialInstitutionRepository
-from database.repositories.trials_institution_name import TrialsInstitutionNameRepository
+from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -171,7 +171,7 @@ class CtrWorker(BaseWorker):
 
     @staticmethod
     def _flush_upsert_batch(
-        repo: TrialsInstitutionNameRepository,
+        repo: TrialsInstitutionProjectRepository,
         pending: list[dict[str, Any]],
         stats: dict[str, int],
         cfg: CtrConfig,
@@ -214,7 +214,7 @@ class CtrWorker(BaseWorker):
                 busy_timeout_ms=cfg.busy_timeout_ms,
             )
             with session_scope(read_cfg) as read_session, session_scope(cfg) as write_session:
-                repo = TrialsInstitutionNameRepository(write_session)
+                repo = TrialsInstitutionProjectRepository(write_session)
                 rows = CtrWorker._fetch_institution_rows_by_index(read_session, start_idx, limit)
                 pbar = create_tqdm(
                     total=len(rows),
