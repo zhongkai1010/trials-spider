@@ -1,4 +1,4 @@
-﻿"""ChiCTR 数据同步 Worker。
+"""ChiCTR 数据同步 Worker。
 
 从 MySQL ctr_* 表同步到 ctr SQLite，按 uid 去重。
 """
@@ -11,7 +11,6 @@ from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_mysql_sqlite_table_sync
-
 
 _CHICTR_TABLE_NAMES: tuple[str, ...] = (
     "ctr_trial",

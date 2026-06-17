@@ -1,4 +1,4 @@
-﻿"""syn_sqlite 共享 SQLite 写入辅助函数。"""
+"""syn_sqlite 共享 SQLite 写入辅助函数。"""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-﻿"""MySQL 数据同步至 SQLite 应用常量。"""
+"""MySQL 数据同步至 SQLite 应用常量。"""
 
 from __future__ import annotations
 

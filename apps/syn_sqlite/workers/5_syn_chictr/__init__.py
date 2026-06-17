@@ -1,5 +1,5 @@
-﻿"""ChiCTR Worker 子包。"""
+"""ChiCTR Worker 子包。"""
 
-from .run import SynChictrWorker, SynChictrConfig
+from .run import SynChictrConfig, SynChictrWorker
 
 __all__ = ["SynChictrWorker", "SynChictrConfig"]

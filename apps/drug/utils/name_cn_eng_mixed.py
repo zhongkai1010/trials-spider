@@ -34,9 +34,7 @@ _HAS_CHINESE_RE = re.compile(r"[\u4e00-\u9fff\u3007]")
 _HAS_ENGLISH_RE = re.compile(r"[a-zA-Z]")
 _HAS_WHITESPACE_RE = re.compile(r"\s")
 # 元数据标签：标签后多为冗余英文/商品名说明
-_META_LABEL_RE = re.compile(
-    r"\s+(?:英文名|商品名|研发代号|开发代号|原研名|暂定名|规格|剂型)\s+"
-)
+_META_LABEL_RE = re.compile(r"\s+(?:英文名|商品名|研发代号|开发代号|原研名|暂定名|规格|剂型)\s+")
 # 首部「通用名」字段标签
 _LEADING_GENERIC_LABEL_RE = re.compile(r"^通用名\s+")
 # 短英文代号内部空白（如 ``pf 08046047``、``ds 8201a``）

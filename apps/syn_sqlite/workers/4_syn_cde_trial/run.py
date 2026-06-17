@@ -1,4 +1,4 @@
-﻿"""CDE 临床试验数据同步 Worker。
+"""CDE 临床试验数据同步 Worker。
 
 从 MySQL cde_trial_* 表同步到 cde_trial SQLite，按 uid 去重。
 """
@@ -11,7 +11,6 @@ from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_mysql_sqlite_table_sync
-
 
 _CDE_TRIAL_TABLE_NAMES: tuple[str, ...] = (
     "cde_trial",

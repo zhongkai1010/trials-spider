@@ -18,6 +18,7 @@ from database.utils import retry_on_database_lock
 # 多线程 worker 共写同一 SQLite 文件时串行化 commit，减轻 database is locked / 并发 INSERT 竞态
 _BATCH_COMMIT_LOCK = threading.RLock()
 
+
 class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
     """药品名称汇总表 Repository."""
 

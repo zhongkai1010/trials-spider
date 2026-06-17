@@ -25,12 +25,7 @@ def main() -> None:
         cur.execute(f"ALTER TABLE {TABLE} ADD COLUMN {COLUMN} VARCHAR")
         print(f"已新增列: {COLUMN}")
 
-    cur.execute(
-        f"UPDATE {TABLE} "
-        f"SET {COLUMN} = company_name "
-        f"WHERE ({COLUMN} IS NULL OR TRIM({COLUMN}) = '') "
-        f"AND company_name IS NOT NULL AND TRIM(company_name) != ''"
-    )
+    cur.execute(f"UPDATE {TABLE} SET {COLUMN} = company_name WHERE ({COLUMN} IS NULL OR TRIM({COLUMN}) = '') AND company_name IS NOT NULL AND TRIM(company_name) != ''")
     print(f"已回填历史数据: {cur.rowcount} 行")
 
     conn.commit()

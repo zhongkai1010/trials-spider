@@ -26,10 +26,7 @@ def main() -> None:
         print(f"已删除旧索引: {OLD_IDX}")
 
     if NEW_IDX not in indexes:
-        cur.execute(
-            f"CREATE UNIQUE INDEX {NEW_IDX} "
-            "ON trials_drug_name (name, third_party_id, source, company_name)"
-        )
+        cur.execute(f"CREATE UNIQUE INDEX {NEW_IDX} ON trials_drug_name (name, third_party_id, source, company_name)")
         print(f"已创建新索引: {NEW_IDX}")
 
     conn.commit()

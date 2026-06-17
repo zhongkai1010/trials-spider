@@ -1,1 +1,1 @@
-﻿"""syn_sqlite 应用包。"""
+"""syn_sqlite 应用包。"""

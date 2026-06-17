@@ -115,9 +115,7 @@ class ClassificationWorker(BaseWorker):
                         counties = xzqh_repo.get_distinct_counties_by_province_prefecture(prov_name, pref_name)
                         counties_by_pp[(prov_name, pref_name)] = [c["county"] for c in counties]
 
-                xzqh_rows = build_xzqh_province_city_rows(
-                    province_names, prefectures_by_province, counties_by_pp, self.logger
-                )
+                xzqh_rows = build_xzqh_province_city_rows(province_names, prefectures_by_province, counties_by_pp, self.logger)
             except Exception as exc:
                 raise DatabaseError(
                     "构建 xzqh 归类数据失败",
@@ -189,7 +187,7 @@ class ClassificationWorker(BaseWorker):
                 try:
                     for r in dmfw_rows:
                         row_id = flat_id_map.get(_target_level_path_key(r))  # 按层级路径查标准表是否已存在
-                        if row_id is not None:                               # 已有路径只更新编码和行政类型
+                        if row_id is not None:  # 已有路径只更新编码和行政类型
                             update_rows.append(
                                 {
                                     "row_id": row_id,

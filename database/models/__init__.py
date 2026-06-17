@@ -1,117 +1,95 @@
 """trials-spider ORM 模型包
 
-所有 model 均继承 ``database.model.Base``。``create_tables()`` 会按数据库文件名
-仅创建对应 ``database/models/<模块>.py`` 中的表（见 ``database/setup/registry.py``）。
+所有 model 均继承 ``database.model.BaseModel``。每个表对应一个独立文件，
+``create_tables()`` 会按数据库文件名仅创建对应模块中的表
+（见 ``database/setup/registry.py``）。
 
-使用方式：
+使用方式::
 
-    import database.models  # noqa: F401 — 注册 ORM 元数据（可选，create_tables 会按需加载）
+    import database.models  # noqa: F401
     from database import init_db, create_tables
 
     init_db(db_path="path/to/spider-cde-trial.db")
-    create_tables()  # 仅创建 cde_trial 模块中的表
+    create_tables()
 
     from database import SessionLocal
     with SessionLocal() as session:
         rows = session.query(CDETrial).all()
 """
 
-# CDE 临床试验
-
-# CDE 药品审评
-
-from .cde import (
-    CDEAccept,
-    CDEAcceptReview,
-    CDEBreakthrough,
-    CDEChemicalDrug,
-    CDECommunication,
-    CDEConditional,
-    CDEDefault,
-    CDEMarketDrug,
-    CDEMaterialApi,
-    CDEMaterialCertificate,
-    CDEMaterialPackage,
-    CDEPriority,
-    CDEProblem,
-    CDEReviewDirect,
-    CDEReviewNew,
-    CDEReviewSupplement,
-    CDETimelineAccept,
-    CDETimelineCompany,
-)
-from .cde_trial import (
-    CDETrial,
-    CDETrialChangeLog,
-    CDETrialDrug,
-    CDETrialEthic,
-    CDETrialInstitution,
-    CDETrialInvestigator,
-    CDETrialSponsor,
-    CDETrialStatistic,
-)
-
-# CFDI
-from .cfdi import (
-    CFDIInspection,
-    CFDIInstitution,
-    CFDIInstitutionChange,
-    CFDIInvestigator,
-)
-
-# ChiCTR
-from .chictr import (
-    CTRTrial,
-    CTRTrialChange,
-    CTRTrialChangeDetail,
-    CTRTrialDetail,
-    CTRTrialDisease,
-    CTRTrialEthic,
-    CTRTrialInstitution,
-    CTRTrialInvestigator,
-)
-
-# 企业标准化
-from .company import (
-    TrialCompany,
-    TrialCompanyName,
-)
-
-# 药品标准化
-from .drug import (
-    TrialDrug,
-    TrialDrugName,
-)
-
-# 伦理委员会标准化
-from .ethic_committee import (
-    TrialEthicCommittee,
-    TrialEthicCommitteeApproval,
-)
-
-# 机构标准?
-from .institution import (
-    TrialInstitution,
-    TrialInstitutionName,
-    TrialInstitutionSimilarity,
-)
-
-# 研究者标准化
-from .investigator import (
-    TrialInvestigator,
-    TrialInvestigatorName,
-)
-
-# 行政区划
-from .region import (
-    RegionCountryCode,
-    RegionDmfwMca,
-    RegionStandardFlat,
-    RegionXzqhMca,
-)
+from .cde_accept import CDEAccept
+from .cde_accept_review import CDEAcceptReview
+from .cde_breakthrough import CDEBreakthrough
+from .cde_chemical_drug import CDEChemicalDrug
+from .cde_communication import CDECommunication
+from .cde_conditional import CDEConditional
+from .cde_default import CDEDefault
+from .cde_market_drug import CDEMarketDrug
+from .cde_material_api import CDEMaterialApi
+from .cde_material_certificate import CDEMaterialCertificate
+from .cde_material_package import CDEMaterialPackage
+from .cde_priority import CDEPriority
+from .cde_problem import CDEProblem
+from .cde_review_direct import CDEReviewDirect
+from .cde_review_new import CDEReviewNew
+from .cde_review_supplement import CDEReviewSupplement
+from .cde_timeline_accept import CDETimelineAccept
+from .cde_timeline_company import CDETimelineCompany
+from .cde_trial import CDETrial
+from .cde_trial_change_log import CDETrialChangeLog
+from .cde_trial_drug import CDETrialDrug
+from .cde_trial_ethic import CDETrialEthic
+from .cde_trial_institution import CDETrialInstitution
+from .cde_trial_investigator import CDETrialInvestigator
+from .cde_trial_sponsor import CDETrialSponsor
+from .cde_trial_statistic import CDETrialStatistic
+from .cfdi_inspection import CFDIInspection
+from .cfdi_institution import CFDIInstitution
+from .cfdi_institution_change import CFDIInstitutionChange
+from .cfdi_investigator import CFDIInvestigator
+from .ctr_trial import CTRTrial
+from .ctr_trial_change import CTRTrialChange
+from .ctr_trial_change_detail import CTRTrialChangeDetail
+from .ctr_trial_detail import CTRTrialDetail
+from .ctr_trial_disease import CTRTrialDisease
+from .ctr_trial_ethic import CTRTrialEthic
+from .ctr_trial_institution import CTRTrialInstitution
+from .ctr_trial_investigator import CTRTrialInvestigator
+from .region_country_code import RegionCountryCode
+from .region_dmfw_mca import RegionDmfwMca
+from .region_standard_flat import RegionStandardFlat
+from .region_xzqh_mca import RegionXzqhMca
+from .trials_company import TrialCompany
+from .trials_company_name import TrialCompanyName
+from .trials_drug import TrialDrug
+from .trials_drug_name import TrialDrugName
+from .trials_ethic_committee import TrialEthicCommittee
+from .trials_ethic_committee_approval import TrialEthicCommitteeApproval
+from .trials_institution import TrialInstitution
+from .trials_institution_name import TrialInstitutionName
+from .trials_institution_similarity import TrialInstitutionSimilarity
+from .trials_investigator import TrialInvestigator
+from .trials_investigator_name import TrialInvestigatorName
 
 __all__ = [
-    # cde_trial
+    "CDEAccept",
+    "CDEAcceptReview",
+    "CDEBreakthrough",
+    "CDEChemicalDrug",
+    "CDECommunication",
+    "CDEConditional",
+    "CDEDefault",
+    "CDEMarketDrug",
+    "CDEMaterialApi",
+    "CDEMaterialCertificate",
+    "CDEMaterialPackage",
+    "CDEPriority",
+    "CDEProblem",
+    "CDEReviewDirect",
+    "CDEReviewNew",
+    "CDEReviewSupplement",
+    "CDETimelineAccept",
+    "CDETimelineCompany",
     "CDETrial",
     "CDETrialChangeLog",
     "CDETrialDrug",
@@ -120,58 +98,31 @@ __all__ = [
     "CDETrialInvestigator",
     "CDETrialSponsor",
     "CDETrialStatistic",
-    # cde
-    "CDEAccept",
-    "CDEAcceptReview",
-    "CDEReviewNew",
-    "CDEReviewSupplement",
-    "CDEReviewDirect",
-    "CDECommunication",
-    "CDETimelineAccept",
-    "CDETimelineCompany",
-    "CDEPriority",
-    "CDEBreakthrough",
-    "CDEConditional",
-    "CDEProblem",
-    "CDEDefault",
-    "CDEMarketDrug",
-    "CDEMaterialApi",
-    "CDEMaterialCertificate",
-    "CDEMaterialPackage",
-    "CDEChemicalDrug",
-    # CFDI
-    "CFDIInstitution",
-    "CFDIInvestigator",
     "CFDIInspection",
+    "CFDIInstitution",
     "CFDIInstitutionChange",
-    # chictr
+    "CFDIInvestigator",
     "CTRTrial",
+    "CTRTrialChange",
+    "CTRTrialChangeDetail",
     "CTRTrialDetail",
     "CTRTrialDisease",
     "CTRTrialEthic",
     "CTRTrialInstitution",
     "CTRTrialInvestigator",
-    "CTRTrialChangeDetail",
-    "CTRTrialChange",
-    # institution
+    "TrialCompany",
+    "TrialCompanyName",
+    "TrialDrug",
+    "TrialDrugName",
+    "TrialEthicCommittee",
+    "TrialEthicCommitteeApproval",
     "TrialInstitution",
     "TrialInstitutionName",
     "TrialInstitutionSimilarity",
-    # investigator
     "TrialInvestigator",
     "TrialInvestigatorName",
-    # company
-    "TrialCompany",
-    "TrialCompanyName",
-    # ethic_committee
-    "TrialEthicCommittee",
-    "TrialEthicCommitteeApproval",
-    # drug
-    "TrialDrug",
-    "TrialDrugName",
-    # region
-    "RegionXzqhMca",
-    "RegionDmfwMca",
     "RegionCountryCode",
+    "RegionDmfwMca",
     "RegionStandardFlat",
+    "RegionXzqhMca",
 ]

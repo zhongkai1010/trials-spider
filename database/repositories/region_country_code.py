@@ -52,8 +52,14 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
         # endregion
 
         _update_fields = (
-            "name_en", "iso2", "iso3", "numeric_code",
-            "phone_code", "domain_suffix", "remark", "icon",
+            "name_en",
+            "iso2",
+            "iso3",
+            "numeric_code",
+            "phone_code",
+            "domain_suffix",
+            "remark",
+            "icon",
         )
 
         # region 内部分批处理函数（不单独 commit）
@@ -87,6 +93,7 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
                     existing_names.add(name_zh)
                     ins += 1
             return ins, upd
+
         # endregion
 
         total_ins, total_upd = 0, 0

@@ -1,5 +1,5 @@
-﻿"""CDE 临床试验 Worker 子包。"""
+"""CDE 临床试验 Worker 子包。"""
 
-from .run import SynCDETrialWorker, SynCDETrialConfig
+from .run import SynCDETrialConfig, SynCDETrialWorker
 
 __all__ = ["SynCDETrialWorker", "SynCDETrialConfig"]

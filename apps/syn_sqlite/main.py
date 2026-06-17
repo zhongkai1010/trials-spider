@@ -1,4 +1,4 @@
-﻿"""
+"""
 MySQL 数据同步至 SQLite
 
 执行流程：依次执行各 sync worker。

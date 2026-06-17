@@ -76,6 +76,7 @@ class RegionDmfwMcaRepository(BaseRepository[RegionDmfwMca]):
                 )
                 ins += 1
             return ins
+
         # endregion
 
         total_ins = 0
@@ -148,6 +149,7 @@ class RegionDmfwMcaRepository(BaseRepository[RegionDmfwMca]):
                     existing_codes.add(code)
                     ins += 1
             return ins, upd
+
         # endregion
 
         total_ins, total_upd = 0, 0

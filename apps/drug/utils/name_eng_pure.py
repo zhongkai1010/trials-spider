@@ -25,8 +25,6 @@
 
 from __future__ import annotations
 
-import re
-
 from common.str_utils import collapse_whitespace
 
 # 无效占位（normalize 后 ``N/A`` → ``na``）

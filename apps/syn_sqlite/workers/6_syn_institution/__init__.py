@@ -1,5 +1,5 @@
-﻿"""机构 Worker 子包。"""
+"""机构 Worker 子包。"""
 
-from .run import SynInstitutionWorker, SynInstitutionConfig
+from .run import SynInstitutionConfig, SynInstitutionWorker
 
 __all__ = ["SynInstitutionWorker", "SynInstitutionConfig"]

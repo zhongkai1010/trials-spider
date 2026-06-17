@@ -170,6 +170,7 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
                 existing_keys.add(key)
                 ins += 1
             return ins, skp
+
         # endregion
 
         total_ins, total_skp = 0, invalid

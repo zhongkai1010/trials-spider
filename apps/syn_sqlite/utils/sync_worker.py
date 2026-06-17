@@ -1,4 +1,4 @@
-﻿"""多表 MySQL -> SQLite 同步 Worker 公共步骤。"""
+"""多表 MySQL -> SQLite 同步 Worker 公共步骤。"""
 
 from __future__ import annotations
 
@@ -106,16 +106,16 @@ def run_mysql_sqlite_table_sync(
     for step_idx, item in enumerate(check_results, start=3):
         step_desc = f"同步 {item.source_table} -> {item.target_table}"
         with worker.step(n=step_idx, desc=step_desc):
-            if not item.target_exists:                   # 目标 SQLite 表不存在，跳过
+            if not item.target_exists:  # 目标 SQLite 表不存在，跳过
                 worker.logger.warning("  目标表不存在，跳过同步")
                 continue
-            if not item.source_exists:                   # 源 MySQL 表不存在，跳过
+            if not item.source_exists:  # 源 MySQL 表不存在，跳过
                 worker.logger.warning("  源表不存在，跳过同步")
                 continue
 
             pending = count_source_rows(cfg=cfg, source_table=item.source_table, logger=worker.logger)
             total_all += pending
-            if pending <= 0:                             # 无数据需要同步
+            if pending <= 0:  # 无数据需要同步
                 worker.logger.info("  源表总行数: %d, 新增: 0, 跳过: 0", pending)
                 continue
 

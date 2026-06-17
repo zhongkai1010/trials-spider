@@ -1,4 +1,4 @@
-﻿"""CDE 药品审评数据同步 Worker。
+"""CDE 药品审评数据同步 Worker。
 
 从 MySQL cde_* 表同步到 CDE SQLite，按 uid 去重。
 同步表与 ``database/models/cde.py`` 中 ORM 定义一致。
@@ -12,7 +12,6 @@ from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from utils.sync_worker import TABLE_MAPPING, run_mysql_sqlite_table_sync
-
 
 # 与 database/models/cde.py 中 __tablename__ 一致，源表与目标表同名
 _CDE_TABLE_NAMES: tuple[str, ...] = (

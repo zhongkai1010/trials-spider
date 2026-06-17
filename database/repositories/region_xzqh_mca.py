@@ -78,6 +78,7 @@ class RegionXzqhMcaRepository(BaseRepository[RegionXzqhMca]):
                 )
                 ins += 1
             return ins
+
         # endregion
 
         total_ins = 0

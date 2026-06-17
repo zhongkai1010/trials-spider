@@ -1,4 +1,4 @@
-﻿"""区域数据同步 Worker。
+"""区域数据同步 Worker。
 
 从 MySQL region_* 表同步到 region SQLite，按 uid 去重。
 """
@@ -40,9 +40,7 @@ class SynRegionWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "syn_region"
 
-    _TABLES: ClassVar[list[TABLE_MAPPING]] = build_same_name_mappings(
-        ("region_country_code", "region_dmfw_mca", "region_standard_flat", "region_xzqh_mca")
-    )
+    _TABLES: ClassVar[list[TABLE_MAPPING]] = build_same_name_mappings(("region_country_code", "region_dmfw_mca", "region_standard_flat", "region_xzqh_mca"))
 
     def load_config(self) -> Any:
         sec = self.SECTION
@@ -92,7 +90,7 @@ class SynRegionWorker(BaseWorker):
     def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: SynRegionConfig = self.load_config_safe()
-            if not cfg.enabled:                              # 任务已禁用，直接返回
+            if not cfg.enabled:  # 任务已禁用，直接返回
                 self.logger.info("  任务已禁用")
                 return self.make_result(0, 0, 0, 0)
             target_db = Path(cfg.region_database_path)

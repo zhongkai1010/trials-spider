@@ -1,4 +1,4 @@
-﻿"""企业标准数据同步 Worker。
+"""企业标准数据同步 Worker。
 
 从 MySQL trials_company* 表同步到 company SQLite，按 uid 去重。
 """
@@ -11,7 +11,6 @@ from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_mysql_sqlite_table_sync
-
 
 _COMPANY_TABLE_NAMES: tuple[str, ...] = (
     "trials_company",

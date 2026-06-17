@@ -1,0 +1,31 @@
+"""附条件批准品种表 ORM 模型."""
+
+from __future__ import annotations
+
+from sqlalchemy import Column, Index, Integer, String
+
+from database import BaseModel
+
+
+class CDEConditional(BaseModel):
+    """附条件批准品种表"""
+
+    __tablename__ = "cde_conditional"
+    __table_args__ = (
+        Index("idx_cde_conditional_certificate_validity", "certificate_validity"),
+        Index("idx_cde_conditional_conditional_approval_date", "conditional_approval_date"),
+        Index("idx_cde_conditional_conditional_study_years", "conditional_study_years"),
+        Index("idx_cde_conditional_indication", "indication"),
+        Index("idx_cde_conditional_marketing_authorization_holder", "marketing_authorization_holder"),
+        Index("idx_cde_conditional_variety_status", "variety_status"),
+        Index("uq_cde_conditional_variety_name_indication", "variety_name", "indication", unique=True),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    variety_name = Column(String, comment="品种名称")
+    marketing_authorization_holder = Column(String, comment="上市许可持有人")
+    indication = Column(String, comment="适应症")
+    conditional_approval_date = Column(String, comment="附条件批准时间")
+    conditional_study_years = Column(String, comment="研究时限")
+    certificate_validity = Column(String, comment="注册证书有效期")
+    variety_status = Column(String, comment="品种状态")

@@ -1,4 +1,4 @@
-﻿"""syn_sqlite 共享 MySQL 读取辅助函数。"""
+"""syn_sqlite 共享 MySQL 读取辅助函数。"""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Any
 
 import pymysql
 import pymysql.cursors
+
 from common.mysql import build_common_columns_ordered, connect_mysql, load_mysql_column_names
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
@@ -122,4 +123,3 @@ def fetch_rows(
             (limit, offset),
         )
         return cur.fetchall()
-

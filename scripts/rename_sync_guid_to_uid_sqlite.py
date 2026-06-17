@@ -11,9 +11,7 @@ DATA_DIR = ROOT / "data"
 
 
 def _list_tables(conn: sqlite3.Connection) -> list[str]:
-    rows = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-    ).fetchall()
+    rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
     return [str(r[0]) for r in rows]
 
 
@@ -48,9 +46,7 @@ def _fix_uid_indexes(conn: sqlite3.Connection) -> list[str]:
             if not str(r[0]).startswith("sqlite_autoindex")
         ]
         if expected not in indexes:
-            conn.execute(
-                f'CREATE UNIQUE INDEX IF NOT EXISTS "{expected}" ON "{table}" (uid)'
-            )
+            conn.execute(f'CREATE UNIQUE INDEX IF NOT EXISTS "{expected}" ON "{table}" (uid)')
             changes.append(f"{table}: create {expected}")
     return changes
 

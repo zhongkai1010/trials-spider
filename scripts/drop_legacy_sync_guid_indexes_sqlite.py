@@ -14,9 +14,7 @@ EXPECTED_UID_INDEX_SUFFIX = "_uid"
 
 
 def _list_tables(conn: sqlite3.Connection) -> list[str]:
-    rows = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-    ).fetchall()
+    rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
     return [str(r[0]) for r in rows]
 
 
@@ -61,9 +59,7 @@ def migrate_db(db_path: Path) -> list[str]:
 
             indexes = _list_indexes(conn, table)
             if expected not in indexes:
-                conn.execute(
-                    f'CREATE UNIQUE INDEX IF NOT EXISTS "{expected}" ON "{table}" (uid)'
-                )
+                conn.execute(f'CREATE UNIQUE INDEX IF NOT EXISTS "{expected}" ON "{table}" (uid)')
                 changes.append(f"{table}: create {expected}")
 
         conn.commit()

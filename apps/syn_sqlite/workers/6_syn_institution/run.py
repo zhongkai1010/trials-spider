@@ -1,4 +1,4 @@
-﻿"""机构数据同步 Worker。
+"""机构数据同步 Worker。
 
 从 MySQL trials_institution* 表同步到 institution SQLite，按 uid 去重。
 trials_institution 表额外按 name 列去重。
@@ -12,7 +12,6 @@ from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
 from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_mysql_sqlite_table_sync
-
 
 _INSTITUTION_TABLE_NAMES: tuple[str, ...] = (
     "trials_institution",

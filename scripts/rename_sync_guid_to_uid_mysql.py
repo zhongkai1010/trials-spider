@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pymysql
@@ -13,6 +12,7 @@ WEB_API = ROOT.parent / "trials-web-api"
 
 def _load_database_url() -> dict:
     import os
+
     from dotenv import load_dotenv
 
     load_dotenv(WEB_API / ".env")
@@ -60,10 +60,7 @@ def main() -> int:
         renamed = 0
         with conn.cursor() as cur:
             for table in tables:
-                cur.execute(
-                    f"ALTER TABLE `{table}` CHANGE COLUMN `sync_guid` `uid` "
-                    "VARCHAR(36) NOT NULL COMMENT '唯一标识'"
-                )
+                cur.execute(f"ALTER TABLE `{table}` CHANGE COLUMN `sync_guid` `uid` VARCHAR(36) NOT NULL COMMENT '唯一标识'")
                 print(f"  {table}.sync_guid -> uid")
                 renamed += 1
         conn.commit()

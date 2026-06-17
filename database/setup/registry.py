@@ -18,16 +18,79 @@ from sqlalchemy.orm import DeclarativeBase
 from database.model import BaseModel
 
 DB_BASENAME_TO_MODULES: dict[str, tuple[str, ...]] = {
-    "spider-region.db": ("region",),
-    "spider-ctr.db": ("chictr",),
-    "spider-cfdi.db": ("cfdi",),
-    "spider-cde.db": ("cde",),
-    "spider-cde-trial.db": ("cde_trial",),
-    "trials-spider-institution.db": ("institution",),
-    "trials-spider-drug.db": ("drug",),
-    "trials-spider-company.db": ("company",),
-    "trials-spider-ethic-committee.db": ("ethic_committee",),
-    "trials-spider-investigator.db": ("investigator",),
+    "spider-region.db": (
+        "region_country_code",
+        "region_dmfw_mca",
+        "region_standard_flat",
+        "region_xzqh_mca",
+    ),
+    "spider-ctr.db": (
+        "ctr_trial",
+        "ctr_trial_change",
+        "ctr_trial_change_detail",
+        "ctr_trial_detail",
+        "ctr_trial_disease",
+        "ctr_trial_ethic",
+        "ctr_trial_institution",
+        "ctr_trial_investigator",
+    ),
+    "spider-cfdi.db": (
+        "cfdi_inspection",
+        "cfdi_institution",
+        "cfdi_institution_change",
+        "cfdi_investigator",
+    ),
+    "spider-cde.db": (
+        "cde_accept",
+        "cde_accept_review",
+        "cde_breakthrough",
+        "cde_chemical_drug",
+        "cde_communication",
+        "cde_conditional",
+        "cde_default",
+        "cde_market_drug",
+        "cde_material_api",
+        "cde_material_certificate",
+        "cde_material_package",
+        "cde_priority",
+        "cde_problem",
+        "cde_review_direct",
+        "cde_review_new",
+        "cde_review_supplement",
+        "cde_timeline_accept",
+        "cde_timeline_company",
+    ),
+    "spider-cde-trial.db": (
+        "cde_trial",
+        "cde_trial_change_log",
+        "cde_trial_drug",
+        "cde_trial_ethic",
+        "cde_trial_institution",
+        "cde_trial_investigator",
+        "cde_trial_sponsor",
+        "cde_trial_statistic",
+    ),
+    "trials-spider-institution.db": (
+        "trials_institution",
+        "trials_institution_name",
+        "trials_institution_similarity",
+    ),
+    "trials-spider-drug.db": (
+        "trials_drug",
+        "trials_drug_name",
+    ),
+    "trials-spider-company.db": (
+        "trials_company",
+        "trials_company_name",
+    ),
+    "trials-spider-ethic-committee.db": (
+        "trials_ethic_committee",
+        "trials_ethic_committee_approval",
+    ),
+    "trials-spider-investigator.db": (
+        "trials_investigator",
+        "trials_investigator_name",
+    ),
 }
 
 KNOWN_DB_BASENAMES: tuple[str, ...] = tuple[str, ...](DB_BASENAME_TO_MODULES.keys())
@@ -40,7 +103,7 @@ def resolve_modules_for_db_path(db_path: str) -> tuple[str, ...]:
         db_path: SQLite 文件路径或 ``:memory:``。
 
     Returns:
-        子模块名元组，如 ``("region",)``。
+        子模块名元组，如 ``("region_xzqh_mca",)``。
 
     Raises:
         ValueError: 路径无法映射到已知库时。
@@ -56,7 +119,9 @@ def resolve_modules_for_db_path(db_path: str) -> tuple[str, ...]:
     if modules is not None:
         return modules
 
-    raise ValueError(f"无法根据数据库文件 '{basename}' 推断 ORM 模型模块；已知库文件: {', '.join(KNOWN_DB_BASENAMES)}。请使用 create_tables(modules=('region',)) 等方式显式指定。")
+    raise ValueError(
+        f"无法根据数据库文件 '{basename}' 推断 ORM 模型模块；已知库文件: {', '.join(KNOWN_DB_BASENAMES)}。请使用 create_tables(modules=('region_xzqh_mca',)) 等方式显式指定。"
+    )
 
 
 def _iter_model_classes(module_name: str) -> Iterable[type[DeclarativeBase]]:

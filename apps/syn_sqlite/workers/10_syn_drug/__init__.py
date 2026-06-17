@@ -1,5 +1,5 @@
-﻿"""药品 Worker 子包。"""
+"""药品 Worker 子包。"""
 
-from .run import SynDrugWorker, SynDrugConfig
+from .run import SynDrugConfig, SynDrugWorker
 
 __all__ = ["SynDrugWorker", "SynDrugConfig"]

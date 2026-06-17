@@ -28,9 +28,7 @@ import re
 from common.str_utils import collapse_whitespace
 
 # 企业主体后接生产/试制等说明，再跟药品名
-_COMPANY_DRUG_CLAUSE_RE = re.compile(
-    r"^.+?(?:有限公司|股份有限公司).{0,8}(?:生产|试制|提供|研制)的(.+)$"
-)
+_COMPANY_DRUG_CLAUSE_RE = re.compile(r"^.+?(?:有限公司|股份有限公司).{0,8}(?:生产|试制|提供|研制)的(.+)$")
 # 独立企业名称（无药品成分提示）
 _COMPANY_ONLY_RE = re.compile(
     r"^[\u4e00-\u9fff]{2,30}(?:药业|制药|生物|科技)?[\u4e00-\u9fff]{0,20}"

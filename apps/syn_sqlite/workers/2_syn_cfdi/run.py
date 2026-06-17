@@ -1,4 +1,4 @@
-﻿"""CFDI 数据同步 Worker。
+"""CFDI 数据同步 Worker。
 
 从 MySQL cfdi_* 表同步到 CFDI SQLite，按 uid 去重。
 """
