@@ -16,7 +16,7 @@ class CFDIInstitutionChangeRepository(BaseRepository[CFDIInstitutionChange]):
     model = CFDIInstitutionChange
 
     def exists_by_keys(self, reg: str, source_time: str, compare_time: str) -> bool:
-
+        """按关键字段判断变更记录是否存在。"""
         return self.exists(registration_number=reg, source_time=source_time, compare_time=compare_time)
 
     def upsert(self, row: dict[str, Any]) -> None:

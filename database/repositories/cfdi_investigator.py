@@ -8,6 +8,8 @@ CFDI 研究者表 CRUD, 查询
 
 from typing import Any, Optional
 
+from sqlalchemy import func
+
 from database.models import CFDIInstitution, CFDIInvestigator
 from database.repositories.base import BaseRepository
 
@@ -16,7 +18,7 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
     model = CFDIInvestigator
 
     def list_by_registration_number(self, reg: str) -> list[CFDIInvestigator]:
-
+        """按注册号查询研究者列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
     def upsert_batch(
@@ -106,7 +108,6 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
 
     def fetch_group_sample(self, *, limit: int = 5) -> list[dict[str, str]]:
         """读取分组样例（按机构+主要研究者分组）."""
-        from sqlalchemy import func
 
         rows = (
             self.session.query(
@@ -134,7 +135,6 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
 
     def count_groups(self) -> int:
         """统计有效分组数量."""
-        from sqlalchemy import func
 
         subq = (
             self.session.query(self.model.institution_name, self.model.principal_investigator)
@@ -149,7 +149,6 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
 
     def fetch_groups_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
         """分页读取分组数据."""
-        from sqlalchemy import func
 
         rows = (
             self.session.query(

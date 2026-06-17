@@ -16,19 +16,19 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
     model = RegionCountryCode
 
     def get_by_iso2(self, iso2: str) -> Optional[RegionCountryCode]:
-
+        """按 ISO2 代码查询国家记录。"""
         return self.get_or_none(iso2=iso2)
 
     def get_by_iso3(self, iso3: str) -> Optional[RegionCountryCode]:
-
+        """按 ISO3 代码查询国家记录。"""
         return self.get_or_none(iso3=iso3)
 
     def get_by_numeric_code(self, code: str) -> Optional[RegionCountryCode]:
-
+        """按数字代码查询国家记录。"""
         return self.get_or_none(numeric_code=code)
 
     def get_by_name_zh(self, name_zh: str) -> Optional[RegionCountryCode]:
-
+        """按中文名称查询国家记录。"""
         return self.get_or_none(name_zh=name_zh)
 
     def upsert_many(self, rows: list[dict[str, Any]], batch_size: int = 500) -> tuple[int, int]:

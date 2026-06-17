@@ -101,7 +101,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         after_id: int,
         limit: int,
     ) -> list[TrialInvestigatorName]:
-        """Fetch non-manual ORM rows by id keyset window."""
+        """查询非人工维护的研究者名称 ID 窗口。"""
         return (
             self.session.query(self.model)
             .filter(
@@ -125,7 +125,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         category: str,
         is_manual: int | None = None,
     ) -> list[TrialInvestigatorName]:
-        """Fetch category ORM rows by id keyset window."""
+        """查询候选研究者名称 ID 窗口。"""
         query = self.session.query(self.model).filter(
             self.model.category == category,
             self.model.id >= min_id,
@@ -378,7 +378,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
 
     @staticmethod
     def _normalize_upsert_record(record: dict[str, Any]) -> dict[str, Any] | None:
-        """Normalize one upsert dict and return None when required keys are missing."""
+        """规范化 upsert 记录，缺少必要键时返回 None。"""
         name = str(record.get("name") or "").strip()
         source = str(record.get("source") or "").strip()
         third_party_id = str(record.get("third_party_id") or "").strip()
@@ -396,7 +396,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
 
     @classmethod
     def _dedupe_upsert_records(cls, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Dedupe by target unique key, keeping the last record in the batch."""
+        """按唯一键去重，保留批次中最后一条记录。"""
         by_key: dict[tuple[str, str, str, str], dict[str, Any]] = {}
         for record in records or []:
             item = cls._normalize_upsert_record(record)
@@ -415,7 +415,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         self,
         keys: list[tuple[str, str, str, str]],
     ) -> dict[tuple[str, str, str, str], TrialInvestigatorName]:
-        """Fetch existing rows for target unique keys in chunks."""
+        """按唯一键分块查询已有记录。"""
         existing: dict[tuple[str, str, str, str], TrialInvestigatorName] = {}
         if not keys:
             return existing
@@ -441,7 +441,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
 
     @staticmethod
     def _apply_upsert_fields(row: TrialInvestigatorName, record: dict[str, Any]) -> bool:
-        """Apply non-null upsert fields to an existing row; return whether anything changed."""
+        """将非空 upsert 字段应用到已有行，返回是否有变更。"""
         changed = False
         for key in (
             "clean_name",
@@ -611,7 +611,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         return True
 
     def update_category_by_id(self, *, row_id: int, category: Optional[str], commit: bool = True) -> bool:
-
+        """按 ID 更新类别。"""
         inst = self.session.get(self.model, row_id)
         if not inst:
             return False
@@ -622,7 +622,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         return True
 
     def update_is_manual_by_id(self, *, row_id: int, is_manual: int, commit: bool = True) -> bool:
-
+        """按 ID 更新人工标志。"""
         inst = self.session.get(self.model, row_id)
         if not inst:
             return False
@@ -678,7 +678,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         return True
 
     def update_clean_name_by_category(self, *, category: str, clean_name: Optional[str]) -> int:
-
+        """按类别批量更新清洗名称。"""
         if clean_name is None:
             return 0
         count = self.session.query(self.model).filter(self.model.category == category).update({"clean_name": clean_name})

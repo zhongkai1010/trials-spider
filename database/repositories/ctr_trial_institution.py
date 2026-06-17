@@ -16,11 +16,11 @@ class CTRTrialInstitutionRepository(BaseRepository[CTRTrialInstitution]):
     model = CTRTrialInstitution
 
     def list_by_registration_number(self, reg: str) -> list[CTRTrialInstitution]:
-
+        """按登记号查询试验机构列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
     def exists_by_keys(self, registration_number: str, institution_name: str) -> bool:
-
+        """按关键字段判断试验机构是否存在。"""
         return self.exists(registration_number=registration_number, institution_name=institution_name)
 
     def insert(

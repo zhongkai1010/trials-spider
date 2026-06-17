@@ -16,7 +16,7 @@ class CDEProblemRepository(BaseRepository[CDEProblem]):
     model = CDEProblem
 
     def get_by_id_code(self, code: str) -> Optional[CDEProblem]:
-
+        """按 id_code 查询单条问题记录。"""
         return self.get_or_none(id_code=code)
 
     @staticmethod

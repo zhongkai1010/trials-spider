@@ -18,7 +18,7 @@ class CTRTrialInvestigatorRepository(BaseRepository[CTRTrialInvestigator]):
     model = CTRTrialInvestigator
 
     def list_by_registration_number(self, reg: str) -> list[CTRTrialInvestigator]:
-
+        """按登记号查询研究者列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
     def insert(

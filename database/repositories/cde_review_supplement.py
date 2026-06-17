@@ -18,7 +18,7 @@ class CDEReviewSupplementRepository(BaseRepository[CDEReviewSupplement]):
     model = CDEReviewSupplement
 
     def get_by_accept_id(self, accept_id: str) -> Optional[CDEReviewSupplement]:
-
+        """按受理号查询单条补充资料记录。"""
         return self.get_or_none(accept_id=accept_id)
 
     @staticmethod

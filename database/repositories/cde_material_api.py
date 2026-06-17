@@ -16,7 +16,7 @@ class CDEMaterialApiRepository(BaseRepository[CDEMaterialApi]):
     model = CDEMaterialApi
 
     def get_by_registration_number(self, reg: str) -> Optional[CDEMaterialApi]:
-
+        """按注册证号查询单条原料药记录。"""
         return self.get_or_none(registration_number=reg)
 
     @staticmethod

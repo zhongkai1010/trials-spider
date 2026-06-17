@@ -18,7 +18,7 @@ class CDEReviewDirectRepository(BaseRepository[CDEReviewDirect]):
     model = CDEReviewDirect
 
     def get_by_accept_id(self, accept_id: str) -> Optional[CDEReviewDirect]:
-
+        """按受理号查询单条直接审批记录。"""
         return self.get_or_none(accept_id=accept_id)
 
     @staticmethod

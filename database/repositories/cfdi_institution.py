@@ -17,7 +17,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
     model = CFDIInstitution
 
     def get_by_registration_number(self, reg: str) -> Optional[CFDIInstitution]:
-
+        """按注册号查询单条机构记录。"""
         return self.get_or_none(registration_number=reg)
 
     def get_all_registration_numbers(self) -> list[str]:
@@ -354,12 +354,12 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         ]
 
     def update_institution_is_update(self, reg: str, is_update: int = 1) -> None:
-
+        """更新机构 is_update 标志。"""
         self.session.execute(update(self.model).where(self.model.registration_number == reg).values(is_update=is_update))
         self._finalize(commit=True)
 
     def update_institution_is_parsed(self, reg: str, is_parsed: int = 1) -> None:
-
+        """更新机构 is_parsed 标志。"""
         self.session.execute(update(self.model).where(self.model.registration_number == reg).values(is_parsed=is_parsed))
         self._finalize(commit=True)
 

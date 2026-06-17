@@ -14,11 +14,15 @@ from database.models import CDETrialEthic
 from database.repositories.base import BaseRepository
 
 
+def _strip_str(v: Optional[str]) -> str:
+    return (v if v is not None else "").strip()
+
+
 class CDETrialEthicRepository(BaseRepository[CDETrialEthic]):
     model = CDETrialEthic
 
     def list_by_registration_number(self, reg: str) -> list[CDETrialEthic]:
-
+        """按登记号查询伦理审查列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
     def min_approval_date_by_registration_number(self, reg: str) -> Optional[str]:
@@ -73,13 +77,10 @@ class CDETrialEthicRepository(BaseRepository[CDETrialEthic]):
         if not rn or not nm:
             return
 
-        def _s(v: Optional[str]) -> str:
-            return (v if v is not None else "").strip()
-
         data = dict(
             registration_number=rn,
             name=nm,
-            review_conclusion=_s(review_conclusion) or None,
-            approval_date=_s(approval_date) or None,
+            review_conclusion=_strip_str(review_conclusion) or None,
+            approval_date=_strip_str(approval_date) or None,
         )
         self.batch_upsert([data], unique_keys=["registration_number", "name"], commit=commit)

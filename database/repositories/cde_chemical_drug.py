@@ -115,7 +115,7 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
         return 1, 0
 
     def count_pending_details(self) -> int:
-        """TBD."""
+        """统计待下载详情的记录数。"""
         return self.count(is_downloaded=0)
 
     def fetch_pending_id_codes(

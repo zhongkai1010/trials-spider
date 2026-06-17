@@ -148,11 +148,11 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
         ]
 
     def exists_by_registration_number(self, reg: str) -> bool:
-
+        """按登记号判断详情是否存在。"""
         return self.exists(registration_number=reg)
 
     def get_by_registration_number(self, reg: str) -> Optional[CTRTrialDetail]:
-
+        """按登记号查询单条详情记录。"""
         return self.get_or_none(registration_number=reg)
 
     def count_parsed(self) -> int:
@@ -181,21 +181,21 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
         return True
 
     def update_is_parsed(self, registration_number: str, is_parsed: int = 1) -> None:
-        """TBD."""
+        """标记指定登记号的详情已解析。"""
         existing = self.get_or_none(registration_number=registration_number)
         if existing:
             setattr(existing, "is_parsed", is_parsed)
             self._finalize(commit=True)
 
     def reset_all_is_parsed(self) -> int:
-        """TBD."""
+        """将所有记录的 is_parsed 重置为 0。"""
         cnt = self.session.query(self.model).filter(self.model.is_parsed == 1).count()
         self.session.query(self.model).filter(self.model.is_parsed == 1).update({"is_parsed": 0})
         self._finalize(commit=True)
         return cnt
 
     def fetch_parsed_recruitment_range(self, limit: int, offset: int) -> list[tuple[str, str]]:
-        """TBD."""
+        """分页查询已解析的招募信息。"""
         rows = self.session.query(self.model).filter(self.model.is_parsed == 1).order_by(self.model.registration_number).offset(offset).limit(limit).all()
         return [
             (
@@ -243,7 +243,7 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
         ]
 
     def fetch_parsed_investigator_range(self, limit: int, offset: int) -> list[tuple[str, ...]]:
-        """TBD."""
+        """分页查询已解析的研究者信息。"""
         rows = self.session.query(self.model).filter(self.model.is_parsed == 1).order_by(self.model.registration_number).offset(offset).limit(limit).all()
         return [
             (

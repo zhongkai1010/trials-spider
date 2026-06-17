@@ -14,11 +14,15 @@ from database.models import CDETrialDrug
 from database.repositories.base import BaseRepository
 
 
+def _strip_str(v: str | None) -> str:
+    return (v if v is not None else "").strip()
+
+
 class CDETrialDrugRepository(BaseRepository[CDETrialDrug]):
     model = CDETrialDrug
 
     def list_by_registration_number(self, reg: str) -> list[CDETrialDrug]:
-
+        """按登记号查询试验药物列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
     def count_by_registration_number(self, reg: str) -> int:
@@ -67,21 +71,18 @@ class CDETrialDrugRepository(BaseRepository[CDETrialDrug]):
         if not rn:
             return
 
-        def _s(v: str | None) -> str:
-            return (v if v is not None else "").strip()
-
         data = dict(
             registration_number=rn,
-            drug_name=_s(drug_name),
-            drug_type=_s(drug_type),
-            indication=_s(indication),
-            generic_name_cn=_s(generic_name_cn),
-            generic_name_en=_s(generic_name_en),
-            product_name=_s(product_name),
-            dosage_form=_s(dosage_form),
-            specification=_s(specification),
-            dosage_usage=_s(dosage_usage),
-            treatment_duration=_s(treatment_duration),
+            drug_name=_strip_str(drug_name),
+            drug_type=_strip_str(drug_type),
+            indication=_strip_str(indication),
+            generic_name_cn=_strip_str(generic_name_cn),
+            generic_name_en=_strip_str(generic_name_en),
+            product_name=_strip_str(product_name),
+            dosage_form=_strip_str(dosage_form),
+            specification=_strip_str(specification),
+            dosage_usage=_strip_str(dosage_usage),
+            treatment_duration=_strip_str(treatment_duration),
         )
         unique_keys = [
             "registration_number",

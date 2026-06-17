@@ -16,7 +16,7 @@ class CDEMaterialCertificateRepository(BaseRepository[CDEMaterialCertificate]):
     model = CDEMaterialCertificate
 
     def get_by_registration_number(self, reg: str) -> Optional[CDEMaterialCertificate]:
-
+        """按注册证号查询单条证书记录。"""
         return self.get_or_none(registration_number=reg)
 
     @staticmethod

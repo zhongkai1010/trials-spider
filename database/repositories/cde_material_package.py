@@ -16,7 +16,7 @@ class CDEMaterialPackageRepository(BaseRepository[CDEMaterialPackage]):
     model = CDEMaterialPackage
 
     def get_by_registration_number(self, reg: str) -> Optional[CDEMaterialPackage]:
-
+        """按注册证号查询单条药包材记录。"""
         return self.get_or_none(registration_number=reg)
 
     @staticmethod

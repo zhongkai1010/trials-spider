@@ -16,7 +16,7 @@ class CDECommunicationRepository(BaseRepository[CDECommunication]):
     model = CDECommunication
 
     def get_by_application_number(self, num: str) -> Optional[CDECommunication]:
-
+        """按申请号查询单条沟通交流记录。"""
         return self.get_or_none(application_number=num)
 
     @staticmethod

@@ -140,9 +140,11 @@ class CDETrialInstitutionRepository(BaseRepository[CDETrialInstitution]):
                 self._finalize(commit=True)
 
     def count_all(self) -> int:
+        """统计全部记录数。"""
         return super().count_all()
 
     def fetch_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
+        """分页查询试验机构记录。"""
         rows = self.session.query(self.model).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {

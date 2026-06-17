@@ -16,7 +16,7 @@ class CDEAcceptReviewRepository(BaseRepository[CDEAcceptReview]):
     model = CDEAcceptReview
 
     def get_by_acceptid_code(self, code: str) -> Optional[CDEAcceptReview]:
-
+        """按 acceptid_code 查询单条受理审查记录。"""
         return self.get_or_none(acceptid_code=code)
 
     @staticmethod

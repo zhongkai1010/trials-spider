@@ -14,15 +14,15 @@ class RegionDmfwMcaRepository(BaseRepository[RegionDmfwMca]):
     model = RegionDmfwMca
 
     def get_by_code(self, code: str) -> Optional[RegionDmfwMca]:
-
+        """按区划代码查询单条记录。"""
         return self.get_or_none(code=code)
 
     def list_by_level(self, level: str, limit: int = -1) -> list[RegionDmfwMca]:
-
+        """按行政级别查询记录列表。"""
         return self.list_by(level=level, limit=limit if limit > 0 else 10000)
 
     def get_rows_by_level(self, level: int) -> list[dict[str, Any]]:
-
+        """按行政级别查询行数据列表。"""
         rows = self.session.query(self.model).filter(self.model.level == str(level)).all()
         return [
             {

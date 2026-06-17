@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 from common.address import RegionJson, load_region_json
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
-from common.json_utils import loads_json_string_list, merge_aliases_cn_batch
+from common.json_utils import merge_aliases_cn_batch
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope

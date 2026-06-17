@@ -71,15 +71,15 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
         }
 
     def list_by_province(self, province: str) -> list[RegionStandardFlat]:
-
+        """按省份查询标准区划列表。"""
         return self.list_by(province_name=province, limit=-1)
 
     def list_by_city(self, city: str) -> list[RegionStandardFlat]:
-
+        """按城市查询标准区划列表。"""
         return self.list_by(city_name=city, limit=-1)
 
     def search_by_keyword(self, keyword: str, limit: int = 20) -> list[RegionStandardFlat]:
-
+        """按关键词搜索标准区划记录。"""
         stmt = select(self.model).where(self.model.search_keywords.like(f"%{keyword}%")).limit(limit)
 
         return list(self.session.execute(stmt).scalars().all())

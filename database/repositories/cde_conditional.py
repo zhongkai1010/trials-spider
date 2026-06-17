@@ -16,7 +16,7 @@ class CDEConditionalRepository(BaseRepository[CDEConditional]):
     model = CDEConditional
 
     def exists_by_variety_indication(self, variety: str, indication: str) -> bool:
-
+        """按品种和适应症判断记录是否存在。"""
         return self.exists(variety_name=variety, indication=indication)
 
     @staticmethod

@@ -6,6 +6,7 @@ CFDI 监督检查表 CRUD, 查询
 
 """
 
+import json
 from typing import Optional
 
 from database.models import CFDIInspection, CFDIInstitution
@@ -16,7 +17,7 @@ class CFDIInspectionRepository(BaseRepository[CFDIInspection]):
     model = CFDIInspection
 
     def list_by_registration_number(self, reg: str) -> list[CFDIInspection]:
-
+        """按注册号查询检查记录列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
     def upsert_batch(
@@ -89,8 +90,6 @@ class CFDIInspectionRepository(BaseRepository[CFDIInspection]):
         """从 JSON 字符串同步监督检查数据."""
         if not json_data or not json_data.strip():
             return 0
-
-        import json
 
         try:
             inspections_list = json.loads(json_data)

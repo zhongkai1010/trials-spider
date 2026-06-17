@@ -121,11 +121,11 @@ class CTRTrialChangeDetailRepository(BaseRepository[CTRTrialChangeDetail]):
     model = CTRTrialChangeDetail
 
     def list_by_registration_number(self, reg: str) -> list[CTRTrialChangeDetail]:
-
+        """按登记号查询变更详情列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
     def exists_by_registration_number(self, reg: str) -> bool:
-
+        """按登记号判断变更详情是否存在。"""
         return self.exists(registration_number=reg)
 
     @staticmethod

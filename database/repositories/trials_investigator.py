@@ -21,11 +21,11 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
     model = TrialInvestigator
 
     def get_by_name(self, name: str) -> Optional[TrialInvestigator]:
-
+        """按姓名查询研究者记录。"""
         return self.get_or_none(name=name)
 
     def exists_by_name_and_institution(self, *, name: str, institution_name: str) -> bool:
-
+        """按姓名和机构判断研究者是否存在。"""
         return self.exists(
             name=(name or "").strip(),
             institution_name=(institution_name or "").strip(),
@@ -194,7 +194,7 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
         return self.count_all()
 
     def fetch_all_for_institution_name_sync(self) -> list[dict[str, Any]]:
-        """TBD."""
+        """查询所有待同步机构名称的研究者记录。"""
         rows = self.session.query(self.model).order_by(self.model.id).all()
         return [
             {

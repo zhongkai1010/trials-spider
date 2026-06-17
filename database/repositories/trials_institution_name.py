@@ -12,7 +12,7 @@ from __future__ import annotations
 import threading
 from typing import Any, Optional
 
-from sqlalchemy import Distinct, func, or_
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from database.models import TrialInstitutionName
@@ -44,7 +44,6 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
 
     def fetch_candidate_id_bounds(self, *, category: str, is_manual: int = 0) -> tuple[int, int]:
         """查询候选记录最小/最大 id。"""
-        from sqlalchemy import func
 
         row = self.session.query(func.min(self.model.id), func.max(self.model.id)).filter(self.model.category == category, self.model.is_manual == is_manual).one()
         return int(row[0] or 0), int(row[1] or 0)
@@ -68,7 +67,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         ]
 
     def fetch_all_names_range(self, offset: int, limit: int) -> list[dict[str, Any]]:
-
+        """分页查询全部机构名称记录。"""
         rows = self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
@@ -138,7 +137,6 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         is_manual: int = 0,
     ) -> list[dict[str, Any]]:
         """按 clean_name 分组读取候选名称。"""
-        from sqlalchemy import func
 
         rows = (
             self.session.query(self.model.clean_name, func.count(self.model.id).label("count"))
@@ -256,7 +254,6 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         Returns:
             每个分组含 clean_name 和 count
         """
-        from sqlalchemy import func
 
         rows = (
             self.session.query(self.model.clean_name, func.count(self.model.id).label("count"))
@@ -294,7 +291,6 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         """
         if not clean_names:  # 空列表直接返回
             return []
-        from sqlalchemy import func
 
         rows = (
             self.session.query(self.model.clean_name, self.model.name)
@@ -428,7 +424,7 @@ class TrialsInstitutionNameRepository(BaseRepository[TrialInstitutionName]):
         return updated, skipped
 
     def update_name_clean_name_and_manual(self, record_id: int, clean_name: str, is_manual: int = 1) -> None:
-
+        """更新指定记录的清洗名称和人工标志。"""
         inst = self.session.get(self.model, record_id)
         if inst:
             setattr(inst, "clean_name", clean_name)

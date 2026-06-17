@@ -18,11 +18,11 @@ class CDEPriorityRepository(BaseRepository[CDEPriority]):
     model = CDEPriority
 
     def get_by_prid_code(self, code: str) -> Optional[CDEPriority]:
-
+        """按 prid_code 查询单条优先审评记录。"""
         return self.get_or_none(prid_code=code)
 
     def get_by_accept_id(self, accept_id: str) -> Optional[CDEPriority]:
-
+        """按受理号查询单条记录。"""
         return self.get_or_none(accept_id=accept_id)
 
     @staticmethod

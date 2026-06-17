@@ -66,7 +66,7 @@ class CDETrialChangeLogRepository(BaseRepository[CDETrialChangeLog]):
     model = CDETrialChangeLog
 
     def exists_by_keys(self, reg: str, source_date: str, compare_date: str) -> bool:
-
+        """按三个键判断变更日志是否存在。"""
         return self.exists(registration_number=reg, source_date=source_date, compare_date=compare_date)
 
     def upsert_by_row(self, row: dict[str, Any]) -> CDETrialChangeLog:

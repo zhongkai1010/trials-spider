@@ -16,7 +16,7 @@ class CDETrialSponsorRepository(BaseRepository[CDETrialSponsor]):
     model = CDETrialSponsor
 
     def list_by_registration_number(self, reg: str) -> list[CDETrialSponsor]:
-
+        """按登记号查询申办方列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
     def upsert(

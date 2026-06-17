@@ -132,7 +132,7 @@ class CDEMarketDrugRepository(BaseRepository[CDEMarketDrug]):
         return written, skipped
 
     def list_pending_details(self) -> list[str]:
-        """TBD."""
+        """列出待下载详情记录。"""
         rows = (
             self.session.query(self.model)
             .filter(

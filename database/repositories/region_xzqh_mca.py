@@ -14,9 +14,11 @@ class RegionXzqhMcaRepository(BaseRepository[RegionXzqhMca]):
     model = RegionXzqhMca
 
     def list_by_province(self, province: str) -> list[RegionXzqhMca]:
+        """按省份查询行政区划列表。"""
         return self.list_by(province=province, limit=-1)
 
     def get_by_admin_division_code(self, code: str) -> Optional[RegionXzqhMca]:
+        """按行政区划代码查询单条记录。"""
         return self.get_or_none(admin_division_code=code)
 
     def insert_many(self, rows: list[dict[str, Any]], batch_size: int = 500) -> int:
@@ -112,7 +114,7 @@ class RegionXzqhMcaRepository(BaseRepository[RegionXzqhMca]):
         return [{"province": r[0]} for r in rows if r[0]]
 
     def get_distinct_prefectures_by_province(self, province_raw: str) -> list[dict[str, Any]]:
-        """TBD."""
+        """按省份查询不重复的地级市列表。"""
         from sqlalchemy import distinct
 
         rows = (

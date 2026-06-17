@@ -18,7 +18,7 @@ class CDEBreakthroughRepository(BaseRepository[CDEBreakthrough]):
     model = CDEBreakthrough
 
     def get_by_bcnid_code(self, code: str) -> Optional[CDEBreakthrough]:
-
+        """按 bcnid_code 查询单条突破性疗法记录。"""
         return self.get_or_none(bcnid_code=code)
 
     @staticmethod

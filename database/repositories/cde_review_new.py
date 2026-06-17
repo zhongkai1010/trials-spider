@@ -18,11 +18,11 @@ class CDEReviewNewRepository(BaseRepository[CDEReviewNew]):
     model = CDEReviewNew
 
     def get_by_accept_id(self, accept_id: str) -> Optional[CDEReviewNew]:
-
+        """按受理号查询单条新药审批记录。"""
         return self.get_or_none(accept_id=accept_id)
 
     def list_by_publicity_type(self, typ: str) -> list[CDEReviewNew]:
-
+        """按公示类型查询审批记录列表。"""
         return self.list_by(publicity_type=typ, limit=-1)
 
     @staticmethod

@@ -28,20 +28,23 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
         return (self.session.execute(stmt).scalar() or 0) > 0
 
     def get_by_registration_number(self, reg: str) -> Optional[CTRTrial]:
-
+        """按登记号查询单条试验记录。"""
         return self.get_or_none(registration_number=reg)
 
     def get_by_trial_id(self, trial_id: str) -> Optional[CTRTrial]:
-
+        """按 trial_id 查询单条试验记录。"""
         return self.get_or_none(trial_id=trial_id)
 
     def count_is_update_zero(self) -> int:
+        """统计 is_update 为 0 的记录数。"""
         return self.count(is_update=0)
 
     def count_delete_status_zero(self) -> int:
+        """统计 delete_status 为 0 的记录数。"""
         return self.count(delete_status=0)
 
     def count_is_update_one_and_delete_status_not_two(self) -> int:
+        """统计 is_update=1 且 delete_status≠2 的记录数。"""
         return self.session.query(self.model).filter(self.model.is_update == 1, self.model.delete_status != 2).count()
 
     def count_undownloaded(self) -> int:
@@ -83,6 +86,7 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
         ]
 
     def get_unupdated(self, limit: int = 100, offset: int = 0) -> list[CTRTrial]:
+        """查询未更新的试验记录。"""
         return (
             self.session.query(self.model)
             .filter(
@@ -206,7 +210,7 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
         return count
 
     def batch_update_is_download_by_trial_id(self, trial_ids: list[str], is_download: int = 1) -> int:
-
+        """按 trial_id 批量更新下载状态。"""
         if not trial_ids:
             return 0
         count = 0
@@ -219,7 +223,7 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
         return count
 
     def set_delete_status(self, row_id: int, delete_status: int) -> int:
-
+        """设置指定记录的删除状态。"""
         existing = self.session.get(self.model, row_id)
         if not existing:
             return 0
@@ -228,7 +232,7 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
         return 1
 
     def reset_all_is_update_to_zero(self) -> int:
-        """TBD."""
+        """将所有记录的 is_update 重置为 0。"""
         count = self.session.query(self.model).count()
         self.session.query(self.model).update({"is_update": 0})
         self._finalize(commit=True)

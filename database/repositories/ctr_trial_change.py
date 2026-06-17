@@ -16,11 +16,11 @@ class CTRTrialChangeRepository(BaseRepository[CTRTrialChange]):
     model = CTRTrialChange
 
     def list_by_registration_number(self, reg: str) -> list[CTRTrialChange]:
-
+        """按登记号查询变更记录列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
     def exists_by_keys(self, registration_number: str, version_time: str) -> bool:
-
+        """按关键字段判断变更记录是否存在。"""
         return self.exists(
             registration_number=(registration_number or "").strip(),
             version_time=(version_time or "").strip(),
@@ -66,7 +66,7 @@ class CTRTrialChangeRepository(BaseRepository[CTRTrialChange]):
         return True
 
     def get_undownloaded(self, limit: int, offset: int = 0) -> list[dict[str, Any]]:
-        """TBD."""
+        """查询未下载的变更记录。"""
         rows = self.session.query(self.model).filter(self.model.is_download == 0).order_by(self.model.id).offset(offset).limit(limit).all()
         return [
             {
@@ -79,7 +79,7 @@ class CTRTrialChangeRepository(BaseRepository[CTRTrialChange]):
         ]
 
     def set_is_download_by_id(self, row_id: int, is_download: int = 1) -> int:
-        """TBD."""
+        """按 ID 标记已下载。"""
         existing = self.session.get(self.model, row_id)
         if not existing:
             return 0

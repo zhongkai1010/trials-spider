@@ -11,26 +11,32 @@ from typing import Any, Optional
 from sqlalchemy import select
 
 from database.models import CDEAccept
-from database.repositories.base import BaseRepository
-
-_IN_QUERY_CHUNK = 500
-
-
-def _chunked(items: list[str], size: int):
-    """将 accept_id 列表切成 SQLite 安全的小批次。"""
-    for start in range(0, len(items), size):
-        yield items[start : start + size]
+from database.repositories.base import _IN_QUERY_CHUNK, BaseRepository, _chunked
 
 
 class CDEAcceptRepository(BaseRepository[CDEAccept]):
     model = CDEAccept
 
     def get_by_acceptid_code(self, code: str) -> Optional[CDEAccept]:
+        """按受理号编码查询受理品种记录。
 
+        Args:
+            code: 受理号编码
+
+        Returns:
+            匹配的 CDEAccept 记录，无匹配时返回 None。
+        """
         return self.get_or_none(acceptid_code=code)
 
     def get_by_accept_id(self, accept_id: str) -> Optional[CDEAccept]:
+        """按受理号查询受理品种记录。
 
+        Args:
+            accept_id: 受理号
+
+        Returns:
+            匹配的 CDEAccept 记录，无匹配时返回 None。
+        """
         return self.get_or_none(accept_id=accept_id)
 
     def get_acceptance_date_map(self, accept_ids: list[str]) -> dict[str, str]:

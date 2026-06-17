@@ -17,7 +17,7 @@ class TrialsInstitutionSimilarityRepository(BaseRepository[TrialInstitutionSimil
     model = TrialInstitutionSimilarity
 
     def list_by_source_name(self, name: str, limit: int = 20) -> list[TrialInstitutionSimilarity]:
-
+        """按来源名称查询相似度记录列表。"""
         stmt = select(self.model).where(self.model.source_name == name).order_by(self.model.similarity.desc()).limit(limit)
 
         return list(self.session.execute(stmt).scalars().all())

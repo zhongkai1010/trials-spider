@@ -18,11 +18,11 @@ class CDEDefaultRepository(BaseRepository[CDEDefault]):
     model = CDEDefault
 
     def get_by_nid_code(self, code: str) -> Optional[CDEDefault]:
-
+        """按 nid_code 查询单条默认审批记录。"""
         return self.get_or_none(nid_code=code)
 
     def get_by_accept_id(self, accept_id: str) -> Optional[CDEDefault]:
-
+        """按受理号查询单条记录。"""
         return self.get_or_none(accept_id=accept_id)
 
     @staticmethod
