@@ -11,7 +11,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
-from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -30,7 +30,7 @@ class CdeTrialConfig(DatabaseConfig):
 
 
 class CdeTrialWorker(BaseWorker):
-    """将 CDE 研究者数据同步到 trials_investigator_name。"""
+    """将 CDE 研究者数据同步到 trials_investigator_project。"""
 
     SECTION: ClassVar[str] = "cde_trial"
 
@@ -198,7 +198,7 @@ class CdeTrialWorker(BaseWorker):
                     if records:
                         # 批量写入目标库，减少逐条 upsert 带来的 SQLite 写锁开销。
                         with session_scope(cfg) as write_session:
-                            names_repo = TrialsInvestigatorNameRepository(write_session)
+                            names_repo = TrialsInvestigatorProjectRepository(write_session)
                             result = names_repo.batch_upsert(records)
                         stats["inserted"] += result["inserted"] + result["updated"]
                         stats["skipped"] += result["skipped"]

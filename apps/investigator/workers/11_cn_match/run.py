@@ -9,7 +9,7 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from database import session_scope
 from database.repositories.trials_investigator import TrialInvestigatorRepository
-from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -73,7 +73,7 @@ class CnMatchWorker(BaseWorker):
         with self.step(3, "查询候选记录"):
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    repo = TrialsInvestigatorNameRepository(session)
+                    repo = TrialsInvestigatorProjectRepository(session)
                     total_rows = repo.count_auto_names(is_manual=0)
                     eligible_rows = repo.count_cn_match_eligible(is_manual=0)
             except Exception as exc:
@@ -90,7 +90,7 @@ class CnMatchWorker(BaseWorker):
         with self.step(4, "SQL 批量匹配标准研究者二元键"):
             try:
                 with session_scope(cfg) as session:
-                    repo = TrialsInvestigatorNameRepository(session)
+                    repo = TrialsInvestigatorProjectRepository(session)
                     matched_groups = repo.count_cn_match_matched_groups(is_manual=0)
                     self.logger.info("  命中候选二元键分组数: {}", matched_groups)
                     inserted = repo.bulk_mark_is_manual_matched_by_standard(is_manual=1)

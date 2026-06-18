@@ -11,7 +11,7 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
-from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -69,7 +69,7 @@ class InstitutionNameWorker(BaseWorker):
                 # 初始化主库连接后统计总量和 id 边界，后续按 id 窗口稳定分页。
                 init_db(cfg)
                 with get_session_local()() as session:
-                    repo = TrialsInvestigatorNameRepository(session)
+                    repo = TrialsInvestigatorProjectRepository(session)
                     names_total = repo.count_all_names()
                     id_bounds = repo.get_all_id_bounds()
             except Exception as exc:
@@ -131,7 +131,7 @@ class InstitutionNameWorker(BaseWorker):
         """为每个 id 区间统计真实记录数。"""
         task_ranges: list[tuple[int, int, int]] = []
         with session_scope(cfg) as session:
-            repo = TrialsInvestigatorNameRepository(session)
+            repo = TrialsInvestigatorProjectRepository(session)
             for start_id, end_id in id_ranges:
                 # 进度条总量使用真实记录数，不直接使用可能存在空洞的 id 跨度。
                 range_total = repo.count_all_id_range(start_id, end_id)
@@ -170,7 +170,7 @@ class InstitutionNameWorker(BaseWorker):
             while last_id < end_id:
                 # 按 last_id 递进读取窗口，避免 OFFSET 深分页并保证不会重复读取。
                 with session_scope(cfg) as session:
-                    names_repo = TrialsInvestigatorNameRepository(session)
+                    names_repo = TrialsInvestigatorProjectRepository(session)
                     rows = names_repo.fetch_entities_id_window(
                         min_id=start_id,
                         max_id=end_id,

@@ -12,7 +12,7 @@ from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.name_none_lang import clean_none_lang_name
@@ -64,10 +64,10 @@ class NoneLangCleansingWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, f"统计 trials_investigator_name（category = {_CATEGORY_NONE_LANG}）"):
+        with self.step(2, f"统计 trials_investigator_project（category = {_CATEGORY_NONE_LANG}）"):
             try:
                 with session_scope(cfg) as session:
-                    repo = TrialsInvestigatorNameRepository(session)
+                    repo = TrialsInvestigatorProjectRepository(session)
                     total = repo.count_candidates(
                         category=_CATEGORY_NONE_LANG,
                         is_manual=0,
@@ -158,7 +158,7 @@ class NoneLangCleansingWorker(BaseWorker):
         )
         try:
             with session_scope(cfg) as session:
-                names_repo = TrialsInvestigatorNameRepository(session)
+                names_repo = TrialsInvestigatorProjectRepository(session)
                 after_id = start_id - 1
                 while True:
                     # 使用 keyset 小批读取当前 id 段，减少 none_lang 大类记录内存占用

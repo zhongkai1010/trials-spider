@@ -14,7 +14,7 @@ from utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_mysql
 
 _INVESTIGATOR_TABLE_NAMES: tuple[str, ...] = (
     "trials_investigator",
-    "trials_investigator_name",
+    "trials_investigator_project",
 )
 
 

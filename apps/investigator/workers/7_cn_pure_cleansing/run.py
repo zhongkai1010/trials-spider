@@ -12,7 +12,7 @@ from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.name_cn_pure import clean_cn_pure_name
@@ -76,10 +76,10 @@ class CnPureCleansingWorker(BaseWorker):
         # endregion
 
         # region 步骤2: 统计 cn_pure 记录总数
-        with self.step(2, f"查询 trials_investigator_name（category = {_CATEGORY_CN_PURE}）"):
+        with self.step(2, f"查询 trials_investigator_project（category = {_CATEGORY_CN_PURE}）"):
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    total_rows = TrialsInvestigatorNameRepository(session).count_by_category(category=_CATEGORY_CN_PURE)
+                    total_rows = TrialsInvestigatorProjectRepository(session).count_by_category(category=_CATEGORY_CN_PURE)
             except Exception as exc:
                 raise DatabaseError(
                     "查询 CN_PURE 研究者记录总数失败",
@@ -95,7 +95,7 @@ class CnPureCleansingWorker(BaseWorker):
         # region 步骤3: 多线程规范化 clean_name 并写库
         with self.step(3, "读取数据并多线程规范化 clean_name、刷新 category 并写库"):
             with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                rows = TrialsInvestigatorNameRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
+                rows = TrialsInvestigatorProjectRepository(session).fetch_all_by_category(category=_CATEGORY_CN_PURE)
             task_ranges = self.split_task_ranges(len(rows or []), cfg.thread_count)
             results = self._run_thread_on_rows(
                 cfg,
@@ -232,7 +232,7 @@ class CnPureCleansingWorker(BaseWorker):
         try:
             # region 2. 逐条规范化 clean_name 并写库
             with session_scope(cfg) as session:
-                repo = TrialsInvestigatorNameRepository(session)
+                repo = TrialsInvestigatorProjectRepository(session)
                 for idx in range(safe_start, safe_end + 1):
                     item = dict(rows[idx])
                     try:

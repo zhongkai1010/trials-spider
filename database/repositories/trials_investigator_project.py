@@ -1,6 +1,6 @@
-"""trials_investigator_name -- Repository
+"""trials_investigator_project -- Repository
 
-研究者名称汇总表 CRUD,查询,统计与 upsert
+研究者项目汇总表 CRUD,查询,统计与 upsert
 
 迁移自 ``apps/investigator/database/trials_investigator_name.py``
 
@@ -11,19 +11,19 @@ from typing import Any, Optional
 
 from sqlalchemy import func, text, tuple_
 
-from database.models import TrialInvestigatorName
+from database.models import TrialInvestigatorProject
 from database.repositories.base import BaseRepository
 from database.utils import retry_on_database_lock
 
 _BATCH_UPSERT_LOCK = threading.RLock()
 
 
-class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
-    model = TrialInvestigatorName
+class TrialsInvestigatorProjectRepository(BaseRepository[TrialInvestigatorProject]):
+    model = TrialInvestigatorProject
 
     _IN_QUERY_CHUNK = 200
 
-    def list_by_name(self, name: str, limit: int = 100) -> list[TrialInvestigatorName]:
+    def list_by_name(self, name: str, limit: int = 100) -> list[TrialInvestigatorProject]:
 
         return self.list_by(name=name, limit=limit)
 
@@ -89,7 +89,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         max_id: int,
         after_id: int,
         limit: int,
-    ) -> list[TrialInvestigatorName]:
+    ) -> list[TrialInvestigatorProject]:
         """按 id keyset 窗口读取 ORM 记录。"""
         return self.session.query(self.model).filter(self.model.id >= min_id, self.model.id <= max_id, self.model.id > after_id).order_by(self.model.id).limit(limit).all()
 
@@ -100,7 +100,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         max_id: int,
         after_id: int,
         limit: int,
-    ) -> list[TrialInvestigatorName]:
+    ) -> list[TrialInvestigatorProject]:
         """查询非人工维护的研究者名称 ID 窗口。"""
         return (
             self.session.query(self.model)
@@ -124,7 +124,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         limit: int,
         category: str,
         is_manual: int | None = None,
-    ) -> list[TrialInvestigatorName]:
+    ) -> list[TrialInvestigatorProject]:
         """查询候选研究者名称 ID 窗口。"""
         query = self.session.query(self.model).filter(
             self.model.category == category,
@@ -188,7 +188,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
                 """
                 SELECT COUNT(*) FROM (
                     SELECT 1
-                    FROM trials_investigator_name n
+                    FROM trials_investigator_project n
                     WHERE n.is_manual = :is_manual
                       AND trim(coalesce(n.clean_name, '')) != ''
                       AND trim(coalesce(n.institution_clean_name, '')) != ''
@@ -216,7 +216,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
             result = self.session.execute(
                 text(
                     """
-                    UPDATE trials_investigator_name
+                    UPDATE trials_investigator_project
                     SET is_manual = :is_manual
                     WHERE is_manual = 0
                       AND trim(coalesce(clean_name, '')) != ''
@@ -224,8 +224,8 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
                       AND EXISTS (
                         SELECT 1
                         FROM trials_investigator s
-                        WHERE s.clean_name = trials_investigator_name.clean_name
-                          AND s.institution_clean_name = trials_investigator_name.institution_clean_name
+                        WHERE s.clean_name = trials_investigator_project.clean_name
+                          AND s.institution_clean_name = trials_investigator_project.institution_clean_name
                           AND trim(coalesce(s.clean_name, '')) != ''
                           AND trim(coalesce(s.institution_clean_name, '')) != ''
                       )
@@ -240,7 +240,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
 
         retry_on_database_lock(
             _do,
-            desc="trials_investigator_name.bulk_mark_is_manual_matched_by_standard",
+            desc="trials_investigator_project.bulk_mark_is_manual_matched_by_standard",
         )
         return updated_rows[0] if updated_rows else 0
 
@@ -414,9 +414,9 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
     def _fetch_existing_by_keys(
         self,
         keys: list[tuple[str, str, str, str]],
-    ) -> dict[tuple[str, str, str, str], TrialInvestigatorName]:
+    ) -> dict[tuple[str, str, str, str], TrialInvestigatorProject]:
         """按唯一键分块查询已有记录。"""
-        existing: dict[tuple[str, str, str, str], TrialInvestigatorName] = {}
+        existing: dict[tuple[str, str, str, str], TrialInvestigatorProject] = {}
         if not keys:
             return existing
 
@@ -440,7 +440,7 @@ class TrialsInvestigatorNameRepository(BaseRepository[TrialInvestigatorName]):
         return existing
 
     @staticmethod
-    def _apply_upsert_fields(row: TrialInvestigatorName, record: dict[str, Any]) -> bool:
+    def _apply_upsert_fields(row: TrialInvestigatorProject, record: dict[str, Any]) -> bool:
         """将非空 upsert 字段应用到已有行，返回是否有变更。"""
         changed = False
         for key in (

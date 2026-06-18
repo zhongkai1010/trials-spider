@@ -2,7 +2,7 @@
 
 对外仅暴露 ``clean_eng_pure_name``：从已规范化的 ``clean_name`` 中抽取英文研究者姓名。
 
-数据特征（``trials_investigator_name.category = eng_pure``，约 23 万条）：
+数据特征（``trials_investigator_project.category = eng_pure``，约 23 万条）：
 - 绝大多数为 ``[a-z ]`` 的人名，含西方名姓、东亚拼音、中间名缩写等。
 - 高频噪声：占位（``na`` / ``n a`` / ``dr anon``）、申办方占位（``novartis pharmaceuticals``）、
   角色词（``investigator``）、头衔（``dr`` / ``prof`` / ``md`` 等）。

@@ -1,4 +1,4 @@
-"""Classify investigator names in trials_investigator_name."""
+"""Classify investigator names in trials_investigator_project."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -62,7 +62,7 @@ class ClassifyWorker(BaseWorker):
         with self.step(2, "count investigator name rows"):
             try:
                 with session_scope(DatabaseConfig(database_path=database_path)) as session:
-                    repo = TrialsInvestigatorNameRepository(session)
+                    repo = TrialsInvestigatorProjectRepository(session)
                     total_rows = repo.count_all_names()
                     id_bounds = repo.get_all_id_bounds()
             except Exception as exc:
@@ -138,7 +138,7 @@ class ClassifyWorker(BaseWorker):
         try:
             while last_id < end_id:
                 with session_scope(cfg) as session:
-                    repo = TrialsInvestigatorNameRepository(session)
+                    repo = TrialsInvestigatorProjectRepository(session)
                     rows = repo.fetch_entities_id_window(
                         min_id=start_id,
                         max_id=end_id,

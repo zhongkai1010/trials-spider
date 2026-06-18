@@ -1,4 +1,4 @@
-"""研究者名称汇总表 ORM 模型."""
+"""研究者项目汇总表 ORM 模型."""
 
 from __future__ import annotations
 
@@ -7,27 +7,27 @@ from sqlalchemy import Column, Index, Integer, String
 from database import BaseModel
 
 
-class TrialInvestigatorName(BaseModel):
-    """研究者名称汇总表"""
+class TrialInvestigatorProject(BaseModel):
+    """研究者项目汇总表"""
 
-    __tablename__ = "trials_investigator_name"
+    __tablename__ = "trials_investigator_project"
     __table_args__ = (
-        Index("idx_trials_investigator_name_clean_name", "clean_name"),
+        Index("idx_trials_investigator_project_clean_name", "clean_name"),
         Index(
-            "idx_trials_investigator_name_manual_clean_inst",
+            "idx_trials_investigator_project_manual_clean_inst",
             "is_manual",
             "clean_name",
             "institution_clean_name",
         ),
-        Index("idx_trials_investigator_name_institution_clean_name", "institution_clean_name"),
-        Index("idx_trials_investigator_name_institution_name", "institution_name"),
-        Index("idx_trials_investigator_name_manual_id", "is_manual", "id"),
-        Index("idx_trials_investigator_name_is_manual", "is_manual"),
-        Index("idx_trials_investigator_name_category_manual_id", "category", "is_manual", "id"),
-        Index("idx_trials_investigator_name_category_id", "category", "id"),
-        Index("idx_trials_investigator_name_name", "name"),
+        Index("idx_trials_investigator_project_institution_clean_name", "institution_clean_name"),
+        Index("idx_trials_investigator_project_institution_name", "institution_name"),
+        Index("idx_trials_investigator_project_manual_id", "is_manual", "id"),
+        Index("idx_trials_investigator_project_is_manual", "is_manual"),
+        Index("idx_trials_investigator_project_category_manual_id", "category", "is_manual", "id"),
+        Index("idx_trials_investigator_project_category_id", "category", "id"),
+        Index("idx_trials_investigator_project_name", "name"),
         Index(
-            "uq_trials_investigator_name_name_institution_source_third_party_id",
+            "uq_trials_investigator_project_name_institution_source_third_party_id",
             "name",
             "institution_name",
             "source",

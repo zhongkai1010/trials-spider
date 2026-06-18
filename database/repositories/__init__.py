@@ -65,7 +65,7 @@ from .trials_institution import TrialInstitutionRepository
 from .trials_institution_project import TrialsInstitutionProjectRepository
 from .trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from .trials_investigator import TrialInvestigatorRepository
-from .trials_investigator_name import TrialsInvestigatorNameRepository
+from .trials_investigator_project import TrialsInvestigatorProjectRepository
 
 __all__ = [
     "BaseRepository",
@@ -114,7 +114,7 @@ __all__ = [
     "TrialsEthicCommitteeApprovalRepository",
     "TrialsInstitutionProjectRepository",
     "TrialsInstitutionSimilarityRepository",
-    "TrialsInvestigatorNameRepository",
+    "TrialsInvestigatorProjectRepository",
     "TrialCompanyRepository",
     "TrialDrugRepository",
     "TrialEthicCommitteeRepository",

@@ -69,7 +69,7 @@ from .trials_institution import TrialInstitution
 from .trials_institution_project import TrialInstitutionProject
 from .trials_institution_similarity import TrialInstitutionSimilarity
 from .trials_investigator import TrialInvestigator
-from .trials_investigator_name import TrialInvestigatorName
+from .trials_investigator_project import TrialInvestigatorProject
 
 __all__ = [
     "CDEAccept",
@@ -120,7 +120,7 @@ __all__ = [
     "TrialInstitutionProject",
     "TrialInstitutionSimilarity",
     "TrialInvestigator",
-    "TrialInvestigatorName",
+    "TrialInvestigatorProject",
     "RegionCountryCode",
     "RegionDmfwMca",
     "RegionStandardFlat",

@@ -13,7 +13,7 @@ from common.name_classify import classify_name
 from common.name_normalize import normalize_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_investigator_name import TrialsInvestigatorNameRepository
+from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -60,11 +60,11 @@ class NormalizeNameWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "获取 trials_investigator_name 中待处理记录总数"):
+        with self.step(2, "获取 trials_investigator_project 中待处理记录总数"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    repo = TrialsInvestigatorNameRepository(session)
+                    repo = TrialsInvestigatorProjectRepository(session)
                     total_rows = repo.count_all_non_manual()
                     id_bounds = repo.get_non_manual_id_bounds()
             except Exception as exc:
@@ -140,7 +140,7 @@ class NormalizeNameWorker(BaseWorker):
         try:
             while last_id < end_id:
                 with session_scope(cfg) as session:
-                    repo = TrialsInvestigatorNameRepository(session)
+                    repo = TrialsInvestigatorProjectRepository(session)
                     rows = repo.fetch_non_manual_entities_id_window(
                         min_id=start_id,
                         max_id=end_id,
