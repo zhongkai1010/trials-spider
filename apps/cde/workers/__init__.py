@@ -59,9 +59,10 @@ _WORKER_CLASSES = {
 def _get_worker(name: str):
     new_dir = _WORKER_DIRS[name]
     class_name = _WORKER_CLASSES[name]
-    module = import_module(f".{new_dir}", package="apps.cde.workers")
-    sys.modules[f"apps.cde.workers.{name}"] = module
-    sys.modules[f"apps.cde.workers.{new_dir}"] = module
+    pkg = __name__
+    module = import_module(f".{new_dir}", package=pkg)
+    sys.modules[f"{pkg}.{name}"] = module
+    sys.modules[f"{pkg}.{new_dir}"] = module
     return getattr(module, class_name)
 
 

@@ -43,16 +43,18 @@ _CONFIG_CLASSES = {
 def _get_worker(name: str):
     new_dir = _WORKER_DIRS[name]
     class_name = _WORKER_CLASSES[name]
-    module = import_module(f".{new_dir}", package="apps.region.workers")
-    sys.modules[f"apps.region.workers.{name}"] = module
-    sys.modules[f"apps.region.workers.{new_dir}"] = module
+    pkg = __name__
+    module = import_module(f".{new_dir}", package=pkg)
+    sys.modules[f"{pkg}.{name}"] = module
+    sys.modules[f"{pkg}.{new_dir}"] = module
     return getattr(module, class_name)
 
 
 def _get_config(name: str):
     new_dir = _WORKER_DIRS[name]
     class_name = _CONFIG_CLASSES[name]
-    module = import_module(f".{new_dir}", package="apps.region.workers")
+    pkg = __name__
+    module = import_module(f".{new_dir}", package=pkg)
     return getattr(module, class_name)
 
 
