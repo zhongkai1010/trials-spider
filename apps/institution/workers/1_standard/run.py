@@ -14,9 +14,9 @@ from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_cfdi import clean_name as clean_cfdi_name
-from utils.name_cfdi_aliases import split_name_to_aliases
-from utils.utils import entry_key, norm_str_or_none
+from apps.institution.utils.name_cfdi import clean_name as clean_cfdi_name
+from apps.institution.utils.name_cfdi_aliases import split_name_to_aliases
+from apps.institution.utils.utils import entry_key, norm_str_or_none
 
 CFDI_INSTITUTION_SOURCE = "CFDI"  # 数据来源标识：CFDI 监管检查数据库
 

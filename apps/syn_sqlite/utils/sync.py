@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from common.mysql import UID_COLUMN, build_common_columns_ordered
 from common.tqdm import create_tqdm
 
+from common.log import Logger
 from .mysql import (
     connect_web_mysql,
     fetch_rows as fetch_mysql_rows,
@@ -37,7 +37,7 @@ def _insert_rows_with_fallback(
     target_table: str,
     common_cols: list[str],
     rows: list[dict[str, Any]],
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[int, int]:
     """批量写入失败时逐条回退，避免单条脏数据导致整批丢失。"""
     if not rows:
@@ -66,7 +66,7 @@ def sync_one_table(
     target_db_path: str,
     source_table: str,
     target_table: str,
-    logger: logging.Logger,
+    logger: Logger,
     pbar_desc: str,
     chunk_size: int = CHUNK_SIZE,
     skip_if_columns: list[str] | None = None,
@@ -176,7 +176,7 @@ def count_table_rows(conn: Any, table_name: str) -> int:
 def count_source_rows(
     cfg: Any,
     source_table: str,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> int:
     """统计源 MySQL 表总行数（表不存在时返回 0）。"""
     conn = connect_web_mysql(cfg)

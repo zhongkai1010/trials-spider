@@ -16,7 +16,7 @@ from database import get_session_local, init_db
 from database.repositories.ctr_trial import CTRTrialRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.browser import LIST_BASE_URL, fetch_chictr_total_pages, get_table_rows_from_page
+from apps.chictr.utils.browser import LIST_BASE_URL, fetch_chictr_total_pages, get_table_rows_from_page
 
 BASE_URL = "https://www.chictr.org.cn/searchproj.html"
 

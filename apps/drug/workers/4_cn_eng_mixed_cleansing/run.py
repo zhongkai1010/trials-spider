@@ -20,7 +20,7 @@ from database.models import TrialDrugName
 from database.repositories.trials_drug_name import TrialsDrugNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
+from apps.drug.utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
 
 _CATEGORY = "cn_eng_mixed"
 _RecordOutcome = Literal["inserted", "skipped", "error"]

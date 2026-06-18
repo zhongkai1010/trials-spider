@@ -3,13 +3,13 @@
 自包含 URL 解析、年份下拉、分页条/页、分页填写、接口监听, 供 worker 1_accept 与 get_accepted_total_count 使用。
 """
 
-import logging
 from urllib.parse import urlparse
 
 from playwright.sync_api import Locator, Page, sync_playwright
 
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 PAGE_ID = "acceptVarietyInfoPage"
 
@@ -40,7 +40,7 @@ def get_year_dropdown_options(content: Locator) -> list[dict[str, str]]:
 def ensure_year_dropdown_option(
     content: Locator,
     value: str,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> None:
     """校验年份下拉框已加载且包含目标选项。
 
@@ -65,7 +65,7 @@ def ensure_year_dropdown_option(
         raise RuntimeError(message)
 
 
-def set_year_dropdown(content: Locator, value: str, logger: logging.Logger) -> None:
+def set_year_dropdown(content: Locator, value: str, logger: Logger) -> None:
     """在 content 下设置年份。模拟点击：先点击下拉框展开，再点击 dl 下对应 dd 选项。
 
     Args:
@@ -88,7 +88,7 @@ def fill_page_input(
     value: str,
     page_id: str = PAGE_ID,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> None:
     """在 content 下分页区填写页码输入框。
 
@@ -111,7 +111,7 @@ def click_laypage_confirm(
     page_id: str = PAGE_ID,
     timeout_ms: int = 60000,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict:
     """点击分页确认按钮，监听 getMenuListHc 请求返回，解析并返回响应 JSON。
 
@@ -141,7 +141,7 @@ def set_laypage_limits_per_page(
     page_id: str = PAGE_ID,
     timeout_ms: int = 120000,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict:
     """在分页区内将「条/页」下拉改为指定 value，并等待 getMenuListHc 响应。
 
@@ -172,7 +172,7 @@ def get_accepted_total_count(
     browser_config: BrowserConfig,
     target_url: str,
     year_range: str,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> int:
     """打开受理品种目录页面，设置年份与每页 50 条，从 getMenuListHc 响应 data.pages 解析总页数。
 

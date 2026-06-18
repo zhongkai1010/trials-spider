@@ -11,6 +11,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
+from common.log import Logger
 
 LOG = logging.getLogger(__name__)
 
@@ -244,7 +245,7 @@ def _pack_with_zipfile(
     return len(success_paths), error_count, success_paths
 
 
-def remove_files_parallel(paths: list[Path], workers: int, logger: logging.Logger) -> int:
+def remove_files_parallel(paths: list[Path], workers: int, logger: Logger) -> int:
     """并行删除已打包源文件。"""
     if not paths:
         return 0

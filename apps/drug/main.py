@@ -7,15 +7,15 @@
 import database.models  # noqa: F401 — 注册 ORM 表元数据
 from common.runner import run_standard_pipeline
 from workers import (
-    CdeDrugWorker,
-    CdeTrialDrugWorker,
-    CnEngMixedCleansingWorker,
-    CnMatchWorker,
-    CnPureCleansingWorker,
-    EngPureCleansingWorker,
-    GroupMergeWorker,
-    NoneLangCleansingWorker,
-    NormalizeNameWorker,
+    CdeDrugWorker,  # pyrefly: ignore
+    CdeTrialDrugWorker,  # pyrefly: ignore
+    CnEngMixedCleansingWorker,  # pyrefly: ignore
+    CnMatchWorker,  # pyrefly: ignore
+    CnPureCleansingWorker,  # pyrefly: ignore
+    EngPureCleansingWorker,  # pyrefly: ignore
+    GroupMergeWorker,  # pyrefly: ignore
+    NoneLangCleansingWorker,  # pyrefly: ignore
+    NormalizeNameWorker,  # pyrefly: ignore
 )
 
 _WORKER_CLASSES = [

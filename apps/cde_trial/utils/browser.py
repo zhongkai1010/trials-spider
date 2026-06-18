@@ -4,7 +4,6 @@
 fetch_single_page_once。重复的 launch/context/page 逻辑已移除。
 """
 
-import logging
 import re
 from typing import Optional
 
@@ -14,6 +13,7 @@ from apps.cde_trial.utils.check import is_html_complete
 from common.browser import BrowserConfig
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.file import sanitize_filename
+from common.log import Logger
 
 
 async def get_registration_number_by_locator(page: Page) -> str:
@@ -84,7 +84,7 @@ async def get_current_number_by_locator(page: Page) -> int:
 async def _fetch_single_page_content_once(
     page: Page,
     page_num: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[str, int, int, str]:
     """单次尝试抓取一页（无重试）。失败时抛出 RuntimeError。"""
     if page_num != 1:
@@ -113,7 +113,7 @@ async def _fetch_single_page_content_once(
 async def fetch_single_page_content(
     page: Page,
     page_num: int,
-    logger: logging.Logger,
+    logger: Logger,
     page_timeout: int,
     max_retries: int,
 ) -> tuple[str, int, int, str]:
@@ -163,7 +163,7 @@ async def fetch_single_page_content(
 async def fetch_single_page_once(
     page: Page,
     page_num: int,
-    logger: logging.Logger,
+    logger: Logger,
     range_id: str,
     total_items: Optional[int] = None,
 ) -> tuple[bool, str, str]:
@@ -234,7 +234,7 @@ async def fetch_single_page_once(
 async def get_trial_total_items(
     url: str,
     browser_config: BrowserConfig,
-    logger: logging.Logger,
+    logger: Logger,
     max_refresh_retries: int = 2,
 ) -> int:
     """打开 CDE 临床试验列表页，获取总记录数（异步）。使用 common.browser_asyn。
@@ -322,7 +322,7 @@ async def get_trial_total_items(
     return total_pages
 
 
-async def jump_to_page_async(page: Page, page_num: int, logger: logging.Logger) -> None:
+async def jump_to_page_async(page: Page, page_num: int, logger: Logger) -> None:
     """执行页面脚本跳转到指定页码（异步）。CDE 专用，依赖 gotopage。
 
     Raises:

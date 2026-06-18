@@ -60,6 +60,28 @@ quote-style = "double"
 indent-style = "space"
 skip-magic-trailing-comma = false
 
+[tool.pyrefly]
+project-excludes = ["tests/**", "scripts/**"]
+search-path = [
+    ".",
+    "apps/cde",
+    "apps/cde_trial",
+    "apps/cfdi",
+    "apps/chictr",
+    "apps/company",
+    "apps/drug",
+    "apps/ethic",
+    "apps/institution",
+    "apps/investigator",
+    "apps/region",
+    "apps/syn_mysql",
+    "apps/syn_sqlite",
+]
+# rebrowser-playwright 以 playwright 包名导入，venv 未安装时抑制误报
+ignore-missing-imports = ["playwright", "playwright.sync_api", "playwright.async_api", "openai", "aiohttp"]
+# 过渡期保留对既有 # pyright: ignore 注释的识别
+enabled-ignores = ["type", "pyrefly", "pyright"]
+
 [tool.pyre]
 source_directories = ["."]
 search_path = ["."]

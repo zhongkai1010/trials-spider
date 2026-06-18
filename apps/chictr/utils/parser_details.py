@@ -7,7 +7,7 @@
 
 import json
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
 from selectolax.parser import HTMLParser
 
@@ -68,7 +68,7 @@ def _get_text_list_from_selector(tree: HTMLParser, selector: str) -> list[str]:
         return []
 
 
-def parse_from_html(html_content: str) -> dict:
+def parse_from_html(html_content: str) -> dict[str, Any]:
     """从 HTML 内容中解析临床试验详细信息
 
     Args:
@@ -78,7 +78,7 @@ def parse_from_html(html_content: str) -> dict:
         Dict: 解析后的数据字典，包含所有字段
     """
     tree = HTMLParser(html_content)
-    data = {}
+    data: dict[str, Any] = {}
 
     # 注册号
     registration_number = _get_text_from_selector(

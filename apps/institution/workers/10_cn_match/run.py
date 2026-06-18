@@ -20,8 +20,8 @@ from database.repositories.trials_institution import TrialInstitutionRepository
 from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.cn_match import build_region_fallback_update
-from utils.utils import build_standard_index_for_cn_match
+from apps.institution.utils.cn_match import build_region_fallback_update
+from apps.institution.utils.utils import build_standard_index_for_cn_match
 
 
 @dataclass
@@ -195,7 +195,7 @@ class CnMatchWorker(BaseWorker):
         return self.make_result(total, inserted, skipped, error)
 
     @staticmethod
-    def _standard_payload(standard_row: Mapping[str, object]) -> dict[str, object | None]:
+    def _standard_payload(standard_row: Mapping[str, object]) -> dict[str, str | None]:
         """从标准机构索引行提取可写回字段。"""
         return {
             "uid": str(standard_row.get("uid") or "").strip() or None,  # 标准机构 uid，用于 aliases 追加
@@ -216,7 +216,7 @@ class CnMatchWorker(BaseWorker):
 
         匹配成功时收集 uid → {name} 映射，供后续 aliases 追加。
         """
-        stats = {"inserted": 0, "skipped": 0, "error": 0, "matched_groups": 0}
+        stats: dict[str, Any] = {"inserted": 0, "skipped": 0, "error": 0, "matched_groups": 0}
         uid_to_names: dict[str, set[str]] = defaultdict(set)  # 标准机构 uid → 匹配到的候选 name 集合
         try:
             with session_scope(cfg) as session:
@@ -257,7 +257,7 @@ class CnMatchWorker(BaseWorker):
                             if not any(payload.values()):  # 无有效字段跳过
                                 continue
                             # 标准机构为人工维护时才置 trials_institution_project.is_manual=1
-                            mark_manual = int(standard_row.get("is_manual") or 0) == 1
+                            mark_manual = int(str(standard_row.get("is_manual") or "0") or 0) == 1
                             updated = repo.bulk_update_cn_match_by_clean_name(  # 按 clean_name 批量写回
                                 old_clean_name=clean_name,
                                 new_clean_name=payload["new_clean_name"],

@@ -78,7 +78,7 @@ def load_mysql_column_names(conn: PyMySQLConnection, table_name: str) -> list[st
     with conn.cursor() as cur:
         cur.execute(sql, (table_name,))
         rows = cur.fetchall()
-    return [str(r["COLUMN_NAME"]) for r in rows]
+    return [str(row[0]) for row in rows]
 
 
 def load_sqlite_table_columns(conn: sqlite3.Connection, table_name: str) -> list[str]:

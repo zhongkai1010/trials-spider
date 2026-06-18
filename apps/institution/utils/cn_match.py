@@ -25,7 +25,7 @@ def apply_standard_match(
     if not (standard_clean_name or country or province or city or district or address):
         return False
     # 仅当标准机构 trials_institution.is_manual=1 时，才锁定 trials_institution_project
-    mark_manual = int(standard_row.get("is_manual") or 0) == 1
+    mark_manual = int(str(standard_row.get("is_manual") or "0") or 0) == 1
     repo.update_name_location_and_manual(
         record_id,
         clean_name=standard_clean_name,
@@ -113,7 +113,7 @@ def build_region_fallback_update(
     与 ``region_fallback_stats`` 使用相同解析逻辑，但不直接写库，供 worker
     累积后批量提交。
     """
-    record_id = int(row.get("id") or 0)
+    record_id = int(str(row.get("id") or "0") or 0)
     if not record_id:
         return None
 

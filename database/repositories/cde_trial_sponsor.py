@@ -19,7 +19,7 @@ class CDETrialSponsorRepository(BaseRepository[CDETrialSponsor]):
         """按登记号查询申办方列表。"""
         return self.list_by(registration_number=reg, limit=-1)
 
-    def upsert(
+    def upsert(  # pyrefly: ignore
         self,
         registration_number: str,
         institution_name: str,

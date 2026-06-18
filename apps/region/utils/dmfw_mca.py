@@ -5,9 +5,9 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
+from common.log import Logger
 from apps.region.constants import (
     COUNTRY_NAME_CHINA,
     TARGET_LEVEL_CITY,
@@ -25,7 +25,7 @@ from apps.region.utils.search_keywords import (
 
 def build_dmfw_flat_rows(
     records: list[dict[str, Any]],
-    logger: logging.Logger,
+    logger: Logger,
 ) -> list[dict[str, Any]]:
     """从 region_dmfw_mca 的原始记录构建 province/city/district/street 等层级的统一表行。
 

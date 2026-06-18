@@ -1,6 +1,5 @@
 """CDE 直接行政审批任务公示：切换标签、遍历 splxtypeApp 并拉取 getApprovalList 数据。"""
 
-import logging
 from typing import Any
 
 from playwright.sync_api import Locator, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
@@ -9,6 +8,7 @@ from apps.cde.utils.page_accept import content_id_from_url
 from apps.cde.utils.page_review_new import open_url_and_wait_new_task_list
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 GET_APPROVAL_LIST_API = "https://www.cde.org.cn/main/xxgk/getApprovalList*"
 
@@ -38,7 +38,7 @@ def _parse_approval_list_records_from_response(response: Any) -> list[dict[str, 
     return []
 
 
-def switch_to_direct_approval_tab(content: Locator, page: Page, *, timeout_ms: int, logger: logging.Logger) -> None:
+def switch_to_direct_approval_tab(content: Locator, page: Page, *, timeout_ms: int, logger: Logger) -> None:
     """切换到「直接行政审批任务公示」选项卡。"""
     tab_title = content.locator("div.layui-tab.layui-tab-card ul.layui-tab-title")
     tab_title.wait_for(state="attached", timeout=10000)
@@ -79,7 +79,7 @@ def set_splxtype_app_option_and_fetch_records(
     option: dict[str, str],
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> list[dict[str, Any]]:
     """设置 splxtypeApp 公示类型并返回本次 getApprovalList 的 records。"""
     splx_form = content.locator("select#splxtypeApp ~ .layui-form-select")
@@ -102,7 +102,7 @@ def scrape_review_direct_list_batches(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> list[tuple[dict[str, str], list[dict[str, Any]]]]:
     """切换直接行政审批标签并遍历公示类型，收集各次 getApprovalList 数据。
 

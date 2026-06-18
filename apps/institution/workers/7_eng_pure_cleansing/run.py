@@ -15,7 +15,7 @@ from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_eng_pure import clean_eng_pure_name
+from apps.institution.utils.name_eng_pure import clean_eng_pure_name
 
 _CATEGORY = "eng_pure"
 

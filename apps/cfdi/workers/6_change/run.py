@@ -23,7 +23,7 @@ from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.repositories.cfdi_institution_change import CFDIInstitutionChangeRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.page import parse_from_html
+from apps.cfdi.utils.page import parse_from_html
 
 _COMPARE_FIELDS = [
     "institution_name",

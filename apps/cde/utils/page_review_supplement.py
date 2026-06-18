@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Iterator
 from typing import Any
 
@@ -12,6 +11,7 @@ from apps.cde.utils.page_accept import content_id_from_url
 from apps.cde.utils.page_review_new import open_url_and_wait_new_task_list
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 NEW_TASK_LIST_API = "https://www.cde.org.cn/main/xxgk/getNewTaskList*"
 ADD_INFO_FORM_SELECTOR = "[lay-filter='addInfoForm']"
@@ -56,7 +56,7 @@ def _parse_new_task_list_records_from_response(response: Any) -> list[dict[str, 
     return []
 
 
-def switch_to_add_info_tab(content: Locator, page: Page, *, timeout_ms: int, logger: logging.Logger) -> None:
+def switch_to_add_info_tab(content: Locator, page: Page, *, timeout_ms: int, logger: Logger) -> None:
     """切换到「补充资料任务公示」选项卡。
 
     Args:
@@ -104,7 +104,7 @@ def get_public_type_add_options(content: Locator) -> list[dict[str, str]]:
     return options
 
 
-def set_public_type_add_option(content: Locator, option: dict[str, str], logger: logging.Logger) -> None:
+def set_public_type_add_option(content: Locator, option: dict[str, str], logger: Logger) -> None:
     """设置补充资料公示类型 layui 下拉。"""
     root = add_info_form(content)
     splx_form = root.locator("select#splxtypeAdd ~ .layui-form-select")
@@ -127,7 +127,7 @@ def get_drugtype_add_info_options(content: Locator) -> list[dict[str, str]]:
     return options
 
 
-def set_drugtype_add_info_option(content: Locator, drug_option: dict[str, str], logger: logging.Logger) -> None:
+def set_drugtype_add_info_option(content: Locator, drug_option: dict[str, str], logger: Logger) -> None:
     """设置 ``#drugtypeAddInfo`` layui 下拉。"""
     root = add_info_form(content)
     drug_wrap = root.locator(DRUGTYPE_ADD_INFO_WRAP_SELECTOR)
@@ -229,7 +229,7 @@ def collect_department_search_batches(
     type_label: str,
     review_branch: str = "",
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> Iterator[tuple[dict[str, str], list[dict[str, Any]]]]:
     """依次选择审评部门并查询；每完成一次 getNewTaskList（fb）即 yield 一次结果。
 
@@ -263,7 +263,7 @@ def scrape_review_supplement_list_batches(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> Iterator[tuple[dict[str, str], list[dict[str, Any]]]]:
     """切换补充资料标签并按流程遍历；每完成一次补充资料查询接口即 yield 一次。
 

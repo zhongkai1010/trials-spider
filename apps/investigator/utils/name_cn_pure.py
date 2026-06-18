@@ -18,7 +18,7 @@ import re
 from typing import NamedTuple
 
 from common.str_utils import collapse_whitespace, fullwidth_to_halfwidth, traditional_to_simplified
-from utils.name import remove_trial_institution_terms
+from apps.investigator.utils.name import remove_trial_institution_terms
 
 _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0002ebef]")
 _CJK_OR_SPACE_RE = re.compile(r"[^\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0002ebef\s]")

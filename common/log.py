@@ -137,7 +137,7 @@ class _Sinks:
         log_file = log_dir / cfg.log_filename
         mode = "a" if cfg.append_mode else "w"
 
-        def _file_filter(record: dict, *, t: str = target) -> bool:
+        def _file_filter(record, *, t: str = target) -> bool:
             return record["extra"].get("log_target") == t
 
         with cls._lock:

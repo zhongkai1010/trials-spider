@@ -19,7 +19,7 @@ from database import get_session_local, init_db, session_scope
 from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_cn_pure import clean_cn_pure_name
+from apps.ethic.utils.name_cn_pure import clean_cn_pure_name
 
 _CATEGORY = "cn_pure"
 

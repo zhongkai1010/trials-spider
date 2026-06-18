@@ -1,6 +1,6 @@
-"""使 `python -m apps.cfdi` 可执行，委托给 main.main。"""
+"""使 `python -m apps.cfdi` 可执行，委托给 main。"""
 
-from .main import main
+import runpy
 
 if __name__ == "__main__":
-    main()
+    runpy.run_module("apps.cfdi.main", run_name="__main__")

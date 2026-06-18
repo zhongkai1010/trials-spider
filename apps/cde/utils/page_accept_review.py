@@ -5,7 +5,6 @@
 供 worker 2_accept_review 与 get_review_total_count 使用。
 """
 
-import logging
 from typing import Any
 from urllib.parse import urlparse
 
@@ -13,6 +12,7 @@ from playwright.sync_api import Locator, Page, sync_playwright
 
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 PAGE_ID = "acceptVarietyInfoPage"
 
@@ -25,7 +25,7 @@ def content_id_from_url(target_url: str) -> str:
     return f"content_{segment}" if segment else ""
 
 
-def set_year_dropdown(content: Locator, value: str, logger: logging.Logger) -> None:
+def set_year_dropdown(content: Locator, value: str, logger: Logger) -> None:
     """在 content 下设置年份。模拟点击：先点击下拉框展开，再点击 dl 下对应 dd 选项。
 
     Args:
@@ -46,7 +46,7 @@ def set_year_dropdown(content: Locator, value: str, logger: logging.Logger) -> N
 def fill_page_input(
     content: Locator,
     value: str,
-    logger: logging.Logger,
+    logger: Logger,
     page_id: str = PAGE_ID,
 ) -> None:
     """在 content 下分页区填写页码输入框。
@@ -67,7 +67,7 @@ def fill_page_input(
 def click_laypage_confirm(
     content: Locator,
     page: Page,
-    logger: logging.Logger,
+    logger: Logger,
     timeout_ms: int = 60000,
 ) -> dict[str, Any]:
     """在 layui-show 面板内点击分页「确定」, 监听 getMenuListHc。
@@ -99,7 +99,7 @@ def set_laypage_limits_per_page(
     page_id: str = PAGE_ID,
     timeout_ms: int = 600000,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """在分页区内将「条/页」下拉改为指定 value，并等待 getMenuListHc 响应。
 
@@ -130,7 +130,7 @@ def switch_to_review(
     browser_config: BrowserConfig,
     content: Locator,
     page: Page,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> None:
     """在 content 下点击「在审品种目录浏览」选项卡, 并等待 getMenuListHc 响应后再视为切换成功。
 
@@ -167,7 +167,7 @@ def get_year_dropdown_options(content: Locator) -> list[dict[str, str]]:
     return [{"value": str(option.get("value") or ""), "text": str(option.get("text") or "")} for option in options if isinstance(option, dict)]
 
 
-def ensure_year_dropdown_option(content: Locator, value: str, logger: logging.Logger) -> None:
+def ensure_year_dropdown_option(content: Locator, value: str, logger: Logger) -> None:
     """校验年份下拉框已加载且包含目标选项。
 
     Args:
@@ -195,7 +195,7 @@ def get_review_total_count(
     browser_config: BrowserConfig,
     target_url: str,
     year_range: str,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> int:
     """打开在审品种页面，切换在审 tab、设置年份与每页 50 条，从 getMenuListHc 响应 data.pages 解析总页数。
 

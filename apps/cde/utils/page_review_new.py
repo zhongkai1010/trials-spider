@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Iterator
 from typing import Any
 
@@ -11,6 +10,7 @@ from playwright.sync_api import Locator, Page, TimeoutError as PlaywrightTimeout
 from apps.cde.utils.page_accept import content_id_from_url
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 # 列表页「查询」触发的 XHR，与首次加载共用
 NEW_TASK_LIST_API = "https://www.cde.org.cn/main/xxgk/getNewTaskList*"
@@ -51,7 +51,7 @@ def open_url_and_wait_new_task_list(
     target_url: str,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> None:
     """打开目标链接并等待首次 getNewTaskList 响应。
 
@@ -109,7 +109,7 @@ def open_layui_select(select_form: Locator) -> None:
         dropdown.wait_for(state="visible", timeout=5000)
 
 
-def set_public_type_option(content: Locator, option: dict[str, str], logger: logging.Logger) -> None:
+def set_public_type_option(content: Locator, option: dict[str, str], logger: Logger) -> None:
     """设置新报任务公示类型（layui 下拉）。
 
     Args:
@@ -172,7 +172,7 @@ def set_review_task_type_option(
     content: Locator,
     public_type_option: dict[str, str],
     option: dict[str, str],
-    logger: logging.Logger,
+    logger: Logger,
 ) -> None:
     """设置审评任务分类（layui 下拉）。
 
@@ -209,7 +209,7 @@ def get_drugtype_new_report_options(content: Locator) -> list[dict[str, str]]:
     return options
 
 
-def set_drugtype_new_report_option(content: Locator, drug_option: dict[str, str], logger: logging.Logger) -> None:
+def set_drugtype_new_report_option(content: Locator, drug_option: dict[str, str], logger: Logger) -> None:
     """设置生物制品药品类型 layui 下拉。
 
     Args:
@@ -245,7 +245,7 @@ def get_andatag_new_report_options(content: Locator) -> list[dict[str, str]]:
     return options
 
 
-def set_andatag_new_report_option(content: Locator, andatag_option: dict[str, str], logger: logging.Logger) -> None:
+def set_andatag_new_report_option(content: Locator, andatag_option: dict[str, str], logger: Logger) -> None:
     """设置 ANDA 细分 layui 下拉。
 
     Args:
@@ -269,7 +269,7 @@ def click_new_report_search_button(
     page: Page,
     *,
     combo_summary: str,
-    logger: logging.Logger,
+    logger: Logger,
     timeout_ms: int,
 ) -> list[dict[str, Any]]:
     """点击新报查询按钮并返回本次 getNewTaskList 的 records。
@@ -311,7 +311,7 @@ def _iter_review_task_queries(
     task_options: list[dict[str, str]],
     *,
     current_drug_label: str | None,
-    logger: logging.Logger,
+    logger: Logger,
     timeout_ms: int,
 ) -> Iterator[tuple[dict[str, str], list[dict[str, Any]]]]:
     """按审评任务分类（及 ANDA 细分）执行查询；每完成一次搜索即产出一次接口 records。
@@ -391,7 +391,7 @@ def scrape_review_new_list_batches(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> Iterator[tuple[dict[str, str], list[dict[str, Any]]]]:
     """启动浏览器，按流程遍历筛选；每完成一次 getNewTaskList 对应查询即 yield 一次结果。
 

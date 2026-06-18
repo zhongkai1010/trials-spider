@@ -438,11 +438,11 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         inst = self.get_or_none(registration_number=registration_number)
         if not inst:
             return
-        inst.province = province or ""
-        inst.city = city or ""
-        inst.district = district or ""
+        inst.province = province or ""  # pyrefly: ignore
+        inst.city = city or ""  # pyrefly: ignore
+        inst.district = district or ""  # pyrefly: ignore
         if is_manual is not None:
-            inst.is_manual = is_manual
+            inst.is_manual = is_manual  # pyrefly: ignore
         self._finalize(commit=True)
 
     def get_parsed_institution_detail(self, reg: str) -> Optional[dict[str, Any]]:

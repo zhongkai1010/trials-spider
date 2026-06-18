@@ -4,7 +4,6 @@
 接口为 ``getFtjpzqdList``，``data`` 内 ``pages`` / ``total`` / ``records``。
 """
 
-import logging
 from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
@@ -13,6 +12,7 @@ from apps.cde.utils.page_accept import content_id_from_url
 from apps.cde.utils.page_consultation import communication_list_records
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 GET_FTJPZQD_LIST_API = "**/main/xxgk/getFtjpzqdList*"
 
@@ -37,7 +37,7 @@ def _parse_conditional_list_payload(data: dict[str, Any]) -> tuple[int, int, lis
     return pages, total, records
 
 
-def fill_conditional_page_input(content: Locator, value: str, *, logger: logging.Logger) -> None:
+def fill_conditional_page_input(content: Locator, value: str, *, logger: Logger) -> None:
     """在附条件批准品种公示列表分页区填写页码。
 
     Args:
@@ -56,7 +56,7 @@ def click_conditional_laypage_confirm(
     page: Page,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """点击分页确定并监听 getFtjpzqdList，返回 JSON。
 
@@ -84,7 +84,7 @@ def get_conditional_pagination_meta(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[int, int]:
     """打开列表页，从首次 getFtjpzqdList 响应解析总页数与总条数。
 

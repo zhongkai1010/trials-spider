@@ -19,7 +19,7 @@ from database.models import TrialDrugName
 from database.repositories.trials_drug_name import TrialsDrugNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_none_lang import clean_none_lang_name
+from apps.drug.utils.name_none_lang import clean_none_lang_name
 
 _CATEGORY = "none_lang"
 _RecordOutcome = Literal["inserted", "skipped", "error"]

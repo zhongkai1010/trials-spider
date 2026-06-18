@@ -34,7 +34,7 @@ def _iter_column_unique_indexes(table: Table) -> list[tuple[str, object]]:
 
 def _expected_index_names(table: Table) -> set[str]:
     """ORM 表期望的索引名（含 unique 列对应的 uq_ 索引）。"""
-    names = {idx.name for idx in table.indexes}
+    names = {str(idx.name) for idx in table.indexes if idx.name}
     for idx_name, _ in _iter_column_unique_indexes(table):
         names.add(idx_name)
     return names
@@ -46,7 +46,7 @@ def _actual_index_names(engine: Engine, table_name: str) -> set[str]:
             text("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name = :tbl"),
             {"tbl": table_name},
         ).fetchall()
-    return {name for (name,) in rows if not name.startswith("sqlite_autoindex")}
+    return {str(name) for (name,) in rows if name and not str(name).startswith("sqlite_autoindex")}
 
 
 def create_missing_tables(engine: Engine, tables: Sequence[Table]) -> None:
@@ -75,12 +75,13 @@ def create_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
                 continue
             index.create(bind=engine, checkfirst=True)
             logger.debug("  创建索引: {} ({})", index.name, table.name)
-            actual_indexes.add(index.name)
+            if index.name:
+                actual_indexes.add(str(index.name))
 
         for idx_name, column in _iter_column_unique_indexes(table):
             if idx_name in actual_indexes:
                 continue
-            Index(idx_name, column, unique=True).create(bind=engine, checkfirst=True)
+            Index(idx_name, column, unique=True).create(bind=engine, checkfirst=True)  # pyrefly: ignore
             logger.debug("  创建唯一索引: {} ({})", idx_name, table.name)
 
 

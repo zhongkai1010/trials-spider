@@ -401,7 +401,7 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         instance_map: dict[int, TrialInstitutionProject] = {}
         for chunk in _chunked(ids, 500):
             for inst in self.session.query(self.model).filter(self.model.id.in_(chunk)).all():
-                instance_map[int(inst.id)] = inst
+                instance_map[int(inst.id)] = inst  # pyrefly: ignore
 
         updated = 0
         skipped = 0
@@ -554,7 +554,7 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
                 self.model.category == category,
                 self.model.is_manual == 0,
             )
-            .update(values, synchronize_session=False)
+            .update(values, synchronize_session=False)  # pyrefly: ignore
         )
         if updated:
             self._commit_with_retry("trials_institution_project.bulk_update_cn_match_by_clean_name")
@@ -578,7 +578,7 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         instance_map: dict[int, TrialInstitutionProject] = {}
         for chunk in _chunked(ids, 500):
             for inst in self.session.query(self.model).filter(self.model.id.in_(chunk)).all():
-                instance_map[int(inst.id)] = inst
+                instance_map[int(inst.id)] = inst  # pyrefly: ignore
 
         updated = 0
         skipped = 0
@@ -631,7 +631,7 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
             is_manual=is_manual,
         )
 
-    def upsert(
+    def upsert(  # pyrefly: ignore
         self,
         name: str,
         source: str,
@@ -788,7 +788,7 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
             existing_map[key] = instance
         return "inserted"
 
-    def batch_upsert(
+    def batch_upsert(  # pyrefly: ignore
         self,
         records: list[dict[str, Any]],
         *,

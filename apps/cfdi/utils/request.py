@@ -3,17 +3,17 @@
 提供 CFDI 专用的页面下载等逻辑。HTTP 请求与重试使用 common.http。
 """
 
-import logging
 from datetime import datetime
 from pathlib import Path
 
+from common.log import Logger
 from common.file import (
     sanitize_filename,
     validate_filename,
     validate_path_safety,
 )
 from common.http import get_request_text
-from utils.page import has_html_tags
+from apps.cfdi.utils.page import has_html_tags
 
 
 def download_and_save_page(
@@ -22,7 +22,7 @@ def download_and_save_page(
     base_url: str,
     download_path: Path,
     thread_id: int,
-    logger: logging.Logger,
+    logger: Logger,
     timeout: float = 30.0,
     retry_count: int = 3,
     request_delay: float = 1.0,

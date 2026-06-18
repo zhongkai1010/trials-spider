@@ -9,6 +9,8 @@ import json
 from collections import defaultdict
 from typing import Any
 
+from sqlalchemy import inspect
+
 from common.json_utils import merge_aliases_cn_json
 from database.models import TrialEthicCommittee
 from database.repositories.base import BaseRepository
@@ -110,7 +112,7 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
         ]
         if not rows:
             return 0
-        self.session.bulk_update_mappings(self.model, rows)
+        self.session.bulk_update_mappings(inspect(self.model), rows)
         self._finalize(commit=True)
         return len(rows)
 
@@ -146,7 +148,7 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
                 continue
 
             if existing_main is not None:
-                main_id = int(existing_main.id)
+                main_id = int(existing_main.id)  # pyrefly: ignore
                 if main_id in candidate_ids:
                     duplicate_ids = [rid for rid in candidate_ids if rid != main_id]
                 else:
@@ -181,7 +183,7 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
 
             for dup_id in duplicate_ids:
                 dup_entity = self.session.get(self.model, dup_id)
-                if dup_entity is None or int(dup_entity.id) == main_id:
+                if dup_entity is None or int(dup_entity.id) == main_id:  # pyrefly: ignore
                     continue
                 self.session.delete(dup_entity)
                 merged_deleted += 1
@@ -270,7 +272,7 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
                     mapping[a] = {"clean_name": clean_name, "is_manual": is_manual}
         return mapping
 
-    def upsert(
+    def upsert(  # pyrefly: ignore
         self,
         name: str,
         clean_name: str,

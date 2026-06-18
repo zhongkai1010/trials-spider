@@ -25,7 +25,7 @@ from database.repositories.trials_institution import TrialInstitutionRepository
 from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.page_baidu_baike import get_matched_name_from_page
+from apps.institution.utils.page_baidu_baike import get_matched_name_from_page
 
 
 @dataclass

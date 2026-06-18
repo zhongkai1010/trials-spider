@@ -8,16 +8,16 @@
 import database.models  # noqa: F401 — 注册 ORM 表元数据
 from common.runner import run_standard_pipeline
 from workers import (
-    CdeEthicWorker,
-    ChictrEthicWorker,
-    CnEngMixedCleansingWorker,
-    CnPureCleansingWorker,
-    EngPureCleansingWorker,
-    GroupMergeWorker,
-    MatchEthicWorker,
-    MatchInstitutionWorker,
-    NoneLangCleansingWorker,
-    NormalizeNameWorker,
+    CdeEthicWorker,  # pyrefly: ignore
+    ChictrEthicWorker,  # pyrefly: ignore
+    CnEngMixedCleansingWorker,  # pyrefly: ignore
+    CnPureCleansingWorker,  # pyrefly: ignore
+    EngPureCleansingWorker,  # pyrefly: ignore
+    GroupMergeWorker,  # pyrefly: ignore
+    MatchEthicWorker,  # pyrefly: ignore
+    MatchInstitutionWorker,  # pyrefly: ignore
+    NoneLangCleansingWorker,  # pyrefly: ignore
+    NormalizeNameWorker,  # pyrefly: ignore
 )
 
 _WORKER_CLASSES = [

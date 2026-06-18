@@ -4,13 +4,13 @@
 若需浏览器配置则复用 common.browser.load_browser_config。
 """
 
-import logging
 from configparser import ConfigParser
 from dataclasses import asdict
 from typing import Optional
 
 from database.utils import load_database_config
 
+from common.log import Logger
 from .types import (
     AddressConfig,
     APIConfig,
@@ -32,7 +32,7 @@ from .types import (
 
 def load_cfdi_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> CFDIConfig:
     """从 ConfigParser 加载 [cfdi] 配置。"""
     max_download_count = config.getint("cfdi", "max_download_count", fallback=500)
@@ -54,7 +54,7 @@ def load_cfdi_config(
 
 def load_api_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> APIConfig:
     """从 ConfigParser 加载 [api] 配置。"""
     base_url = config.get("api", "base_url", fallback="https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do")
@@ -86,7 +86,7 @@ def load_api_config(
 
 def load_scraper_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> ScraperConfig:
     """从 ConfigParser 加载 [scraper] + [cfdi] + [api] + [database] + [drug] + [medical_device] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -127,7 +127,7 @@ def load_scraper_config(
 
 def load_unregister_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> UnregisterConfig:
     """从 ConfigParser 加载 [unregister] + [cfdi] + [api] + [database] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -157,7 +157,7 @@ def load_unregister_config(
 
 def load_download_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> DownloadConfig:
     """从 ConfigParser 加载 [download] + [cfdi] + [api] + [database] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -187,7 +187,7 @@ def load_download_config(
 
 def load_update_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> UpdateConfig:
     """从 ConfigParser 加载 [update] + [cfdi] + [api] + [database] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -220,7 +220,7 @@ def load_update_config(
 
 def load_erratum_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> ErratumConfig:
     """从 ConfigParser 加载 [erratum] + [cfdi] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -243,7 +243,7 @@ def load_erratum_config(
 
 def load_change_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> ChangeConfig:
     """从 ConfigParser 加载 [change] + [cfdi] + [database] 配置。使用 [cfdi] 的 download_dir 作为 HTML 读取目录。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -268,7 +268,7 @@ def load_change_config(
 
 def load_parser_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> ParserConfig:
     """从 ConfigParser 加载 [parser] + [cfdi] + [database] 配置。使用 [cfdi] 的 download_dir 作为 HTML 解析目录。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -304,7 +304,7 @@ def load_parser_config(
 
 def load_address_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> AddressConfig:
     """从 ConfigParser 加载 [address] + [cfdi] + [database] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -335,7 +335,7 @@ def load_address_config(
 
 def load_province_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> ProvinceConfig:
     """从 ConfigParser 加载 [province] + [cfdi] + [database] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -366,7 +366,7 @@ def load_province_config(
 
 def load_geocoder_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> GeocoderConfig:
     """从 ConfigParser 加载 [geocoder] + [cfdi] + [database] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -394,7 +394,7 @@ def load_geocoder_config(
 
 def load_investigator_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> InvestigatorConfig:
     """从 ConfigParser 加载 [investigator] + [cfdi] + [database] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -422,7 +422,7 @@ def load_investigator_config(
 
 def load_inspection_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> InspectionConfig:
     """从 ConfigParser 加载 [inspection] + [cfdi] + [database] 配置。"""
     cfdi_cfg = load_cfdi_config(config, logger)
@@ -450,7 +450,7 @@ def load_inspection_config(
 
 def load_archive_config(
     config: ConfigParser,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> ArchiveConfig:
     """从 ConfigParser 加载 [archive] + [cfdi] + [database] 配置，使用 download_dir、save_dir。"""
     cfdi_cfg = load_cfdi_config(config, logger)

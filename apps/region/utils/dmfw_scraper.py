@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 from pathlib import Path
 from typing import Any
 
 import aiohttp
 
 from common.tqdm import create_tqdm
+from common.log import Logger
 
 PathTuple = tuple[str, str, str, str]
 ROOT_PATH: PathTuple = ("", "", "", "")
@@ -101,7 +101,7 @@ def _write_json(
     download_dir: Path | None,
     filename: str,
     data: Any,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> None:
     """将响应数据写入指定目录的 JSON 文件（失败仅告警不抛出）。
 
@@ -121,7 +121,7 @@ def _write_json(
         logger.warning("  写入 JSON 文件失败: {} ({})", filename, exc)
 
 
-def save_root_response(*, download_dir: Path, data: Any, logger: logging.Logger) -> None:
+def save_root_response(*, download_dir: Path, data: Any, logger: Logger) -> None:
     """保存一级（全国）响应的原始 JSON。
 
     Args:
@@ -176,7 +176,7 @@ async def _fetch_batch_and_write(
     batch: list[dict[str, Any]],
     repo,
     pbar: Any,
-    logger: logging.Logger,
+    logger: Logger,
     parent_level: int,
     download_dir: Path | None,
 ) -> int:
@@ -240,7 +240,7 @@ def fetch_level_children(
     parents: list[dict[str, Any]],
     get_list_url: str,
     repo,
-    logger: logging.Logger,
+    logger: Logger,
     progress_desc: str,
     batch_count: int = 10,
     parent_level: int = 1,

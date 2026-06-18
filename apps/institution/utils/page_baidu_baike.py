@@ -5,9 +5,9 @@
 
 from __future__ import annotations
 
-import logging
 
 from playwright.sync_api import Page
+from common.log import Logger
 
 
 def _normalize_baike_title(title: str) -> str:
@@ -27,7 +27,7 @@ def _normalize_baike_title(title: str) -> str:
 
 def get_matched_name_from_page(
     page: Page,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> str | None:
     """从百度百科页面提取匹配到的机构名称。
 

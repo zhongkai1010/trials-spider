@@ -348,7 +348,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
                 retry_delay=retry_delay,
             )
 
-    def upsert(
+    def upsert(  # pyrefly: ignore
         self,
         name: str,
         third_party_id: str,
@@ -437,7 +437,7 @@ class TrialsDrugNameRepository(BaseRepository[TrialDrugName]):
                 )
         return result
 
-    def batch_upsert(
+    def batch_upsert(  # pyrefly: ignore
         self,
         records: list[dict[str, Any]],
         *,

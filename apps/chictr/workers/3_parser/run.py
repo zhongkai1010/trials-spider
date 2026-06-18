@@ -16,7 +16,7 @@ from database import get_session_local, init_db
 from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.parser_details import parse_from_html
+from apps.chictr.utils.parser_details import parse_from_html
 
 
 @dataclass

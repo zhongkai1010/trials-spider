@@ -18,7 +18,7 @@ from database.repositories.trials_institution_project import TrialsInstitutionPr
 from database.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.similarity import (
+from apps.institution.utils.similarity import (
     DEFAULT_NUMERIC_TOKEN_MARKERS,
     apply_cn_similarity_adjustments,
     build_cn_similarity_standard_indexes,

@@ -5,12 +5,12 @@
 区号(quHao)、邮编(youBian)、行政区划代码(quHuaDaiMa1)。
 """
 
-import logging
 from typing import Any
 
 from selectolax.parser import HTMLParser
 
 from apps.region.utils.html_helpers import extract_node_text
+from common.log import Logger
 
 # td name -> 表字段（单字段取文本，无编码）
 _TD_NAME_TO_FIELD = {
@@ -28,7 +28,7 @@ _TD_NAME_TO_FIELD = {
 }
 
 
-def parse_html_to_list(html: str, logger: logging.Logger) -> list[dict[str, Any]]:
+def parse_html_to_list(html: str, logger: Logger) -> list[dict[str, Any]]:
     """解析 HTML 中 table.info_table，跳过前 2 个 tr，返回与 region_xzqh_mca 字段对应的字典列表。"""
     if not (html or "").strip():
         logger.info("  HTML 为空，返回空列表")

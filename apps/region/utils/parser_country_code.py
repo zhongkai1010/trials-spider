@@ -5,7 +5,6 @@
 并可下载为 base64 存入 icon。提供唯一出口函数 parse_html_to_list。
 """
 
-import logging
 from typing import Any
 from urllib.parse import urljoin
 
@@ -13,6 +12,7 @@ from selectolax.parser import HTMLParser
 
 from apps.region.utils.download import download_image_to_base64
 from apps.region.utils.html_helpers import extract_node_text
+from common.log import Logger
 
 
 def _resolve_icon_url(web_url: str, img_src: str) -> str:
@@ -30,7 +30,7 @@ def _resolve_icon_url(web_url: str, img_src: str) -> str:
 def parse_html_to_list(
     html: str,
     web_url: str,
-    logger: logging.Logger,
+    logger: Logger,
     *,
     download_icon_to_base64: bool = True,
     ignore_https_errors: bool = False,

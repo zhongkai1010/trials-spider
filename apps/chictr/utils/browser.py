@@ -3,13 +3,13 @@
 封装列表首页总页数解析、详情页批量开 tab 与保存等逻辑，供 scraper / download worker 使用。
 """
 
-import logging
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from pathlib import Path
 from typing import Optional
 
+from common.log import Logger
 from playwright.sync_api import (
     BrowserContext,
     Page,
@@ -35,7 +35,7 @@ RE_TOTAL_PAGES = re.compile(r"共\s*(\d+)\s*页")
 def fetch_chictr_total_pages(
     scraper_config: BrowserConfig,
     config: ConfigParser,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> int:
     """使用单独 sync_playwright 打开 ChiCTR 列表首页并解析总页数."""
     page_timeout = getattr(scraper_config, "page_timeout", 30000) or 30000
@@ -66,7 +66,7 @@ def fetch_chictr_total_pages(
 def get_table_rows_from_page(
     page: Page,
     timeout_table_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> list[dict[str, Optional[str]]]:
     """从当前页表格解析数据. 列顺序: 历史版本, 注册号, 注册题目+机构, 研究类型, 注册时间."""
     timeout_ms = timeout_table_ms or 10000
@@ -175,7 +175,7 @@ def open_batch_tabs(
     context: BrowserContext,
     rows: list[dict[str, object]],
     page_timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> list[tuple[dict[str, object], Page]]:
     """按 batch 一次性打开所有 tab，导航到详情页，等待 networkidle。返回 [(row, page), ...]。"""
     pages_with_rows: list[tuple[dict[str, object], Page]] = []
@@ -219,7 +219,7 @@ def save_page_and_mark(
     page: Page,
     row: dict[str, object],
     download_dir: Path,
-    logger: logging.Logger,
+    logger: Logger,
     filter_script: bool = True,
 ) -> None:
     """读取当前 tab 内容，保存到 download_dir。

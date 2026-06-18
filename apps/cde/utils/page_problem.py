@@ -3,10 +3,10 @@
 与 ``tests/cde/9_problem/test_open_problem_list.py`` 一致；tab 标题使用 ``ul.layui-tab-title``。
 """
 
-import logging
 from typing import Any
 
 from playwright.sync_api import Locator, Page
+from common.log import Logger
 
 GET_COMMON_QUESTION_LIST_API = "**/main/xxgk/getCommonQuestionList*"
 
@@ -96,7 +96,7 @@ def click_problem_tab_listen(
     tab_name: str,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """点击指定 tab，在点击前监听 getCommonQuestionList，返回 JSON。
 
@@ -122,7 +122,7 @@ def click_problem_tab_listen(
     return body if isinstance(body, dict) else {}
 
 
-def fill_problem_page_input(content: Locator, page_number: int, *, logger: logging.Logger) -> None:
+def fill_problem_page_input(content: Locator, page_number: int, *, logger: Logger) -> None:
     """在当前 tab 面板分页区填写页码。
 
     Args:
@@ -142,7 +142,7 @@ def click_problem_laypage_confirm(
     page: Page,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """点击分页确定并监听 getCommonQuestionList，返回 JSON。
 

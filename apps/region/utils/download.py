@@ -4,16 +4,16 @@
 """
 
 import base64
-import logging
 from typing import Optional
 
 import requests
 import urllib3
+from common.log import Logger
 
 
 def download_image_to_base64(
     url: str,
-    logger: logging.Logger,
+    logger: Logger,
     *,
     timeout: float = 15.0,
     verify: bool = True,

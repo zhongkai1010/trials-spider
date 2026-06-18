@@ -23,7 +23,7 @@ from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.page import parse_from_html
+from apps.cfdi.utils.page import parse_from_html
 
 _ALLOWED_FIELDS = [
     "institution_name",

@@ -10,7 +10,7 @@
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright  # pyright: ignore[reportMissingImports]
 
 from apps.cde.utils.browser import close_browser, restart_browser
 from apps.cde.utils.page_accept import content_id_from_url
@@ -276,7 +276,7 @@ class ConsultationWorker(BaseWorker):
     def _upsert_batch(
         cfg: ConsultationConfig,
         records: list[dict[str, Any]],
-        logger: Logger,
+        _logger: Logger,
     ) -> tuple[int, int]:
         """将 API records 批量写入 cde_communication 表。
 

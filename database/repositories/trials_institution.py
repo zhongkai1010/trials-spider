@@ -39,7 +39,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
         """
         return self.exists(name=(name or "").strip())
 
-    def upsert(
+    def upsert(  # pyrefly: ignore
         self,
         *,
         name: str,

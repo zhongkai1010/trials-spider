@@ -3,7 +3,6 @@
 逻辑对齐 ``tests/nmpa/drug/text_open_drug_list.py``、``text_open_drug_details.py``。
 """
 
-import logging
 import re
 from typing import Any, Optional
 
@@ -11,6 +10,7 @@ from playwright.sync_api import BrowserContext, Page, sync_playwright
 
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 GET_LIST_URL_GLOB = "**/hymlj/getList*"
 PAGE_TIMEOUT_MS_DEFAULT = 60000
@@ -102,7 +102,7 @@ def fetch_list_page_json(
 def get_drug_list_total_pages(
     browser_config: BrowserConfig,
     target_url: str,
-    logger: Optional[logging.Logger] = None,
+    logger: Logger | None = None,
 ) -> int:
     """打开列表页，从首包 getList 解析总页数 ``pages``。"""
     timeout_ms = int(getattr(browser_config, "page_timeout", PAGE_TIMEOUT_MS_DEFAULT) or PAGE_TIMEOUT_MS_DEFAULT)

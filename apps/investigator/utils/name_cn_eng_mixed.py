@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 
 from common.str_utils import collapse_whitespace, fullwidth_to_halfwidth, to_lowercase
-from utils.name import remove_trial_institution_terms
+from apps.investigator.utils.name import remove_trial_institution_terms
 
 # 连续拉丁字母（用于判断是否存在英文片段、以及删除英文噪声）
 _ASCII_LETTERS_RE = re.compile(r"[A-Za-z]+")

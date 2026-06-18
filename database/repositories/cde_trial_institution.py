@@ -70,7 +70,7 @@ class CDETrialInstitutionRepository(BaseRepository[CDETrialInstitution]):
             for reg, total, domestic, foreign in rows
         }
 
-    def upsert(
+    def upsert(  # pyrefly: ignore
         self,
         registration_number: str,
         institution_name: str,

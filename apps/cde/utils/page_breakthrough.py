@@ -3,7 +3,6 @@
 与 ``tests/cde/8_breakthrough/test_open_breakthrough_list.py`` 一致；无 tab 面板时回退到 ``content`` 根节点。
 """
 
-import logging
 from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
@@ -11,6 +10,7 @@ from playwright.sync_api import Locator, Page, sync_playwright
 from apps.cde.utils.page_accept import content_id_from_url
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 GET_BREAKTHROUGH_CURE_LIST_API = "**/main/breakthrough/getBreakthroughCureList*"
 GET_BREAKTHROUGH_INFO_API = "**/main/breakthrough/getBreakthroughInfo*"
@@ -55,7 +55,7 @@ def _parse_list_payload(data: dict[str, Any]) -> tuple[int, int, list[dict[str, 
     return pages, total, records
 
 
-def fill_breakthrough_page_input(content: Locator, value: str, *, logger: logging.Logger) -> None:
+def fill_breakthrough_page_input(content: Locator, value: str, *, logger: Logger) -> None:
     """在突破性治疗列表当前面板的分页区填写页码。
 
     Args:
@@ -75,7 +75,7 @@ def click_breakthrough_laypage_confirm(
     page: Page,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """点击分页确定并监听 getBreakthroughCureList，返回 JSON。
 
@@ -106,7 +106,7 @@ def set_breakthrough_laypage_limits_per_page(
     per_page: str,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """在当前内容面板分页区内将「条/页」下拉改为指定 value，并等待 getBreakthroughCureList。
 
@@ -152,7 +152,7 @@ def collect_breakthrough_merged_records(
     list_records: list[dict[str, Any]],
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> list[dict[str, Any]]:
     """按列表顺序双击行，监听 getBreakthroughInfo，与 ``list_records`` 合并为写库用字典列表。
 
@@ -212,7 +212,7 @@ def get_breakthrough_pagination_meta(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[int, int]:
     """打开突破性治疗列表页，将每页条数设为 50 后从 getBreakthroughCureList 响应解析总页数与总条数。
 

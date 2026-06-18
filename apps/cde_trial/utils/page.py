@@ -6,7 +6,7 @@
 
 import re
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
 import orjson
 from selectolax.parser import HTMLParser
@@ -1301,7 +1301,7 @@ def get_trial_results_summary(tree: HTMLParser) -> list[dict[str, str]]:
     return []
 
 
-def create_project(tree: HTMLParser) -> dict:
+def create_project(tree: HTMLParser) -> dict[str, Any]:
     """
     解析文件，创建 CDE 项目数据字典
 
@@ -1311,7 +1311,7 @@ def create_project(tree: HTMLParser) -> dict:
     Returns:
         Dict: CDE 项目数据字典
     """
-    project = {}
+    project: dict[str, Any] = {}
 
     # 基本信息
     # 首次公示信息日期

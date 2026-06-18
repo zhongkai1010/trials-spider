@@ -156,7 +156,7 @@ class EthicsWorker(BaseWorker):
                             continue
                         conclusion = EthicsWorker._item_str(item, "review_conclusion")
                         approval = EthicsWorker._item_str(item, "approval_date")
-                        ethics_repo.upsert(
+                        ethics_repo.upsert_record(
                             registration_number=reg,
                             name=name,
                             review_conclusion=conclusion,

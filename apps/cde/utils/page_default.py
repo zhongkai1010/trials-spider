@@ -3,7 +3,6 @@
 与 ``tests/cde/10_default/test_open_default_list.py`` 一致。
 """
 
-import logging
 from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
@@ -46,7 +45,7 @@ def _parse_list_payload(data: dict[str, Any]) -> tuple[int, int, list[dict[str, 
     return pages, total, records
 
 
-def fill_default_page_input(content: Locator, value: str, *, logger: logging.Logger) -> None:
+def fill_default_page_input(content: Locator, value: str, *, logger) -> None:
     """在 ``#clinicalTrialsPage`` 内分页区填写页码。
 
     Args:
@@ -66,7 +65,7 @@ def click_default_laypage_confirm(
     page: Page,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger,
 ) -> dict[str, Any]:
     """点击分页确定并监听 getCliniCalList，返回 JSON。"""
     info_page = default_clinical_trials_panel(content)
@@ -87,7 +86,7 @@ def set_default_laypage_limits_per_page(
     per_page: str,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger,
 ) -> dict[str, Any]:
     """在 ``#clinicalTrialsPage`` 内将「条/页」下拉改为指定 value，并等待 getCliniCalList。
 
@@ -117,7 +116,7 @@ def get_default_pagination_meta(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger,
 ) -> tuple[int, int]:
     """打开默示许可列表页，将每页条数设为 50 后从 getCliniCalList 响应解析总页数与总条数。
 

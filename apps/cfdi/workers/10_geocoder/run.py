@@ -20,7 +20,7 @@ from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.geocoder import call_geocoder_api, extract_address_components
+from apps.cfdi.utils.geocoder import call_geocoder_api, extract_address_components
 
 
 @dataclass

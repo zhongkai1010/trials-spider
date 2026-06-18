@@ -5,15 +5,15 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 import requests
+from common.log import Logger
 
 TENCENT_MAP_API_URL = "https://apis.map.qq.com/ws/geocoder/v1/"
 
 
-def call_geocoder_api(address: str, logger: logging.Logger, timeout: int = 10, *, api_key: str = "") -> dict[str, Any] | None:
+def call_geocoder_api(address: str, logger: Logger, timeout: int = 10, *, api_key: str = "") -> dict[str, Any] | None:
     """调用腾讯地图地理编码 API.
 
     Args:

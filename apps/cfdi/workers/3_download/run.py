@@ -14,7 +14,7 @@ from database import get_session_local, init_db
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.request import download_and_save_page
+from apps.cfdi.utils.request import download_and_save_page
 
 
 @dataclass

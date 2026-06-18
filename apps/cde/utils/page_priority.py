@@ -3,7 +3,6 @@
 与 ``tests/cde/7_priority/test_open_priority_list.py`` 选择器一致：多 tab 下需先定位 ``layui-show`` 面板再操作分页条。
 """
 
-import logging
 from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
@@ -11,6 +10,7 @@ from playwright.sync_api import Locator, Page, sync_playwright
 from apps.cde.utils.page_accept import content_id_from_url
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 GET_PRIORITY_APPROVAL_LIST_API = "**/main/priority/getPriorityApprovalList*"
 GET_PRIORITY_APPROVAL_INFO_API = "**/main/priority/getPriorityApprovalInfo*"
@@ -78,7 +78,7 @@ def fetch_priority_detail_responses_for_page(
     records: list[dict[str, Any]],
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> list[dict[str, Any]]:
     """按列表顺序双击行, 监听 getPriorityApprovalInfo, 返回每条详情接口顶层 JSON.
 
@@ -133,7 +133,7 @@ def fetch_priority_detail_responses_for_page(
     return payloads
 
 
-def fill_priority_page_input(content: Locator, value: str, *, logger: logging.Logger) -> None:
+def fill_priority_page_input(content: Locator, value: str, *, logger: Logger) -> None:
     """在优先审评列表当前 tab 的分页区填写页码。
 
     Args:
@@ -153,7 +153,7 @@ def click_priority_laypage_confirm(
     page: Page,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """点击分页确定并监听 getPriorityApprovalList，返回 JSON。
 
@@ -184,7 +184,7 @@ def set_priority_laypage_limits_per_page(
     per_page: str,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """在当前展示的优先审评 tab 分页区内将「条/页」下拉改为指定 value，并等待 getPriorityApprovalList。
 
@@ -214,7 +214,7 @@ def get_priority_pagination_meta(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[int, int]:
     """打开优先审评列表页，将每页条数设为 50 后从 getPriorityApprovalList 响应解析总页数与总条数。
 

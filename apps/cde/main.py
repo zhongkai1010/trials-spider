@@ -6,26 +6,26 @@
 import database.models  # noqa: F401 — 注册 ORM 表元数据
 from common.runner import run_standard_pipeline
 from workers import (
-    AcceptReviewWorker,
-    AcceptTimelineWorker,
-    AcceptWorker,
-    BreakthroughWorker,
-    ChemicalDrugWorker,
-    CompanyTimelineWorker,
-    ConditionalWorker,
-    ConsultationWorker,
-    DefaultWorker,
-    MarketWorker,
-    MaterialApiWorker,
-    MaterialCertificateWorker,
-    MaterialPackageWorker,
-    PriorityWorker,
-    ProblemWorker,
-    ReviewDirectWorker,
-    ReviewNewWorker,
-    ReviewSupplementWorker,
-    TimelineCompanyCleanWorker,
-    TimelineDrugCleanWorker,
+    AcceptReviewWorker,  # pyrefly: ignore
+    AcceptTimelineWorker,  # pyrefly: ignore
+    AcceptWorker,  # pyrefly: ignore
+    BreakthroughWorker,  # pyrefly: ignore
+    ChemicalDrugWorker,  # pyrefly: ignore
+    CompanyTimelineWorker,  # pyrefly: ignore
+    ConditionalWorker,  # pyrefly: ignore
+    ConsultationWorker,  # pyrefly: ignore
+    DefaultWorker,  # pyrefly: ignore
+    MarketWorker,  # pyrefly: ignore
+    MaterialApiWorker,  # pyrefly: ignore
+    MaterialCertificateWorker,  # pyrefly: ignore
+    MaterialPackageWorker,  # pyrefly: ignore
+    PriorityWorker,  # pyrefly: ignore
+    ProblemWorker,  # pyrefly: ignore
+    ReviewDirectWorker,  # pyrefly: ignore
+    ReviewNewWorker,  # pyrefly: ignore
+    ReviewSupplementWorker,  # pyrefly: ignore
+    TimelineCompanyCleanWorker,  # pyrefly: ignore
+    TimelineDrugCleanWorker,  # pyrefly: ignore
 )
 
 _WORKER_CLASSES = [

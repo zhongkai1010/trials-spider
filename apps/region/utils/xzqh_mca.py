@@ -5,9 +5,9 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
+from common.log import Logger
 from apps.region.constants import (
     COUNTRY_NAME_CHINA,
     TARGET_LEVEL_CITY,
@@ -44,7 +44,7 @@ def build_xzqh_province_city_rows(
     province_records: list[str],
     prefectures_by_province: dict[str, list[str]],
     counties_by_province_prefecture: dict[tuple[str, str], list[str]],
-    logger: logging.Logger,
+    logger: Logger,
 ) -> list[dict[str, Any]]:
     """从预查询的分组数据构建省/市/区县层级的统一表行（纯转换，不访问数据库）。
 

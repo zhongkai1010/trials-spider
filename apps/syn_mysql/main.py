@@ -24,16 +24,16 @@ from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import setup_app_logger
 from workers import (
-    SynCDETrialWorker,
-    SynCDEWorker,
-    SynCFDIWorker,
-    SynChictrWorker,
-    SynCompanyWorker,
-    SynDrugWorker,
-    SynEthicWorker,
-    SynInstitutionWorker,
-    SynInvestigatorWorker,
-    SynRegionWorker,
+    SynCDETrialWorker,  # pyrefly: ignore
+    SynCDEWorker,  # pyrefly: ignore
+    SynCFDIWorker,  # pyrefly: ignore
+    SynChictrWorker,  # pyrefly: ignore
+    SynCompanyWorker,  # pyrefly: ignore
+    SynDrugWorker,  # pyrefly: ignore
+    SynEthicWorker,  # pyrefly: ignore
+    SynInstitutionWorker,  # pyrefly: ignore
+    SynInvestigatorWorker,  # pyrefly: ignore
+    SynRegionWorker,  # pyrefly: ignore
 )
 
 

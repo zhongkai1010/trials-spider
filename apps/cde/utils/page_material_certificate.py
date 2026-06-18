@@ -4,7 +4,6 @@
 先切到「药用辅料登记数据」tab，分页在 ``.layui-tab-item.layui-show`` 面板内。
 """
 
-import logging
 from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
@@ -12,6 +11,7 @@ from playwright.sync_api import Locator, Page, sync_playwright
 from apps.cde.utils.page_accept import content_id_from_url
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 GET_YFB_LIST_HC_API = "**/main/xxgk/getYfbListHc*"
 MATERIAL_CERTIFICATE_EXCIPIENT_TAB = "药用辅料登记数据"
@@ -45,7 +45,7 @@ def switch_to_material_certificate_excipient_tab(
     page: Page,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """点击「药用辅料登记数据」tab，监听 getYfbListHc 并返回 JSON。"""
     tab_title = content.locator(".layui-tab-title")
@@ -60,7 +60,7 @@ def switch_to_material_certificate_excipient_tab(
     return body if isinstance(body, dict) else {}
 
 
-def fill_material_certificate_page_input(content: Locator, value: str, *, logger: logging.Logger) -> None:
+def fill_material_certificate_page_input(content: Locator, value: str, *, logger: Logger) -> None:
     """在当前 tab 面板分页区填写页码。"""
     panel = material_certificate_active_panel(content)
     input_el = panel.locator(".layui-laypage-skip .layui-input")
@@ -74,7 +74,7 @@ def click_material_certificate_laypage_confirm(
     page: Page,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """点击分页确定并监听 getYfbListHc，返回 JSON。"""
     panel = material_certificate_active_panel(content)
@@ -95,7 +95,7 @@ def set_material_certificate_laypage_limits_per_page(
     per_page: str,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """在当前药用辅料 tab 面板分页区内将「条/页」下拉改为指定 value，并等待 getYfbListHc。
 
@@ -125,7 +125,7 @@ def get_material_certificate_pagination_meta(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[int, int]:
     """打开原辅包页、切换药用辅料 tab，将每页条数设为 50 后从 getYfbListHc 解析总页数与总条数。
 

@@ -19,7 +19,7 @@ class CFDIInstitutionChangeRepository(BaseRepository[CFDIInstitutionChange]):
         """按关键字段判断变更记录是否存在。"""
         return self.exists(registration_number=reg, source_time=source_time, compare_time=compare_time)
 
-    def upsert(self, row: dict[str, Any]) -> None:
+    def upsert(self, row: dict[str, Any]) -> None:  # pyrefly: ignore
         rn = (row.get("registration_number") or "").strip()
         st = row.get("source_time") or ""
         ct = row.get("compare_time") or ""

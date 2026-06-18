@@ -37,7 +37,7 @@ from database.repositories.trials_company import (
 )
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.nmpa_datasearch import process_nmpa_company_match_rows
+from apps.company.utils.nmpa_datasearch import process_nmpa_company_match_rows
 
 _BATCH_SIZE = 500
 

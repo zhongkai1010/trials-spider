@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import logging
 import re
 import threading
 from collections.abc import Callable
@@ -22,6 +21,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Literal
 
+from common.log import Logger
 from playwright.sync_api import (
     BrowserContext,
     Error as PlaywrightError,
@@ -177,7 +177,7 @@ def _is_nmpa_count_nums_url(url: str) -> bool:
     return "datasearch/data/nmpadata/countNums" in url.split("?", 1)[0]
 
 
-def _log_info(logger: logging.Logger | None, message: str, *args: Any) -> None:
+def _log_info(logger: Logger | None, message: str, *args: Any) -> None:
     """写入 info 日志；logger 为空时跳过."""
     if logger:
         logger.info(message, *args)
@@ -476,7 +476,7 @@ def _wait_page_fully_loaded(
     *,
     timeout_ms: int,
     step_name: str,
-    logger: logging.Logger | None = None,
+    logger: Logger | None = None,
 ) -> None:
     """等待关键加载状态；DOM/load 超时视为步骤失败，networkidle 超时仅记日志."""
     try:
@@ -499,7 +499,7 @@ def _run_action_expect_config(
     *,
     wait_ms: int,
     action_label: str,
-    logger: logging.Logger | None = None,
+    logger: Logger | None = None,
 ) -> None:
     """执行页面操作并尝试同步捕获 config 接口响应.
 
@@ -537,7 +537,7 @@ def _run_action_expect_config(
         _raise_step_error(action_label, exc)
 
 
-def _open_target_page(page: Page, *, wait_ms: int, logger: logging.Logger | None = None) -> None:
+def _open_target_page(page: Page, *, wait_ms: int, logger: Logger | None = None) -> None:
     """步骤 1：打开 NMPA 首页并等待加载完成."""
     _log_info(logger, "  正在打开: {}", NMPA_TARGET_URL)
 
@@ -549,7 +549,7 @@ def _open_target_page(page: Page, *, wait_ms: int, logger: logging.Logger | None
     _wait_page_fully_loaded(page, timeout_ms=wait_ms, step_name="打开页面后等待加载", logger=logger)
 
 
-def _click_screen_lower_blank(page: Page, *, logger: logging.Logger | None = None) -> None:
+def _click_screen_lower_blank(page: Page, *, logger: Logger | None = None) -> None:
     """点击屏幕偏下空白处关闭浮层."""
     viewport_size = page.viewport_size
     if viewport_size:
@@ -567,7 +567,7 @@ def _click_screen_lower_blank(page: Page, *, logger: logging.Logger | None = Non
     page.wait_for_timeout(_OVERLAY_DISMISS_SLEEP_S * 1000)
 
 
-def _switch_drug_manufacturer(page: Page, *, wait_ms: int, logger: logging.Logger | None = None) -> None:
+def _switch_drug_manufacturer(page: Page, *, wait_ms: int, logger: Logger | None = None) -> None:
     """步骤 3：点击坐标切换「药品生产企业」."""
     click_x, click_y = NMPA_DRUG_MANUFACTURER_XY
 
@@ -588,7 +588,7 @@ def _fill_home_search_keyword(
     *,
     wait_ms: int,
     keyword: str,
-    logger: logging.Logger | None = None,
+    logger: Logger | None = None,
 ) -> None:
     """步骤 4：点击首页搜索框并键盘输入引导词."""
     click_x, click_y = NMPA_HOME_SEARCH_INPUT_XY
@@ -605,7 +605,7 @@ def _fill_home_search_keyword(
     _log_info(logger, "  已输入引导搜索词: {}", keyword)
 
 
-def _click_home_search_button(page: Page, *, wait_ms: int, logger: logging.Logger | None = None) -> None:
+def _click_home_search_button(page: Page, *, wait_ms: int, logger: Logger | None = None) -> None:
     """步骤 5：点击首页搜索按钮，监听 countNums HTTP 200.
 
     countNums 是进入列表页前的关键响应，超时后后续标签页可能不会打开，因此抛出步骤异常触发重启。
@@ -640,7 +640,7 @@ def _switch_to_last_tab(
     context: BrowserContext,
     *,
     wait_ms: int,
-    logger: logging.Logger | None = None,
+    logger: Logger | None = None,
 ) -> Page:
     """步骤 6：切换至最后一个标签页（结果列表页）."""
     if not context.pages:
@@ -671,7 +671,7 @@ def _switch_to_last_tab(
 # region 浏览器步骤：结果页搜索与详情（search_and_save_detail / search_only 调用顺序）
 
 
-def _clear_result_search_input(page: Page, *, wait_ms: int, logger: logging.Logger | None = None) -> None:
+def _clear_result_search_input(page: Page, *, wait_ms: int, logger: Logger | None = None) -> None:
     """步骤 8：点击搜索框，Right 移至末尾后 Backspace 清空."""
     click_x, click_y = NMPA_RESULT_SEARCH_INPUT_XY
     try:
@@ -681,9 +681,10 @@ def _clear_result_search_input(page: Page, *, wait_ms: int, logger: logging.Logg
         _raise_step_error("点击结果页搜索框", exc)
     _log_info(logger, "  已点击结果页搜索输入区域 ({}, {})", click_x, click_y)
 
+    text_info: dict[str, int | str] = {"count": 0, "text": ""}
     try:
         # 用 elementFromPoint 读取点击处输入框长度，兼容焦点未自动聚焦的情况
-        text_info: dict[str, int | str] = page.evaluate(
+        text_info = page.evaluate(
             """([px, py]) => {
                 const focused = document.activeElement;
                 if (focused && (focused.tagName === 'INPUT' || focused.tagName === 'TEXTAREA')) {
@@ -723,7 +724,7 @@ def _fill_result_search_keyword(
     *,
     wait_ms: int,
     keyword: str,
-    logger: logging.Logger | None = None,
+    logger: Logger | None = None,
 ) -> None:
     """步骤 9：点击搜索框后键盘输入关键词."""
     click_x, click_y = NMPA_RESULT_SEARCH_INPUT_XY
@@ -740,7 +741,7 @@ def _click_result_search_button(
     page: Page,
     *,
     wait_ms: int,
-    logger: logging.Logger | None = None,
+    logger: Logger | None = None,
 ) -> dict[str, Any] | None:
     """步骤 10：点击搜索按钮，监听 search 接口并返回 JSON.
 
@@ -773,7 +774,7 @@ def _click_result_search_button(
         return None
 
 
-def _click_result_detail(page: Page, *, logger: logging.Logger | None = None) -> None:
+def _click_result_detail(page: Page, *, logger: Logger | None = None) -> None:
     """步骤 11a：点击详情区域打开新标签页."""
     click_x, click_y = NMPA_RESULT_DETAIL_XY
     try:
@@ -792,7 +793,7 @@ def _save_detail_tab_and_return_list_tab(
     *,
     wait_ms: int,
     region_data: RegionJson | None = None,
-    logger: logging.Logger | None = None,
+    logger: Logger | None = None,
 ) -> tuple[Page, Path, dict[str, str]]:
     """步骤 11b：保存详情 HTML，立即解析字段，再回到第 2 个标签（列表页）."""
     if len(context.pages) < 2:
@@ -815,6 +816,7 @@ def _save_detail_tab_and_return_list_tab(
 
     save_dir.mkdir(parents=True, exist_ok=True)
     save_path = save_dir / build_nmpa_detail_filename(keyword, matched_f0)
+    html = ""
     try:
         html = detail_page.content()
         save_path.write_text(html, encoding="utf-8")
@@ -852,7 +854,7 @@ class NmpaDatasearchBrowser:
         browser_config: BrowserConfig,
         *,
         region_data: RegionJson | None = None,
-        logger: logging.Logger | None = None,
+        logger: Logger | None = None,
     ) -> None:
         self.context = context
         self.page = page
@@ -960,7 +962,7 @@ def _finish_nmpa_match_row(
     clean_name: str,
     matched_f0: str | None,
     detail_fields: dict[str, str] | None = None,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> _MatchRowOutcome:
     """完成一条 NMPA 匹配尝试：``match_status`` 置 1，并回写匹配名和详情字段."""
     try:
@@ -1016,7 +1018,7 @@ def _open_runtime_session(
     playwright: Playwright,
     browser_config: BrowserConfig,
     bootstrap_keyword: str,
-    logger: logging.Logger,
+    logger: Logger,
     region_data: RegionJson | None = None,
 ) -> tuple[Any, Any, NmpaDatasearchBrowser]:
     """打开浏览器并进入 NMPA 结果列表页.
@@ -1056,7 +1058,7 @@ def _finish_matched_row(
     record_id: int,
     clean_name: str,
     outcome: NmpaSearchOutcome,
-    logger: logging.Logger,
+    logger: Logger,
     thread_id: int,
 ) -> None:
     """处理 NMPA 匹配成功的记录：更新进度由调用方完成，这里只做 DB 回写和日志."""
@@ -1090,7 +1092,7 @@ def _finish_existing_detail_file_row(
     record_id: int,
     clean_name: str,
     outcome: NmpaSearchOutcome,
-    logger: logging.Logger,
+    logger: Logger,
     thread_id: int,
 ) -> None:
     """处理本地已存在详情文件的记录：不走浏览器，直接解析并回写 DB."""
@@ -1122,7 +1124,7 @@ def _finish_unmatched_row(
     *,
     record_id: int,
     clean_name: str,
-    logger: logging.Logger,
+    logger: Logger,
     thread_id: int,
     message: str,
 ) -> None:
@@ -1148,7 +1150,7 @@ def _handle_unknown_outcome(
     *,
     record_id: int,
     clean_name: str,
-    logger: logging.Logger,
+    logger: Logger,
     thread_id: int,
     outcome: NmpaSearchOutcome,
 ) -> None:
@@ -1173,7 +1175,7 @@ def _mark_browser_failure_and_maybe_skip_row(
     rows: list[dict[str, Any]],
     clean_name: str,
     message: str,
-    logger: logging.Logger,
+    logger: Logger,
     thread_id: int,
     max_browser_restarts: int,
 ) -> None:
@@ -1245,7 +1247,7 @@ def open_nmpa_datasearch_session(
     bootstrap_keyword: str,
     *,
     region_data: RegionJson | None = None,
-    logger: logging.Logger | None = None,
+    logger: Logger | None = None,
 ) -> tuple[Any, Any, NmpaDatasearchBrowser]:
     """创建浏览器并完成 NMPA 引导流程，进入结果列表页.
 
@@ -1267,7 +1269,7 @@ def process_nmpa_company_match_rows(
     save_path: Path,
     rows: list[dict[str, Any]],
     bootstrap_keyword: str,
-    logger: logging.Logger,
+    logger: Logger,
     thread_id: int,
     *,
     fast_match_only: bool = False,

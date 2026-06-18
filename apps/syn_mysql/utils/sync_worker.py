@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Any
 
 from common.base_worker import BaseWorker
-from utils.mysql import connect_web_mysql, table_exists as mysql_table_exists, truncate_table
-from utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
-from utils.sync import count_source_rows, sync_one_table
+from apps.syn_mysql.utils.mysql import connect_web_mysql, table_exists as mysql_table_exists, truncate_table
+from apps.syn_mysql.utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
+from apps.syn_mysql.utils.sync import count_source_rows, sync_one_table
 
 TABLE_MAPPING = tuple[str, str]
 

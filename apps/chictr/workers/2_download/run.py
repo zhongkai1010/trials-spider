@@ -18,7 +18,7 @@ from database import get_session_local, init_db
 from database.repositories.ctr_trial import CTRTrialRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.browser import build_proj_url, save_page_and_mark
+from apps.chictr.utils.browser import build_proj_url, save_page_and_mark
 
 
 @dataclass

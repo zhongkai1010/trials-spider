@@ -1,7 +1,6 @@
 """CDE 沟通交流任务公示列表页：分页跳转与 getCommunicationList 响应解析。"""
 
 import json
-import logging
 from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
@@ -92,7 +91,7 @@ def _normalize_communication_json(raw: Any) -> dict[str, Any]:
     return {}
 
 
-def fill_consultation_page_input(content: Locator, value: str, *, logger: logging.Logger) -> None:
+def fill_consultation_page_input(content: Locator, value: str, *, logger) -> None:
     """在沟通交流列表分页区填写页码（与测试脚本选择器一致）。
 
     Args:
@@ -111,7 +110,7 @@ def click_consultation_laypage_confirm(
     page: Page,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger,
 ) -> dict[str, Any]:
     """点击分页确定并监听 getCommunicationList，返回 JSON。
 
@@ -141,7 +140,7 @@ def set_consultation_laypage_limits_per_page(
     per_page: str,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger,
 ) -> dict[str, Any]:
     """在沟通交流分页区内将「条/页」下拉改为指定 value，并等待 getCommunicationList 响应。
 
@@ -170,7 +169,7 @@ def get_consultation_pagination_meta(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger,
 ) -> tuple[int, int]:
     """打开沟通交流列表页，将每页条数设为 50 后从 getCommunicationList 响应解析总页数与总条数。
 
@@ -235,7 +234,7 @@ def get_consultation_total_pages(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger,
 ) -> int:
     """从首次 getCommunicationList 响应解析总页数（兼容旧调用）。"""
     pages, _total = get_consultation_pagination_meta(browser_config, target_url, logger=logger)

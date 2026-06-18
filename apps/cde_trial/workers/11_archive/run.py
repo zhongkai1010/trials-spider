@@ -19,6 +19,8 @@ from typing import Any, ClassVar
 
 from apps.cde_trial.constants import CDE_CONFIG_SECTION, LAST_UPDATED_COUNT_KEY
 from apps.cde_trial.utils.archive_zip import (
+    ZipBackend,
+    ZipCompression,
     default_zip_threads,
     describe_zip_backend,
     find_7z_executable,
@@ -45,8 +47,8 @@ class ArchiveConfig(BrowserConfig, DatabaseConfig):
     download_dir: str = ""
     save_dir: str = ""
     status_file: str = ""
-    zip_compression: str = "stored"
-    zip_backend: str = "auto"
+    zip_compression: ZipCompression = "stored"
+    zip_backend: ZipBackend = "auto"
     seven_zip_path: str = ""
     zip_threads: int = 0
     zip_delete_workers: int = 8
@@ -204,7 +206,7 @@ class ArchiveWorker(BaseWorker):
                                 zip_backend=cfg.zip_backend,
                                 seven_zip_path=cfg.seven_zip_path,
                                 zip_threads=cfg.zip_threads,
-                                progress_cb=lambda _n: pbar.update(1),
+                                progress_cb=lambda _n: (pbar.update(1), None)[1],
                                 on_pack_error=lambda path, err: self.logger.exception(
                                     "  打包失败: {}, 错误: {}",
                                     path.name,

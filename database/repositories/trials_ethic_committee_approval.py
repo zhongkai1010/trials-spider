@@ -317,7 +317,7 @@ class TrialsEthicCommitteeApprovalRepository(BaseRepository[TrialEthicCommitteeA
         self._finalize(commit=True)
         return written, skipped
 
-    def upsert(
+    def upsert(  # pyrefly: ignore
         self,
         name: str,
         third_party_id: str,

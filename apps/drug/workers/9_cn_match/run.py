@@ -20,7 +20,7 @@ from database.repositories.trials_drug import TrialDrugRepository
 from database.repositories.trials_drug_name import TrialsDrugNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.cn_match import (
+from apps.drug.utils.cn_match import (
     apply_drug_cn_match_result,
     build_standard_index_for_cn_match,
     call_drug_cn_match_api,

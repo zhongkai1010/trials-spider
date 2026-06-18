@@ -106,7 +106,7 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
         except (json.JSONDecodeError, ValueError) as e:
             raise ValueError(f"解析研究者 JSON 数据失败: {e}") from e
 
-    def fetch_group_sample(self, *, limit: int = 5) -> list[dict[str, str]]:
+    def fetch_group_sample(self, *, limit: int = 5) -> list[dict[str, Any]]:
         """读取分组样例（按机构+主要研究者分组）."""
 
         rows = (

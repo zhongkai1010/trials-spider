@@ -5,13 +5,13 @@
 """
 
 import json
-import logging
 from typing import Any, Optional
 
 from sqlalchemy import select, update
 
 from database.models import RegionStandardFlat
 from database.repositories.base import BaseRepository
+from common.log import Logger
 
 # 常量从 apps.region.constants 统一导入，避免与业务侧重复定义
 try:
@@ -84,10 +84,10 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
 
         return list(self.session.execute(stmt).scalars().all())
 
-    def upsert(
+    def upsert(  # pyrefly: ignore
         self,
         row: dict[str, Any],
-        logger: Optional[logging.Logger] = None,
+        logger: Logger | None = None,
     ) -> str:
         """根据路径尝试插入 region_standard_flat, 若已存在则跳过（不更新）.
 
@@ -128,7 +128,7 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
     def upsert_many_skip_existing(
         self,
         rows: list[dict[str, Any]],
-        logger: Optional[logging.Logger] = None,
+        logger: Logger | None = None,
         *,
         commit: bool = True,
         batch_size: int = 500,

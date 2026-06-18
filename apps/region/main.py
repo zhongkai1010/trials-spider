@@ -6,11 +6,11 @@
 import database.models  # noqa: F401 — 注册 ORM 表元数据
 from common.runner import run_standard_pipeline
 from workers import (
-    ClassificationWorker,
-    CountryCodeWorker,
-    DmfwMcaWorker,
-    GenerateWorker,
-    XzqhMcaWorker,
+    ClassificationWorker,  # pyrefly: ignore
+    CountryCodeWorker,  # pyrefly: ignore
+    DmfwMcaWorker,  # pyrefly: ignore
+    GenerateWorker,  # pyrefly: ignore
+    XzqhMcaWorker,  # pyrefly: ignore
 )
 
 _WORKER_CLASSES = [

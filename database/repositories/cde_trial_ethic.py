@@ -63,7 +63,7 @@ class CDETrialEthicRepository(BaseRepository[CDETrialEthic]):
             for r in rows
         ]
 
-    def upsert(
+    def upsert_record(
         self,
         registration_number: str,
         name: str,

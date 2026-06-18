@@ -4,7 +4,6 @@
 """
 
 import json
-import logging
 import re
 import shutil
 import zipfile
@@ -15,13 +14,14 @@ from common.file import append_status_pair_to_list_key, read_status_pairs
 from database import get_session_local, init_db
 from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
 from database.types import DatabaseConfig
-from utils.file import list_html_paths_recursive_sorted, parse_dir_html, stem_to_reg_no
+from apps.cde_trial.utils.file import list_html_paths_recursive_sorted, parse_dir_html, stem_to_reg_no
+from common.log import Logger
 
 # 按日期命名的 zip 文件名 stem（YYYYMMDD）
 COMPARE_ZIP_DATE_STEM_PATTERN = re.compile(r"^\d{8}$")
 
 
-def load_done_compare_pairs_from_status(status_path: Path, logger: logging.Logger) -> tuple[bool, set[tuple[str, str]]]:
+def load_done_compare_pairs_from_status(status_path: Path, logger: Logger) -> tuple[bool, set[tuple[str, str]]]:
     """读取 status.json 中 `compare` 字段，得到已完成的 (较新日期, 较旧日期) 对集合。
 
     复用 common.file.read_status_pairs 读取列表，再校验 8 位日期格式。
@@ -56,7 +56,7 @@ def load_done_compare_pairs_from_status(status_path: Path, logger: logging.Logge
     return True, done
 
 
-def list_date_zip_stems_descending(save_dir: Path, logger: logging.Logger) -> list[str]:
+def list_date_zip_stems_descending(save_dir: Path, logger: Logger) -> list[str]:
     """列出 save_dir 下文件名 stem 为 YYYYMMDD 的 zip，按日期降序（新→旧）。
 
     Args:
@@ -104,7 +104,7 @@ def format_compare_zip_pair_label(newer: str, older: str) -> str:
     return f"{newer}vs{older}"
 
 
-def extract_zip_archive_to_dir(zip_path: Path, dest_dir: Path, logger: logging.Logger) -> bool:
+def extract_zip_archive_to_dir(zip_path: Path, dest_dir: Path, logger: Logger) -> bool:
     """将 zip 解压到 dest_dir（不存在则创建）。
 
     Args:
@@ -132,7 +132,7 @@ def extract_zip_archive_to_dir(zip_path: Path, dest_dir: Path, logger: logging.L
     return True
 
 
-def remove_compare_extract_directories(main_dir: Path, compare_dir: Path, logger: logging.Logger) -> None:
+def remove_compare_extract_directories(main_dir: Path, compare_dir: Path, logger: Logger) -> None:
     """删除解压产生的主目录与对比目录（忽略不存在或删除错误）。
 
     Args:
@@ -151,7 +151,7 @@ def list_compare_main_html_files(main_dir: Path) -> list[Path]:
     return list_html_paths_recursive_sorted(main_dir)
 
 
-def append_compare_pair_to_cde_status(status_path: Path, newer: str, older: str, logger: logging.Logger) -> bool:
+def append_compare_pair_to_cde_status(status_path: Path, newer: str, older: str, logger: Logger) -> bool:
     """将一对已完成的比对日期追加写入 status.json 的 compare 列表（去重）。
 
     Args:
@@ -452,7 +452,7 @@ def compare_single_file_to_row(
     compare_dir: Path,
     source_time: str,
     compare_time: str,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[bool, Optional[dict[str, Any]], str]:
     """比较单个文件，仅返回有差异时的行数据，不写入数据库。
 
@@ -519,7 +519,7 @@ def compare_single_file_to_row(
 def match_main_paths_batch(
     batch_paths: list[Path],
     compare_by_reg: dict[str, Path],
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[list[tuple[str, str, str]], int]:
     """将本批主目录 HTML 路径与对比目录索引按注册号对齐。
 
@@ -554,7 +554,7 @@ def compare_one_registration_pair(
     main_dir: Path,
     older: str,
     newer: str,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """对单对注册号执行打开、解析与字段比对，不写库（供 compare worker 线程池调用）。
 
@@ -593,7 +593,7 @@ def compare_single_file(
     source_time: str,
     compare_time: str,
     database_config: DatabaseConfig,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[bool, bool, str]:
     """比较单个文件，返回 (是否成功, 是否写入, 错误信息)。
 

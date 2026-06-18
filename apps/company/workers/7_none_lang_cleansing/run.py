@@ -19,7 +19,7 @@ from database.models import TrialCompanyEvent
 from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_none_lang import clean_none_lang_name
+from apps.company.utils.name_none_lang import clean_none_lang_name
 
 _CATEGORY = "none_lang"
 _BATCH_SIZE = 1000

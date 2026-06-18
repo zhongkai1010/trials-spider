@@ -20,7 +20,7 @@ from database.models import TrialCompanyEvent
 from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
+from apps.company.utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
 
 _CATEGORY = "cn_eng_mixed"
 _BATCH_SIZE = 1000

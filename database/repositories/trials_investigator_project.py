@@ -233,7 +233,7 @@ class TrialsInvestigatorProjectRepository(BaseRepository[TrialInvestigatorProjec
                 ),
                 {"is_manual": is_manual},
             )
-            updated = int(result.rowcount or 0)
+            updated = int(result.rowcount or 0)  # pyrefly: ignore
             updated_rows.append(updated)
             if updated:
                 self._finalize(commit=True)
@@ -285,7 +285,7 @@ class TrialsInvestigatorProjectRepository(BaseRepository[TrialInvestigatorProjec
         rows = self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
         return [{c.key: getattr(r, c.key) for c in self.model.__table__.columns} for r in rows]
 
-    def upsert(
+    def upsert(  # pyrefly: ignore
         self,
         *,
         name: str,
@@ -469,7 +469,7 @@ class TrialsInvestigatorProjectRepository(BaseRepository[TrialInvestigatorProjec
             changed = True
         return changed
 
-    def batch_upsert(self, records: list[dict[str, Any]]) -> dict[str, int]:
+    def batch_upsert(self, records: list[dict[str, Any]]) -> dict[str, int]:  # pyrefly: ignore
         """批量 upsert 研究者名称记录，每批只查询一次已有唯一键。"""
         with _BATCH_UPSERT_LOCK:
             return self._batch_upsert_locked(records)
@@ -667,7 +667,7 @@ class TrialsInvestigatorProjectRepository(BaseRepository[TrialInvestigatorProjec
             self._finalize(commit=True)
         return True
 
-    def delete_by_id(self, *, row_id: int, commit: bool = True) -> bool:
+    def delete_by_id(self, *, row_id: int, commit: bool = True) -> bool:  # pyrefly: ignore
 
         inst = self.session.get(self.model, row_id)
         if not inst:

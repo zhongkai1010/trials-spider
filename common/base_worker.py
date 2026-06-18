@@ -47,6 +47,7 @@ from common.log import (
 from common.thread import split_tasks
 
 T = TypeVar("T", bound="BaseWorker")
+R = TypeVar("R")
 
 ThreadResult = dict[str, int]
 
@@ -420,9 +421,9 @@ class BaseWorker(ABC):
             按字段累加后的汇总 dict。
         """
         return {
-            "inserted": sum(int(r.get("inserted", 0)) for r in results),
-            "skipped": sum(int(r.get("skipped", 0)) for r in results),
-            "error": sum(int(r.get("error", 0)) for r in results),
+            "inserted": sum(r.get("inserted", 0) for r in results),
+            "skipped": sum(r.get("skipped", 0) for r in results),
+            "error": sum(r.get("error", 0) for r in results),
         }
 
     def split_task_ranges(
@@ -452,8 +453,8 @@ class BaseWorker(ABC):
 
     def run_thread_pool(
         self,
-        task_ranges: list[tuple[int, int]],
-        submit: Callable[[ThreadPoolExecutor, int, tuple[int, int]], Future],
+        task_ranges: list[R],
+        submit: Callable[[ThreadPoolExecutor, int, R], Future],
         thread_count: int | None = None,
         *,
         use_section_handlers: bool = True,
@@ -466,7 +467,7 @@ class BaseWorker(ABC):
 
         Args:
             task_ranges: 任务区间列表。
-            submit: 提交函数，签名为 ``(executor, int, tuple) -> Future``。
+            submit: 提交函数，签名为 ``(executor, int, task_range) -> Future``。
             thread_count: 线程池大小，默认按任务区间数量。
             use_section_handlers: tqdm 期间是否使用 section 级日志 handler。
 

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from common.mysql import UID_COLUMN, build_common_columns_ordered
 from common.tqdm import create_tqdm
 
+from common.log import Logger
 from .mysql import (
     connect_web_mysql,
     fetch_existing_column_values,
@@ -33,7 +33,7 @@ def _insert_rows_with_fallback(
     col_list: str,
     common_cols: list[str],
     rows: list[dict[str, Any]],
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[int, int]:
     """批量写入失败时逐条回退，避免单条脏数据导致整批丢失。"""
     if not rows:
@@ -75,7 +75,7 @@ def sync_one_table(
     source_db_path: str,
     source_table: str,
     target_table: str,
-    logger: logging.Logger,
+    logger: Logger,
     pbar_desc: str,
     chunk_size: int = CHUNK_SIZE,
     skip_if_columns: list[str] | None = None,
@@ -191,7 +191,7 @@ def sync_one_table(
         src_conn.close()
 
 
-def count_source_rows(db_path: str, table_name: str, cfg: Any, logger: logging.Logger) -> int:
+def count_source_rows(db_path: str, table_name: str, cfg: Any, logger: Logger) -> int:
     """统计源 SQLite 表总行数（表不存在时返回 0）。"""
     conn = open_sqlite(db_path, cfg.busy_timeout_ms, False)
     try:

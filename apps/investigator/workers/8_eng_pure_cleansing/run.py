@@ -15,8 +15,8 @@ from database import session_scope
 from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.name import normalize_name
-from utils.name_eng_pure import clean_eng_pure_name
+from apps.investigator.utils.name import normalize_name
+from apps.investigator.utils.name_eng_pure import clean_eng_pure_name
 
 _CATEGORY_ENG_PURE = "eng_pure"
 

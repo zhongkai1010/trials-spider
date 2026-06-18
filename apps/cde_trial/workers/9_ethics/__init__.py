@@ -1,5 +1,5 @@
 """ethics worker package."""
 
-from .run import EthicsConfig, EthicsWorker
+from .run import EthicsConfig, EthicsWorker  # pyright: ignore[reportMissingImports]
 
 __all__ = ["EthicsWorker", "EthicsConfig"]

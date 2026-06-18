@@ -95,12 +95,14 @@ class TimelineCompanyCleanWorker(BaseWorker):
             init_db(cfg)
             with get_session_local()() as session:
                 total_rows = session.query(model_cls.id).count()
+                if total_rows <= 0:
+                    self.logger.info("  {} 表记录总数: {}", model_cls.__tablename__, total_rows)
+                    return 0, 0, 0
+                min_row = session.query(model_cls.id).order_by(model_cls.id.asc()).first()
+                max_row = session.query(model_cls.id).order_by(model_cls.id.desc()).first()
+                min_id = min_row[0] if min_row else 0
+                max_id = max_row[0] if max_row else 0
             self.logger.info("  {} 表记录总数: {}", model_cls.__tablename__, total_rows)
-            if total_rows <= 0:
-                return 0, 0, 0
-
-            min_id = session.query(model_cls.id).order_by(model_cls.id.asc()).first()[0]
-            max_id = session.query(model_cls.id).order_by(model_cls.id.desc()).first()[0]
             task_ranges = self.split_task_ranges(max_id - min_id + 1, cfg.thread_count, start_index=min_id)
 
             results = self._run_thread_fetch(cfg, model_cls, source_field, target_field, task_ranges)

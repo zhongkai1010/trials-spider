@@ -267,7 +267,7 @@ class CnSimilarityApplyWorker(BaseWorker):
         """处理指定区间的 similarity 记录，仅组装写库参数。"""
         _ = cfg  # 保留参数位，当前线程内不直接使用 cfg
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
-        stats: dict[str, object] = {"processed": 0, "skipped": 0, "error": 0}
+        stats: dict[str, int] = {"processed": 0, "skipped": 0, "error": 0}
         name_operations: list[dict[str, str]] = []  # 待同步的 name 操作列表
         alias_additions: dict[str, set[str]] = defaultdict(set)  # 待追加的 aliases 增量
 

@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import re
 
-from utils.name_cn_eng_mixed_cn import clean_cn_name
-from utils.name_cn_eng_mixed_en import clean_en_name
+from apps.institution.utils.name_cn_eng_mixed_cn import clean_cn_name
+from apps.institution.utils.name_cn_eng_mixed_en import clean_en_name
 
 _HAS_CHINESE_RE = re.compile(r"[\u4e00-\u9fff]")
 _HAS_ENGLISH_RE = re.compile(r"[a-zA-Z]")

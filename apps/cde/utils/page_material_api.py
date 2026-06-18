@@ -3,7 +3,6 @@
 与 ``tests/cde/12_material_api/test_open_material_api_list.py`` 一致。
 """
 
-import logging
 from typing import Any
 
 from playwright.sync_api import Locator, Page, sync_playwright
@@ -11,6 +10,7 @@ from playwright.sync_api import Locator, Page, sync_playwright
 from apps.cde.utils.page_accept import content_id_from_url
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 GET_YFB_LIST_HC_API = "**/main/xxgk/getYfbListHc*"
 
@@ -31,7 +31,7 @@ def _parse_list_payload(data: dict[str, Any]) -> tuple[int, int, list[dict[str, 
     return pages, total, records
 
 
-def fill_material_api_page_input(content: Locator, value: str, *, logger: logging.Logger) -> None:
+def fill_material_api_page_input(content: Locator, value: str, *, logger: Logger) -> None:
     """在原辅包登记信息公示分页区填写页码。"""
     input_el = content.locator(".layui-laypage-skip .layui-input")
     input_el.wait_for(state="attached", timeout=10000)
@@ -44,7 +44,7 @@ def click_material_api_laypage_confirm(
     page: Page,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """点击分页确定并监听 getYfbListHc，返回 JSON。"""
     btn_el = content.locator(".layui-laypage-skip .layui-laypage-btn")
@@ -64,7 +64,7 @@ def set_material_api_laypage_limits_per_page(
     per_page: str,
     *,
     timeout_ms: int,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> dict[str, Any]:
     """在列表根节点分页区内将「条/页」下拉改为指定 value，并等待 getYfbListHc。
 
@@ -93,7 +93,7 @@ def get_material_api_pagination_meta(
     browser_config: BrowserConfig,
     target_url: str,
     *,
-    logger: logging.Logger,
+    logger: Logger,
 ) -> tuple[int, int]:
     """打开列表页，将每页条数设为 50 后从 getYfbListHc 响应解析总页数与总条数。
 

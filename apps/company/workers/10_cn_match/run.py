@@ -28,7 +28,7 @@ from database.repositories.trials_company import TrialCompanyRepository
 from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from utils.cn_match_alias import apply_company_alias_match_to_entity, build_alias_index_for_cn_match
+from apps.company.utils.cn_match_alias import apply_company_alias_match_to_entity, build_alias_index_for_cn_match
 
 _BATCH_SIZE = 1000
 _RecordOutcome = Literal["inserted", "skipped", "error"]
