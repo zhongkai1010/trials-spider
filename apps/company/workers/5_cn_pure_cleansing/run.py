@@ -1,6 +1,6 @@
 """纯中文公司名称清洗 run 模块.
 
-对 trials_company_name 中 category=cn_pure 的记录
+对 trials_company_event 中 category=cn_pure 的记录
 进行 clean_name 后处理，调用 utils.name_cn_pure 清洗逻辑。
 """
 
@@ -16,8 +16,8 @@ from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.models import TrialCompanyName
-from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.models import TrialCompanyEvent
+from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.name_cn_pure import clean_cn_pure_name
@@ -65,11 +65,11 @@ class CnPureCleansingWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "获取 trials_company_name 中 category=cn_pure 的记录总数"):
+        with self.step(2, "获取 trials_company_event 中 category=cn_pure 的记录总数"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    total_rows = TrialsCompanyNameRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
+                    total_rows = TrialsCompanyEventRepository(session).count_candidates(category=_CATEGORY, is_manual=0)
             except Exception as exc:
                 raise DatabaseError(
                     "查询纯中文公司名称记录总数失败",
@@ -82,7 +82,7 @@ class CnPureCleansingWorker(BaseWorker):
 
         with self.step(3, "划分 id 任务范围"):
             with get_session_local()() as session:
-                id_bounds = TrialsCompanyNameRepository(session).get_candidate_id_bounds(category=_CATEGORY, is_manual=0)
+                id_bounds = TrialsCompanyEventRepository(session).get_candidate_id_bounds(category=_CATEGORY, is_manual=0)
             if id_bounds is None:
                 return self.empty_result(ok=True)
             min_id, max_id = id_bounds
@@ -122,7 +122,7 @@ class CnPureCleansingWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
-    def _clean_one_entity(row: TrialCompanyName, logger: Logger) -> _RecordOutcome:
+    def _clean_one_entity(row: TrialCompanyEvent, logger: Logger) -> _RecordOutcome:
         """清洗单条 ORM 记录：有变更则直接改实体属性（不立即 commit）."""
         record_id = int(getattr(row, "id") or 0)
         old_clean_name = str(getattr(row, "clean_name") or "")
@@ -167,7 +167,7 @@ class CnPureCleansingWorker(BaseWorker):
         try:
             while last_id < end_id:
                 with session_scope(cfg) as session:
-                    repo = TrialsCompanyNameRepository(session)
+                    repo = TrialsCompanyEventRepository(session)
                     entities = repo.fetch_candidate_entities_id_window(
                         min_id=start_id,
                         max_id=end_id,

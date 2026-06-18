@@ -56,7 +56,7 @@ from .region_dmfw_mca import RegionDmfwMcaRepository
 from .region_standard_flat import RegionStandardFlatRepository
 from .region_xzqh_mca import RegionXzqhMcaRepository
 from .trials_company import TrialCompanyRepository
-from .trials_company_name import TrialsCompanyNameRepository
+from .trials_company_event import TrialsCompanyEventRepository
 from .trials_drug import TrialDrugRepository
 from .trials_drug_name import TrialsDrugNameRepository
 from .trials_ethic_committee import TrialEthicCommitteeRepository
@@ -109,7 +109,7 @@ __all__ = [
     "RegionDmfwMcaRepository",
     "RegionStandardFlatRepository",
     "RegionXzqhMcaRepository",
-    "TrialsCompanyNameRepository",
+    "TrialsCompanyEventRepository",
     "TrialsDrugNameRepository",
     "TrialsEthicCommitteeApprovalRepository",
     "TrialsInstitutionProjectRepository",

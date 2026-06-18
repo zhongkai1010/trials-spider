@@ -2,7 +2,7 @@
 
 提供纯英文企业/机构名称的规则化清洗逻辑，供 ``6_eng_pure_cleansing`` worker 调用。
 
-基于 ``trials_company_name`` 表 ``category=eng_pure`` 约 9.2 千条 ``clean_name``
+基于 ``trials_company_event`` 表 ``category=eng_pure`` 约 9.2 千条 ``clean_name``
 样本归纳规则，目标是从连写的多机构全称中提取**单一主体公司**并去掉法人后缀，
 得到便于匹配的英文核心名称。
 

@@ -1,7 +1,7 @@
 """CDE临床试验申办方名称收集 run 模块.
 
 将 spider-cde-trial.db 的 cde_trial_sponsor 表按公司维度写入
-trials-spider-company.db 的 trials_company_name 表。
+trials-spider-company.db 的 trials_company_event 表。
 
 流程：
 1. 查源表记录总数
@@ -24,7 +24,7 @@ from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import CDETrial, CDETrialSponsor
-from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -45,7 +45,7 @@ class CdeTrialCompanyWorker(BaseWorker):
     """CDE临床试验申办方名称收集 Worker。
 
     从 cde_trial_sponsor 按序号区间多线程分片读取，
-    LEFT JOIN cde_trial 后逐行组装字段并 upsert 到 trials_company_name；
+    LEFT JOIN cde_trial 后逐行组装字段并 upsert 到 trials_company_event；
     按 (third_party_id, source) 判重，``is_manual=0`` 时更新名称与分类/事件字段。
     """
 
@@ -240,14 +240,14 @@ class CdeTrialCompanyWorker(BaseWorker):
 
     @staticmethod
     def _flush_upsert_batch(
-        repo: TrialsCompanyNameRepository,
+        repo: TrialsCompanyEventRepository,
         pending: list[dict[str, Any]],
         stats: dict[str, int],
         cfg: CdeTrialCompanyConfig,
     ) -> None:
         """将待写入批次提交到目标库并累加统计.
 
-        经 ``TrialsCompanyNameRepository.batch_upsert`` 按 (third_party_id, source)
+        经 ``TrialsCompanyEventRepository.batch_upsert`` 按 (third_party_id, source)
         插入或更新；已存在且 ``is_manual=1`` 的记录不覆盖。
 
         Args:
@@ -301,7 +301,7 @@ class CdeTrialCompanyWorker(BaseWorker):
 
         try:
             with session_scope(DatabaseConfig(database_path=cde_trial_db_path)) as read_session, session_scope(cfg) as write_session:
-                repo = TrialsCompanyNameRepository(write_session)
+                repo = TrialsCompanyEventRepository(write_session)
                 rows = CdeTrialCompanyWorker._fetch_sponsor_join_rows_by_index(
                     read_session,
                     start_idx,

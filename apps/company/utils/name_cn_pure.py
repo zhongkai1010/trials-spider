@@ -2,7 +2,7 @@
 
 提供纯中文企业/机构名称的规则化清洗逻辑，供 ``5_cn_pure_cleansing`` worker 调用。
 
-基于 ``trials_company_name`` 表 ``category=cn_pure`` 约 9.2 万条 ``clean_name``
+基于 ``trials_company_event`` 表 ``category=cn_pure`` 约 9.2 万条 ``clean_name``
 样本归纳规则，目标是从连写的集团/分公司/代表处全称中提取**单一主体公司名称**，
 绝大多数常规公司名原样保留。
 

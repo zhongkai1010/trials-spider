@@ -60,7 +60,7 @@ from .region_dmfw_mca import RegionDmfwMca
 from .region_standard_flat import RegionStandardFlat
 from .region_xzqh_mca import RegionXzqhMca
 from .trials_company import TrialCompany
-from .trials_company_name import TrialCompanyName
+from .trials_company_event import TrialCompanyEvent
 from .trials_drug import TrialDrug
 from .trials_drug_name import TrialDrugName
 from .trials_ethic_committee import TrialEthicCommittee
@@ -111,7 +111,7 @@ __all__ = [
     "CTRTrialInstitution",
     "CTRTrialInvestigator",
     "TrialCompany",
-    "TrialCompanyName",
+    "TrialCompanyEvent",
     "TrialDrug",
     "TrialDrugName",
     "TrialEthicCommittee",

@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy.exc import IntegrityError
 
@@ -20,7 +20,7 @@ from database.repositories.base import BaseRepository
 class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
     model = TrialInvestigator
 
-    def get_by_name(self, name: str) -> Optional[TrialInvestigator]:
+    def get_by_name(self, name: str) -> TrialInvestigator | None:
         """按姓名查询研究者记录。"""
         return self.get_or_none(name=name)
 
@@ -102,14 +102,14 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
         *,
         name: str,
         institution_name: str,
-        clean_name: Optional[str] = None,
-        institution_clean_name: Optional[str] = None,
-        specialty_name: Optional[str] = None,
-        country: Optional[str] = None,
-        province: Optional[str] = None,
-        city: Optional[str] = None,
-        district: Optional[str] = None,
-        address: Optional[str] = None,
+        clean_name: str | None = None,
+        institution_clean_name: str | None = None,
+        specialty_name: str | None = None,
+        country: str | None = None,
+        province: str | None = None,
+        city: str | None = None,
+        district: str | None = None,
+        address: str | None = None,
         is_manual: int = 0,
         commit: bool = True,
     ) -> str:
@@ -217,13 +217,13 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
         self,
         *,
         row_id: int,
-        clean_name: Optional[str] = None,
-        institution_clean_name: Optional[str] = None,
-        country: Optional[str] = None,
-        province: Optional[str] = None,
-        city: Optional[str] = None,
-        district: Optional[str] = None,
-        address: Optional[str] = None,
+        clean_name: str | None = None,
+        institution_clean_name: str | None = None,
+        country: str | None = None,
+        province: str | None = None,
+        city: str | None = None,
+        district: str | None = None,
+        address: str | None = None,
     ) -> bool:
         """按主键更新机构相关字段(仅 is_manual=0)."""
         inst = self.session.get(self.model, row_id)

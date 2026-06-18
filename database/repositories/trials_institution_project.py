@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import threading
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -303,7 +303,7 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         )
         return [{"clean_name": str(r[0] or "").strip(), "name": str(r[1] or "").strip()} for r in rows]
 
-    def find_payload_by_name(self, *, name: str) -> Optional[dict[str, Optional[str]]]:
+    def find_payload_by_name(self, *, name: str) -> dict[str, str | None] | None:
 
         inst = self.get_or_none(name=(name or "").strip())
         if not inst:
@@ -321,10 +321,10 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         self,
         *,
         record_id: int,
-        country: Optional[str] = None,
-        province: Optional[str] = None,
-        city: Optional[str] = None,
-        district: Optional[str] = None,
+        country: str | None = None,
+        province: str | None = None,
+        city: str | None = None,
+        district: str | None = None,
         only_when_not_manual: bool = True,
     ) -> int:
         """回写 country/province/city/district."""
@@ -435,12 +435,12 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         self,
         record_id: int,
         *,
-        clean_name: Optional[str] = None,
-        country: Optional[str] = None,
-        province: Optional[str] = None,
-        city: Optional[str] = None,
-        district: Optional[str] = None,
-        address: Optional[str] = None,
+        clean_name: str | None = None,
+        country: str | None = None,
+        province: str | None = None,
+        city: str | None = None,
+        district: str | None = None,
+        address: str | None = None,
         is_manual: int = 1,
         mark_manual: bool = True,
     ) -> None:
@@ -469,11 +469,11 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         *,
         old_clean_name: str,
         new_clean_name: str,
-        country: Optional[str],
-        province: Optional[str],
-        city: Optional[str],
-        district: Optional[str],
-        address: Optional[str],
+        country: str | None,
+        province: str | None,
+        city: str | None,
+        district: str | None,
+        address: str | None,
         is_manual: int = 1,
     ) -> int:
         """按 old_clean_name 批量更新."""
@@ -512,12 +512,12 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         self,
         *,
         old_clean_name: str,
-        new_clean_name: Optional[str],
-        country: Optional[str],
-        province: Optional[str],
-        city: Optional[str],
-        district: Optional[str],
-        address: Optional[str],
+        new_clean_name: str | None,
+        country: str | None,
+        province: str | None,
+        city: str | None,
+        district: str | None,
+        address: str | None,
         category: str = "cn_pure",
         mark_manual: bool = True,
     ) -> int:
@@ -611,11 +611,11 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         *,
         old_clean_name: str,
         new_clean_name: str,
-        country: Optional[str],
-        province: Optional[str],
-        city: Optional[str],
-        district: Optional[str],
-        address: Optional[str],
+        country: str | None,
+        province: str | None,
+        city: str | None,
+        district: str | None,
+        address: str | None,
         is_manual: int = 1,
         auto_commit: bool = True,
     ) -> int:
@@ -636,13 +636,13 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         name: str,
         source: str,
         third_party_id: str,
-        clean_name: Optional[str] = None,
-        category: Optional[str] = None,
-        country: Optional[str] = None,
-        province: Optional[str] = None,
-        city: Optional[str] = None,
-        district: Optional[str] = None,
-        address: Optional[str] = None,
+        clean_name: str | None = None,
+        category: str | None = None,
+        country: str | None = None,
+        province: str | None = None,
+        city: str | None = None,
+        district: str | None = None,
+        address: str | None = None,
         is_manual: int = 0,
         commit: bool = True,
     ) -> str:

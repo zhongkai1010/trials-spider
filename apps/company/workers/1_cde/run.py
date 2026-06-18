@@ -1,7 +1,7 @@
 """CDE 公司名称收集 run 模块.
 
 从 spider-cde.db 各 CDE 业务表按企业维度写入
-trials-spider-company.db 的 trials_company_name 表。
+trials-spider-company.db 的 trials_company_event 表。
 
 流程（一表一步）：
 1. 加载配置和初始化
@@ -51,7 +51,7 @@ from database.models import (
     CDEReviewSupplement,
 )
 from database.repositories.cde_accept import CDEAcceptRepository
-from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -75,7 +75,7 @@ class CdeCompanyWorker(BaseWorker):
     """CDE 公司名称收集 Worker。
 
     从 CDE 各业务表按序号区间多线程分片读取，
-    拆分企业名称后批量 upsert 到 trials_company_name；
+    拆分企业名称后批量 upsert 到 trials_company_event；
     按 (name, third_party_id, source) 判重，``is_manual=0`` 时更新分类/事件字段。
     """
 
@@ -204,7 +204,7 @@ class CdeCompanyWorker(BaseWorker):
         *,
         build_kwargs: dict[str, Any] | None = None,
     ) -> dict[str, int]:
-        """同步单张 CDE 源表到 trials_company_name.
+        """同步单张 CDE 源表到 trials_company_event.
 
         Args:
             cfg: worker 配置
@@ -328,14 +328,14 @@ class CdeCompanyWorker(BaseWorker):
 
     @staticmethod
     def _flush_upsert_batch(
-        repo: TrialsCompanyNameRepository,
+        repo: TrialsCompanyEventRepository,
         pending: list[UpsertRecord],
         stats: dict[str, int],
         cfg: CdeCompanyConfig,
     ) -> None:
         """将待写入批次提交到目标库并累加统计.
 
-        经 ``TrialsCompanyNameRepository.batch_upsert`` 按 (name, third_party_id, source)
+        经 ``TrialsCompanyEventRepository.batch_upsert`` 按 (name, third_party_id, source)
         插入或更新；已存在且 ``is_manual=1`` 的记录不覆盖。
 
         Args:
@@ -397,7 +397,7 @@ class CdeCompanyWorker(BaseWorker):
 
         try:
             with session_scope(DatabaseConfig(database_path=cde_db_path)) as read_session, session_scope(cfg) as write_session:
-                repo = TrialsCompanyNameRepository(write_session)
+                repo = TrialsCompanyEventRepository(write_session)
                 rows = CdeCompanyWorker._fetch_source_rows_by_index(
                     read_session,
                     model_cls,

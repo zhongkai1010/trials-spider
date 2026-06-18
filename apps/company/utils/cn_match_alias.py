@@ -1,11 +1,11 @@
-"""申办方 aliases 中文匹配辅助：按 trials_company.aliases 回写 trials_company_name."""
+"""申办方 aliases 中文匹配辅助：按 trials_company.aliases 回写 trials_company_event."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
 
-from database.models import TrialCompanyName
+from database.models import TrialCompanyEvent
 
 
 def build_alias_index_for_cn_match(
@@ -29,12 +29,12 @@ def build_alias_index_for_cn_match(
 
 
 def apply_company_alias_match_to_entity(
-    row: TrialCompanyName,
+    row: TrialCompanyEvent,
     standard_row: Mapping[str, Any],
 ) -> bool:
-    """将命中的标准企业字段回写到 trials_company_name 实体（不 commit）.
+    """将命中的标准企业字段回写到 trials_company_event 实体（不 commit）.
 
-    仅当 ``standard_row["is_manual"] == 1`` 时才会把 ``trials_company_name.is_manual`` 置 1。
+    仅当 ``standard_row["is_manual"] == 1`` 时才会把 ``trials_company_event.is_manual`` 置 1。
 
     Args:
         row: 待更新的 ORM 实体
@@ -55,7 +55,7 @@ def apply_company_alias_match_to_entity(
         value = standard_row.get(field)
         if value is not None:
             setattr(row, field, value)
-    # 仅当标准企业 trials_company.is_manual=1 时，才锁定 trials_company_name 为人工维护
+    # 仅当标准企业 trials_company.is_manual=1 时，才锁定 trials_company_event 为人工维护
     if int(standard_row.get("is_manual") or 0):
         setattr(row, "is_manual", 1)
     return True

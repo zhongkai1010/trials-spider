@@ -1,6 +1,6 @@
 """分组聚合公司标准表 run 模块.
 
-按 clean_name 对 trials_company_name 中的已清洗记录分组，
+按 clean_name 对 trials_company_event 中的已清洗记录分组，
 将同组原始 name 去重排序后写入 aliases，并聚合写入 trials_company。
 """
 
@@ -18,7 +18,7 @@ from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.repositories.trials_company import TrialCompanyRepository
-from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -59,11 +59,11 @@ class GroupMergeWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "从 trials_company_name 获取所有已清洗候选记录"):
+        with self.step(2, "从 trials_company_event 获取所有已清洗候选记录"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    rows = TrialsCompanyNameRepository(session).fetch_all_candidates()
+                    rows = TrialsCompanyEventRepository(session).fetch_all_candidates()
             except Exception as exc:
                 raise DatabaseError(
                     "查询公司候选记录失败",
@@ -119,7 +119,7 @@ class GroupMergeWorker(BaseWorker):
                                 {
                                     "name": clean_name,
                                     "clean_name": clean_name,
-                                    # aliases 为同组 trials_company_name.name 去重排序列表
+                                    # aliases 为同组 trials_company_event.name 去重排序列表
                                     "aliases": info["aliases_json"] or None,
                                     "category": category,
                                 }

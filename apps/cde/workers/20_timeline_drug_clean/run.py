@@ -11,7 +11,6 @@ from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Literal
 
 from common.base_worker import BaseWorker
-from common.exceptions import DatabaseError
 from common.log import Logger
 from common.name_classify import classify_name
 from common.name_normalize import normalize_name
@@ -61,7 +60,7 @@ class TimelineDrugCleanWorker(BaseWorker):
     def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
-            database_path = self.require_str(cfg.database_path, "database_path")
+            self.require_str(cfg.database_path, "database_path")
 
         total_inserted = 0
         total_skipped = 0
@@ -149,12 +148,15 @@ class TimelineDrugCleanWorker(BaseWorker):
         category = classify_name(name)
         if category == "cn_pure":
             from apps.drug.utils.name_cn_pure import clean_cn_pure_name
+
             return clean_cn_pure_name(name)
         elif category == "eng_pure":
             from apps.drug.utils.name_eng_pure import clean_eng_pure_name
+
             return clean_eng_pure_name(name)
         elif category == "cn_eng_mixed":
             from apps.drug.utils.name_cn_eng_mixed import clean_cn_eng_mixed_name
+
             return clean_cn_eng_mixed_name(name)
         return name
 
@@ -208,13 +210,7 @@ class TimelineDrugCleanWorker(BaseWorker):
         try:
             while last_id < end_id:
                 with session_scope(cfg) as session:
-                    entities = (
-                        session.query(model_cls)
-                        .filter(model_cls.id > last_id, model_cls.id <= end_id)
-                        .order_by(model_cls.id.asc())
-                        .limit(_BATCH_SIZE)
-                        .all()
-                    )
+                    entities = session.query(model_cls).filter(model_cls.id > last_id, model_cls.id <= end_id).order_by(model_cls.id.asc()).limit(_BATCH_SIZE).all()
                     if not entities:
                         break
                     for row in entities:

@@ -1,4 +1,4 @@
-"""trials_company_name.name 词语频次 Top10 汇总（jieba + scikit-learn）.
+"""trials_company_event.name 词语频次 Top10 汇总（jieba + scikit-learn）.
 
 从本地 SQLite 读取全部非空 name，先用 jieba 切分为完整词语，
 再按 ``WORD_LEN`` 过滤字数（如 3 表示只统计 3 字词），用 CountVectorizer 统计出现次数。
@@ -19,7 +19,7 @@ from sklearn.feature_extraction.text import CountVectorizer
 from common.paths import data_dir
 
 DB_PATH = str(data_dir() / "trials-spider-company.db")
-TABLE_NAME = "trials_company_name"
+TABLE_NAME = "trials_company_event"
 COLUMN_NAME = "name"
 TOP_K = 20
 

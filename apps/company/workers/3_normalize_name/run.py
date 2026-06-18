@@ -1,6 +1,6 @@
 """公司名称规范化 run 模块.
 
-对 trials_company_name 中的非手动记录进行基础规范化处理：
+对 trials_company_event 中的非手动记录进行基础规范化处理：
 使用 ``common.name_normalize.normalize_name`` 写 ``clean_name``，
 再对 ``clean_name`` 调用 ``classify_name`` 刷新 ``category``。
 """
@@ -18,8 +18,8 @@ from common.name_classify import classify_name
 from common.name_normalize import normalize_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.models import TrialCompanyName
-from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.models import TrialCompanyEvent
+from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -68,11 +68,11 @@ class NormalizeNameWorker(BaseWorker):
             cfg = self.load_config_safe()
             database_path = self.require_str(cfg.database_path, "database_path")
 
-        with self.step(2, "获取 trials_company_name 中所有待处理记录总数"):
+        with self.step(2, "获取 trials_company_event 中所有待处理记录总数"):
             try:
                 init_db(cfg)
                 with get_session_local()() as session:
-                    repo = TrialsCompanyNameRepository(session)
+                    repo = TrialsCompanyEventRepository(session)
                     total_rows = repo.count_all_non_manual()
                     id_bounds = repo.get_non_manual_id_bounds()
             except Exception as exc:
@@ -125,7 +125,7 @@ class NormalizeNameWorker(BaseWorker):
 
     @staticmethod
     def _normalize_one_entity(
-        row: TrialCompanyName,
+        row: TrialCompanyEvent,
         logger: Logger,
     ) -> _RecordOutcome:
         """规范化单条 ORM 记录：有变更则直接改实体属性，不立即 commit."""
@@ -178,7 +178,7 @@ class NormalizeNameWorker(BaseWorker):
         try:
             while last_id < end_id:
                 with session_scope(cfg) as session:
-                    repo = TrialsCompanyNameRepository(session)
+                    repo = TrialsCompanyEventRepository(session)
                     entities = repo.fetch_non_manual_entities_id_window(
                         min_id=start_id,
                         max_id=end_id,

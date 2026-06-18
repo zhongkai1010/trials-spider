@@ -1,9 +1,9 @@
 """申办方 aliases 中文匹配 run 模块.
 
-对 ``trials_company_name`` 中 ``is_manual=0`` 的记录按 id 区间多线程处理：
+对 ``trials_company_event`` 中 ``is_manual=0`` 的记录按 id 区间多线程处理：
 预加载 ``trials_company`` 并展开 ``aliases`` 索引，若记录的原始 ``name`` 与某标准企业的
-``aliases`` 完全相等，则将标准企业字段回写至 ``trials_company_name``；
-仅当命中的 ``trials_company.is_manual=1`` 时，才将 ``trials_company_name.is_manual`` 置 1。
+``aliases`` 完全相等，则将标准企业字段回写至 ``trials_company_event``；
+仅当命中的 ``trials_company.is_manual=1`` 时，才将 ``trials_company_event.is_manual`` 置 1。
 
 统计口径:
     - inserted: alias 命中并成功回写
@@ -23,9 +23,9 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.models import TrialCompanyName
+from database.models import TrialCompanyEvent
 from database.repositories.trials_company import TrialCompanyRepository
-from database.repositories.trials_company_name import TrialsCompanyNameRepository
+from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 from utils.cn_match_alias import apply_company_alias_match_to_entity, build_alias_index_for_cn_match
@@ -96,10 +96,10 @@ class CnMatchWorker(BaseWorker):
                 self.logger.warning("  标准企业 aliases 索引为空，跳过处理")
                 return self.empty_result(ok=True)
 
-        with self.step(3, "获取 trials_company_name 候选记录总数（is_manual=0）"):
+        with self.step(3, "获取 trials_company_event 候选记录总数（is_manual=0）"):
             try:
                 with get_session_local()() as session:
-                    repo = TrialsCompanyNameRepository(session)
+                    repo = TrialsCompanyEventRepository(session)
                     total_rows = repo.count_all_non_manual()
                     id_bounds = repo.get_non_manual_id_bounds()
             except Exception as exc:
@@ -152,7 +152,7 @@ class CnMatchWorker(BaseWorker):
 
     @staticmethod
     def _match_one_entity(
-        row: TrialCompanyName,
+        row: TrialCompanyEvent,
         alias_index: Mapping[str, dict[str, Any]],
         logger: Logger,
     ) -> _RecordOutcome:
@@ -162,7 +162,7 @@ class CnMatchWorker(BaseWorker):
         if not name:
             return "skipped"
 
-        # 仅做完全相等匹配：trials_company_name.name == trials_company.aliases 中某一项
+        # 仅做完全相等匹配：trials_company_event.name == trials_company.aliases 中某一项
         standard_row = alias_index.get(name)
         if not standard_row:
             return "skipped"
@@ -206,7 +206,7 @@ class CnMatchWorker(BaseWorker):
         try:
             while last_id < end_id:
                 with session_scope(cfg) as session:
-                    repo = TrialsCompanyNameRepository(session)
+                    repo = TrialsCompanyEventRepository(session)
                     # keyset 分页拉取 is_manual=0，避免 OFFSET 与处理中状态变化导致跳页
                     entities = repo.fetch_non_manual_entities_id_window(
                         min_id=start_id,

@@ -42,7 +42,7 @@ def main() -> None:
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
-    app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="syn_sqlite")
+    config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="syn_sqlite")
     logger = setup_app_logger(config)
 
     logger.info("=" * 60)

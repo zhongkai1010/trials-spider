@@ -1,4 +1,4 @@
-"""企业名称汇总表 ORM 模型."""
+"""企业事件汇总表 ORM 模型."""
 
 from __future__ import annotations
 
@@ -7,23 +7,23 @@ from sqlalchemy import Column, Index, Integer, String
 from database import BaseModel
 
 
-class TrialCompanyName(BaseModel):
-    """企业名称汇总表"""
+class TrialCompanyEvent(BaseModel):
+    """企业事件汇总表"""
 
-    __tablename__ = "trials_company_name"
+    __tablename__ = "trials_company_event"
     __table_args__ = (
-        Index("idx_trials_company_name_name", "name"),
-        Index("idx_trials_company_name_clean_name", "clean_name"),
-        Index("idx_trials_company_name_category", "category"),
-        Index("idx_trials_company_name_is_manual", "is_manual"),
-        Index("idx_trials_company_name_source", "source"),
-        Index("idx_trials_company_name_third_party_id", "third_party_id"),
-        Index("idx_trials_company_name_category_is_manual", "category", "is_manual"),
-        Index("idx_trials_company_name_category_manual_id", "category", "is_manual", "id"),
-        Index("idx_trials_company_name_is_manual_id", "is_manual", "id"),
-        Index("idx_trials_company_name_is_manual_clean_name", "is_manual", "clean_name"),
+        Index("idx_trials_company_event_name", "name"),
+        Index("idx_trials_company_event_clean_name", "clean_name"),
+        Index("idx_trials_company_event_category", "category"),
+        Index("idx_trials_company_event_is_manual", "is_manual"),
+        Index("idx_trials_company_event_source", "source"),
+        Index("idx_trials_company_event_third_party_id", "third_party_id"),
+        Index("idx_trials_company_event_category_is_manual", "category", "is_manual"),
+        Index("idx_trials_company_event_category_manual_id", "category", "is_manual", "id"),
+        Index("idx_trials_company_event_is_manual_id", "is_manual", "id"),
+        Index("idx_trials_company_event_is_manual_clean_name", "is_manual", "clean_name"),
         Index(
-            "uq_trials_company_name_name_third_party_id_source",
+            "uq_trials_company_event_name_third_party_id_source",
             "name",
             "third_party_id",
             "source",

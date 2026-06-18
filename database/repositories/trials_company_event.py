@@ -1,6 +1,6 @@
-"""trials_company_name -- Repository
+"""trials_company_event -- Repository
 
-企业名称汇总表按 (name, third_party_id, source) 判断存在；``is_manual=0`` 时更新事件字段，否则插入。
+企业事件汇总表按 (name, third_party_id, source) 判断存在；``is_manual=0`` 时更新事件字段，否则插入。
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from database.models import TrialCompanyName
+from database.models import TrialCompanyEvent
 from database.repositories.base import BaseRepository
 from database.utils import retry_on_database_lock
 
@@ -19,17 +19,17 @@ from database.utils import retry_on_database_lock
 _BATCH_COMMIT_LOCK = threading.RLock()
 
 
-class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
-    """企业名称汇总表 Repository."""
+class TrialsCompanyEventRepository(BaseRepository[TrialCompanyEvent]):
+    """企业事件汇总表 Repository."""
 
-    model = TrialCompanyName
+    model = TrialCompanyEvent
 
     def get_or_none_by_key(
         self,
         name: str,
         third_party_id: str,
         source: str,
-    ) -> TrialCompanyName | None:
+    ) -> TrialCompanyEvent | None:
         """按 (name, third_party_id, source) 查询记录.
 
         Args:
@@ -50,7 +50,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
     def count_all_non_manual(self) -> int:
         """统计 is_manual=0 的记录总数.
 
-        查询 trials_company_name 表中 is_manual == 0 的记录数。
+        查询 trials_company_event 表中 is_manual == 0 的记录数。
 
         Returns:
             非手动记录总数
@@ -99,7 +99,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         self,
         offset: int,
         limit: int,
-    ) -> list[TrialCompanyName]:
+    ) -> list[TrialCompanyEvent]:
         """分页查询 is_manual=0 的 ORM 实体（内存中修改后批量提交，避免逐条再查）.
 
         Args:
@@ -107,7 +107,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             limit: 每页条数
 
         Returns:
-            ``TrialCompanyName`` 实体列表，按 id 升序
+            ``TrialCompanyEvent`` 实体列表，按 id 升序
         """
         return self.session.query(self.model).filter(self.model.is_manual == 0).order_by(self.model.id).offset(offset).limit(limit).all()
 
@@ -146,7 +146,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         max_id: int,
         after_id: int,
         limit: int,
-    ) -> list[TrialCompanyName]:
+    ) -> list[TrialCompanyEvent]:
         """按 id 窗口 keyset 查询 is_manual=0 的 ORM 实体.
 
         Args:
@@ -156,7 +156,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             limit: 每批条数。
 
         Returns:
-            ``TrialCompanyName`` 实体列表，按 id 升序。
+            ``TrialCompanyEvent`` 实体列表，按 id 升序。
         """
         return (
             self.session.query(self.model)
@@ -211,7 +211,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         *,
         category: str,
         is_manual: int = 0,
-    ) -> list[TrialCompanyName]:
+    ) -> list[TrialCompanyEvent]:
         """按 category 分页查询 ORM 实体（内存中修改后批量提交，避免逐条再查）.
 
         Args:
@@ -221,7 +221,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             is_manual: 是否手动录入（0/1），默认 0
 
         Returns:
-            ``TrialCompanyName`` 实体列表，按 id 升序
+            ``TrialCompanyEvent`` 实体列表，按 id 升序
         """
         return self.session.query(self.model).filter(self.model.category == category, self.model.is_manual == is_manual).order_by(self.model.id).offset(offset).limit(limit).all()
 
@@ -234,7 +234,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         limit: int,
         category: str,
         is_manual: int = 0,
-    ) -> list[TrialCompanyName]:
+    ) -> list[TrialCompanyEvent]:
         """按 id 窗口 keyset 查询指定 category 的 ORM 实体.
 
         使用 ``id > after_id`` 避免 OFFSET 后半段扫描，并避免处理过程中修改
@@ -377,7 +377,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
 
     def _apply_auto_fields(
         self,
-        row: TrialCompanyName,
+        row: TrialCompanyEvent,
         *,
         name: str,
         category: str | None,
@@ -469,7 +469,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         event_summary: str | None = None,
         is_manual: int = 0,
     ) -> str:
-        """按 (name, third_party_id, source) upsert 企业名称.
+        """按 (name, third_party_id, source) upsert 企业事件.
 
         - 已存在且 ``is_manual=1``：跳过，不覆盖
         - 已存在且 ``is_manual=0``：更新 name、clean_name、category、event_date、event_summary
@@ -509,15 +509,15 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             result = self._upsert_record_in_session(rec, is_manual=is_manual)
             if result == "skipped":
                 return
-            self._commit_with_retry("trials_company_name.upsert")
+            self._commit_with_retry("trials_company_event.upsert")
 
         try:
             with _BATCH_COMMIT_LOCK:
-                retry_on_database_lock(_write, desc="trials_company_name.upsert")
+                retry_on_database_lock(_write, desc="trials_company_event.upsert")
         except IntegrityError:
             self.session.rollback()
             with _BATCH_COMMIT_LOCK:
-                retry_on_database_lock(_write, desc="trials_company_name.upsert-retry")
+                retry_on_database_lock(_write, desc="trials_company_event.upsert-retry")
         return result
 
     def batch_upsert(
@@ -528,7 +528,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
         max_retries: int = 5,
         retry_delay: float = 0.3,
     ) -> int:
-        """批量 upsert 企业名称，所有记录在单个事务中提交.
+        """批量 upsert 企业事件，所有记录在单个事务中提交.
 
         按 (name, third_party_id, source) 去重后逐条判断：
         - 存在且 is_manual=1 则跳过（仍计入返回条数）
@@ -575,7 +575,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             for rec in deduped:
                 if self._upsert_record_in_session(rec, is_manual=is_manual) != "skipped":
                     n_ok += 1
-            self._commit_with_retry("trials_company_name.batch_upsert")
+            self._commit_with_retry("trials_company_event.batch_upsert")
             return n_ok
 
         written: list[int] = [0]
@@ -587,7 +587,7 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             with _BATCH_COMMIT_LOCK:
                 retry_on_database_lock(
                     _batch_with_count,
-                    desc="trials_company_name.batch_upsert",
+                    desc="trials_company_event.batch_upsert",
                     max_retries=max_retries,
                     retry_delay=retry_delay,
                 )
@@ -617,12 +617,12 @@ class TrialsCompanyNameRepository(BaseRepository[TrialCompanyName]):
             def _one() -> None:
                 if self._upsert_record_in_session(rec, is_manual=is_manual) == "skipped":
                     return
-                self._commit_with_retry("trials_company_name.batch_upsert-fallback")
+                self._commit_with_retry("trials_company_event.batch_upsert-fallback")
 
             with _BATCH_COMMIT_LOCK:
                 retry_on_database_lock(
                     _one,
-                    desc="trials_company_name.batch_upsert-fallback",
+                    desc="trials_company_event.batch_upsert-fallback",
                     max_retries=max_retries,
                     retry_delay=retry_delay,
                 )

@@ -2,7 +2,7 @@
 
 提供中英混合企业/机构名称的规则化清洗逻辑，供 ``4_cn_eng_mixed_cleansing`` worker 调用。
 
-基于 ``trials_company_name`` 表 ``category=cn_eng_mixed`` 约 2.1 万条 ``clean_name``
+基于 ``trials_company_event`` 表 ``category=cn_eng_mixed`` 约 2.1 万条 ``clean_name``
 样本归纳规则，目标是从申办方/生产企业全称中提取**单一主体公司名称**，去掉多机构连写、
 角色前缀、编号列表与尾部英文说明。
 
