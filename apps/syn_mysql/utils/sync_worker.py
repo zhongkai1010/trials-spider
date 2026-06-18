@@ -144,11 +144,11 @@ def run_sqlite_mysql_table_sync(
                 pbar_desc=f"{item.source_table} -> {item.target_table}",
                 skip_if_columns=extra_cols,
             )
-            inserted = int(stats.get("inserted", 0) or 0)
-            skipped = int(stats.get("skipped", 0) or 0)
+            inserted = stats.get("inserted", 0) or 0
+            skipped = stats.get("skipped", 0) or 0
             inserted_all += inserted
             skipped_all += skipped
-            error_all += int(stats.get("error", 0) or 0)
+            error_all += stats.get("error", 0) or 0
             worker.logger.info(
                 "  源表总数: {}, 新增: {}, 跳过: {}",
                 pending,

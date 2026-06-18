@@ -130,7 +130,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                     registration_time=registration_time,
                     registration_status=registration_status,
                     source=source,
-                    is_manual=1 if int(is_manual) == 1 else 0,
+                    is_manual=1 if is_manual == 1 else 0,
                 )
             )
 
@@ -394,7 +394,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                 try:
                     parsed = json.loads(aliases_raw)
                     if isinstance(parsed, list):
-                        aliases_list = [str(a).strip() for a in parsed if isinstance(a, str)]
+                        aliases_list = [a.strip() for a in parsed if isinstance(a, str)]
                 except Exception:
                     pass
 

@@ -59,7 +59,7 @@ def fetch_existing_column_values(
     chunk_size: int = 900,
 ) -> set[str]:
     """批量查询 SQLite 目标表中指定列已存在的值。"""
-    vals = [str(v).strip() for v in values if str(v or "").strip()]
+    vals = [v.strip() for v in values if v or "".strip()]
     if not vals:
         return set()
 
@@ -126,7 +126,7 @@ def insert_rows_ignore(
     params = [tuple(row.get(c) for c in common_cols) for row in rows]
     conn.executemany(sql, params)
     conn.commit()
-    return int(conn.total_changes or 0)
+    return conn.total_changes or 0
 
 
 def insert_row(

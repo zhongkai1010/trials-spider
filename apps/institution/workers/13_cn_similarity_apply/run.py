@@ -228,7 +228,7 @@ class CnSimilarityApplyWorker(BaseWorker):
         results = self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
         # 合并各线程产出的写库参数
         for stats in results:
-            error += int(stats.get("error", 0) or 0)
+            error += stats.get("error", 0) or 0
             ops = stats.get("name_operations", [])
             if isinstance(ops, list):  # 合并 name 同步操作列表
                 for item in ops:
@@ -291,20 +291,20 @@ class CnSimilarityApplyWorker(BaseWorker):
             # region 1. 解析 similarity 行，收集 source_name -> target_uid
             for row in slice_rows:  # 遍历区间内每条 similarity 记录
                 try:
-                    stats["processed"] = int(stats["processed"]) + 1
+                    stats["processed"] = stats["processed"] + 1
                     source_name = str(row.get("source_name") or "").strip()
                     name = str(row.get("name") or "").strip()
                     target_uid = str(row.get("target_id") or "").strip()
 
                     if not source_name or not target_uid:  # 缺关键字段跳过
-                        stats["skipped"] = int(stats["skipped"]) + 1
+                        stats["skipped"] = stats["skipped"] + 1
                     else:
                         work_items.append((source_name, target_uid))  # 记录有效工作项
                         if name:  # 有原始名称则加入 aliases 增量
                             target_to_sources[target_uid].add(name)
                         target_to_sources[target_uid].add(source_name)  # 清洗名也加入 aliases 增量
                 except Exception as exc:
-                    stats["error"] = int(stats["error"]) + 1
+                    stats["error"] = stats["error"] + 1
                     logger.exception("CN_SIMILARITY_APPLY 解析行失败: row={}, error={}", row, exc)
                 with _lock:  # 加锁更新共享进度条
                     pbar.update(1)
@@ -338,17 +338,17 @@ class CnSimilarityApplyWorker(BaseWorker):
             # region 4. 组装 trials_institution_project 同步操作
             for source_name, target_uid in work_items:  # 遍历有效工作项
                 if target_uid in skipped_targets:  # 无效 target 跳过
-                    stats["skipped"] = int(stats["skipped"]) + 1
+                    stats["skipped"] = stats["skipped"] + 1
                     continue
                 std = target_std[target_uid]
                 fields = _standard_fields(std)  # 提取标准机构字段
                 if not fields["new_clean_name"]:  # 标准清洗名为空跳过
-                    stats["skipped"] = int(stats["skipped"]) + 1
+                    stats["skipped"] = stats["skipped"] + 1
                     continue
                 name_operations.append({"old_clean_name": source_name, **fields})  # 组装 old_clean_name → 标准字段 操作
             # endregion
         except Exception as exc:
-            stats["error"] = int(stats["error"]) + 1
+            stats["error"] = stats["error"] + 1
             logger.exception(
                 "CN_SIMILARITY_APPLY 子线程组装失败: start={} end={}, error={}",
                 start_idx,
@@ -383,17 +383,17 @@ class CnSimilarityApplyWorker(BaseWorker):
             with session_scope(cfg) as session:
                 names_repo = TrialsInstitutionProjectRepository(session)
                 for op in operations:  # 逐条执行 name 同步操作
-                    old_clean_name = str(op.get("old_clean_name") or "").strip()
+                    old_clean_name = op.get("old_clean_name") or "".strip()
                     try:
                         # 按 old_clean_name 批量同步标准机构字段，不标记人工维护
                         affected = names_repo.bulk_update_cn_match_by_clean_name(
                             old_clean_name=old_clean_name,
-                            new_clean_name=str(op.get("new_clean_name") or "").strip(),
-                            country=str(op.get("country") or "").strip() or None,
-                            province=str(op.get("province") or "").strip() or None,
-                            city=str(op.get("city") or "").strip() or None,
-                            district=str(op.get("district") or "").strip() or None,
-                            address=str(op.get("address") or "").strip() or None,
+                            new_clean_name=op.get("new_clean_name") or "".strip(),
+                            country=op.get("country") or "".strip() or None,
+                            province=op.get("province") or "".strip() or None,
+                            city=op.get("city") or "".strip() or None,
+                            district=op.get("district") or "".strip() or None,
+                            address=op.get("address") or "".strip() or None,
                             category="cn_pure",
                             mark_manual=False,  # 相似度自动落库不标记人工维护
                         )

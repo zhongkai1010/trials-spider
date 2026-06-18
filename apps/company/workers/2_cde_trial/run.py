@@ -231,7 +231,7 @@ class CdeTrialCompanyWorker(BaseWorker):
         event_date_val = str(first_public_info_date) if first_public_info_date is not None else None
         return {
             "name": institution_name,
-            "third_party_id": str(sponsor.registration_number),
+            "third_party_id": sponsor.registration_number,
             "source": "cde_trial_sponsor",
             "category": classify_name(institution_name),
             "event_date": event_date_val,

@@ -148,7 +148,7 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
                 continue
 
             if existing_main is not None:
-                main_id = int(existing_main.id)
+                main_id = existing_main.id
                 if main_id in candidate_ids:
                     duplicate_ids = [rid for rid in candidate_ids if rid != main_id]
                 else:
@@ -183,7 +183,7 @@ class TrialEthicCommitteeRepository(BaseRepository[TrialEthicCommittee]):
 
             for dup_id in duplicate_ids:
                 dup_entity = self.session.get(self.model, dup_id)
-                if dup_entity is None or int(dup_entity.id) == main_id:
+                if dup_entity is None or dup_entity.id == main_id:
                     continue
                 self.session.delete(dup_entity)
                 merged_deleted += 1

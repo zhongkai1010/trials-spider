@@ -240,7 +240,7 @@ def get_review_total_count(
             switch_to_review(browser_config, content, page, logger)
 
             # 设置年份筛选
-            year_val = str(year_range).strip() if year_range else "全部"
+            year_val = year_range.strip() if year_range else "全部"
             if year_val:
                 ensure_year_dropdown_option(content, year_val, logger)
                 logger.info("  设置年份筛选: {}", year_val)

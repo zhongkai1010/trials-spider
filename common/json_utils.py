@@ -22,7 +22,7 @@ def loads_json_array_dict_items(raw: str | bytes | None) -> list[dict[str, Any]]
         if not payload:
             return []
     else:
-        s = str(raw).strip()
+        s = raw.strip()
         if not s:
             return []
         payload = s.encode("utf-8")
@@ -91,7 +91,7 @@ def _loads_aliases_json_lenient(existing_json: str | None) -> list[str]:
         text = str(data).strip()
         return [text] if text else []
     except Exception:
-        text = str(existing_json).strip()
+        text = existing_json.strip()
         return [text] if text else []
 
 

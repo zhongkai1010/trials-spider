@@ -558,7 +558,7 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         )
         if updated:
             self._commit_with_retry("trials_institution_project.bulk_update_cn_match_by_clean_name")
-        return int(updated or 0)
+        return updated or 0
 
     def batch_update_location_fields(
         self,

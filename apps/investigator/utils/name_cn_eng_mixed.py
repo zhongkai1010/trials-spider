@@ -409,7 +409,7 @@ def clean_cn_eng_mixed_name(text: str | None) -> str:
     if text is None:
         return ""
 
-    s = _normalize_base(str(text))
+    s = _normalize_base(text)
     if not s:
         return ""
     if _has_cjk(s):

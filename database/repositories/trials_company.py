@@ -419,7 +419,7 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
         for field_name, value in (detail_fields or {}).items():
             if field_name not in NMPA_DETAIL_FIELD_NAMES:
                 continue
-            text = str(value or "").strip()
+            text = value or "".strip()
             if text or field_name in {"city", "district"}:
                 setattr(row, field_name, text)
         self._finalize(commit=True)

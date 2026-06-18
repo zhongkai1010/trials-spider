@@ -43,7 +43,7 @@ def parse_sqlite_date(value: DateLike) -> date | None:
         return value.date()
     if isinstance(value, date):
         return value
-    raw = str(value).strip()
+    raw = value.strip()
     if not raw:
         return None
     for fmt in ("%Y/%m/{}", "%Y-%m-{}", "%Y.%m.{}"):

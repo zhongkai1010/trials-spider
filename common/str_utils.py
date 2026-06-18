@@ -10,7 +10,7 @@ def val(s: Optional[str]) -> Optional[str]:
     """空字符串视为 None。"""
     if s is None:
         return None
-    t = str(s).strip()
+    t = s.strip()
     return t if t else None
 
 
@@ -21,7 +21,7 @@ def prefer(new: Optional[str], old: Optional[str]) -> Optional[str]:
 
 def prefer_value(new: Optional[str], old: Optional[str]) -> Optional[str]:
     """有值优先：新值非空则用新值，否则用旧值。"""
-    if new is not None and str(new).strip() != "":
+    if new is not None and new.strip() != "":
         return new if isinstance(new, str) else str(new)
     return old
 

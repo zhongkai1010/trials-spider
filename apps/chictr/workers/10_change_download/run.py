@@ -64,7 +64,7 @@ class ChangeDownloadWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="chictr_change_download.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         raw_tc = self.config.get(sec, "thread_count", fallback="None")
-        if raw_tc is None or str(raw_tc).strip().lower() == "none":
+        if raw_tc is None or raw_tc.strip().lower() == "none":
             thread_count: int | None = None
         else:
             thread_count = max(1, int(raw_tc))
@@ -98,7 +98,7 @@ class ChangeDownloadWorker(BaseWorker):
         """
         if cfg.thread_count is None:
             return max(1, cpu_count() or 1)
-        return max(1, int(cfg.thread_count))
+        return max(1, cfg.thread_count)
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 统计 → 分片 → 多线程下载 → 汇总。
@@ -147,7 +147,7 @@ class ChangeDownloadWorker(BaseWorker):
 
         # region 步骤5: 汇总结果
         with self.step(5, "汇总结果", end_division=False):
-            total_processed = sum(int(r.get("total_processed", 0)) for r in results)
+            total_processed = sum(r.get("total_processed", 0) for r in results)
             agg = self.aggregate_thread_results(results)
             self.logger.info("  总处理数: {}", total_processed)
             self.logger.info("  成功: {}, 失败: {}", agg["inserted"], agg["error"])

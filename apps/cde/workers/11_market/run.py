@@ -113,8 +113,8 @@ class MarketWorker(BaseWorker):
         with self.step(5, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
             total = agg["inserted"] + agg["skipped"] + agg["error"]
-            detail_ok = sum(int(r.get("detail_ok", 0)) for r in results)
-            detail_error = sum(int(r.get("detail_error", 0)) for r in results)
+            detail_ok = sum(r.get("detail_ok", 0) for r in results)
+            detail_error = sum(r.get("detail_error", 0) for r in results)
             self.logger.info(
                 "  列表: 总处理数 {}, 新增 {}, 跳过 {}, 失败 {}",
                 total,

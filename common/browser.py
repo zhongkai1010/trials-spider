@@ -45,12 +45,12 @@ def build_antidetect_cdp_evaluate_script(cfg: BrowserConfig) -> str:
     if not major.isdigit():
         major = "120"
     try:
-        cores = int(cfg.hardware_concurrency)
+        cores = cfg.hardware_concurrency
     except (TypeError, ValueError):
         cores = 8
     cores = max(1, min(256, cores))
     try:
-        mem = int(cfg.device_memory_gb)
+        mem = cfg.device_memory_gb
     except (TypeError, ValueError):
         mem = 8
     mem = max(2, min(64, mem))
@@ -408,7 +408,7 @@ def _coherent_device_memory_gb(cores: int, mem: int) -> int:
 
 def _plausible_core_cap_for_memory_gb(mem_gb: int) -> int:
     """按常见整机配置限制逻辑核上限, 避免「多核 + 低内存」组合 (Cloudflare 等会直接判假)."""
-    mem_gb = max(2, min(64, int(mem_gb)))
+    mem_gb = max(2, min(64, mem_gb))
     if mem_gb <= 4:
         return 4
     if mem_gb <= 8:
@@ -430,11 +430,11 @@ def normalize_browser_hardware_fields(cfg: BrowserConfig) -> None:
     先按声明内存限制核数, 再按核数抬高内存下限, 最后再按新内存收紧核数.
     """
     try:
-        c = int(cfg.hardware_concurrency)
+        c = cfg.hardware_concurrency
     except (TypeError, ValueError):
         c = 8
     try:
-        m = int(cfg.device_memory_gb)
+        m = cfg.device_memory_gb
     except (TypeError, ValueError):
         m = 8
     c = max(1, min(256, c))
@@ -464,12 +464,12 @@ def build_chromium_navigator_hardware_patch_evaluate_source(cfg: BrowserConfig) 
     """
     normalize_browser_hardware_fields(cfg)
     try:
-        cores = int(cfg.hardware_concurrency)
+        cores = cfg.hardware_concurrency
     except (TypeError, ValueError):
         cores = 8
     cores = max(1, min(256, cores))
     try:
-        mem = int(cfg.device_memory_gb)
+        mem = cfg.device_memory_gb
     except (TypeError, ValueError):
         mem = 8
     mem = max(2, min(64, mem))
@@ -556,12 +556,12 @@ def build_chromium_worker_scope_antidetect_evaluate_source(cfg: BrowserConfig) -
     if not major.isdigit():
         major = "120"
     try:
-        cores = int(cfg.hardware_concurrency)
+        cores = cfg.hardware_concurrency
     except (TypeError, ValueError):
         cores = 8
     cores = max(1, min(256, cores))
     try:
-        mem = int(cfg.device_memory_gb)
+        mem = cfg.device_memory_gb
     except (TypeError, ValueError):
         mem = 8
     mem = max(2, min(64, mem))
@@ -1071,12 +1071,12 @@ def build_antidetect_init_script_from_config(cfg: BrowserConfig) -> str:
     if not major.isdigit():
         major = "120"
     try:
-        cores = int(cfg.hardware_concurrency)
+        cores = cfg.hardware_concurrency
     except (TypeError, ValueError):
         cores = 8
     cores = max(1, min(256, cores))
     try:
-        mem = int(cfg.device_memory_gb)
+        mem = cfg.device_memory_gb
     except (TypeError, ValueError):
         mem = 8
     mem = max(2, min(64, mem))

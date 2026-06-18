@@ -157,7 +157,7 @@ class StandardWorker(BaseWorker):
                     country = "中国"  # CFDI 数据均为国内机构
 
                     for raw_clean_name in aliases_list:  # 每个别名生成一条扩展条目
-                        raw = str(raw_clean_name or "").strip()
+                        raw = raw_clean_name or "".strip()
                         if not raw:  # 空别名跳过
                             continue
                         key = entry_key(institution_name, raw)  # 用 (原始名, 别名) 组合去重

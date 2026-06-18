@@ -179,8 +179,8 @@ class CnPureCleansingWorker(BaseWorker):
         Returns:
             裁剪后的 (safe_start, safe_end)；若 end < start 则调用方应直接返回空统计。
         """
-        safe_start = max(0, int(start))
-        safe_end = min(int(end), len(rows or []) - 1)
+        safe_start = max(0, start)
+        safe_end = min(end, len(rows or []) - 1)
         return safe_start, safe_end
 
     @staticmethod

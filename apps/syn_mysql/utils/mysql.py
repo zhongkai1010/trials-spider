@@ -151,7 +151,7 @@ def fetch_existing_column_values(
     Returns:
         已存在于目标表中的列值集合。
     """
-    vals = [str(v).strip() for v in values if str(v or "").strip()]
+    vals = [v.strip() for v in values if v or "".strip()]
     if not vals:
         return set()
 

@@ -62,7 +62,7 @@ class ChangeParserWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="chictr_change_parser.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         raw_tc = self.config.get(sec, "thread_count", fallback="None")
-        if raw_tc is None or str(raw_tc).strip().lower() == "none":
+        if raw_tc is None or raw_tc.strip().lower() == "none":
             thread_count: int | None = None
         else:
             thread_count = max(1, int(raw_tc))
@@ -95,7 +95,7 @@ class ChangeParserWorker(BaseWorker):
         """
         if cfg.thread_count is None:
             return max(1, cpu_count() or 1)
-        return max(1, int(cfg.thread_count))
+        return max(1, cfg.thread_count)
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 枚举文件 → 分片解析 → 归档迁移 → 汇总。
@@ -148,7 +148,7 @@ class ChangeParserWorker(BaseWorker):
         # region 步骤6: 汇总结果
         with self.step(6, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
-            total = sum(int(r.get("total_processed", 0)) for r in results)
+            total = sum(r.get("total_processed", 0) for r in results)
             self.logger.info("  总处理数: {}", total)
             self.logger.info("  写入: {}, 跳过: {}, 失败: {}", agg["inserted"], agg["skipped"], agg["error"])
         # endregion

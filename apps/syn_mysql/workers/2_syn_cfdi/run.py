@@ -196,9 +196,9 @@ class SynCFDIWorker(BaseWorker):
                     self.logger,
                     f"{item.source_table} -> {item.target_table}",
                 )
-                inserted_all += int(stats.get("inserted", 0) or 0)
-                skipped_all += int(stats.get("skipped", 0) or 0)
-                error_all += int(stats.get("error", 0) or 0)
+                inserted_all += stats.get("inserted", 0) or 0
+                skipped_all += stats.get("skipped", 0) or 0
+                error_all += stats.get("error", 0) or 0
 
         summary_step = len(self._TABLES) + 3
         with self.step(summary_step, "汇总结果", end_division=False):

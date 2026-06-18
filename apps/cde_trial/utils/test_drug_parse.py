@@ -120,7 +120,7 @@ def load_test_drug_items(raw: str | bytes | None) -> list[dict[str, Any]]:
         if not payload:
             return []
     else:
-        s = str(raw).strip()
+        s = raw.strip()
         if not s:
             return []
         payload = s.encode("utf-8")

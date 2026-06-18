@@ -343,7 +343,7 @@ class TrialsInvestigatorProjectRepository(BaseRepository[TrialInvestigatorProjec
             ]:
                 if v is not None:
                     setattr(existing, k, v)
-            setattr(existing, "is_manual", 1 if int(is_manual) == 1 else 0)
+            setattr(existing, "is_manual", 1 if is_manual == 1 else 0)
 
             self._finalize(commit=commit)
 
@@ -368,7 +368,7 @@ class TrialsInvestigatorProjectRepository(BaseRepository[TrialInvestigatorProjec
                     city=city,
                     district=district,
                     address=address,
-                    is_manual=1 if int(is_manual) == 1 else 0,
+                    is_manual=1 if is_manual == 1 else 0,
                 )
             )
 
@@ -654,7 +654,7 @@ class TrialsInvestigatorProjectRepository(BaseRepository[TrialInvestigatorProjec
         )
         if updated:
             self._finalize(commit=True)
-        return int(updated or 0)
+        return updated or 0
 
     def update_clean_name_by_id(self, *, row_id: int, clean_name: Optional[str], commit: bool = True) -> bool:
 

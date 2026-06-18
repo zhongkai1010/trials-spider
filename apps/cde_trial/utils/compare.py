@@ -45,8 +45,8 @@ def load_done_compare_pairs_from_status(status_path: Path, logger: Logger) -> tu
 
     done: set[tuple[str, str]] = set()
     for a, b in raw_set:
-        sa = str(a).strip()
-        sb = str(b).strip()
+        sa = a.strip()
+        sb = b.strip()
         if not COMPARE_ZIP_DATE_STEM_PATTERN.match(sa) or not COMPARE_ZIP_DATE_STEM_PATTERN.match(sb):
             logger.warning("  忽略无效日期对: ({}, {})", sa, sb)
             continue

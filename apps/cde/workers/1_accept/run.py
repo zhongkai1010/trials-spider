@@ -181,7 +181,7 @@ class AcceptWorker(BaseWorker):
             ``{"inserted": n, "skipped": n, "error": n}``。
         """
         timeout_ms = getattr(cfg, "page_timeout", 600000)
-        year_val = str(cfg.year_range or "").strip() or "全部"
+        year_val = cfg.year_range or "".strip() or "全部"
         max_restarts = max(1, cfg.max_browser_restarts)
         content_id = content_id_from_url(target_url)
         if not content_id:

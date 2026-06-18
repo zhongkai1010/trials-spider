@@ -348,7 +348,7 @@ class CnSimilarityWorker(BaseWorker):
                         )
                         best_score_raw = 0.0
                         for match in top_matches:  # 在 top-5 中选最优
-                            candidate_name = str(match[2] or "").strip()
+                            candidate_name = match[2] or "".strip()
                             if not candidate_name:
                                 continue
                             score_01_raw = float(match[1]) / 100.0  # 归一化到 0-1

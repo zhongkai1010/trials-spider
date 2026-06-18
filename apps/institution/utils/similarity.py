@@ -36,7 +36,7 @@ def denoise_cn_institution_text(
     if not s:
         return ""
     keys = list(keywords) if keywords is not None else DEFAULT_CN_SIMILARITY_NOISE_KEYWORDS
-    keys = [str(k).strip() for k in keys if str(k).strip()]
+    keys = [k.strip() for k in keys if k.strip()]
     if not keys:
         return s
     # 按长度降序，避免短词先替换导致长词残留处理异常。
@@ -175,7 +175,7 @@ def normalize_min_similarity_threshold(v: float) -> float:
         归一化后的阈值（0.0~1.0）。
     """
     try:
-        x = float(v)
+        x = v
     except Exception:
         return 0.0
     if x <= 0:
@@ -214,7 +214,7 @@ def extract_numbers(
 
     # region 2. 再提取自定义标记（如“一/二/三”）
     if token_markers:
-        markers = [str(x).strip() for x in token_markers if str(x).strip()]
+        markers = [x.strip() for x in token_markers if x.strip()]
         if markers:
             # 按长度降序，避免短标记吞掉长标记（例如 “十” 与 “十一”）。
             markers = sorted(set(markers), key=len, reverse=True)
@@ -253,7 +253,7 @@ def apply_numeric_consistency_penalty(
     Returns:
         惩罚后的分数（0~1）。
     """
-    x = max(0.0, min(1.0, float(base_score_01)))
+    x = max(0.0, min(1.0, base_score_01))
     src_nums = extract_numbers(source_name, token_markers=token_markers)
     tgt_nums = extract_numbers(target_name, token_markers=token_markers)
 
@@ -308,8 +308,8 @@ def apply_prefix2_consistency_adjustment(
     Returns:
         调整后的分数（0~1）。
     """
-    x = max(0.0, min(1.0, float(base_score_01)))
-    n = int(prefix_len) if prefix_len else 0
+    x = max(0.0, min(1.0, base_score_01))
+    n = prefix_len if prefix_len else 0
     if n <= 0:
         return x
 
@@ -321,8 +321,8 @@ def apply_prefix2_consistency_adjustment(
     sp = s[:n]
     tp = t[:n]
     if sp == tp:
-        return max(0.0, min(1.0, x + float(boost)))
-    return max(0.0, min(1.0, x * float(mismatch_multiplier)))
+        return max(0.0, min(1.0, x + boost))
+    return max(0.0, min(1.0, x * mismatch_multiplier))
 
 
 def _apply_prefix2_consistency_adjustment(
@@ -361,7 +361,7 @@ def apply_center_phrase_penalty(
     Returns:
         惩罚后的分数（0~1）。
     """
-    x = max(0.0, min(1.0, float(base_score_01)))
+    x = max(0.0, min(1.0, base_score_01))
     s = (source_name or "").strip()
     t = (target_name or "").strip()
     if not s or not t:
@@ -372,7 +372,7 @@ def apply_center_phrase_penalty(
         return x
     if "中" not in t:
         return x
-    return max(0.0, min(1.0, x * float(penalty_multiplier)))
+    return max(0.0, min(1.0, x * penalty_multiplier))
 
 
 def _apply_center_phrase_penalty(
@@ -432,4 +432,4 @@ def apply_cn_similarity_adjustments(
         source_name,
         target_name,
     )
-    return max(0.0, min(1.0, float(x)))
+    return max(0.0, min(1.0, x))

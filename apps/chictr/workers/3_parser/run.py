@@ -48,7 +48,7 @@ class ParserWorker(BaseWorker):
         log_filename = self.config.get(sec, "log_filename", fallback="chictr_parser.log")
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         raw_tc = self.config.get(sec, "thread_count", fallback="None")
-        if raw_tc is None or str(raw_tc).strip().lower() == "none":
+        if raw_tc is None or raw_tc.strip().lower() == "none":
             thread_count = cpu_count() or 1
             tc_label = f"自动 = {thread_count}"
         else:

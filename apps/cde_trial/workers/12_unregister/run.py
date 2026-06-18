@@ -115,7 +115,7 @@ class UnregisterWorker(BaseWorker):
                             error_count += 1
                             self.logger.exception("  区间 [{},{}] 执行异常: {}", start, end, res)
                             continue
-                        updated_total += int(res or 0)
+                        updated_total += res or 0
             self.logger.info("  delete_status 更新完成: {} 条", updated_total)
 
         with self.step(5, "结果汇总", end_division=False):

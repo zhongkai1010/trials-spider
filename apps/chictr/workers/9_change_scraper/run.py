@@ -71,7 +71,7 @@ class ChangeScraperWorker(BaseWorker):
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         max_count = self.config.getint(sec, "max_count", fallback=-1)
         raw_tc = self.config.get(sec, "thread_count", fallback="None")
-        if raw_tc is None or str(raw_tc).strip().lower() == "none":
+        if raw_tc is None or raw_tc.strip().lower() == "none":
             thread_count: int | None = None
         else:
             thread_count = max(1, int(raw_tc))
@@ -106,7 +106,7 @@ class ChangeScraperWorker(BaseWorker):
         """
         if cfg.thread_count is None:
             return max(1, cpu_count() or 1)
-        return max(1, int(cfg.thread_count))
+        return max(1, cfg.thread_count)
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：统计待处理 → 分片 → 多线程抓取 → 重置 is_update → 汇总。
@@ -182,7 +182,7 @@ class ChangeScraperWorker(BaseWorker):
         # region 步骤6: 汇总结果
         with self.step(6, "汇总结果", end_division=False):
             agg = self.aggregate_thread_results(results)
-            total = sum(int(r.get("total_processed", 0)) for r in results)
+            total = sum(r.get("total_processed", 0) for r in results)
             self.logger.info("  总处理条数: {}", total)
             self.logger.info("  新增: {}, 跳过: {}, 失败: {}", agg["inserted"], agg["skipped"], agg["error"])
         # endregion
@@ -337,7 +337,7 @@ class ChangeScraperWorker(BaseWorker):
                             for row in rows:
                                 total_processed += 1
                                 _rid = row.get("id")
-                                row_id: int | None = int(cast(int, _rid)) if _rid is not None else None
+                                row_id: int | None = cast(int, _rid) if _rid is not None else None
                                 reg_num = (str(row.get("registration_number") or "")).strip()
                                 history_url = (str(row.get("history_url") or "")).strip()
 

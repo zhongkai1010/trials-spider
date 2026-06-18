@@ -247,11 +247,11 @@ def _fill_region_fields_from_address(fields: dict[str, str], region_data: Region
     if region_data is None:
         return
 
-    address = str(fields.get("address") or "").strip()
+    address = fields.get("address") or "".strip()
     if not address:
         return
 
-    province_hint = str(fields.get("province") or "").strip()
+    province_hint = fields.get("province") or "".strip()
     text = f"{province_hint}{address}"
     province, city, district = parse_address_with_region_json(text, region_data)
     if not (city and district):
@@ -405,7 +405,7 @@ def load_existing_nmpa_detail_outcome(
 
     html = detail_path.read_text(encoding="utf-8")
     detail_fields = parse_nmpa_detail_html(html, region_data=region_data)
-    matched_f0 = str(detail_fields.get("clean_name") or clean_name or "").strip()
+    matched_f0 = detail_fields.get("clean_name") or clean_name or "".strip()
     if matched_f0:
         detail_fields["clean_name"] = matched_f0
     return NmpaSearchOutcome(
@@ -987,7 +987,7 @@ def _finish_nmpa_match_row(
 
     if not ok:
         return "error"
-    matched = str(matched_f0 or "").strip()
+    matched = matched_f0 or "".strip()
     # 有 matched_f0 视为匹配成功（inserted），否则仅标记已尝试（skipped）
     return "inserted" if matched else "skipped"
 

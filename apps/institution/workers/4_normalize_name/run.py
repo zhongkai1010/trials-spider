@@ -192,7 +192,7 @@ class NormalizeNameWorker(BaseWorker):
                             continue
 
                         clean_name = normalize_name(name)
-                        cn = "" if clean_name is None else str(clean_name).strip()
+                        cn = "" if clean_name is None else clean_name.strip()
                         if cn == "无":
                             cn = ""
 

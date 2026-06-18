@@ -220,7 +220,7 @@ def get_accepted_total_count(
             content.wait_for(state="attached", timeout=10000)
             logger.info("  content 容器已就绪: #{}", content_id)
 
-            year_val = str(year_range).strip() if year_range else "全部"
+            year_val = year_range.strip() if year_range else "全部"
             if year_val:
                 logger.info("  设置年份筛选: {}", year_val)
                 options = get_year_dropdown_options(content)

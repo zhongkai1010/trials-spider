@@ -42,19 +42,16 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
         count = 0
 
         for item in investigators_data:
-            specialty_name = str(item.get("专业名称") or "").strip()
-            principal_investigator = str(item.get("主要研究者") or "").strip()
-
-            if not specialty_name or not principal_investigator:
+            specialty_name = item.get("专业名称") or ""
+            principal_investigator = item.get("主要研究者") or ""            if not specialty_name or not principal_investigator:
                 continue
             data = dict(
                 registration_number=registration_number,
                 institution_name=institution_name,
                 specialty_name=specialty_name,
                 principal_investigator=principal_investigator,
-                title=str(item.get("职称") or "").strip(),
-                registration_time=str(item.get("专业备案时间") or "").strip(),
-            )
+                title=item.get("职称") or ""ip(),
+                registration_time=item.get("专业备案时间") or ""          )
             w, _ = self.batch_upsert(
                 [data],
                 unique_keys=["registration_number", "specialty_name", "principal_investigator"],
@@ -76,9 +73,9 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
         )
         return [
             (
-                str(r.registration_number or ""),
-                str(r.institution_name or ""),
-                str(r.registered_specialty_and_principal_investigator or ""),
+                r.registration_number or "",
+                r.institution_name or "",
+                r.registered_specialty_and_principal_investigator or "",
             )
             for r in rows
         ]
@@ -121,7 +118,7 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
             )
             .group_by(self.model.institution_name, self.model.principal_investigator)
             .order_by(func.count().desc())
-            .limit(max(1, int(limit)))
+            .limit(max(1, limit))
             .all()
         )
         return [

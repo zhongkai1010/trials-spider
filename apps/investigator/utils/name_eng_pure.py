@@ -340,4 +340,4 @@ def clean_eng_pure_name(text: str | None) -> str:
     """
     if text is None:
         return ""
-    return _clean_eng_pure_core(str(text))
+    return _clean_eng_pure_core(text)

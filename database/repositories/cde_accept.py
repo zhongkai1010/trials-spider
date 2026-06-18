@@ -41,7 +41,7 @@ class CDEAcceptRepository(BaseRepository[CDEAccept]):
 
     def get_acceptance_date_map(self, accept_ids: list[str]) -> dict[str, str]:
         """按 accept_id 批量查询受理日期映射。"""
-        clean_ids = sorted({str(aid or "").strip() for aid in accept_ids if str(aid or "").strip()})
+        clean_ids = sorted({aid or "".strip() for aid in accept_ids if aid or "".strip()})
         if not clean_ids:
             return {}
 

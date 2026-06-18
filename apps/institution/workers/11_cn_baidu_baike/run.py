@@ -357,9 +357,9 @@ class CnBaiduBaikeWorker(BaseWorker):
 
         # region 合并各线程统计与 updates、visited
         for stats in results:
-            processed += int(stats.get("processed", 0) or 0)
-            opened += int(stats.get("opened", 0) or 0)
-            error += int(stats.get("error", 0) or 0)
+            processed += stats.get("processed", 0) or 0
+            opened += stats.get("opened", 0) or 0
+            error += stats.get("error", 0) or 0
             updates_list = stats.get("updates", [])
             if isinstance(updates_list, list):
                 updates.extend(updates_list)

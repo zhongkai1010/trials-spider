@@ -465,8 +465,8 @@ def append_status_pair_to_list_key(
     Returns:
         是否写入成功（已存在跳过仍返回 True）。
     """
-    a = str(pair[0]).strip()
-    b = str(pair[1]).strip()
+    a = pair[0].strip()
+    b = pair[1].strip()
     try:
         status_file.parent.mkdir(parents=True, exist_ok=True)
         data: dict = {}

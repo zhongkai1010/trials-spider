@@ -115,7 +115,7 @@ def _normalize_company_text(raw: str) -> str:
 
     只压缩普通空白，不替换英文标点和斜杠，避免改变英文企业名含义。
     """
-    text = str(raw).replace("\u3000", " ").replace("\xa0", " ")
+    text = raw.replace("\u3000", " ").replace("\xa0", " ")
     return re.sub(r"[ \f\v]+", " ", text).strip()
 
 
@@ -186,7 +186,7 @@ def _clean_company_name(raw: str) -> str:
 
     只处理首尾噪声和角色前缀，不修改名称内部的中英文标点。
     """
-    name = str(raw or "").strip()
+    name = raw or "".strip()
     name = name.strip("'\"`/\\|")
     name = name.strip()
     name = _ROLE_PREFIX_RE.sub("", name)

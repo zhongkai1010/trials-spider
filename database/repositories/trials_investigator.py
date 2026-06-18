@@ -157,7 +157,7 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
                     city=city,
                     district=district,
                     address=address,
-                    is_manual=1 if int(is_manual) == 1 else 0,
+                    is_manual=1 if is_manual == 1 else 0,
                 )
             )
             if commit:
