@@ -295,7 +295,7 @@ class StandardWorker(BaseWorker):
 
                     # 单条写入使用 savepoint 隔离，批量提交时脏数据不影响其他记录
                     with session.begin_nested():
-                        result = standard_repo.upsert(
+                        result = standard_repo.upsert_record(
                             name=name_val,
                             clean_name=clean_name_val,
                             aliases=aliases_json,

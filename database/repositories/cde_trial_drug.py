@@ -45,7 +45,7 @@ class CDETrialDrugRepository(BaseRepository[CDETrialDrug]):
         )
         return {str(reg): int(count or 0) for reg, count in rows}
 
-    def upsert(  # pyrefly: ignore
+    def upsert_record(
         self,
         registration_number: str,
         drug_name: str | None,

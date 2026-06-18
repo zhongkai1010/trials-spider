@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String, Text
+from sqlalchemy import Index, Integer, String, Text
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -18,19 +19,17 @@ class TrialEthicCommittee(BaseModel):
             "uq_trials_ethic_committee_name_clean_name",
             "name",
             "clean_name",
-            unique=True,
-        ),
-    )
+            unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    name = Column(String, nullable=False, comment="伦理委员会名称")
-    clean_name = Column(String, comment="清洗后名称")
-    aliases = Column(Text, comment="别名列表")
-    province = Column(String, comment="省")
-    city = Column(String, comment="市")
-    district = Column(String, comment="区")
-    address = Column(String, comment="地址")
-    contacts = Column(Text, comment="联系人JSON数组")
-    is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    source = Column(String, comment="数据来源")
-    registration_time = Column(String, comment="登记时间")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    name: Mapped[str] = mapped_column(String, nullable=False, comment="伦理委员会名称")
+    clean_name: Mapped[str | None] = mapped_column(String, comment="清洗后名称")
+    aliases: Mapped[str | None] = mapped_column(Text, comment="别名列表")
+    province: Mapped[str | None] = mapped_column(String, comment="省")
+    city: Mapped[str | None] = mapped_column(String, comment="市")
+    district: Mapped[str | None] = mapped_column(String, comment="区")
+    address: Mapped[str | None] = mapped_column(String, comment="地址")
+    contacts: Mapped[str | None] = mapped_column(Text, comment="联系人JSON数组")
+    is_manual: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否手动录入")
+    source: Mapped[str | None] = mapped_column(String, comment="数据来源")
+    registration_time: Mapped[str | None] = mapped_column(String, comment="登记时间")

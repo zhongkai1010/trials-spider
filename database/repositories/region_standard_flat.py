@@ -84,7 +84,7 @@ class RegionStandardFlatRepository(BaseRepository[RegionStandardFlat]):
 
         return list(self.session.execute(stmt).scalars().all())
 
-    def upsert(  # pyrefly: ignore
+    def upsert_record(
         self,
         row: dict[str, Any],
         logger: Logger | None = None,

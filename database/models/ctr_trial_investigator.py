@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String
+from sqlalchemy import Index, Integer, String
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -19,21 +20,19 @@ class CTRTrialInvestigator(BaseModel):
             "registration_number",
             "institution_name",
             "investigator_name",
-            unique=True,
-        ),
-    )
+            unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    registration_number = Column(String, nullable=False, comment="注册号")
-    institution_name = Column(String, comment="机构名称")
-    institution_clean_name = Column(String, comment="机构清洗名称")
-    investigator_name = Column(String, comment="研究者姓名")
-    investigator_clean_name = Column(String, comment="研究者清洗名称")
-    phone = Column(String, comment="电话")
-    fax = Column(String, comment="传真")
-    email = Column(String, comment="邮箱")
-    country = Column(String, comment="国家")
-    province = Column(String, comment="省")
-    city = Column(String, comment="市")
-    district = Column(String, comment="区")
-    address = Column(String, comment="详细地址")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    registration_number: Mapped[str] = mapped_column(String, nullable=False, comment="注册号")
+    institution_name: Mapped[str | None] = mapped_column(String, comment="机构名称")
+    institution_clean_name: Mapped[str | None] = mapped_column(String, comment="机构清洗名称")
+    investigator_name: Mapped[str | None] = mapped_column(String, comment="研究者姓名")
+    investigator_clean_name: Mapped[str | None] = mapped_column(String, comment="研究者清洗名称")
+    phone: Mapped[str | None] = mapped_column(String, comment="电话")
+    fax: Mapped[str | None] = mapped_column(String, comment="传真")
+    email: Mapped[str | None] = mapped_column(String, comment="邮箱")
+    country: Mapped[str | None] = mapped_column(String, comment="国家")
+    province: Mapped[str | None] = mapped_column(String, comment="省")
+    city: Mapped[str | None] = mapped_column(String, comment="市")
+    district: Mapped[str | None] = mapped_column(String, comment="区")
+    address: Mapped[str | None] = mapped_column(String, comment="详细地址")

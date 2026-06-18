@@ -104,7 +104,7 @@ class GroupMergeWorker(BaseWorker):
                     standard_repo = TrialDrugRepository(session)
                     for clean_name, info in group_items:
                         try:
-                            result = standard_repo.upsert(
+                            result = standard_repo.upsert_record(
                                 name=clean_name,
                                 clean_name=clean_name,
                                 aliases=info["aliases_json"] or None,

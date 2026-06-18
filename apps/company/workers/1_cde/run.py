@@ -346,7 +346,7 @@ class CdeCompanyWorker(BaseWorker):
         """
         if not pending:
             return
-        stats["inserted"] += repo.batch_upsert(
+        stats["inserted"] += repo.batch_upsert_records(
             pending,
             max_retries=max(1, cfg.db_max_retries),
             retry_delay=max(0.0, cfg.db_retry_delay),

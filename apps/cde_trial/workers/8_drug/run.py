@@ -165,7 +165,7 @@ class DrugWorker(BaseWorker):
                     for item in items:
                         name_parts = parse_test_drug_name(item.get("name"))
                         usage_parts = parse_test_drug_usage(item.get("usage"))
-                        drug_repo.upsert(
+                        drug_repo.upsert_record(
                             registration_number=reg,
                             drug_name=drug_name,
                             drug_type=drug_type,

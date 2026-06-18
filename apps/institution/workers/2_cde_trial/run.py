@@ -177,7 +177,7 @@ class CdeTrialWorker(BaseWorker):
         """将待写入批次提交到目标库并累加统计。"""
         if not pending:
             return
-        written, skipped = repo.batch_upsert(
+        written, skipped = repo.batch_upsert_records(
             pending,
             max_retries=max(1, cfg.db_max_retries),
             retry_delay=max(0.0, cfg.db_retry_delay),

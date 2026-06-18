@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String, Text
+from sqlalchemy import Index, Integer, String, Text
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -22,26 +23,24 @@ class TrialInvestigator(BaseModel):
             "uq_trials_investigator_name_institution_name",
             "name",
             "institution_name",
-            unique=True,
-        ),
-    )
+            unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    name = Column(String, nullable=False, comment="研究者姓名")
-    clean_name = Column(String, comment="清洗后姓名")
-    institution_name = Column(String, comment="机构名称")
-    institution_clean_name = Column(String, comment="清洗后机构名称")
-    degree = Column(String, comment="学位")
-    title = Column(String, comment="职称")
-    phone = Column(String, comment="电话")
-    email = Column(String, comment="邮箱")
-    specialty_name = Column(String, comment="专业名称")
-    aliases = Column(Text, comment="别名列表")
-    country = Column(String, comment="国家")
-    province = Column(String, comment="省")
-    city = Column(String, comment="市")
-    district = Column(String, comment="区")
-    address = Column(String, comment="详细地址")
-    is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    source = Column(String, comment="数据来源")
-    registration_time = Column(String, comment="登记时间")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    name: Mapped[str] = mapped_column(String, nullable=False, comment="研究者姓名")
+    clean_name: Mapped[str | None] = mapped_column(String, comment="清洗后姓名")
+    institution_name: Mapped[str | None] = mapped_column(String, comment="机构名称")
+    institution_clean_name: Mapped[str | None] = mapped_column(String, comment="清洗后机构名称")
+    degree: Mapped[str | None] = mapped_column(String, comment="学位")
+    title: Mapped[str | None] = mapped_column(String, comment="职称")
+    phone: Mapped[str | None] = mapped_column(String, comment="电话")
+    email: Mapped[str | None] = mapped_column(String, comment="邮箱")
+    specialty_name: Mapped[str | None] = mapped_column(String, comment="专业名称")
+    aliases: Mapped[str | None] = mapped_column(Text, comment="别名列表")
+    country: Mapped[str | None] = mapped_column(String, comment="国家")
+    province: Mapped[str | None] = mapped_column(String, comment="省")
+    city: Mapped[str | None] = mapped_column(String, comment="市")
+    district: Mapped[str | None] = mapped_column(String, comment="区")
+    address: Mapped[str | None] = mapped_column(String, comment="详细地址")
+    is_manual: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否手动录入")
+    source: Mapped[str | None] = mapped_column(String, comment="数据来源")
+    registration_time: Mapped[str | None] = mapped_column(String, comment="登记时间")

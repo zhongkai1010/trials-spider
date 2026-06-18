@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String
+from sqlalchemy import Index, Integer, String
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -21,22 +22,20 @@ class TrialEthicCommitteeApproval(BaseModel):
             "name",
             "third_party_id",
             "source",
-            unique=True,
-        ),
-    )
+            unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    name = Column(String, nullable=False, comment="伦理委员会名称")
-    clean_name = Column(String, comment="清洗后名称")
-    approval_date = Column(String, comment="批准日期")
-    review_conclusion = Column(String, comment="审查结论")
-    approval_number = Column(String, comment="批件号")
-    contact_name = Column(String, comment="联系人")
-    contact_phone = Column(String, comment="联系电话")
-    contact_email = Column(String, comment="联系邮箱")
-    contact_address = Column(String, comment="联系地址")
-    category = Column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
-    source = Column(String, comment="来源（cde_trial/ctr_trial）")
-    third_party_id = Column(String, comment="第三方ID（关联试验登记号）")
-    is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    registration_time = Column(String, comment="登记时间")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    name: Mapped[str] = mapped_column(String, nullable=False, comment="伦理委员会名称")
+    clean_name: Mapped[str | None] = mapped_column(String, comment="清洗后名称")
+    approval_date: Mapped[str | None] = mapped_column(String, comment="批准日期")
+    review_conclusion: Mapped[str | None] = mapped_column(String, comment="审查结论")
+    approval_number: Mapped[str | None] = mapped_column(String, comment="批件号")
+    contact_name: Mapped[str | None] = mapped_column(String, comment="联系人")
+    contact_phone: Mapped[str | None] = mapped_column(String, comment="联系电话")
+    contact_email: Mapped[str | None] = mapped_column(String, comment="联系邮箱")
+    contact_address: Mapped[str | None] = mapped_column(String, comment="联系地址")
+    category: Mapped[str | None] = mapped_column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
+    source: Mapped[str | None] = mapped_column(String, comment="来源（cde_trial/ctr_trial）")
+    third_party_id: Mapped[str | None] = mapped_column(String, comment="第三方ID（关联试验登记号）")
+    is_manual: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否手动录入")
+    registration_time: Mapped[str | None] = mapped_column(String, comment="登记时间")

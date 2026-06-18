@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String
+from sqlalchemy import Index, Integer, String
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -27,21 +28,19 @@ class TrialCompanyEvent(BaseModel):
             "name",
             "third_party_id",
             "source",
-            unique=True,
-        ),
-    )
+            unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    name = Column(String, nullable=False, comment="企业名称")
-    clean_name = Column(String, comment="清洗后名称")
-    category = Column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
-    country = Column(String, comment="国家")
-    province = Column(String, comment="省")
-    city = Column(String, comment="市")
-    district = Column(String, comment="区")
-    address = Column(String, comment="地址")
-    event_date = Column(String, comment="事件日期")
-    event_summary = Column(String, comment="事件摘要")
-    source = Column(String, comment="来源（cde/cde_trial/ctr_trial/cfdi）")
-    third_party_id = Column(String, comment="第三方ID")
-    is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    name: Mapped[str] = mapped_column(String, nullable=False, comment="企业名称")
+    clean_name: Mapped[str | None] = mapped_column(String, comment="清洗后名称")
+    category: Mapped[str | None] = mapped_column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
+    country: Mapped[str | None] = mapped_column(String, comment="国家")
+    province: Mapped[str | None] = mapped_column(String, comment="省")
+    city: Mapped[str | None] = mapped_column(String, comment="市")
+    district: Mapped[str | None] = mapped_column(String, comment="区")
+    address: Mapped[str | None] = mapped_column(String, comment="地址")
+    event_date: Mapped[str | None] = mapped_column(String, comment="事件日期")
+    event_summary: Mapped[str | None] = mapped_column(String, comment="事件摘要")
+    source: Mapped[str | None] = mapped_column(String, comment="来源（cde/cde_trial/ctr_trial/cfdi）")
+    third_party_id: Mapped[str | None] = mapped_column(String, comment="第三方ID")
+    is_manual: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否手动录入")

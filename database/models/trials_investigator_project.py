@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String
+from sqlalchemy import Index, Integer, String
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -17,8 +18,7 @@ class TrialInvestigatorProject(BaseModel):
             "idx_trials_investigator_project_manual_clean_inst",
             "is_manual",
             "clean_name",
-            "institution_clean_name",
-        ),
+            "institution_clean_name"),
         Index("idx_trials_investigator_project_institution_clean_name", "institution_clean_name"),
         Index("idx_trials_investigator_project_institution_name", "institution_name"),
         Index("idx_trials_investigator_project_manual_id", "is_manual", "id"),
@@ -32,26 +32,24 @@ class TrialInvestigatorProject(BaseModel):
             "institution_name",
             "source",
             "third_party_id",
-            unique=True,
-        ),
-    )
+            unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    name = Column(String, nullable=False, comment="研究者姓名")
-    clean_name = Column(String, comment="清洗后姓名")
-    institution_name = Column(String, comment="机构名称")
-    institution_clean_name = Column(String, comment="清洗后机构名称")
-    degree = Column(String, comment="学位")
-    title = Column(String, comment="职称")
-    phone = Column(String, comment="电话")
-    email = Column(String, comment="邮箱")
-    specialty_name = Column(String, comment="专业名称")
-    category = Column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
-    source = Column(String, comment="来源（cde_trial/ctr_trial）")
-    third_party_id = Column(String, comment="第三方ID")
-    country = Column(String, comment="国家")
-    province = Column(String, comment="省")
-    city = Column(String, comment="市")
-    district = Column(String, comment="区")
-    address = Column(String, comment="详细地址")
-    is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    name: Mapped[str] = mapped_column(String, nullable=False, comment="研究者姓名")
+    clean_name: Mapped[str | None] = mapped_column(String, comment="清洗后姓名")
+    institution_name: Mapped[str | None] = mapped_column(String, comment="机构名称")
+    institution_clean_name: Mapped[str | None] = mapped_column(String, comment="清洗后机构名称")
+    degree: Mapped[str | None] = mapped_column(String, comment="学位")
+    title: Mapped[str | None] = mapped_column(String, comment="职称")
+    phone: Mapped[str | None] = mapped_column(String, comment="电话")
+    email: Mapped[str | None] = mapped_column(String, comment="邮箱")
+    specialty_name: Mapped[str | None] = mapped_column(String, comment="专业名称")
+    category: Mapped[str | None] = mapped_column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
+    source: Mapped[str | None] = mapped_column(String, comment="来源（cde_trial/ctr_trial）")
+    third_party_id: Mapped[str | None] = mapped_column(String, comment="第三方ID")
+    country: Mapped[str | None] = mapped_column(String, comment="国家")
+    province: Mapped[str | None] = mapped_column(String, comment="省")
+    city: Mapped[str | None] = mapped_column(String, comment="市")
+    district: Mapped[str | None] = mapped_column(String, comment="区")
+    address: Mapped[str | None] = mapped_column(String, comment="详细地址")
+    is_manual: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否手动录入")

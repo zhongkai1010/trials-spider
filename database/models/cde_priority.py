@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String, Text
+from sqlalchemy import Index, Integer, String, Text
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -28,23 +29,22 @@ class CDEPriority(BaseModel):
         Index("idx_cde_priority_specification", "specification"),
         Index("idx_cde_priority_status", "status"),
         Index("idx_cde_priority_updated_at", "updated_at"),
-        Index("uq_cde_priority_prid_code", "prid_code", unique=True),
-    )
+        Index("uq_cde_priority_prid_code", "prid_code", unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    accept_id = Column(String, comment="受理号")
-    drug_name = Column(String, comment="药品名称")
-    drug_type = Column(String, comment="药品类型")
-    registrant = Column(String, comment="注册申请人")
-    acceptance_date = Column(String, comment="承办日期")
-    application_date = Column(String, comment="申请日期")
-    publicity_date = Column(String, comment="公示日期")
-    status = Column(String, comment="状态")
-    is_rare_disease = Column(String, comment="是否罕见病药物")
-    dosage_form = Column(String, comment="剂型")
-    specification = Column(String, comment="规格")
-    indication = Column(Text, comment="适应症")
-    reason = Column(Text, comment="优先审评理由")
-    paid_code = Column(String, comment="PAID 编码")
-    prid_code = Column(String, comment="PRID 编码")
-    acceptid_code = Column(String, comment="受理侧编码")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id: Mapped[str | None] = mapped_column(String, comment="受理号")
+    drug_name: Mapped[str | None] = mapped_column(String, comment="药品名称")
+    drug_type: Mapped[str | None] = mapped_column(String, comment="药品类型")
+    registrant: Mapped[str | None] = mapped_column(String, comment="注册申请人")
+    acceptance_date: Mapped[str | None] = mapped_column(String, comment="承办日期")
+    application_date: Mapped[str | None] = mapped_column(String, comment="申请日期")
+    publicity_date: Mapped[str | None] = mapped_column(String, comment="公示日期")
+    status: Mapped[str | None] = mapped_column(String, comment="状态")
+    is_rare_disease: Mapped[str | None] = mapped_column(String, comment="是否罕见病药物")
+    dosage_form: Mapped[str | None] = mapped_column(String, comment="剂型")
+    specification: Mapped[str | None] = mapped_column(String, comment="规格")
+    indication: Mapped[str | None] = mapped_column(Text, comment="适应症")
+    reason: Mapped[str | None] = mapped_column(Text, comment="优先审评理由")
+    paid_code: Mapped[str | None] = mapped_column(String, comment="PAID 编码")
+    prid_code: Mapped[str | None] = mapped_column(String, comment="PRID 编码")
+    acceptid_code: Mapped[str | None] = mapped_column(String, comment="受理侧编码")

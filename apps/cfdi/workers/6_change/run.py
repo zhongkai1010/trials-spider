@@ -274,7 +274,7 @@ class ChangeWorker(BaseWorker):
                             old_data,
                             new_data,
                         )
-                        change_repo.upsert(row)
+                        change_repo.upsert_record(row)
                         written += 1
                     finally:
                         pbar.update(1)

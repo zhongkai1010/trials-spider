@@ -151,7 +151,7 @@ class InvestigatorWorker(BaseWorker):
                     continue
                 try:
                     for inv in extract_investigators(r):
-                        inv_repo.upsert(**inv, commit=False)
+                        inv_repo.upsert_record(**inv, commit=False)
                     success_count += 1
                     trials_since_commit += 1
                     if trials_since_commit >= batch_size:

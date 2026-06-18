@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String, Text
+from sqlalchemy import Index, Integer, String, Text
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -19,23 +20,21 @@ class TrialDrugName(BaseModel):
             "third_party_id",
             "source",
             "company_name",
-            unique=True,
-        ),
-    )
+            unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    name = Column(String, nullable=False, comment="药品名称")
-    clean_name = Column(String, comment="清洗后名称")
-    drug_type = Column(String, comment="药品类型（中药/化药/生物制品）")
-    dosage_form = Column(String, comment="剂型")
-    specification = Column(String, comment="规格")
-    registration_class = Column(String, comment="注册分类")
-    company_name = Column(String, comment="企业名称（申请单位/注册申请人/上市许可持有人等）")
-    company_clean_name = Column(String, comment="企业清洗后名称")
-    category = Column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
-    event_date = Column(String, comment="事件日期")
-    event_summary = Column(Text, comment="事件摘要")
-    source = Column(String, comment="来源（cde/cde_trial）")
-    third_party_id = Column(String, comment="第三方ID")
-    is_manual = Column(Integer, nullable=False, default=0, comment="是否手动录入")
-    registration_time = Column(String, comment="登记时间")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    name: Mapped[str] = mapped_column(String, nullable=False, comment="药品名称")
+    clean_name: Mapped[str | None] = mapped_column(String, comment="清洗后名称")
+    drug_type: Mapped[str | None] = mapped_column(String, comment="药品类型（中药/化药/生物制品）")
+    dosage_form: Mapped[str | None] = mapped_column(String, comment="剂型")
+    specification: Mapped[str | None] = mapped_column(String, comment="规格")
+    registration_class: Mapped[str | None] = mapped_column(String, comment="注册分类")
+    company_name: Mapped[str | None] = mapped_column(String, comment="企业名称（申请单位/注册申请人/上市许可持有人等）")
+    company_clean_name: Mapped[str | None] = mapped_column(String, comment="企业清洗后名称")
+    category: Mapped[str | None] = mapped_column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
+    event_date: Mapped[str | None] = mapped_column(String, comment="事件日期")
+    event_summary: Mapped[str | None] = mapped_column(Text, comment="事件摘要")
+    source: Mapped[str | None] = mapped_column(String, comment="来源（cde/cde_trial）")
+    third_party_id: Mapped[str | None] = mapped_column(String, comment="第三方ID")
+    is_manual: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否手动录入")
+    registration_time: Mapped[str | None] = mapped_column(String, comment="登记时间")

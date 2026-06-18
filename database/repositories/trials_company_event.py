@@ -458,7 +458,7 @@ class TrialsCompanyEventRepository(BaseRepository[TrialCompanyEvent]):
 
             retry_on_database_lock(_do_commit, desc=desc)
 
-    def upsert(  # pyrefly: ignore
+    def upsert_record(
         self,
         name: str,
         third_party_id: str,
@@ -520,7 +520,7 @@ class TrialsCompanyEventRepository(BaseRepository[TrialCompanyEvent]):
                 retry_on_database_lock(_write, desc="trials_company_event.upsert-retry")
         return result
 
-    def batch_upsert(  # pyrefly: ignore
+    def batch_upsert_records(
         self,
         records: list[dict[str, Any]],
         *,

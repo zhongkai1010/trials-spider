@@ -37,7 +37,7 @@ class CDEAcceptReviewRepository(BaseRepository[CDEAcceptReview]):
             "acceptance_date": str(record.get("createdate") or "").strip(),
         }
 
-    def upsert(  # pyrefly: ignore
+    def upsert_record(
         self,
         record: dict[str, Any],
     ) -> tuple[int, int]:

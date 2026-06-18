@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String
+from sqlalchemy import Index, Integer, String
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -18,14 +19,13 @@ class CDEConditional(BaseModel):
         Index("idx_cde_conditional_indication", "indication"),
         Index("idx_cde_conditional_marketing_authorization_holder", "marketing_authorization_holder"),
         Index("idx_cde_conditional_variety_status", "variety_status"),
-        Index("uq_cde_conditional_variety_name_indication", "variety_name", "indication", unique=True),
-    )
+        Index("uq_cde_conditional_variety_name_indication", "variety_name", "indication", unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    variety_name = Column(String, comment="品种名称")
-    marketing_authorization_holder = Column(String, comment="上市许可持有人")
-    indication = Column(String, comment="适应症")
-    conditional_approval_date = Column(String, comment="附条件批准时间")
-    conditional_study_years = Column(String, comment="研究时限")
-    certificate_validity = Column(String, comment="注册证书有效期")
-    variety_status = Column(String, comment="品种状态")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    variety_name: Mapped[str | None] = mapped_column(String, comment="品种名称")
+    marketing_authorization_holder: Mapped[str | None] = mapped_column(String, comment="上市许可持有人")
+    indication: Mapped[str | None] = mapped_column(String, comment="适应症")
+    conditional_approval_date: Mapped[str | None] = mapped_column(String, comment="附条件批准时间")
+    conditional_study_years: Mapped[str | None] = mapped_column(String, comment="研究时限")
+    certificate_validity: Mapped[str | None] = mapped_column(String, comment="注册证书有效期")
+    variety_status: Mapped[str | None] = mapped_column(String, comment="品种状态")

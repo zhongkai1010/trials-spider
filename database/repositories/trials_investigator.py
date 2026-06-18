@@ -97,7 +97,7 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
         if address is not None:
             setattr(existing, "address", address)
 
-    def upsert(  # pyrefly: ignore
+    def upsert_record(
         self,
         *,
         name: str,

@@ -241,7 +241,7 @@ class StandardWorker(BaseWorker):
                     try:
                         # 单条写入使用 savepoint 隔离，线程结束时统一提交以降低写入次数
                         with write_session.begin_nested():
-                            result = investigators_repo.upsert(
+                            result = investigators_repo.upsert_record(
                                 name=principal_investigator,
                                 clean_name=principal_investigator,
                                 institution_name=canonical_institution_name,

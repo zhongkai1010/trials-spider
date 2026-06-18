@@ -151,7 +151,7 @@ class SponsorWorker(BaseWorker):
                     continue
                 try:
                     for spon in extract_sponsors(r):
-                        spn_repo.upsert(**spon, commit=False)
+                        spn_repo.upsert_record(**spon, commit=False)
                     success_count += 1
                     trials_since_commit += 1
                     if trials_since_commit >= batch_size:

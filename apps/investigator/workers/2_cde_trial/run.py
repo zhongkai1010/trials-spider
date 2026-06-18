@@ -199,7 +199,7 @@ class CdeTrialWorker(BaseWorker):
                         # 批量写入目标库，减少逐条 upsert 带来的 SQLite 写锁开销。
                         with session_scope(cfg) as write_session:
                             names_repo = TrialsInvestigatorProjectRepository(write_session)
-                            result = names_repo.batch_upsert(records)
+                            result = names_repo.batch_upsert_records(records)
                         stats["inserted"] += result["inserted"] + result["updated"]
                         stats["skipped"] += result["skipped"]
                 except Exception as exc:

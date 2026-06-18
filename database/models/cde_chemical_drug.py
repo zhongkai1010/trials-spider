@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String
+from sqlalchemy import Index, Integer, String
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -17,28 +18,27 @@ class CDEChemicalDrug(BaseModel):
         Index("idx_cde_chemical_drug_id_code", "id_code", unique=True),
         Index("idx_cde_chemical_drug_inclusion_category", "inclusion_category"),
         Index("idx_cde_chemical_drug_marketing_authorization_holder", "marketing_authorization_holder"),
-        Index("idx_cde_chemical_drug_marketing_status", "marketing_status"),
-    )
+        Index("idx_cde_chemical_drug_marketing_status", "marketing_status"))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    id_code = Column(String, comment="目录记录编码（业务唯一）")
-    approval_number = Column(String, comment="批准文号")
-    active_ingredient = Column(String, comment="活性成分（中文）")
-    active_ingredient_en = Column(String, comment="活性成分（英文）")
-    drug_name = Column(String, comment="药品通用名称（中文）")
-    drug_name_en = Column(String, comment="药品通用名称（英文）")
-    product_name = Column(String, comment="商品名（中文）")
-    product_name_en = Column(String, comment="商品名（英文）")
-    dosage_form = Column(String, comment="剂型")
-    route_of_administration = Column(String, comment="给药途径")
-    strength = Column(String, comment="规格")
-    is_reference_listed = Column(String, comment="是否参比制剂目录收载")
-    atc_code = Column(String, comment="ATC 代码")
-    approval_date = Column(String, comment="批准日期")
-    marketing_authorization_holder = Column(String, comment="上市许可持有人")
-    manufacturer = Column(String, comment="生产企业")
-    marketing_status = Column(String, comment="上市状态")
-    inclusion_category = Column(String, comment="收录类别")
-    package_insert = Column(String, comment="说明书链接或路径")
-    review_report = Column(String, comment="审评报告链接或路径")
-    is_downloaded = Column(Integer, nullable=False, default=0, comment="详情 HTML 是否已下载")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    id_code: Mapped[str | None] = mapped_column(String, comment="目录记录编码（业务唯一）")
+    approval_number: Mapped[str | None] = mapped_column(String, comment="批准文号")
+    active_ingredient: Mapped[str | None] = mapped_column(String, comment="活性成分（中文）")
+    active_ingredient_en: Mapped[str | None] = mapped_column(String, comment="活性成分（英文）")
+    drug_name: Mapped[str | None] = mapped_column(String, comment="药品通用名称（中文）")
+    drug_name_en: Mapped[str | None] = mapped_column(String, comment="药品通用名称（英文）")
+    product_name: Mapped[str | None] = mapped_column(String, comment="商品名（中文）")
+    product_name_en: Mapped[str | None] = mapped_column(String, comment="商品名（英文）")
+    dosage_form: Mapped[str | None] = mapped_column(String, comment="剂型")
+    route_of_administration: Mapped[str | None] = mapped_column(String, comment="给药途径")
+    strength: Mapped[str | None] = mapped_column(String, comment="规格")
+    is_reference_listed: Mapped[str | None] = mapped_column(String, comment="是否参比制剂目录收载")
+    atc_code: Mapped[str | None] = mapped_column(String, comment="ATC 代码")
+    approval_date: Mapped[str | None] = mapped_column(String, comment="批准日期")
+    marketing_authorization_holder: Mapped[str | None] = mapped_column(String, comment="上市许可持有人")
+    manufacturer: Mapped[str | None] = mapped_column(String, comment="生产企业")
+    marketing_status: Mapped[str | None] = mapped_column(String, comment="上市状态")
+    inclusion_category: Mapped[str | None] = mapped_column(String, comment="收录类别")
+    package_insert: Mapped[str | None] = mapped_column(String, comment="说明书链接或路径")
+    review_report: Mapped[str | None] = mapped_column(String, comment="审评报告链接或路径")
+    is_downloaded: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="详情 HTML 是否已下载")

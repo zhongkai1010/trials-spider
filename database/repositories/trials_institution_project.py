@@ -631,7 +631,7 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
             is_manual=is_manual,
         )
 
-    def upsert(  # pyrefly: ignore
+    def upsert_record(
         self,
         name: str,
         source: str,
@@ -788,7 +788,7 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
             existing_map[key] = instance
         return "inserted"
 
-    def batch_upsert(  # pyrefly: ignore
+    def batch_upsert_records(
         self,
         records: list[dict[str, Any]],
         *,

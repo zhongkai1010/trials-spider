@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Index, Integer, String, Text
+from sqlalchemy import Index, Integer, String, Text
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -25,20 +26,19 @@ class CDEBreakthrough(BaseModel):
         Index("idx_cde_breakthrough_reason", "reason"),
         Index("idx_cde_breakthrough_registrant", "registrant"),
         Index("idx_cde_breakthrough_updated_at", "updated_at"),
-        Index("uq_cde_breakthrough_bcnid_code", "bcnid_code", unique=True),
-    )
+        Index("uq_cde_breakthrough_bcnid_code", "bcnid_code", unique=True))
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    accept_id = Column(String, comment="受理号")
-    drug_name = Column(String, comment="药品名称")
-    drug_type = Column(String, comment="药品类型")
-    registrant = Column(String, comment="注册申请人")
-    application_date = Column(String, comment="申请日期")
-    publicity_date = Column(String, comment="公示日期")
-    publicity_deadline = Column(String, comment="公示截止日期")
-    is_rare_disease = Column(String, comment="是否罕见病药物")
-    indication = Column(Text, comment="适应症")
-    reason = Column(Text, comment="拟纳入理由")
-    acceptid_code = Column(String, comment="受理侧编码")
-    bcaid_code = Column(String, comment="BCAID 编码")
-    bcnid_code = Column(String, comment="BCNID 编码")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id: Mapped[str | None] = mapped_column(String, comment="受理号")
+    drug_name: Mapped[str | None] = mapped_column(String, comment="药品名称")
+    drug_type: Mapped[str | None] = mapped_column(String, comment="药品类型")
+    registrant: Mapped[str | None] = mapped_column(String, comment="注册申请人")
+    application_date: Mapped[str | None] = mapped_column(String, comment="申请日期")
+    publicity_date: Mapped[str | None] = mapped_column(String, comment="公示日期")
+    publicity_deadline: Mapped[str | None] = mapped_column(String, comment="公示截止日期")
+    is_rare_disease: Mapped[str | None] = mapped_column(String, comment="是否罕见病药物")
+    indication: Mapped[str | None] = mapped_column(Text, comment="适应症")
+    reason: Mapped[str | None] = mapped_column(Text, comment="拟纳入理由")
+    acceptid_code: Mapped[str | None] = mapped_column(String, comment="受理侧编码")
+    bcaid_code: Mapped[str | None] = mapped_column(String, comment="BCAID 编码")
+    bcnid_code: Mapped[str | None] = mapped_column(String, comment="BCNID 编码")

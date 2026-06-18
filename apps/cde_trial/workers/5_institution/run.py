@@ -151,7 +151,7 @@ class InstitutionWorker(BaseWorker):
                     continue
                 try:
                     for inst in extract_institutions(r):
-                        inst_repo.upsert(**inst, commit=False)
+                        inst_repo.upsert_record(**inst, commit=False)
                     success_count += 1
                     trials_since_commit += 1
                     if trials_since_commit >= batch_size:

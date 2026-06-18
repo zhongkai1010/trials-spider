@@ -16,8 +16,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Integer, String, Text
+from sqlalchemy import Integer, String, Text
 
+from sqlalchemy.orm import Mapped, mapped_column
 from database import BaseModel
 
 
@@ -41,17 +42,17 @@ class CDETimelineAccept(BaseModel):
 
     __tablename__ = "cde_timeline_accept"
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
-    accept_id = Column(String, comment="受理号")
-    acceptid_code = Column(String, comment="CDE 受理侧编码")
-    drug_name = Column(String, comment="药品名称")
-    drug_clean_name = Column(String, comment="药品清洗名称")
-    drug_type = Column(String, comment="药品类型（中药/化药/生物制品）")
-    company_name = Column(String, comment="企业名称（申请单位/注册申请人）")
-    company_clean_name = Column(String, comment="企业清洗名称")
-    event_type = Column(String, comment="事件类型：受理/审评进度/新报公示/补充申请/直接审批/优先审评/突破性治疗/默示许可/上市药品")
-    event_date = Column(String, comment="事件日期")
-    event_status = Column(String, comment="事件状态/结论（如审评状态、公示类型等）")
-    source_table = Column(String, comment="数据来源表名")
-    remark = Column(Text, comment="备注/补充信息（如适应症、审评理由等）")
-    sort_order = Column(Integer, default=0, comment="排序序号")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
+    accept_id: Mapped[str | None] = mapped_column(String, comment="受理号")
+    acceptid_code: Mapped[str | None] = mapped_column(String, comment="CDE 受理侧编码")
+    drug_name: Mapped[str | None] = mapped_column(String, comment="药品名称")
+    drug_clean_name: Mapped[str | None] = mapped_column(String, comment="药品清洗名称")
+    drug_type: Mapped[str | None] = mapped_column(String, comment="药品类型（中药/化药/生物制品）")
+    company_name: Mapped[str | None] = mapped_column(String, comment="企业名称（申请单位/注册申请人）")
+    company_clean_name: Mapped[str | None] = mapped_column(String, comment="企业清洗名称")
+    event_type: Mapped[str | None] = mapped_column(String, comment="事件类型：受理/审评进度/新报公示/补充申请/直接审批/优先审评/突破性治疗/默示许可/上市药品")
+    event_date: Mapped[str | None] = mapped_column(String, comment="事件日期")
+    event_status: Mapped[str | None] = mapped_column(String, comment="事件状态/结论（如审评状态、公示类型等）")
+    source_table: Mapped[str | None] = mapped_column(String, comment="数据来源表名")
+    remark: Mapped[str | None] = mapped_column(Text, comment="备注/补充信息（如适应症、审评理由等）")
+    sort_order: Mapped[int | None] = mapped_column(Integer, default=0, comment="排序序号")

@@ -272,7 +272,7 @@ class BaseRepository(Generic[M]):
 
     # ── 批量 upsert ──
 
-    def upsert(self, model_instance: M, *, commit: bool = True) -> M:
+    def merge_instance(self, model_instance: M, *, commit: bool = True) -> M:
         """按主键插入或更新一条记录（``session.merge``）。
 
         注意：``merge`` 仅按**主键**匹配。若业务唯一键不是主键，

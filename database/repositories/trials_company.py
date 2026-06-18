@@ -48,7 +48,7 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
 
     model = TrialCompany
 
-    def upsert(  # pyrefly: ignore
+    def upsert_record(
         self,
         name: str,
         clean_name: str,
