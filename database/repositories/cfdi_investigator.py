@@ -42,16 +42,19 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
         count = 0
 
         for item in investigators_data:
-            specialty_name = item.get("专业名称") or ""
-            principal_investigator = item.get("主要研究者") or ""            if not specialty_name or not principal_investigator:
+            specialty_name = (item.get("专业名称") or "").strip()
+            principal_investigator = (item.get("主要研究者") or "").strip()
+
+            if not specialty_name or not principal_investigator:
                 continue
             data = dict(
                 registration_number=registration_number,
                 institution_name=institution_name,
                 specialty_name=specialty_name,
                 principal_investigator=principal_investigator,
-                title=item.get("职称") or ""ip(),
-                registration_time=item.get("专业备案时间") or ""          )
+                title=(item.get("职称") or "").strip(),
+                registration_time=(item.get("专业备案时间") or "").strip(),
+            )
             w, _ = self.batch_upsert(
                 [data],
                 unique_keys=["registration_number", "specialty_name", "principal_investigator"],
@@ -73,9 +76,9 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
         )
         return [
             (
-                r.registration_number or "",
-                r.institution_name or "",
-                r.registered_specialty_and_principal_investigator or "",
+                (r.registration_number or ""),
+                (r.institution_name or ""),
+                (r.registered_specialty_and_principal_investigator or ""),
             )
             for r in rows
         ]
@@ -123,8 +126,8 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
         )
         return [
             {
-                "institution_name": str(r[0] or ""),
-                "principal_investigator": str(r[1] or ""),
+                "institution_name": (r[0] or ""),
+                "principal_investigator": (r[1] or ""),
                 "total": int(r[2] or 0),
             }
             for r in rows
@@ -165,9 +168,9 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
         )
         return [
             {
-                "institution_name": str(r[0] or ""),
-                "principal_investigator": str(r[1] or ""),
-                "specialty_names": str(r[2] or ""),
+                "institution_name": (r[0] or ""),
+                "principal_investigator": (r[1] or ""),
+                "specialty_names": (r[2] or ""),
             }
             for r in rows
         ]

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Float, Index, Integer, String
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -16,7 +16,8 @@ class TrialInstitutionSimilarity(BaseModel):
         Index("idx_trials_institution_similarity_source_name", "source_name"),
         Index("idx_trials_institution_similarity_target_id", "target_id"),
         Index("idx_trials_institution_similarity_target_name", "target_name"),
-        Index("idx_trials_institution_similarity_third_party_id", "third_party_id"))
+        Index("idx_trials_institution_similarity_third_party_id", "third_party_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name: Mapped[str] = mapped_column(String, nullable=False, comment="名称")

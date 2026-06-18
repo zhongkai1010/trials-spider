@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from multiprocessing import cpu_count
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
@@ -240,7 +240,7 @@ class StatusCheckWorker(BaseWorker):
                                 for row in rows:
                                     total_processed += 1
                                     _rid = row.id
-                                    row_id: int | None = cast(int, _rid) if _rid is not None else None
+                                    row_id: int | None = _rid
                                     reg_num = (row.registration_number or "").strip()
                                     if not reg_num:
                                         error_count += 1

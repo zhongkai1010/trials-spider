@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String, Text
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -16,7 +16,8 @@ class CDEMaterialApi(BaseModel):
         Index("idx_cde_material_api_company_name", "company_name"),
         Index("idx_cde_material_api_update_date", "update_date"),
         Index("idx_cde_material_api_validity_period", "validity_period"),
-        Index("uq_cde_material_api_registration_number", "registration_number", unique=True))
+        Index("uq_cde_material_api_registration_number", "registration_number", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str | None] = mapped_column(String, comment="登记号")

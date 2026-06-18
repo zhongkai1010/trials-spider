@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
+from apps.institution.utils.page_baidu_baike import get_matched_name_from_page
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
@@ -25,7 +26,6 @@ from database.repositories.trials_institution import TrialInstitutionRepository
 from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.institution.utils.page_baidu_baike import get_matched_name_from_page
 
 
 @dataclass

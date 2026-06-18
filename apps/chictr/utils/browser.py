@@ -9,7 +9,6 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Optional
 
-from common.log import Logger
 from playwright.sync_api import (
     BrowserContext,
     Page,
@@ -21,6 +20,7 @@ from apps.chictr.constants import PARAM_PROJ, PROJ_BASE_URL, SCRIPT_TAG_PATTERN
 from apps.chictr.utils.file import save_trial_detail_html
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 
 # ChiCTR 列表页基础 URL (页码参数: ?page=1, ?page=2, ...)
 LIST_BASE_URL = "https://www.chictr.org.cn/searchproj.html"

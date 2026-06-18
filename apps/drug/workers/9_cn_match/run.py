@@ -11,6 +11,12 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
+from apps.drug.utils.cn_match import (
+    apply_drug_cn_match_result,
+    build_standard_index_for_cn_match,
+    call_drug_cn_match_api,
+    create_cn_match_api_client,
+)
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -20,12 +26,6 @@ from database.repositories.trials_drug import TrialDrugRepository
 from database.repositories.trials_drug_name import TrialsDrugNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.drug.utils.cn_match import (
-    apply_drug_cn_match_result,
-    build_standard_index_for_cn_match,
-    call_drug_cn_match_api,
-    create_cn_match_api_client,
-)
 
 
 @dataclass

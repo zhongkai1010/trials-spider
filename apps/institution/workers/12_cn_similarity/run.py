@@ -8,6 +8,14 @@ from typing import Any, ClassVar
 
 from rapidfuzz import fuzz, process  # pyright: ignore[reportMissingImports]
 
+from apps.institution.utils.similarity import (
+    DEFAULT_NUMERIC_TOKEN_MARKERS,
+    apply_cn_similarity_adjustments,
+    build_cn_similarity_standard_indexes,
+    denoise_cn_institution_text,
+    normalize_min_similarity_threshold,
+    standard_name_pool_for_row,
+)
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -18,14 +26,6 @@ from database.repositories.trials_institution_project import TrialsInstitutionPr
 from database.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.institution.utils.similarity import (
-    DEFAULT_NUMERIC_TOKEN_MARKERS,
-    apply_cn_similarity_adjustments,
-    build_cn_similarity_standard_indexes,
-    denoise_cn_institution_text,
-    normalize_min_similarity_threshold,
-    standard_name_pool_for_row,
-)
 
 
 @dataclass

@@ -18,19 +18,19 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
     @staticmethod
     def _list_record_to_data(rec: dict[str, Any]) -> Optional[dict[str, Any]]:
         """从 getList 单条 records 映射为 model kwargs."""
-        id_code = str(rec.get("idCode") or rec.get("idcode") or "").strip()
+        id_code = (rec.get("idCode") or rec.get("idcode") or "").strip()
         if not id_code:
             return None
         return {
             "id_code": id_code,
-            "approval_number": str(rec.get("pzwh") or "").strip(),
-            "drug_name": str(rec.get("ypmc") or "").strip(),
-            "dosage_form": str(rec.get("jx") or "").strip(),
-            "strength": str(rec.get("gg") or "").strip(),
-            "is_reference_listed": str(rec.get("cbzj") or "").strip(),
-            "approval_date": str(rec.get("scpzrq") or "").strip().strip("'"),
-            "manufacturer": str(rec.get("sccs") or "").strip(),
-            "marketing_authorization_holder": str(rec.get("ssxkzcyr") or "").strip(),
+            "approval_number": (rec.get("pzwh") or "").strip(),
+            "drug_name": (rec.get("ypmc") or "").strip(),
+            "dosage_form": (rec.get("jx") or "").strip(),
+            "strength": (rec.get("gg") or "").strip(),
+            "is_reference_listed": (rec.get("cbzj") or "").strip(),
+            "approval_date": (rec.get("scpzrq") or "").strip().strip("'"),
+            "manufacturer": (rec.get("sccs") or "").strip(),
+            "marketing_authorization_holder": (rec.get("ssxkzcyr") or "").strip(),
             "is_downloaded": 0,
         }
 
@@ -64,19 +64,25 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
         g = fields.get
         return {
             "id_code": id_code,
-            "active_ingredient": g("活性成分") or "",
-            "active_ingredient_en": g("活性成分英文") or ""          "drug_name": g("药品名称") or "",
-            "drug_name_en": g("药品名称英文") or ""          "product_name": g("商品名") or ""(),
-            "product_name_en": g("商品名英文") or ""            "dosage_form": g("剂型") or ""ip(),
-            "route_of_administration": g("给药途径") or "",
-            "strength": g("规格") or ""ip(),
-            "is_reference_listed": g("参比制剂") or "",
-            "atc_code": g("ATC代码") or ""ip(),
-            "approval_number": g("批准文号/注册证号") or ""      "approval_date": g("批准日期") or "".strip("'"),
-            "marketing_authorization_holder": g("上市许可持有人") or ""        "manufacturer": g("生产厂商") or "",
-            "marketing_status": g("上市销售状况") or ""          "inclusion_category": g("收录类别") or "",
-            "package_insert": g("说明书") or ""(),
-            "review_report": g("审评报告") or "",
+            "active_ingredient": (g("活性成分") or "").strip(),
+            "active_ingredient_en": (g("活性成分英文") or "").strip(),
+            "drug_name": (g("药品名称") or "").strip(),
+            "drug_name_en": (g("药品名称英文") or "").strip(),
+            "product_name": (g("商品名") or "").strip(),
+            "product_name_en": (g("商品名英文") or "").strip(),
+            "dosage_form": (g("剂型") or "").strip(),
+            "route_of_administration": (g("给药途径") or "").strip(),
+            "strength": (g("规格") or "").strip(),
+            "is_reference_listed": (g("参比制剂") or "").strip(),
+            "atc_code": (g("ATC代码") or "").strip(),
+            "approval_number": (g("批准文号/注册证号") or "").strip(),
+            "approval_date": (g("批准日期") or "").strip().strip("'"),
+            "marketing_authorization_holder": (g("上市许可持有人") or "").strip(),
+            "manufacturer": (g("生产厂商") or "").strip(),
+            "marketing_status": (g("上市销售状况") or "").strip(),
+            "inclusion_category": (g("收录类别") or "").strip(),
+            "package_insert": (g("说明书") or "").strip(),
+            "review_report": (g("审评报告") or "").strip(),
             "is_downloaded": 1,
         }
 
@@ -122,7 +128,7 @@ class CDEChemicalDrugRepository(BaseRepository[CDEChemicalDrug]):
         result_list: list[str] = []
 
         for r in rows:
-            code = str(getattr(r, "id_code") or "")
+            code = getattr(r, "id_code") or ""
 
             if code:
                 result_list.append(code)

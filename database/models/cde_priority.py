@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String, Text
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -29,7 +29,8 @@ class CDEPriority(BaseModel):
         Index("idx_cde_priority_specification", "specification"),
         Index("idx_cde_priority_status", "status"),
         Index("idx_cde_priority_updated_at", "updated_at"),
-        Index("uq_cde_priority_prid_code", "prid_code", unique=True))
+        Index("uq_cde_priority_prid_code", "prid_code", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id: Mapped[str | None] = mapped_column(String, comment="受理号")

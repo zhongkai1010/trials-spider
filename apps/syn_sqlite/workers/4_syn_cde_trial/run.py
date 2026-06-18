@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
-from common.base_worker import BaseWorker
 from apps.syn_sqlite.utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_mysql_sqlite_table_sync
+from common.base_worker import BaseWorker
 
 _CDE_TRIAL_TABLE_NAMES: tuple[str, ...] = (
     "cde_trial",

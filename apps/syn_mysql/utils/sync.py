@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from common.log import Logger
 from common.mysql import UID_COLUMN, build_common_columns_ordered
 from common.tqdm import create_tqdm
 
-from common.log import Logger
 from .mysql import (
     connect_web_mysql,
     fetch_existing_column_values,

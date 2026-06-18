@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 import requests
+
 from common.log import Logger
 
 TENCENT_MAP_API_URL = "https://apis.map.qq.com/ws/geocoder/v1/"

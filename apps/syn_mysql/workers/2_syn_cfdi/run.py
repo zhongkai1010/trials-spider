@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
-from common.base_worker import BaseWorker
 from apps.syn_mysql.utils.mysql import connect_web_mysql, table_exists as mysql_table_exists
 from apps.syn_mysql.utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
 from apps.syn_mysql.utils.sync import count_source_rows, sync_one_table
+from common.base_worker import BaseWorker
 
 TABLE_MAPPING = tuple[str, str]
 

@@ -6,14 +6,14 @@
 from datetime import datetime
 from pathlib import Path
 
-from common.log import Logger
+from apps.cfdi.utils.page import has_html_tags
 from common.file import (
     sanitize_filename,
     validate_filename,
     validate_path_safety,
 )
 from common.http import get_request_text
-from apps.cfdi.utils.page import has_html_tags
+from common.log import Logger
 
 
 def download_and_save_page(

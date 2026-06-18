@@ -17,8 +17,8 @@ from typing import Any
 
 import aiohttp
 
-from common.tqdm import create_tqdm
 from common.log import Logger
+from common.tqdm import create_tqdm
 
 PathTuple = tuple[str, str, str, str]
 ROOT_PATH: PathTuple = ("", "", "", "")

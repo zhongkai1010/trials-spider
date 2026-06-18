@@ -6,6 +6,7 @@
 from typing import Any
 
 from playwright.sync_api import Locator, Page
+
 from common.log import Logger
 
 GET_COMMON_QUESTION_LIST_API = "**/main/xxgk/getCommonQuestionList*"

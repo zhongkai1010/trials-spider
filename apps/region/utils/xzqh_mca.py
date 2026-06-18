@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from common.log import Logger
 from apps.region.constants import (
     COUNTRY_NAME_CHINA,
     TARGET_LEVEL_CITY,
@@ -19,6 +18,7 @@ from apps.region.utils.search_keywords import (
     build_prefecture_keywords,
     build_province_keywords,
 )
+from common.log import Logger
 
 
 def _filter_keywords_by_target_name(target_name: str, keywords: list[str]) -> list[str]:

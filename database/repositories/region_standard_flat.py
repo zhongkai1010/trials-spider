@@ -9,9 +9,9 @@ from typing import Any, Optional
 
 from sqlalchemy import select, update
 
+from common.log import Logger
 from database.models import RegionStandardFlat
 from database.repositories.base import BaseRepository
-from common.log import Logger
 
 # 常量从 apps.region.constants 统一导入，避免与业务侧重复定义
 try:

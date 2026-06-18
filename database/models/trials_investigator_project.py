@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -14,11 +14,7 @@ class TrialInvestigatorProject(BaseModel):
     __tablename__ = "trials_investigator_project"
     __table_args__ = (
         Index("idx_trials_investigator_project_clean_name", "clean_name"),
-        Index(
-            "idx_trials_investigator_project_manual_clean_inst",
-            "is_manual",
-            "clean_name",
-            "institution_clean_name"),
+        Index("idx_trials_investigator_project_manual_clean_inst", "is_manual", "clean_name", "institution_clean_name"),
         Index("idx_trials_investigator_project_institution_clean_name", "institution_clean_name"),
         Index("idx_trials_investigator_project_institution_name", "institution_name"),
         Index("idx_trials_investigator_project_manual_id", "is_manual", "id"),
@@ -26,13 +22,8 @@ class TrialInvestigatorProject(BaseModel):
         Index("idx_trials_investigator_project_category_manual_id", "category", "is_manual", "id"),
         Index("idx_trials_investigator_project_category_id", "category", "id"),
         Index("idx_trials_investigator_project_name", "name"),
-        Index(
-            "uq_trials_investigator_project_name_institution_source_third_party_id",
-            "name",
-            "institution_name",
-            "source",
-            "third_party_id",
-            unique=True))
+        Index("uq_trials_investigator_project_name_institution_source_third_party_id", "name", "institution_name", "source", "third_party_id", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name: Mapped[str] = mapped_column(String, nullable=False, comment="研究者姓名")

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -12,9 +12,7 @@ class CDEAccept(BaseModel):
     """受理品种表"""
 
     __tablename__ = "cde_accept"
-    __table_args__ = (
-        Index("idx_cde_accept_accept_id", "accept_id"),
-        Index("uq_cde_accept_acceptid_code", "acceptid_code", unique=True))
+    __table_args__ = (Index("idx_cde_accept_accept_id", "accept_id"), Index("uq_cde_accept_acceptid_code", "acceptid_code", unique=True))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     acceptid_code: Mapped[str | None] = mapped_column(String, comment="CDE 受理侧编码")

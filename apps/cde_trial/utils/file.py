@@ -2,8 +2,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from common.file import get_file_content
 from apps.cde_trial.utils.page import parse_from_html
+from common.file import get_file_content
 
 # 带「总条数-页码-注册号」的文件名：{total}-{page}-{registration_number}.html
 FILENAME_PATTERN = re.compile(r"^(\d+)-(\d+)-(.+)\.html$")

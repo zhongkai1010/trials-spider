@@ -6,6 +6,7 @@ import json
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
+from apps.investigator.utils.standard_institutions import find_sync_payload_for_institution_name
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -16,7 +17,6 @@ from database.repositories.trials_institution import TrialInstitutionRepository
 from database.repositories.trials_investigator import TrialInvestigatorRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.investigator.utils.standard_institutions import find_sync_payload_for_institution_name
 
 
 @dataclass

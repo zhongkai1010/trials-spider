@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -19,7 +19,8 @@ class CDEReviewDirect(BaseModel):
         Index("idx_cde_review_direct_drug_type", "drug_type"),
         Index("idx_cde_review_direct_publicity_type", "publicity_type"),
         Index("idx_cde_review_direct_updated_at", "updated_at"),
-        Index("uq_cde_review_direct_accept_id", "accept_id", unique=True))
+        Index("uq_cde_review_direct_accept_id", "accept_id", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id: Mapped[str | None] = mapped_column(String, comment="受理号")

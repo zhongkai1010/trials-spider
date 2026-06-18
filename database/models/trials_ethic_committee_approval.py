@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -17,12 +17,8 @@ class TrialEthicCommitteeApproval(BaseModel):
         Index("idx_trials_ethic_committee_approval_category_manual_id", "category", "is_manual", "id"),
         Index("idx_trials_ethic_committee_approval_manual_id", "is_manual", "id"),
         Index("idx_trials_ethic_committee_approval_manual_clean_name", "is_manual", "clean_name"),
-        Index(
-            "uq_trials_ethic_committee_approval_name_third_party_id_source",
-            "name",
-            "third_party_id",
-            "source",
-            unique=True))
+        Index("uq_trials_ethic_committee_approval_name_third_party_id_source", "name", "third_party_id", "source", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     name: Mapped[str] = mapped_column(String, nullable=False, comment="伦理委员会名称")

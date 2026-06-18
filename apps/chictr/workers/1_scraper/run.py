@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 
 from playwright.sync_api import sync_playwright
 
+from apps.chictr.utils.browser import LIST_BASE_URL, fetch_chictr_total_pages, get_table_rows_from_page
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
@@ -16,7 +17,6 @@ from database import get_session_local, init_db
 from database.repositories.ctr_trial import CTRTrialRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.chictr.utils.browser import LIST_BASE_URL, fetch_chictr_total_pages, get_table_rows_from_page
 
 BASE_URL = "https://www.chictr.org.cn/searchproj.html"
 

@@ -11,6 +11,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
+
 from common.log import Logger
 
 LOG = logging.getLogger(__name__)

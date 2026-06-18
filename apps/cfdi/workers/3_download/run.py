@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
+from apps.cfdi.utils.request import download_and_save_page
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -14,7 +15,6 @@ from database import get_session_local, init_db
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.cfdi.utils.request import download_and_save_page
 
 
 @dataclass

@@ -10,6 +10,7 @@ import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Literal
 
+from apps.drug.utils.name_eng_pure import clean_eng_pure_name
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -19,7 +20,6 @@ from database.models import TrialDrugName
 from database.repositories.trials_drug_name import TrialsDrugNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.drug.utils.name_eng_pure import clean_eng_pure_name
 
 _CATEGORY = "eng_pure"
 _RecordOutcome = Literal["inserted", "skipped", "error"]

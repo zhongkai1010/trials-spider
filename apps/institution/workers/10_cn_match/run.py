@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
+from apps.institution.utils.cn_match import build_region_fallback_update
+from apps.institution.utils.utils import build_standard_index_for_cn_match
 from common.address import RegionJson, load_region_json
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
@@ -20,8 +22,6 @@ from database.repositories.trials_institution import TrialInstitutionRepository
 from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.institution.utils.cn_match import build_region_fallback_update
-from apps.institution.utils.utils import build_standard_index_for_cn_match
 
 
 @dataclass

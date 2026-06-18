@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String, Text
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -15,7 +15,8 @@ class CFDIInstitution(BaseModel):
     __table_args__ = (
         Index("idx_cfdi_institution_institution_name", "institution_name"),
         Index("idx_cfdi_institution_is_parsed", "is_parsed"),
-        Index("idx_cfdi_institution_province", "province"))
+        Index("idx_cfdi_institution_province", "province"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str | None] = mapped_column(String, unique=True, comment="登记号")

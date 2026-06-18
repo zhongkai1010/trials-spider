@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import date
 
 from sqlalchemy import Index, Integer, String
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 from database.types import FlexibleDate
 
@@ -18,7 +18,8 @@ class CTRTrial(BaseModel):
     __table_args__ = (
         Index("idx_ctr_trial_delete_status", "delete_status"),
         Index("idx_ctr_trial_is_download", "is_download"),
-        Index("idx_ctr_trial_registration_number_unique", "registration_number", unique=True))
+        Index("idx_ctr_trial_registration_number_unique", "registration_number", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str] = mapped_column(String, nullable=False, comment="注册号")

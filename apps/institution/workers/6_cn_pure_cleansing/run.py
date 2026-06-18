@@ -6,6 +6,7 @@ import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
+from apps.institution.utils.name_cn_pure import clean_cn_pure_name
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -15,7 +16,6 @@ from database import get_session_local, init_db, session_scope
 from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.institution.utils.name_cn_pure import clean_cn_pure_name
 
 _CATEGORY = "cn_pure"
 

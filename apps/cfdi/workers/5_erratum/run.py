@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
+from apps.cfdi.utils.page import get_registration_number_from_html
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.file import get_file_content
@@ -23,7 +24,6 @@ from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.cfdi.utils.page import get_registration_number_from_html
 
 
 @dataclass

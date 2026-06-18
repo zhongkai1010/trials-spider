@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
+from apps.company.utils.nmpa_datasearch import process_nmpa_company_match_rows
 from common.address import RegionJson, load_region_json
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
@@ -37,7 +38,6 @@ from database.repositories.trials_company import (
 )
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.company.utils.nmpa_datasearch import process_nmpa_company_match_rows
 
 _BATCH_SIZE = 500
 

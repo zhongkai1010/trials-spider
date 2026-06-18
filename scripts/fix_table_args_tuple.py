@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,11 +32,7 @@ def fix_source(source: str) -> str:
             except SyntaxError:
                 continue
 
-            if not (
-                isinstance(parsed, ast.Call)
-                and isinstance(parsed.func, ast.Name)
-                and parsed.func.id == "Index"
-            ):
+            if not (isinstance(parsed, ast.Call) and isinstance(parsed.func, ast.Name) and parsed.func.id == "Index"):
                 continue
 
             if expr.rstrip().endswith(",)"):

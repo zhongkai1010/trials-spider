@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String, Text
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -16,11 +16,8 @@ class CTRTrialChangeDetail(BaseModel):
         Index("idx_ctr_trial_change_detail_last_refreshed_date", "last_refreshed_date"),
         Index("idx_ctr_trial_change_detail_registration_date", "registration_date"),
         Index("idx_ctr_trial_change_detail_registration_number", "registration_number"),
-        Index(
-            "idx_ctr_trial_change_detail_reg_no_refresh",
-            "registration_number",
-            "last_refreshed_date",
-            unique=True))
+        Index("idx_ctr_trial_change_detail_reg_no_refresh", "registration_number", "last_refreshed_date", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str] = mapped_column(String, nullable=False, comment="注册号")

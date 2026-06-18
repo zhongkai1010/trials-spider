@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String, Text
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -15,7 +15,8 @@ class CDEProblem(BaseModel):
     __table_args__ = (
         Index("idx_cde_problem_problem_type", "problem_type"),
         Index("idx_cde_problem_publish_time", "publish_time"),
-        Index("uq_cde_problem_id_code", "id_code", unique=True))
+        Index("uq_cde_problem_id_code", "id_code", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     id_code: Mapped[str | None] = mapped_column(String, comment="条目编码")

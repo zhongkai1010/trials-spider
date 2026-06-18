@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -19,7 +19,8 @@ class CDEConditional(BaseModel):
         Index("idx_cde_conditional_indication", "indication"),
         Index("idx_cde_conditional_marketing_authorization_holder", "marketing_authorization_holder"),
         Index("idx_cde_conditional_variety_status", "variety_status"),
-        Index("uq_cde_conditional_variety_name_indication", "variety_name", "indication", unique=True))
+        Index("uq_cde_conditional_variety_name_indication", "variety_name", "indication", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     variety_name: Mapped[str | None] = mapped_column(String, comment="品种名称")

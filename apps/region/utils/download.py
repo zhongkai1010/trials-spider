@@ -8,6 +8,7 @@ from typing import Optional
 
 import requests
 import urllib3
+
 from common.log import Logger
 
 

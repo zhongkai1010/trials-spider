@@ -21,7 +21,6 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Literal
 
-from common.log import Logger
 from playwright.sync_api import (
     BrowserContext,
     Error as PlaywrightError,
@@ -35,6 +34,7 @@ from common.address import RegionJson
 from common.address_region import parse_address_with_region_json
 from common.browser import BrowserConfig
 from common.browser_sync import close_browser, create_browser, create_browser_context, create_browser_page
+from common.log import Logger
 from database import session_scope
 from database.repositories.trials_company import TrialCompanyRepository
 from database.types import DatabaseConfig

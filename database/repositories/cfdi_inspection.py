@@ -41,7 +41,7 @@ class CFDIInspectionRepository(BaseRepository[CFDIInspection]):
         count = 0
 
         for item in inspections_data:
-            inspection_date = item.get("检查日期") or ""
+            inspection_date = (item.get("检查日期") or "").strip()
 
             if not inspection_date:
                 continue
@@ -49,8 +49,9 @@ class CFDIInspectionRepository(BaseRepository[CFDIInspection]):
                 registration_number=registration_number,
                 institution_name=institution_name,
                 inspection_date=inspection_date,
-                inspection_category=item.get("检查类别") or "",
-                inspection_result=item.get("监督检查结果") or ""              handling_status=item.get("处理情况") or "",
+                inspection_category=(item.get("检查类别") or "").strip(),
+                inspection_result=(item.get("监督检查结果") or "").strip(),
+                handling_status=(item.get("处理情况") or "").strip(),
             )
             w, _ = self.batch_upsert(
                 [data],
@@ -73,9 +74,9 @@ class CFDIInspectionRepository(BaseRepository[CFDIInspection]):
         )
         return [
             (
-                r.registration_number or "",
-                r.institution_name or "",
-                r.supervision_inspection_info or "",
+                (r.registration_number or ""),
+                (r.institution_name or ""),
+                (r.supervision_inspection_info or ""),
             )
             for r in rows
         ]

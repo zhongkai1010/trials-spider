@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -18,7 +18,8 @@ class CDEChemicalDrug(BaseModel):
         Index("idx_cde_chemical_drug_id_code", "id_code", unique=True),
         Index("idx_cde_chemical_drug_inclusion_category", "inclusion_category"),
         Index("idx_cde_chemical_drug_marketing_authorization_holder", "marketing_authorization_holder"),
-        Index("idx_cde_chemical_drug_marketing_status", "marketing_status"))
+        Index("idx_cde_chemical_drug_marketing_status", "marketing_status"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     id_code: Mapped[str | None] = mapped_column(String, comment="目录记录编码（业务唯一）")

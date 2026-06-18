@@ -6,11 +6,10 @@
 
 from configparser import ConfigParser
 from dataclasses import asdict
-from typing import Optional
-
-from database.utils import load_database_config
 
 from common.log import Logger
+from database.utils import load_database_config
+
 from .types import (
     AddressConfig,
     APIConfig,

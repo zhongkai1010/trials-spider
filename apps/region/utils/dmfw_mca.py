@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from common.log import Logger
 from apps.region.constants import (
     COUNTRY_NAME_CHINA,
     TARGET_LEVEL_CITY,
@@ -21,6 +20,7 @@ from apps.region.utils.search_keywords import (
     build_province_keywords,
     build_street_keywords,
 )
+from common.log import Logger
 
 
 def build_dmfw_flat_rows(

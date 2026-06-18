@@ -12,6 +12,7 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
+from apps.cfdi.utils.geocoder import call_geocoder_api, extract_address_components
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -20,7 +21,6 @@ from database import session_scope
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.cfdi.utils.geocoder import call_geocoder_api, extract_address_components
 
 
 @dataclass

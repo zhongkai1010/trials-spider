@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Literal
 
+from apps.company.utils.cn_match_alias import apply_company_alias_match_to_entity, build_alias_index_for_cn_match
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -28,7 +29,6 @@ from database.repositories.trials_company import TrialCompanyRepository
 from database.repositories.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-from apps.company.utils.cn_match_alias import apply_company_alias_match_to_entity, build_alias_index_for_cn_match
 
 _BATCH_SIZE = 1000
 _RecordOutcome = Literal["inserted", "skipped", "error"]

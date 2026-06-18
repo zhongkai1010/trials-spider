@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String, Text
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -15,7 +15,8 @@ class CDETrial(BaseModel):
     __table_args__ = (
         Index("idx_cde_trial_delete_status", "delete_status"),
         Index("idx_cde_trial_is_parsed", "is_parsed"),
-        Index("idx_cde_trial_registration_number", "registration_number"))
+        Index("idx_cde_trial_registration_number", "registration_number"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str] = mapped_column(String, unique=True, nullable=False, comment="登记号")

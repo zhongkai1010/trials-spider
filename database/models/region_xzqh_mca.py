@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from sqlalchemy import Index, Integer, String
-
 from sqlalchemy.orm import Mapped, mapped_column
+
 from database import BaseModel
 
 
@@ -12,9 +12,7 @@ class RegionXzqhMca(BaseModel):
     """行政区划表（民政部数据）"""
 
     __tablename__ = "region_xzqh_mca"
-    __table_args__ = (
-        Index("idx_region_xzqh_mca_province", "province"),
-        Index("idx_region_xzqh_mca_admin_division_code", "admin_division_code"))
+    __table_args__ = (Index("idx_region_xzqh_mca_province", "province"), Index("idx_region_xzqh_mca_admin_division_code", "admin_division_code"))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     province: Mapped[str | None] = mapped_column(String, comment="省")
