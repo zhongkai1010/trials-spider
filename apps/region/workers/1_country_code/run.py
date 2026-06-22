@@ -7,8 +7,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any, ClassVar
 
+from apps.region.utils.download import download_image_to_base64
 from apps.region.utils.parser_country_code import parse_html_to_list
 from common.base_worker import BaseWorker
+from common.tqdm import create_tqdm
 from common.browser import BrowserConfig, load_browser_config
 from common.exceptions import DatabaseError, ScrapeError
 from common.http import get_request_text
@@ -67,7 +69,7 @@ class CountryCodeWorker(BaseWorker):
             ) from exc
 
     def _parse_latest_html(self, download_dir: Path, web_url: str) -> list:
-        """解析 download_dir 下最新 HTML 文件为国家/区划记录列表。
+        """解析 download_dir 下最新 HTML 文件为国家/区划记录列表（icon 仅存链接，不下载）。
 
         Args:
             download_dir: HTML 文件所在目录。
@@ -89,9 +91,14 @@ class CountryCodeWorker(BaseWorker):
             latest_html = html_files[0]
             # endregion
 
-            # region 2. 解析 HTML 为记录列表
+            # region 2. 解析 HTML 为记录列表（icon 存链接，不转 base64）
             html_content = latest_html.read_text(encoding="utf-8")
-            rows = parse_html_to_list(html_content, web_url, self.logger, download_icon_to_base64=False)
+            rows = parse_html_to_list(
+                html_content,
+                web_url,
+                self.logger,
+                download_icon_to_base64=False,
+            )
             # endregion
             self.logger.info("  解析文件 {}，得到 {} 条记录", latest_html.name, len(rows))
             return rows
@@ -134,8 +141,55 @@ class CountryCodeWorker(BaseWorker):
                 cause=exc,
             ) from exc
 
+    def _download_icons_base64(self, cfg) -> tuple[int, int, int]:
+        """下载 icon 链接图片并转为 base64 写入 icon_base64 字段。
+
+        查询 icon 有值但 icon_base64 为空的记录，逐条下载并更新。
+
+        Args:
+            cfg: country_code 配置对象。
+
+        Returns:
+            ``(total, success, error)``：需下载总数、成功数、错误标志（0/1）。
+        """
+        try:
+            init_db(cfg)
+            with get_session_local()() as session:
+                repo = RegionCountryCodeRepository(session)
+                rows = repo.get_rows_needing_icon_download()
+                if not rows:
+                    self.logger.info("  无需要下载图标的记录")
+                    return 0, 0, 0
+                total = len(rows)
+                success = 0
+                with self.tqdm_console_guard():
+                    pbar = create_tqdm(total=total, desc="下载图标转base64", unit="个")
+                    try:
+                        for row in rows:
+                            icon_url = row.icon
+                            if not icon_url:
+                                pbar.update(1)
+                                continue
+                            icon_base64 = download_image_to_base64(icon_url, self.logger)
+                            if icon_base64:
+                                repo.update_icon_base64_by_id(row.id, icon_base64)
+                                success += 1
+                            pbar.update(1)
+                    finally:
+                        pbar.close()
+                self.logger.info("  总需下载: {}, 成功: {}", total, success)
+                return total, success, 0
+        except DatabaseError:
+            raise
+        except Exception as exc:
+            raise DatabaseError(
+                "下载图标并写入 icon_base64 失败",
+                context={"section": self.section},
+                cause=exc,
+            ) from exc
+
     def _execute_steps(self) -> dict[str, Any]:
-        """按步骤执行：配置校验 → 检查缓存 → 抓取 HTML → 解析 → 入库 → 汇总。
+        """按步骤执行：配置校验 → 检查缓存 → 抓取 HTML → 解析 → 入库 → 下载图标 → 汇总。
 
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
@@ -156,7 +210,7 @@ class CountryCodeWorker(BaseWorker):
                 return self.empty_result(ok=True)
         # endregion
 
-        # region 步骤3: 浏览器打开页面并保存 HTML
+        # region 步骤3: 打开 web_url 链接并保存 HTML
         with self.step(3, "打开 web_url 链接，保存到 download_dir"):
             try:
                 self._save_html(cfg, web_url, download_dir, html_filepath)
@@ -164,8 +218,8 @@ class CountryCodeWorker(BaseWorker):
                 return self.on_step_error(exc)
         # endregion
 
-        # region 步骤4: 解析最新 HTML 为记录列表
-        with self.step(4, "解析 download_dir 目录的文件，预组织数据"):
+        # region 步骤4: 解析 HTML，icon 仅存链接
+        with self.step(4, "解析 download_dir 目录的文件，预组织数据（icon 仅存链接）"):
             try:
                 rows = self._parse_latest_html(download_dir, web_url)
             except ScrapeError as exc:
@@ -181,14 +235,27 @@ class CountryCodeWorker(BaseWorker):
                 return self.on_step_error(exc)
         # endregion
 
-        # region 步骤6: 汇总统计
-        with self.step(6, "汇总结果", end_division=False):
+        # region 步骤6: 下载图标链接并转为 base64
+        with self.step(6, "下载 icon 链接图片并转为 base64 写入 icon_base64"):
+            try:
+                icon_total, icon_success, icon_error = self._download_icons_base64(cfg)
+            except DatabaseError as exc:
+                return self.on_step_error(exc)
+        # endregion
+
+        # region 步骤7: 汇总统计
+        with self.step(7, "汇总结果", end_division=False):
             self.logger.info(
                 "  总处理条数: {}, 新增: {}, 更新: {}, 错误: {}",
                 total,
                 inserted,
                 skipped,
                 error,
+            )
+            self.logger.info(
+                "  图标下载: 需下载 {}, 成功 {}",
+                icon_total,
+                icon_success,
             )
         # endregion
 

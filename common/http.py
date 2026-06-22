@@ -236,6 +236,18 @@ def get_request(
     return _parse_response_json(response, url, logger)
 
 
+def _auto_detect_encoding(response: requests.Response) -> None:
+    """自动检测响应编码，避免 ISO-8859-1 回退导致中文/特殊字符乱码。
+
+    当服务端未返回 charset 或返回 ISO-8859-1 时，优先使用 apparent_encoding
+    （基于 chardet 的内容检测），再回退到 utf-8。
+    """
+    if response.encoding and response.encoding.lower() not in ("iso-8859-1", "latin-1"):
+        return
+    detected = response.apparent_encoding
+    response.encoding = detected if detected else "utf-8"
+
+
 def get_request_text(
     url: str,
     logger: Logger,
@@ -245,7 +257,7 @@ def get_request_text(
     retry_count: int = 3,
     request_delay: float = 1.0,
 ) -> str:
-    """GET 请求，返回响应正文文本（response.text）。带重试。
+    """GET 请求，返回响应正文文本（response.text）。带重试，自动检测编码。
 
     Args:
         url: 请求 URL
@@ -272,4 +284,5 @@ def get_request_text(
         retry_count=retry_count,
         request_delay=request_delay,
     )
+    _auto_detect_encoding(response)
     return response.text

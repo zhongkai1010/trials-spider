@@ -23,4 +23,5 @@ class RegionCountryCode(BaseModel):
     phone_code: Mapped[str | None] = mapped_column(String, comment="电话区号")
     domain_suffix: Mapped[str | None] = mapped_column(String, comment="域名后缀")
     remark: Mapped[str | None] = mapped_column(Text, comment="备注")
-    icon: Mapped[str | None] = mapped_column(String, comment="图标")
+    icon: Mapped[str | None] = mapped_column(String, comment="图标(链接)")
+    icon_base64: Mapped[str | None] = mapped_column(Text, comment="图标(base64)")

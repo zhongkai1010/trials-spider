@@ -77,7 +77,8 @@ def build_dmfw_flat_rows(
         if not target_name:
             continue
 
-        if city == "":
+        # province 层级的 city_name 应保持空字符串，与 xzqh_mca 等来源一致
+        if city == "" and target_level != TARGET_LEVEL_PROVINCE:
             city = province
 
         code = (r.get("code") or "").strip()

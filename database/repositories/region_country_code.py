@@ -145,3 +145,36 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
             }
             for r in rows
         ]
+
+    def get_rows_needing_icon_download(self) -> list[RegionCountryCode]:
+        """查询 icon 有值但 icon_base64 为空的记录。
+
+        Returns:
+            RegionCountryCode 列表。
+        """
+        return (
+            self.session.query(self.model)
+            .filter(self.model.icon.isnot(None))
+            .filter(self.model.icon != "")
+            .filter(
+                (self.model.icon_base64.is_(None)) | (self.model.icon_base64 == "")
+            )
+            .all()
+        )
+
+    def update_icon_base64_by_id(self, record_id: int, icon_base64: str) -> bool:
+        """按主键更新 icon_base64 字段。
+
+        Args:
+            record_id: 记录主键。
+            icon_base64: icon 的 base64 字符串。
+
+        Returns:
+            是否更新成功。
+        """
+        record = self.get_or_none(id=record_id)
+        if record is None:
+            return False
+        record.icon_base64 = icon_base64
+        self._finalize(commit=True)
+        return True
