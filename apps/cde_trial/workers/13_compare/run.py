@@ -22,7 +22,6 @@ from apps.cde_trial.utils.file import build_reg_no_html_path_index
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.file import append_status_pair_to_list_key
-from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
@@ -146,7 +145,7 @@ class CompareWorker(BaseWorker):
                 compare_by_reg = build_reg_no_html_path_index(compare_dir)
                 self.logger.info("  对比目录已索引注册号 {} 个", len(compare_by_reg))
                 self.logger.info("  按注册号对齐并解析比对（每批主文件数: {}，线程数: {}）", cfg.batch_size, cfg.thread_count)
-                res = CompareWorker._process_pair(
+                res = self._process_pair(
                     cfg,
                     main_dir,
                     compare_dir,
@@ -154,7 +153,6 @@ class CompareWorker(BaseWorker):
                     compare_by_reg,
                     newer,
                     older,
-                    self.logger,
                     idx,
                 )
                 change_logs_written += int(res.get("written", 0) or 0)
@@ -183,8 +181,8 @@ class CompareWorker(BaseWorker):
 
         return self.make_result(len(pending), change_logs_written, skipped, pair_failures)
 
-    @staticmethod
     def _process_pair(
+        self,
         cfg: CompareConfig,
         main_dir: Path,
         compare_dir: Path,
@@ -192,7 +190,6 @@ class CompareWorker(BaseWorker):
         compare_by_reg: dict[str, Path],
         newer: str,
         older: str,
-        logger: Logger,
         pair_index: int,
     ) -> dict[str, Any]:
         pair_label = format_compare_zip_pair_label(newer, older)
@@ -210,47 +207,50 @@ class CompareWorker(BaseWorker):
         )
         init_db(cfg)
         try:
-            with get_session_local()() as session:
-                repo = CDETrialChangeLogRepository(session)
-                with ThreadPoolExecutor(max_workers=thread_count) as executor:
-                    for batch_lo in range(0, len(main_html_files), batch_size):
-                        batch_hi = min(batch_lo + batch_size, len(main_html_files))
-                        batch_paths = main_html_files[batch_lo:batch_hi]
-                        matched, unmatched = match_main_paths_batch(batch_paths, compare_by_reg, logger)
-                        errors += unmatched
-                        pbar.update(unmatched)
-                        futures = [
-                            executor.submit(
-                                compare_one_registration_pair,
-                                reg_no,
-                                older_stem,
-                                main_stem,
-                                compare_dir=compare_dir,
-                                main_dir=main_dir,
-                                older=older,
-                                newer=newer,
-                                logger=logger,
+            with self.tqdm_console_guard():
+                with get_session_local()() as session:
+                    repo = CDETrialChangeLogRepository(session)
+                    with ThreadPoolExecutor(max_workers=thread_count) as executor:
+                        for batch_lo in range(0, len(main_html_files), batch_size):
+                            batch_hi = min(batch_lo + batch_size, len(main_html_files))
+                            batch_paths = main_html_files[batch_lo:batch_hi]
+                            matched, unmatched = match_main_paths_batch(
+                                batch_paths, compare_by_reg, self.logger
                             )
-                            for reg_no, older_stem, main_stem in matched
-                        ]
-                        for fut in as_completed(futures):
-                            res = fut.result()
-                            ok = bool(res.get("ok"))
-                            row = res.get("row")
-                            reg_no = str(res.get("reg_no", ""))
-                            msg = str(res.get("msg", ""))
-                            if not ok:
-                                logger.warning("  比对失败: {}, {}", reg_no, msg)
-                                errors += 1
+                            errors += unmatched
+                            pbar.update(unmatched)
+                            futures = [
+                                executor.submit(
+                                    compare_one_registration_pair,
+                                    reg_no,
+                                    older_stem,
+                                    main_stem,
+                                    compare_dir=compare_dir,
+                                    main_dir=main_dir,
+                                    older=older,
+                                    newer=newer,
+                                    logger=self.logger,
+                                )
+                                for reg_no, older_stem, main_stem in matched
+                            ]
+                            for fut in as_completed(futures):
+                                res = fut.result()
+                                ok = bool(res.get("ok"))
+                                row = res.get("row")
+                                reg_no = str(res.get("reg_no", ""))
+                                msg = str(res.get("msg", ""))
+                                if not ok:
+                                    self.logger.warning("  比对失败: {}, {}", reg_no, msg)
+                                    errors += 1
+                                    pbar.update(1)
+                                    continue
+                                if row is None:
+                                    pbar.update(1)
+                                    continue
+                                self.logger.info("  有差异，写入变更日志: {}", reg_no)
+                                repo.upsert_by_row(row)
+                                written_total += 1
                                 pbar.update(1)
-                                continue
-                            if row is None:
-                                pbar.update(1)
-                                continue
-                            logger.info("  有差异，写入变更日志: {}", reg_no)
-                            repo.upsert_by_row(row)
-                            written_total += 1
-                            pbar.update(1)
             return {
                 "ok": True,
                 "pair_label": pair_label,
@@ -259,7 +259,7 @@ class CompareWorker(BaseWorker):
                 "errors": errors,
             }
         except Exception as e:
-            logger.exception("  写库过程异常: {}", e)
+            self.logger.exception("  写库过程异常: {}", e)
             return {
                 "ok": False,
                 "pair_label": pair_label,

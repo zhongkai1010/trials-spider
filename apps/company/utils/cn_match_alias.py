@@ -6,26 +6,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from database.models import TrialCompanyEvent
+from database.alias_index import build_alias_index as build_alias_index_for_cn_match
 
-
-def build_alias_index_for_cn_match(
-    alias_rows: list[dict[str, Any]],
-) -> dict[str, dict[str, Any]]:
-    """由 alias 展开列表构建去重索引（同键保留首条），供线程只读查找.
-
-    Args:
-        alias_rows: ``fetch_all_for_alias_cn_match`` 返回的列表
-
-    Returns:
-        alias -> 标准企业字段字典
-    """
-    alias_index: dict[str, dict[str, Any]] = {}
-    for item in alias_rows:
-        alias = str(item.get("alias") or "").strip()
-        if not alias or alias in alias_index:
-            continue
-        alias_index[alias] = dict(item)
-    return alias_index
+__all__ = ["build_alias_index_for_cn_match", "apply_company_alias_match_to_entity"]
 
 
 def apply_company_alias_match_to_entity(

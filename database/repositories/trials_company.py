@@ -473,6 +473,13 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
                 result.append({"alias": alias, **base})
         return result
 
+    def build_alias_index(self) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+        """展开 aliases 并构建去重索引，供 aliases 完全匹配场景使用."""
+        from database.alias_index import build_alias_index
+
+        alias_rows = self.fetch_all_for_alias_cn_match()
+        return alias_rows, build_alias_index(alias_rows)
+
     def fetch_all_for_cn_match(self) -> list[dict[str, Any]]:
         """查询标准企业全量记录并展开 aliases，供 cn_match 构建索引.
 

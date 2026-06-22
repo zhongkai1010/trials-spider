@@ -31,6 +31,8 @@ from .cde_problem import CDEProblemRepository
 from .cde_review_direct import CDEReviewDirectRepository
 from .cde_review_new import CDEReviewNewRepository
 from .cde_review_supplement import CDEReviewSupplementRepository
+from .cde_timeline_accept import CDETimelineAcceptRepository
+from .cde_timeline_company import CDETimelineCompanyRepository
 from .cde_trial import CDETrialRepository
 from .cde_trial_change_log import CDETrialChangeLogRepository
 from .cde_trial_drug import CDETrialDrugRepository
@@ -85,6 +87,8 @@ __all__ = [
     "CDEReviewDirectRepository",
     "CDEReviewNewRepository",
     "CDEReviewSupplementRepository",
+    "CDETimelineAcceptRepository",
+    "CDETimelineCompanyRepository",
     "CDETrialRepository",
     "CDETrialChangeLogRepository",
     "CDETrialDrugRepository",
