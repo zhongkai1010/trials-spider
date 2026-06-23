@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
@@ -35,6 +36,15 @@ class StandardWorker(BaseWorker):
     """标准研究者信息基础数据 Worker。"""
 
     SECTION: ClassVar[str] = "standard"
+
+    _write_lock: ClassVar[threading.Lock | None] = None
+
+    @classmethod
+    def _get_write_lock(cls) -> threading.Lock:
+        """获取 SQLite 写入互斥锁，确保多线程同一时刻只有一人在写。"""
+        if cls._write_lock is None:
+            cls._write_lock = threading.Lock()
+        return cls._write_lock
 
     def load_config(self) -> Any:
         """加载 standard 节点配置。
@@ -211,63 +221,65 @@ class StandardWorker(BaseWorker):
                 rows = CFDIInvestigatorRepository(read_session).fetch_groups_range(start_idx, limit)
             # endregion
 
-            # region 3. 匹配标准机构并 upsert 标准研究者表
-            with session_scope(cfg) as write_session:
-                investigators_repo = TrialInvestigatorRepository(write_session)
-                for row in rows or []:
-                    institution_name = str(row.get("institution_name") or "").strip()
-                    principal_investigator = str(row.get("principal_investigator") or "").strip()
-                    if not institution_name or not principal_investigator:
-                        # 空机构名或研究者名跳过
-                        stats["skipped"] += 1
-                        pbar.update(1)
-                        continue
-
-                    raw_specialty = str(row.get("specialty_names") or "").strip()
-                    specialty_values = [s.strip() for s in raw_specialty.split(",") if s and s.strip()]
-                    specialty_json = json.dumps(sorted(set(specialty_values)), ensure_ascii=False)
-                    specialty_name = specialty_json if specialty_values else None
-                    sync_payload = find_sync_payload_for_institution_name(
-                        standard_institution_rows,
-                        institution_name,
-                    )
-                    canonical_institution_name = sync_payload.get("institution_clean_name") or "".strip() if sync_payload else institution_name
-                    country = sync_payload.get("country") if sync_payload else None
-                    province = sync_payload.get("province") if sync_payload else None
-                    city = sync_payload.get("city") if sync_payload else None
-                    district = sync_payload.get("district") if sync_payload else None
-                    address = sync_payload.get("address") if sync_payload else None
-
-                    try:
-                        # 单条写入使用 savepoint 隔离，线程结束时统一提交以降低写入次数
-                        with write_session.begin_nested():
-                            result = investigators_repo.upsert_record(
-                                name=principal_investigator,
-                                clean_name=principal_investigator,
-                                institution_name=canonical_institution_name,
-                                institution_clean_name=canonical_institution_name,
-                                specialty_name=specialty_name,
-                                country=country,
-                                province=province,
-                                city=city,
-                                district=district,
-                                address=address,
-                                is_manual=0,
-                                commit=False,
-                            )
-                        if result in ("inserted", "updated"):
-                            stats["inserted"] += 1
-                        else:
+            # region 3. 在写锁保护下匹配标准机构并 upsert 标准研究者表
+            write_lock = StandardWorker._get_write_lock()
+            with write_lock:
+                with session_scope(cfg) as write_session:
+                    investigators_repo = TrialInvestigatorRepository(write_session)
+                    for row in rows or []:
+                        institution_name = str(row.get("institution_name") or "").strip()
+                        principal_investigator = str(row.get("principal_investigator") or "").strip()
+                        if not institution_name or not principal_investigator:
+                            # 空机构名或研究者名跳过
                             stats["skipped"] += 1
-                    except Exception as exc:
-                        stats["error"] += 1
-                        logger.exception(
-                            "  写入失败: principal_investigator={}, institution_name={}, err={}",
-                            principal_investigator,
+                            pbar.update(1)
+                            continue
+
+                        raw_specialty = str(row.get("specialty_names") or "").strip()
+                        specialty_values = [s.strip() for s in raw_specialty.split(",") if s and s.strip()]
+                        specialty_json = json.dumps(sorted(set(specialty_values)), ensure_ascii=False)
+                        specialty_name = specialty_json if specialty_values else None
+                        sync_payload = find_sync_payload_for_institution_name(
+                            standard_institution_rows,
                             institution_name,
-                            exc,
                         )
-                    pbar.update(1)
+                        canonical_institution_name = sync_payload.get("institution_clean_name") or "".strip() if sync_payload else institution_name
+                        country = sync_payload.get("country") if sync_payload else None
+                        province = sync_payload.get("province") if sync_payload else None
+                        city = sync_payload.get("city") if sync_payload else None
+                        district = sync_payload.get("district") if sync_payload else None
+                        address = sync_payload.get("address") if sync_payload else None
+
+                        try:
+                            # 单条写入使用 savepoint 隔离，锁内整体提交以保证原子性
+                            with write_session.begin_nested():
+                                result = investigators_repo.upsert_record(
+                                    name=principal_investigator,
+                                    clean_name=principal_investigator,
+                                    institution_name=canonical_institution_name,
+                                    institution_clean_name=canonical_institution_name,
+                                    specialty_name=specialty_name,
+                                    country=country,
+                                    province=province,
+                                    city=city,
+                                    district=district,
+                                    address=address,
+                                    is_manual=0,
+                                    commit=False,
+                                )
+                            if result in ("inserted", "updated"):
+                                stats["inserted"] += 1
+                            else:
+                                stats["skipped"] += 1
+                        except Exception as exc:
+                            stats["error"] += 1
+                            logger.exception(
+                                "  写入失败: principal_investigator={}, institution_name={}, err={}",
+                                principal_investigator,
+                                institution_name,
+                                exc,
+                            )
+                        pbar.update(1)
             # endregion
         except Exception as exc:
             logger.exception("标准研究者子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)

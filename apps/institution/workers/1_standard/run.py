@@ -18,7 +18,7 @@ from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
-CFDI_INSTITUTION_SOURCE = "CFDI"  # 数据来源标识：CFDI 监管检查数据库
+CFDI_INSTITUTION_SOURCE = "cfdi"  # 数据来源标识：CFDI 监管检查数据库
 
 
 @dataclass

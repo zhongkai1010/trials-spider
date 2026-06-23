@@ -179,12 +179,16 @@ class BaseRepository(Generic[M]):
             commit: 是否立即提交。
         """
         if commit:
-            retry_on_database_lock(
-                self.session.commit,
-                desc=getattr(self.model, "__tablename__", "db"),
-                max_retries=self._db_max_retries,
-                retry_delay=self._db_retry_delay,
-            )
+            try:
+                retry_on_database_lock(
+                    self.session.commit,
+                    desc=getattr(self.model, "__tablename__", "db"),
+                    max_retries=self._db_max_retries,
+                    retry_delay=self._db_retry_delay,
+                )
+            except Exception:
+                self.session.rollback()
+                raise
         else:
             self.session.flush()
 
