@@ -46,9 +46,21 @@ class CNSimilarityConfig(DatabaseConfig):
 
 
 class CnSimilarityWorker(BaseWorker):
-    """中文相似度匹配 Worker。"""
+    """中文相似度匹配 Worker。
+
+    多线程并发写入 ``trials_institution_similarity`` 时会触发 SQLite
+    ``database is locked``，因此通过类级别写锁串行化所有写操作。
+    """
 
     SECTION: ClassVar[str] = "cn_similarity"
+    _write_lock: ClassVar[threading.Lock | None] = None
+
+    @classmethod
+    def _get_write_lock(cls) -> threading.Lock:
+        """懒初始化类级别写锁，确保多线程写表串行化."""
+        if cls._write_lock is None:
+            cls._write_lock = threading.Lock()
+        return cls._write_lock
 
     def load_config(self) -> Any:
         """加载 cn_similarity 节点配置。
@@ -269,6 +281,7 @@ class CnSimilarityWorker(BaseWorker):
         """
         # region 1. 初始化进度条与统计
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
+        write_lock = CnSimilarityWorker._get_write_lock()  # 类级别写锁，串行化 SQLite 写入
         stats = {"inserted": 0, "skipped": 0, "error": 0}
         total = end_idx - start_idx + 1  # 区间内候选记录数
         pbar = create_tqdm(
@@ -396,7 +409,8 @@ class CnSimilarityWorker(BaseWorker):
                                 )
                             )
                             if len(insert_batch) >= batch_size:  # 缓冲区满则刷入
-                                stats["inserted"] += similarity_repo.insert_similarity_rows(insert_batch)
+                                with write_lock:
+                                    stats["inserted"] += similarity_repo.insert_similarity_rows(insert_batch)
                                 insert_batch.clear()
                         else:
                             stats["skipped"] += 1
@@ -408,7 +422,8 @@ class CnSimilarityWorker(BaseWorker):
 
                 # 刷入剩余批次
                 if insert_batch:
-                    stats["inserted"] += similarity_repo.insert_similarity_rows(insert_batch)
+                    with write_lock:
+                        stats["inserted"] += similarity_repo.insert_similarity_rows(insert_batch)
         except Exception as exc:
             logger.exception("CN_SIMILARITY 子线程处理失败: start={} end={}, error={}", start_idx, end_idx, exc)
             stats["error"] += 1

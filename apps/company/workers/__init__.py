@@ -1,6 +1,6 @@
 """申办方名称清理与标准化 Workers 包。
 
-目录按执行顺序命名（``1_cde`` ~ ``10_cn_match``），
+目录按执行顺序命名（``1_cde`` ~ ``11_timeline_company_clean``），
 通过此文件保持统一导入路径。
 """
 
@@ -18,6 +18,7 @@ _WORKER_DIRS = {
     "group_merge": "8_group_merge",
     "cn_match_nmpa": "9_cn_match_nmpa",
     "cn_match": "10_cn_match",
+    "timeline_company_clean": "11_timeline_company_clean",
 }
 
 _WORKER_CLASSES = {
@@ -31,6 +32,7 @@ _WORKER_CLASSES = {
     "group_merge": "GroupMergeWorker",
     "cn_match_nmpa": "CnMatchNmpaWorker",
     "cn_match": "CnMatchWorker",
+    "timeline_company_clean": "TimelineCompanyCleanWorker",
 }
 
 
@@ -54,6 +56,7 @@ NoneLangCleansingWorker = _get_worker("none_lang_cleansing")
 GroupMergeWorker = _get_worker("group_merge")
 CnMatchNmpaWorker = _get_worker("cn_match_nmpa")
 CnMatchWorker = _get_worker("cn_match")
+TimelineCompanyCleanWorker = _get_worker("timeline_company_clean")
 
 __all__ = [
     "CdeCompanyWorker",
@@ -66,4 +69,5 @@ __all__ = [
     "GroupMergeWorker",
     "CnMatchNmpaWorker",
     "CnMatchWorker",
+    "TimelineCompanyCleanWorker",
 ]

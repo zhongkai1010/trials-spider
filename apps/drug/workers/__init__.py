@@ -1,6 +1,6 @@
 """试验用药品名称清理与标准化 Workers 包。
 
-目录按执行顺序命名（``1_cde`` ~ ``9_cn_match``），
+目录按执行顺序命名（``1_cde`` ~ ``10_timeline_drug_clean``），
 通过此文件保持统一导入路径。
 """
 
@@ -17,6 +17,7 @@ _WORKER_DIRS = {
     "none_lang_cleansing": "7_none_lang_cleansing",
     "group_merge": "8_group_merge",
     "cn_match": "9_cn_match",
+    "timeline_drug_clean": "10_timeline_drug_clean",
 }
 
 _WORKER_CLASSES = {
@@ -29,6 +30,7 @@ _WORKER_CLASSES = {
     "none_lang_cleansing": "NoneLangCleansingWorker",
     "group_merge": "GroupMergeWorker",
     "cn_match": "CnMatchWorker",
+    "timeline_drug_clean": "TimelineDrugCleanWorker",
 }
 
 
@@ -51,6 +53,7 @@ EngPureCleansingWorker = _get_worker("eng_pure_cleansing")
 NoneLangCleansingWorker = _get_worker("none_lang_cleansing")
 GroupMergeWorker = _get_worker("group_merge")
 CnMatchWorker = _get_worker("cn_match")
+TimelineDrugCleanWorker = _get_worker("timeline_drug_clean")
 
 __all__ = [
     "CdeDrugWorker",
@@ -62,4 +65,5 @@ __all__ = [
     "NoneLangCleansingWorker",
     "GroupMergeWorker",
     "CnMatchWorker",
+    "TimelineDrugCleanWorker",
 ]
