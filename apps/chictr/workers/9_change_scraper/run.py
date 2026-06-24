@@ -62,15 +62,14 @@ class ChangeScraperWorker(BaseWorker):
         """
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "change_scraper"
         download_dir = self.config.get("chictr", "download_dir", fallback="")
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
-        name = self.config.get(sec, "name", fallback="历史版本列表解析")
-        log_filename = self.config.get(sec, "log_filename", fallback="chictr_change_scraper.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        max_count = self.config.getint(sec, "max_count", fallback=-1)
-        raw_tc = self.config.get(sec, "thread_count", fallback="None")
+        name = self.config.get(self.section, "name", fallback="历史版本列表解析")
+        log_filename = self.config.get(self.section, "log_filename", fallback="chictr_change_scraper.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        max_count = self.config.getint(self.section, "max_count", fallback=-1)
+        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
         if raw_tc is None or raw_tc.strip().lower() == "none":
             thread_count: int | None = None
         else:

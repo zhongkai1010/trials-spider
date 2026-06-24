@@ -1,7 +1,8 @@
 """申办方名称清理与标准化。
 
-依次执行 10 个 Worker，从 CDE、CDE 临床试验数据源收集申办方名称，
-规范化后按语言分类清洗、聚合标准表、NMPA 匹配与 aliases 中文匹配。
+依次执行 12 个 Worker，从 CDE、CDE 临床试验数据源收集申办方名称，
+规范化后按语言分类清洗、聚合标准表、NMPA 匹配与 aliases 中文匹配，
+最后清洗 CDE 时间线源表与 CDE 试验申办方数据。
 """
 
 import database.models  # noqa: F401 — 注册 ORM 表元数据
@@ -9,6 +10,8 @@ from common.runner import run_standard_pipeline
 from workers import (
     CdeCompanyWorker,  # pyrefly: ignore
     CdeTrialCompanyWorker,  # pyrefly: ignore
+    CleanCdeTrialWorker,  # pyrefly: ignore
+    CleanCdeWorker,  # pyrefly: ignore
     CnEngMixedCleansingWorker,  # pyrefly: ignore
     CnMatchNmpaWorker,  # pyrefly: ignore
     CnMatchWorker,  # pyrefly: ignore
@@ -30,6 +33,8 @@ _WORKER_CLASSES = [
     GroupMergeWorker,
     CnMatchNmpaWorker,
     CnMatchWorker,
+    CleanCdeWorker,
+    CleanCdeTrialWorker,
 ]
 
 if __name__ == "__main__":

@@ -43,11 +43,10 @@ class ParserWorker(BaseWorker):
             解析后的 ParserConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "parser"
-        name = self.config.get(sec, "name", fallback="详情页解析")
-        log_filename = self.config.get(sec, "log_filename", fallback="chictr_parser.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        raw_tc = self.config.get(sec, "thread_count", fallback="None")
+        name = self.config.get(self.section, "name", fallback="详情页解析")
+        log_filename = self.config.get(self.section, "log_filename", fallback="chictr_parser.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
         if raw_tc is None or raw_tc.strip().lower() == "none":
             thread_count = cpu_count() or 1
             tc_label = f"自动 = {thread_count}"

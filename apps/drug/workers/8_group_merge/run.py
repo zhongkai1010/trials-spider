@@ -37,10 +37,9 @@ class GroupMergeWorker(BaseWorker):
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "group_merge"
-        name = self.config.get(sec, "name", fallback="分组聚合药品标准表")
-        log_filename = self.config.get(sec, "log_filename", fallback="drug.group_merge.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        name = self.config.get(self.section, "name", fallback="分组聚合药品标准表")
+        log_filename = self.config.get(self.section, "log_filename", fallback="drug.group_merge.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
         return GroupMergeConfig(

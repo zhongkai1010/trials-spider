@@ -43,10 +43,9 @@ class StandardWorker(BaseWorker):
             解析后的 StandardConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)  # 加载数据库公共配置
-        sec = "standard"
-        name = self.config.get(sec, "name", fallback="标准机构名称基础数据")
-        log_filename = self.config.get(sec, "log_filename", fallback="standard.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        name = self.config.get(self.section, "name", fallback="标准机构名称基础数据")
+        log_filename = self.config.get(self.section, "log_filename", fallback="standard.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
         cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")  # 跨节读取 CFDI 库路径
         if self.logger:  # 有日志器时输出配置摘要
             self.logger.info("  任务名称: {}", name)

@@ -57,10 +57,9 @@ class AcceptTimelineWorker(BaseWorker):
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "accept_timeline"
-        name = self.config.get(sec, "name", fallback="受理号时间线聚合")
-        log_filename = self.config.get(sec, "log_filename", fallback="cde_timeline_accept.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        name = self.config.get(self.section, "name", fallback="受理号时间线聚合")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cde_timeline_accept.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
         return AcceptTimelineConfig(

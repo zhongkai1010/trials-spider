@@ -79,15 +79,14 @@ class ScraperWorker(BaseWorker):
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "scraper"
-        name = self.config.get(sec, "name", fallback="数据抓取")
-        log_filename = self.config.get(sec, "log_filename", fallback="cde_scraper.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        target_url = get_target_url(self.config, sec)
-        max_refresh_retries = self.config.getint(sec, "max_refresh_retries", fallback=5)
-        thread_count = self.config.getint(sec, "thread_count", fallback=10)
-        db_batch_size = self.config.getint(sec, "db_batch_size", fallback=100)
-        max_quantity = self.config.getint(sec, "max_quantity", fallback=-1)
+        name = self.config.get(self.section, "name", fallback="数据抓取")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cde_scraper.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        target_url = get_target_url(self.config, self.section)
+        max_refresh_retries = self.config.getint(self.section, "max_refresh_retries", fallback=5)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=10)
+        db_batch_size = self.config.getint(self.section, "db_batch_size", fallback=100)
+        max_quantity = self.config.getint(self.section, "max_quantity", fallback=-1)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  目标网址: {}", target_url or "(未配置)")

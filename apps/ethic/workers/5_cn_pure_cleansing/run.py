@@ -50,11 +50,10 @@ class CnPureCleansingWorker(BaseWorker):
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "cn_pure_cleansing"
-        name = self.config.get(sec, "name", fallback="纯中文伦理委员会名称清洗")
-        log_filename = self.config.get(sec, "log_filename", fallback="ethic.cn_pure_cleansing.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        name = self.config.get(self.section, "name", fallback="纯中文伦理委员会名称清洗")
+        log_filename = self.config.get(self.section, "log_filename", fallback="ethic.cn_pure_cleansing.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=20)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
         return CnPureCleansingConfig(

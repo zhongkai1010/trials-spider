@@ -56,11 +56,10 @@ class CnMatchWorker(BaseWorker):
             解析后的 CnMatchConfig 实例
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "cn_match"
-        name = self.config.get(sec, "name", fallback="申办方 aliases 中文匹配")
-        log_filename = self.config.get(sec, "log_filename", fallback="company.cn_match.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=8)
+        name = self.config.get(self.section, "name", fallback="申办方 aliases 中文匹配")
+        log_filename = self.config.get(self.section, "log_filename", fallback="company.cn_match.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=8)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  并发线程数: {}", max(1, thread_count))

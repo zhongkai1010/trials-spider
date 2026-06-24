@@ -43,11 +43,10 @@ class CnEngMixedCleansingWorker(BaseWorker):
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "cn_eng_mixed_cleansing"
-        name = self.config.get(sec, "name", fallback="中英混合药品名称清洗")
-        log_filename = self.config.get(sec, "log_filename", fallback="drug.cn_eng_mixed_cleansing.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=8)
+        name = self.config.get(self.section, "name", fallback="中英混合药品名称清洗")
+        log_filename = self.config.get(self.section, "log_filename", fallback="drug.cn_eng_mixed_cleansing.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=8)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  并发线程数: {}", max(1, thread_count))

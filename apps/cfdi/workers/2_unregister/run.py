@@ -65,11 +65,10 @@ class UnregisterWorker(BaseWorker):
         )
         referer = self.config.get("api", "referer", fallback="https://beian.cfdi.org.cn/")
         request_delay = self.config.getfloat("api", "request_delay", fallback=1.0)
-        sec = "unregister"
-        name = self.config.get(sec, "name", fallback="注销记录检测")
-        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_unregister.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        page_size = self.config.getint(sec, "page_size", fallback=5000)
+        name = self.config.get(self.section, "name", fallback="注销记录检测")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cfdi_unregister.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        page_size = self.config.getint(self.section, "page_size", fallback=5000)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  每页数量: {}", page_size)

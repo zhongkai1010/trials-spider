@@ -74,6 +74,8 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
         city: str | None,
         district: str | None,
         address: str | None,
+        source: str | None,
+        registration_time: str | None,
     ) -> None:
         """将非空字段写入已有记录，专业名做 JSON 合并。"""
         if clean_name is not None:
@@ -96,6 +98,10 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
             setattr(existing, "district", district)
         if address is not None:
             setattr(existing, "address", address)
+        if source is not None:
+            setattr(existing, "source", source)
+        if registration_time is not None:
+            setattr(existing, "registration_time", registration_time)
 
     def upsert_record(
         self,
@@ -110,6 +116,8 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
         city: str | None = None,
         district: str | None = None,
         address: str | None = None,
+        source: str | None = None,
+        registration_time: str | None = None,
         is_manual: int = 0,
         commit: bool = True,
     ) -> str:
@@ -140,6 +148,8 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
                     city=city,
                     district=district,
                     address=address,
+                    source=source,
+                    registration_time=registration_time,
                 )
                 if commit:
                     self._finalize(commit=True)
@@ -157,6 +167,8 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
                     city=city,
                     district=district,
                     address=address,
+                    source=source,
+                    registration_time=registration_time,
                     is_manual=1 if is_manual == 1 else 0,
                 )
             )
@@ -185,6 +197,8 @@ class TrialInvestigatorRepository(BaseRepository[TrialInvestigator]):
                 city=city,
                 district=district,
                 address=address,
+                source=source,
+                registration_time=registration_time,
             )
             self._finalize(commit=True)
             return "updated"

@@ -1,6 +1,6 @@
 """申办方名称清理与标准化 Workers 包。
 
-目录按执行顺序命名（``1_cde`` ~ ``11_timeline_company_clean``），
+目录按执行顺序命名（``1_cde`` ~ ``12_clean_cde_trial``），
 通过此文件保持统一导入路径。
 """
 
@@ -17,7 +17,8 @@ _WORKER_DIRS = {
     "group_merge": "8_group_merge",
     "cn_match_nmpa": "9_cn_match_nmpa",
     "cn_match": "10_cn_match",
-    "timeline_company_clean": "11_timeline_company_clean",
+    "clean_cde": "11_clean_cde",
+    "clean_cde_trial": "12_clean_cde_trial",
 }
 
 _WORKER_CLASSES = {
@@ -31,7 +32,8 @@ _WORKER_CLASSES = {
     "group_merge": "GroupMergeWorker",
     "cn_match_nmpa": "CnMatchNmpaWorker",
     "cn_match": "CnMatchWorker",
-    "timeline_company_clean": "TimelineCompanyCleanWorker",
+    "clean_cde": "CleanCdeWorker",
+    "clean_cde_trial": "CleanCdeTrialWorker",
 }
 
 
@@ -45,7 +47,8 @@ NoneLangCleansingWorker = register_worker("none_lang_cleansing", _WORKER_DIRS, _
 GroupMergeWorker = register_worker("group_merge", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CnMatchNmpaWorker = register_worker("cn_match_nmpa", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CnMatchWorker = register_worker("cn_match", _WORKER_DIRS, _WORKER_CLASSES, __name__)
-TimelineCompanyCleanWorker = register_worker("timeline_company_clean", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CleanCdeWorker = register_worker("clean_cde", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CleanCdeTrialWorker = register_worker("clean_cde_trial", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 __all__ = [
     "CdeCompanyWorker",
@@ -58,5 +61,6 @@ __all__ = [
     "GroupMergeWorker",
     "CnMatchNmpaWorker",
     "CnMatchWorker",
-    "TimelineCompanyCleanWorker",
+    "CleanCdeWorker",
+    "CleanCdeTrialWorker",
 ]

@@ -69,14 +69,13 @@ class CnSimilarityWorker(BaseWorker):
             解析后的 ``CNSimilarityConfig`` 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)  # 加载数据库公共配置
-        sec = "cn_similarity"
-        name = self.config.get(sec, "name", fallback="中文相似度匹配")
-        log_filename = self.config.get(sec, "log_filename", fallback="cn_similarity.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
-        min_similarity_to_insert = self.config.getfloat(sec, "min_similarity_to_insert", fallback=0.0)
-        similarity_use_province_bucket = self.config.getboolean(sec, "similarity_use_province_bucket", fallback=True)
-        similarity_fallback_all_when_bucket_empty = self.config.getboolean(sec, "similarity_fallback_all_when_bucket_empty", fallback=True)
+        name = self.config.get(self.section, "name", fallback="中文相似度匹配")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cn_similarity.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=20)
+        min_similarity_to_insert = self.config.getfloat(self.section, "min_similarity_to_insert", fallback=0.0)
+        similarity_use_province_bucket = self.config.getboolean(self.section, "similarity_use_province_bucket", fallback=True)
+        similarity_fallback_all_when_bucket_empty = self.config.getboolean(self.section, "similarity_fallback_all_when_bucket_empty", fallback=True)
         cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")  # 跨节读取 CDE 库路径
         cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")  # 跨节读取 CFDI 库路径
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")  # 跨节读取 ChiCTR 库路径

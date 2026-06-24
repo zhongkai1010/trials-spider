@@ -39,12 +39,11 @@ class NoneLangCleansingWorker(BaseWorker):
     def load_config(self) -> Any:
         """加载 none_lang_cleansing 节点配置."""
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "none_lang_cleansing"
-        name = self.config.get(sec, "name", fallback="无语言研究者名称清洗")
-        log_filename = self.config.get(sec, "log_filename", fallback="investigator.none_lang_cleansing.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=8)
-        batch_size = self.config.getint(sec, "batch_size", fallback=500)
+        name = self.config.get(self.section, "name", fallback="无语言研究者名称清洗")
+        log_filename = self.config.get(self.section, "log_filename", fallback="investigator.none_lang_cleansing.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=8)
+        batch_size = self.config.getint(self.section, "batch_size", fallback=500)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  主库路径: {}", db_cfg.database_path)

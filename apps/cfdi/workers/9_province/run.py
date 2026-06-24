@@ -50,12 +50,11 @@ class ProvinceWorker(BaseWorker):
             解析后的 ``ProvinceConfig`` 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "province"
-        name = self.config.get(sec, "name", fallback="省份补全")
-        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_province.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = max(1, self.config.getint(sec, "thread_count", fallback=4))
-        json_path = self.config.get(sec, "json_path", fallback="")
+        name = self.config.get(self.section, "name", fallback="省份补全")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cfdi_province.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = max(1, self.config.getint(self.section, "thread_count", fallback=4))
+        json_path = self.config.get(self.section, "json_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  线程数: {}", thread_count)

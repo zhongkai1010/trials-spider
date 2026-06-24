@@ -44,11 +44,10 @@ class InvestigatorWorker(BaseWorker):
             解析后的 ``InvestigatorConfig`` 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "investigator"
-        name = self.config.get(sec, "name", fallback="研究者数据同步")
-        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_investigator.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = max(1, self.config.getint(sec, "thread_count", fallback=3))
+        name = self.config.get(self.section, "name", fallback="研究者数据同步")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cfdi_investigator.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = max(1, self.config.getint(self.section, "thread_count", fallback=3))
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  线程数: {}", thread_count)

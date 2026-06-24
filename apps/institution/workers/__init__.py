@@ -1,6 +1,6 @@
 """机构名称清理与映射 Workers 包。
 
-目录按执行顺序命名（``1_standard`` ~ ``13_cn_similarity_apply``），
+目录按执行顺序命名（``1_standard`` ~ ``15_clean_ctr``），
 通过此文件保持统一导入路径。
 """
 
@@ -20,6 +20,8 @@ _WORKER_DIRS = {
     "cn_baidu_baike": "11_cn_baidu_baike",
     "cn_similarity": "12_cn_similarity",
     "cn_similarity_apply": "13_cn_similarity_apply",
+    "clean_cde_trial": "14_clean_cde_trial",
+    "clean_ctr": "15_clean_ctr",
 }
 
 _WORKER_CLASSES = {
@@ -36,6 +38,8 @@ _WORKER_CLASSES = {
     "cn_baidu_baike": "CnBaiduBaikeWorker",
     "cn_similarity": "CnSimilarityWorker",
     "cn_similarity_apply": "CnSimilarityApplyWorker",
+    "clean_cde_trial": "CleanCdeTrialWorker",
+    "clean_ctr": "CleanCtrWorker",
 }
 
 
@@ -52,6 +56,8 @@ CnMatchWorker = register_worker("cn_match", _WORKER_DIRS, _WORKER_CLASSES, __nam
 CnBaiduBaikeWorker = register_worker("cn_baidu_baike", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CnSimilarityWorker = register_worker("cn_similarity", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CnSimilarityApplyWorker = register_worker("cn_similarity_apply", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CleanCdeTrialWorker = register_worker("clean_cde_trial", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CleanCtrWorker = register_worker("clean_ctr", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 __all__ = [
     "StandardWorker",
@@ -67,4 +73,6 @@ __all__ = [
     "CnBaiduBaikeWorker",
     "CnSimilarityWorker",
     "CnSimilarityApplyWorker",
+    "CleanCdeTrialWorker",
+    "CleanCtrWorker",
 ]

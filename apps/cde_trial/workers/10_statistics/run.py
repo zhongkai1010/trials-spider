@@ -57,12 +57,11 @@ class StatisticsWorker(BaseWorker):
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
         # 读取 [statistics] 段专有配置项
-        sec = "statistics"
-        name = self.config.get(sec, "name", fallback="统计指标计算")
-        log_filename = self.config.get(sec, "log_filename", fallback="cde_statistics.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=1)
-        batch_size = self.config.getint(sec, "batch_size", fallback=100)
+        name = self.config.get(self.section, "name", fallback="统计指标计算")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cde_statistics.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=1)
+        batch_size = self.config.getint(self.section, "batch_size", fallback=100)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  并发线程数: {}", thread_count)

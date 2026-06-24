@@ -46,11 +46,10 @@ class DownloadWorker(BaseWorker):
         """
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "download"
-        name = self.config.get(sec, "name", fallback="详情页下载")
-        log_filename = self.config.get(sec, "log_filename", fallback="chictr_download.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=5)
+        name = self.config.get(self.section, "name", fallback="详情页下载")
+        log_filename = self.config.get(self.section, "log_filename", fallback="chictr_download.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=5)
         download_dir = self.config.get("chictr", "download_dir", fallback="")
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")

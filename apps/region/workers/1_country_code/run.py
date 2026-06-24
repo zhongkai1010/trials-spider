@@ -269,19 +269,18 @@ class CountryCodeWorker(BaseWorker):
         """
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "country_code"
-        name = self.config.get(sec, "name", fallback="国家/区划代码")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        log_filename = self.config.get(sec, "log_filename", fallback="regions_country_code.log")
-        web_url = self.config.get(sec, "web_url", fallback="")
-        download_dir = self.config.get(sec, "download_dir", fallback="")
+        name = self.config.get(self.section, "name", fallback="国家/区划代码")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        log_filename = self.config.get(self.section, "log_filename", fallback="regions_country_code.log")
+        web_url = self.config.get(self.section, "web_url", fallback="")
+        download_dir = self.config.get(self.section, "download_dir", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  日志文件名: {}", log_filename)
             self.logger.info("  国家/区划代码网址: {}", web_url)
             self.logger.info("  下载文件路径: {}", download_dir)
         browser_kw = asdict(browser_cfg)
-        browser_kw["ignore_https_errors"] = self.config.getboolean(sec, "ignore_https_errors", fallback=False)
+        browser_kw["ignore_https_errors"] = self.config.getboolean(self.section, "ignore_https_errors", fallback=False)
         return CountryCodeConfig(
             **asdict(db_cfg),
             **browser_kw,

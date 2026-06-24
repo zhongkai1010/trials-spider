@@ -68,12 +68,11 @@ class UpdateWorker(BaseWorker):
         )
         referer = self.config.get("api", "referer", fallback="https://beian.cfdi.org.cn/")
         request_delay = self.config.getfloat("api", "request_delay", fallback=1.0)
-        sec = "update"
-        name = self.config.get(sec, "name", fallback="数据更新")
-        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_update.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=5)
-        update_count = self.config.getint(sec, "update_count", fallback=500)
+        name = self.config.get(self.section, "name", fallback="数据更新")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cfdi_update.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=5)
+        update_count = self.config.getint(self.section, "update_count", fallback=500)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  下载目录: {}", download_dir)

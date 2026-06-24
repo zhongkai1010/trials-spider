@@ -103,12 +103,11 @@ class CdeCompanyWorker(BaseWorker):
             CdeCompanyConfig 实例，含 thread_count / cde_db_path 等字段
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "cde"
-        name = self.config.get(sec, "name", fallback="CDE公司名称收集")
-        filename = self.config.get(sec, "log_filename", fallback="company.cde.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=8)
-        upsert_batch_size = self.config.getint(sec, "upsert_batch_size", fallback=1000)
+        name = self.config.get(self.section, "name", fallback="CDE公司名称收集")
+        filename = self.config.get(self.section, "log_filename", fallback="company.cde.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=8)
+        upsert_batch_size = self.config.getint(self.section, "upsert_batch_size", fallback=1000)
         cde_db_path = self.config.get("company", "cde_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)

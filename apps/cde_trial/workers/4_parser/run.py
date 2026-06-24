@@ -49,13 +49,12 @@ class ParserWorker(BaseWorker):
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "parser"
-        name = self.config.get(sec, "name", fallback="数据解析")
-        log_filename = self.config.get(sec, "log_filename", fallback="cde_parser.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
-        db_batch_size = self.config.getint(sec, "db_batch_size", fallback=100)
-        file_batch_size = self.config.getint(sec, "file_batch_size", fallback=100)
+        name = self.config.get(self.section, "name", fallback="数据解析")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cde_parser.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=20)
+        db_batch_size = self.config.getint(self.section, "db_batch_size", fallback=100)
+        file_batch_size = self.config.getint(self.section, "file_batch_size", fallback=100)
         download_dir = self.config.get("cde", "download_dir", fallback="")
         status_file = self.config.get("cde", "status_file", fallback="status.json")
         if self.logger:

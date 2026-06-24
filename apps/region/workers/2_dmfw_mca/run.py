@@ -207,13 +207,12 @@ class DmfwMcaWorker(BaseWorker):
             解析后的 DmfwMcaConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "dmfw_mca"
-        name = self.config.get(sec, "name", fallback="采集国家地理信息数据库")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        log_filename = self.config.get(sec, "log_filename", fallback="region_dmfw_mca.log")
-        get_list_url = self.config.get(sec, "get_list_url", fallback="https://dmfw.mca.gov.cn/9095/xzqh/getList")
-        batch_count = self.config.getint(sec, "batch_count", fallback=10)
-        download_dir = self.config.get(sec, "download_dir", fallback="")
+        name = self.config.get(self.section, "name", fallback="采集国家地理信息数据库")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        log_filename = self.config.get(self.section, "log_filename", fallback="region_dmfw_mca.log")
+        get_list_url = self.config.get(self.section, "get_list_url", fallback="https://dmfw.mca.gov.cn/9095/xzqh/getList")
+        batch_count = self.config.getint(self.section, "batch_count", fallback=10)
+        download_dir = self.config.get(self.section, "download_dir", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  日志文件名: {}", log_filename)

@@ -1,6 +1,6 @@
 """机构名称清理与映射。
 
-依次执行 13 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
+依次执行 15 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
 """
 
 import database.models  # noqa: F401 — 注册 ORM 表元数据
@@ -8,6 +8,8 @@ from common.runner import run_standard_pipeline
 from workers import (
     CdeTrialWorker,  # pyrefly: ignore
     ClassifyWorker,  # pyrefly: ignore
+    CleanCdeTrialWorker,  # pyrefly: ignore
+    CleanCtrWorker,  # pyrefly: ignore
     CnBaiduBaikeWorker,  # pyrefly: ignore
     CnEngMixedCleansingWorker,  # pyrefly: ignore
     CnMatchWorker,  # pyrefly: ignore
@@ -35,6 +37,8 @@ _WORKER_CLASSES = [
     CnBaiduBaikeWorker,
     CnSimilarityWorker,
     CnSimilarityApplyWorker,
+    CleanCdeTrialWorker,
+    CleanCtrWorker,
 ]
 
 if __name__ == "__main__":

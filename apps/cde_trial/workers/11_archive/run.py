@@ -62,19 +62,18 @@ class ArchiveWorker(BaseWorker):
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "archive"
-        name = self.config.get(sec, "name", fallback="数据归档")
+        name = self.config.get(self.section, "name", fallback="数据归档")
         download_dir = self.config.get(CDE_CONFIG_SECTION, "download_dir", fallback="")
         save_dir = self.config.get(CDE_CONFIG_SECTION, "save_dir", fallback="")
         status_file = self.config.get(CDE_CONFIG_SECTION, "status_file", fallback="status.json")
         zip_compression = normalize_zip_compression(
-            self.config.get(sec, "zip_compression", fallback="stored"),
+            self.config.get(self.section, "zip_compression", fallback="stored"),
         )
-        zip_backend = normalize_zip_backend(self.config.get(sec, "zip_backend", fallback="auto"))
-        seven_zip_path = self.config.get(sec, "seven_zip_path", fallback="").strip()
+        zip_backend = normalize_zip_backend(self.config.get(self.section, "zip_backend", fallback="auto"))
+        seven_zip_path = self.config.get(self.section, "seven_zip_path", fallback="").strip()
         seven_zip_exe = find_7z_executable(seven_zip_path)
-        zip_threads = default_zip_threads(self.config.getint(sec, "zip_threads", fallback=0))
-        zip_delete_workers = self.config.getint(sec, "zip_delete_workers", fallback=8)
+        zip_threads = default_zip_threads(self.config.getint(self.section, "zip_threads", fallback=0))
+        zip_delete_workers = self.config.getint(self.section, "zip_delete_workers", fallback=8)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  下载目录: {}", download_dir)

@@ -48,11 +48,10 @@ class InvestigatorWorker(BaseWorker):
             解析后的 InvestigatorConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "investigator"
-        name = self.config.get(sec, "name", fallback="研究者信息解析")
-        log_filename = self.config.get(sec, "log_filename", fallback="chictr_investigator.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        raw_tc = self.config.get(sec, "thread_count", fallback="None")
+        name = self.config.get(self.section, "name", fallback="研究者信息解析")
+        log_filename = self.config.get(self.section, "log_filename", fallback="chictr_investigator.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
         if raw_tc is None or raw_tc.strip().lower() == "none":
             thread_count = cpu_count() or 1
             tc_label = f"自动 = {thread_count}"
@@ -63,7 +62,7 @@ class InvestigatorWorker(BaseWorker):
         download_dir = self.config.get("chictr", "download_dir", fallback="")
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
-        address_json_path = self.config.get(sec, "address_json_path", fallback="")
+        address_json_path = self.config.get(self.section, "address_json_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  线程数: {}", tc_label)

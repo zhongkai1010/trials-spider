@@ -56,14 +56,13 @@ class MaterialCertificateWorker(BaseWorker):
         """
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "material_certificate"
-        name = self.config.get(sec, "name", fallback="药用辅料登记")
-        log_filename = self.config.get(sec, "log_filename", fallback="cde_material_certificate.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=5)
-        target_url = self.config.get(sec, "target_url", fallback="")
-        max_browser_restarts = self.config.getint(sec, "max_browser_restarts", fallback=5)
-        max_pages = self.config.getint(sec, "max_pages", fallback=-1)
+        name = self.config.get(self.section, "name", fallback="药用辅料登记")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cde_material_certificate.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=5)
+        target_url = self.config.get(self.section, "target_url", fallback="")
+        max_browser_restarts = self.config.getint(self.section, "max_browser_restarts", fallback=5)
+        max_pages = self.config.getint(self.section, "max_pages", fallback=-1)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  目标网址: {}", target_url or "(未配置)")

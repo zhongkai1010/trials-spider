@@ -357,10 +357,9 @@ class ClassificationWorker(BaseWorker):
             解析后的 ClassificationConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "classification"
-        name = self.config.get(sec, "name", fallback="行政区域数据归类")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        log_filename = self.config.get(sec, "log_filename", fallback="regions_classification.log")
+        name = self.config.get(self.section, "name", fallback="行政区域数据归类")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        log_filename = self.config.get(self.section, "log_filename", fallback="regions_classification.log")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  日志文件名: {}", log_filename)

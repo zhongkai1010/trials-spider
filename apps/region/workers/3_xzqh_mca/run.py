@@ -207,12 +207,11 @@ class XzqhMcaWorker(BaseWorker):
         """
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "xzqh_mca"
-        name = self.config.get(sec, "name", fallback="采集全国行政区划信息")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        log_filename = self.config.get(sec, "log_filename", fallback="region_xzqh_mca.log")
-        web_url = self.config.get(sec, "web_url", fallback="")
-        download_dir = self.config.get(sec, "download_dir", fallback="")
+        name = self.config.get(self.section, "name", fallback="采集全国行政区划信息")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        log_filename = self.config.get(self.section, "log_filename", fallback="region_xzqh_mca.log")
+        web_url = self.config.get(self.section, "web_url", fallback="")
+        download_dir = self.config.get(self.section, "download_dir", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  日志文件名: {}", log_filename)

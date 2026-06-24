@@ -45,11 +45,10 @@ class NormalizeNameWorker(BaseWorker):
             NormalizeNameConfig 实例
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "normalize_name"
-        name = self.config.get(sec, "name", fallback="药品名称规范化")
-        log_filename = self.config.get(sec, "log_filename", fallback="drug.normalize_name.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        name = self.config.get(self.section, "name", fallback="药品名称规范化")
+        log_filename = self.config.get(self.section, "log_filename", fallback="drug.normalize_name.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=20)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
         return NormalizeNameConfig(

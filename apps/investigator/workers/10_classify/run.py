@@ -37,11 +37,10 @@ class ClassifyWorker(BaseWorker):
     def load_config(self) -> Any:
         """Load [classify] config."""
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "classify"
-        name = self.config.get(sec, "name", fallback="investigator classify")
-        log_filename = self.config.get(sec, "log_filename", fallback="investigator.classify.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        name = self.config.get(self.section, "name", fallback="investigator classify")
+        log_filename = self.config.get(self.section, "log_filename", fallback="investigator.classify.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=20)
         if self.logger:
             self.logger.info("  task name: {}", name)
             self.logger.info("  thread_count: {}", max(1, thread_count))

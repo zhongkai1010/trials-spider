@@ -73,13 +73,12 @@ class CdeTrialDrugWorker(BaseWorker):
             CdeTrialDrugConfig 实例，含 thread_count / cde_trial_db_path 等字段
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "cde_trial"
-        name = self.config.get(sec, "name", fallback="CDE临床试验药品名称收集")
-        filename = self.config.get(sec, "log_filename", fallback="drug.cde_trial.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
-        upsert_batch_size = self.config.getint(sec, "upsert_batch_size", fallback=1000)
-        cde_trial_db_path = self.config.get(sec, "cde_trial_db_path", fallback="")
+        name = self.config.get(self.section, "name", fallback="CDE临床试验药品名称收集")
+        filename = self.config.get(self.section, "log_filename", fallback="drug.cde_trial.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=20)
+        upsert_batch_size = self.config.getint(self.section, "upsert_batch_size", fallback=1000)
+        cde_trial_db_path = self.config.get(self.section, "cde_trial_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  CDE临床试验数据库路径: {}", cde_trial_db_path)

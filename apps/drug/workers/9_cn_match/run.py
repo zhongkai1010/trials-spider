@@ -53,14 +53,13 @@ class CnMatchWorker(BaseWorker):
             解析后的 CnMatchConfig 实例
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "cn_match"
-        name = self.config.get(sec, "name", fallback="药品中文匹配")
-        log_filename = self.config.get(sec, "log_filename", fallback="drug.cn_match.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
-        api_key = self.config.get(sec, "api_key", fallback="").strip()
-        api_url = self.config.get(sec, "api_url", fallback="").strip()
-        api_model = self.config.get(sec, "api_model", fallback="qwen3.5-plus").strip()
+        name = self.config.get(self.section, "name", fallback="药品中文匹配")
+        log_filename = self.config.get(self.section, "log_filename", fallback="drug.cn_match.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=20)
+        api_key = self.config.get(self.section, "api_key", fallback="").strip()
+        api_url = self.config.get(self.section, "api_url", fallback="").strip()
+        api_model = self.config.get(self.section, "api_model", fallback="qwen3.5-plus").strip()
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  API URL: {}", api_url)

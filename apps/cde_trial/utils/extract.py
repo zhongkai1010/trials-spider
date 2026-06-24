@@ -264,7 +264,7 @@ def extract_sponsors(row: dict[str, Any]) -> list[dict[str, Any]]:
     """从 cde_trial 单条记录解析出 cde_trial_sponsor 待 upsert 列表。
 
     从 applicant_name（JSON 字符串数组）与 contact_* 得到申办方及联系信息。每条含
-    registration_number、institution_name、contact_name、contact_landline、contact_mobile、
+    registration_number、name、contact_name、contact_landline、contact_mobile、
     contact_email、contact_postal_address、contact_postal_code，
     可直接传给 upsert_cde_trial_sponsor(db, **d)。
     """
@@ -290,7 +290,7 @@ def extract_sponsors(row: dict[str, Any]) -> list[dict[str, Any]]:
             out.append(
                 {
                     "registration_number": reg,
-                    "institution_name": name.strip(),
+                    "name": name.strip(),
                     "contact_name": val(contact_name) or None,
                     "contact_landline": val(contact_landline) or None,
                     "contact_mobile": val(contact_mobile) or None,

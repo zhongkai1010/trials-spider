@@ -2,7 +2,7 @@
 
 
 
-依次执行 11 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
+依次执行 13 个 Worker，每个 Worker 继承 BaseWorker 并实现 execute()。
 
 """
 
@@ -11,6 +11,8 @@ from common.runner import run_standard_pipeline
 from workers import (
     CdeTrialWorker,  # pyrefly: ignore
     ClassifyWorker,  # pyrefly: ignore
+    CleanCdeTrialWorker,  # pyrefly: ignore
+    CleanCtrWorker,  # pyrefly: ignore
     CnEngMixedCleansingWorker,  # pyrefly: ignore
     CnMatchWorker,  # pyrefly: ignore
     CnPureCleansingWorker,  # pyrefly: ignore
@@ -34,6 +36,8 @@ _WORKER_CLASSES = [
     NoneLangCleansingWorker,
     ClassifyWorker,
     CnMatchWorker,
+    CleanCdeTrialWorker,
+    CleanCtrWorker,
 ]
 
 

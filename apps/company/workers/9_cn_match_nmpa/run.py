@@ -73,20 +73,19 @@ class CnMatchNmpaWorker(BaseWorker):
         # endregion
 
         # region 2. 读取 [cn_match_nmpa] 节
-        sec = "cn_match_nmpa"
-        name = self.config.get(sec, "name", fallback="申办方 NMPA 中文匹配")
-        log_filename = self.config.get(sec, "log_filename", fallback="company.cn_match_nmpa.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=5)
+        name = self.config.get(self.section, "name", fallback="申办方 NMPA 中文匹配")
+        log_filename = self.config.get(self.section, "log_filename", fallback="company.cn_match_nmpa.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=5)
         save_path = self.config.get(
-            sec,
+            self.section,
             "save_path",
             fallback=str(data_dir() / "company"),
         ).strip()
-        bootstrap_keyword = self.config.get(sec, "bootstrap_keyword", fallback="恒瑞").strip()
-        fast_match_only = self.config.getboolean(sec, "fast_match_only", fallback=False)
+        bootstrap_keyword = self.config.get(self.section, "bootstrap_keyword", fallback="恒瑞").strip()
+        fast_match_only = self.config.getboolean(self.section, "fast_match_only", fallback=False)
         address_json_path = self.config.get(
-            sec,
+            self.section,
             "address_json_path",
             fallback=str(data_dir() / "region_standard_flat" / "address.json"),
         ).strip()

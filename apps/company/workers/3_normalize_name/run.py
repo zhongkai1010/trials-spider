@@ -46,11 +46,10 @@ class NormalizeNameWorker(BaseWorker):
     def load_config(self) -> Any:
         """加载 [normalize_name] 节点及数据库配置."""
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "normalize_name"
-        name = self.config.get(sec, "name", fallback="申办方名称规范化")
-        log_filename = self.config.get(sec, "log_filename", fallback="company.normalize_name.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=8)
+        name = self.config.get(self.section, "name", fallback="申办方名称规范化")
+        log_filename = self.config.get(self.section, "log_filename", fallback="company.normalize_name.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=8)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  并发线程数: {}", max(1, thread_count))

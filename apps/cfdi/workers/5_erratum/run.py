@@ -51,10 +51,9 @@ class ErratumWorker(BaseWorker):
             解析后的 ``ErratumConfig`` 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "erratum"
-        name = self.config.get(sec, "name", fallback="勘误")
-        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_erratum.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        name = self.config.get(self.section, "name", fallback="勘误")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cfdi_erratum.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
         max_download_count = self.config.getint("cfdi", "max_download_count", fallback=500)
         download_dir = self.config.get("cfdi", "download_dir", fallback="")
         save_dir = self.config.get("cfdi", "save_dir", fallback="")

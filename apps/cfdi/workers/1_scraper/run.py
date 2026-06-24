@@ -68,10 +68,9 @@ class ScraperWorker(BaseWorker):
         )
         referer = self.config.get("api", "referer", fallback="https://beian.cfdi.org.cn/")
         request_delay = self.config.getfloat("api", "request_delay", fallback=1.0)
-        sec = "scraper"
-        name = self.config.get(sec, "name", fallback="数据抓取")
-        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_scraper.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
+        name = self.config.get(self.section, "name", fallback="数据抓取")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cfdi_scraper.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
         drug_start_page = self.config.getint("drug", "start_page", fallback=1)
         drug_page_size = self.config.getint("drug", "page_size", fallback=4000)
         medical_start_page = self.config.getint("medical_device", "start_page", fallback=1)

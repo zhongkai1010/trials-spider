@@ -53,13 +53,12 @@ class StandardWorker(BaseWorker):
             解析后的 StandardConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "standard"
-        name = self.config.get(sec, "name", fallback="标准研究者信息基础数据")
-        log_filename = self.config.get(sec, "log_filename", fallback="investigator.standard.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=10)
+        name = self.config.get(self.section, "name", fallback="标准研究者信息基础数据")
+        log_filename = self.config.get(self.section, "log_filename", fallback="investigator.standard.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=10)
         cfdi_db_path = self.config.get("investigator", "cfdi_db_path", fallback="")
-        institution_database_path = self.config.get(sec, "database_path", fallback="")
+        institution_database_path = self.config.get(self.section, "database_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  CFDI数据库路径: {}", cfdi_db_path)
@@ -239,6 +238,7 @@ class StandardWorker(BaseWorker):
                         specialty_values = [s.strip() for s in raw_specialty.split(",") if s and s.strip()]
                         specialty_json = json.dumps(sorted(set(specialty_values)), ensure_ascii=False)
                         specialty_name = specialty_json if specialty_values else None
+                        registration_time = str(row.get("registration_time") or "").strip() or None
                         sync_payload = find_sync_payload_for_institution_name(
                             standard_institution_rows,
                             institution_name,
@@ -264,6 +264,8 @@ class StandardWorker(BaseWorker):
                                     city=city,
                                     district=district,
                                     address=address,
+                                    source="cfdi",
+                                    registration_time=registration_time,
                                     is_manual=0,
                                     commit=False,
                                 )

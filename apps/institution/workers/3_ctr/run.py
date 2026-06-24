@@ -52,12 +52,11 @@ class CtrWorker(BaseWorker):
             解析后的 CtrConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "ctr"
-        name = self.config.get(sec, "name", fallback="CTR数据机构名称清理与映射")
-        log_filename = self.config.get(sec, "log_filename", fallback="institution.ctr.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=4)
-        upsert_batch_size = self.config.getint(sec, "upsert_batch_size", fallback=1000)
+        name = self.config.get(self.section, "name", fallback="CTR数据机构名称清理与映射")
+        log_filename = self.config.get(self.section, "log_filename", fallback="institution.ctr.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=4)
+        upsert_batch_size = self.config.getint(self.section, "upsert_batch_size", fallback=1000)
         ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)

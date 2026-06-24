@@ -54,12 +54,11 @@ class AddressWorker(BaseWorker):
             解析后的 ``AddressConfig`` 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "address"
-        name = self.config.get(sec, "name", fallback="地址解析")
-        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_address.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=4)
-        json_path = self.config.get(sec, "json_path", fallback="")
+        name = self.config.get(self.section, "name", fallback="地址解析")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cfdi_address.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=4)
+        json_path = self.config.get(self.section, "json_path", fallback="")
         max_download_count = self.config.getint("cfdi", "max_download_count", fallback=500)
         download_dir = self.config.get("cfdi", "download_dir", fallback="")
         save_dir = self.config.get("cfdi", "save_dir", fallback="")

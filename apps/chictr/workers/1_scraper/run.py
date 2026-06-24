@@ -46,11 +46,10 @@ class ScraperWorker(BaseWorker):
         """
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "scraper"
-        name = self.config.get(sec, "name", fallback="列表抓取")
-        log_filename = self.config.get(sec, "log_filename", fallback="chictr_scraper.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        exists_cumulative_count = self.config.getint(sec, "exists_cumulative_count", fallback=-1)
+        name = self.config.get(self.section, "name", fallback="列表抓取")
+        log_filename = self.config.get(self.section, "log_filename", fallback="chictr_scraper.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        exists_cumulative_count = self.config.getint(self.section, "exists_cumulative_count", fallback=-1)
         download_dir = self.config.get("chictr", "download_dir", fallback="")
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")

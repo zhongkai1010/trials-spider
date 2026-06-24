@@ -46,12 +46,11 @@ class GeocoderWorker(BaseWorker):
             解析后的 ``GeocoderConfig`` 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "geocoder"
-        name = self.config.get(sec, "name", fallback="地理编码")
-        log_filename = self.config.get(sec, "log_filename", fallback="cfdi_geocoder.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        request_delay = self.config.getfloat(sec, "request_delay", fallback=0.1)
-        api_key = self.config.get(sec, "api_key", fallback="")
+        name = self.config.get(self.section, "name", fallback="地理编码")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cfdi_geocoder.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        request_delay = self.config.getfloat(self.section, "request_delay", fallback=0.1)
+        api_key = self.config.get(self.section, "api_key", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  请求延迟: %.2f 秒", request_delay)

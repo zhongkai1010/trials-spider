@@ -1,6 +1,6 @@
 """伦理委员会名称清理与标准化 Workers 包。
 
-目录按执行顺序命名（``1_cde`` ~ ``8_group_merge``），
+目录按执行顺序命名（``1_cde`` ~ ``12_clean_chictr``），
 通过此文件保持统一导入路径。
 """
 
@@ -17,6 +17,8 @@ _WORKER_DIRS = {
     "group_merge": "8_group_merge",
     "match_institution": "9_match_institution",
     "match_ethic": "10_match_ethic",
+    "clean_cde": "11_clean_cde",
+    "clean_chictr": "12_clean_chictr",
 }
 
 _WORKER_CLASSES = {
@@ -30,6 +32,8 @@ _WORKER_CLASSES = {
     "group_merge": "GroupMergeWorker",
     "match_institution": "MatchInstitutionWorker",
     "match_ethic": "MatchEthicWorker",
+    "clean_cde": "CleanCdeWorker",
+    "clean_chictr": "CleanChictrWorker",
 }
 
 CdeEthicWorker = register_worker("cde", _WORKER_DIRS, _WORKER_CLASSES, __name__)
@@ -42,6 +46,8 @@ NoneLangCleansingWorker = register_worker("none_lang_cleansing", _WORKER_DIRS, _
 GroupMergeWorker = register_worker("group_merge", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 MatchInstitutionWorker = register_worker("match_institution", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 MatchEthicWorker = register_worker("match_ethic", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CleanCdeWorker = register_worker("clean_cde", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CleanChictrWorker = register_worker("clean_chictr", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 __all__ = [
     "CdeEthicWorker",
@@ -54,4 +60,6 @@ __all__ = [
     "GroupMergeWorker",
     "MatchInstitutionWorker",
     "MatchEthicWorker",
+    "CleanCdeWorker",
+    "CleanChictrWorker",
 ]

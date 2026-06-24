@@ -51,12 +51,11 @@ class MatchInstitutionWorker(BaseWorker):
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "match_institution"
-        name = self.config.get(sec, "name", fallback="伦理委员会匹配机构")
-        log_filename = self.config.get(sec, "log_filename", fallback="ethic.match_institution.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
-        institution_database_path = self.config.get(sec, "institution_database_path", fallback="")
+        name = self.config.get(self.section, "name", fallback="伦理委员会匹配机构")
+        log_filename = self.config.get(self.section, "log_filename", fallback="ethic.match_institution.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=20)
+        institution_database_path = self.config.get(self.section, "institution_database_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  伦理库路径: {}", db_cfg.database_path)

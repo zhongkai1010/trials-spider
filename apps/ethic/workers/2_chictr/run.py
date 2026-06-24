@@ -36,11 +36,10 @@ class ChictrEthicWorker(BaseWorker):
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
-        sec = "chictr"
-        name = self.config.get(sec, "name", fallback="ChiCTR伦理委员会名称收集")
-        log_filename = self.config.get(sec, "log_filename", fallback="ethic.chictr.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        thread_count = self.config.getint(sec, "thread_count", fallback=20)
+        name = self.config.get(self.section, "name", fallback="ChiCTR伦理委员会名称收集")
+        log_filename = self.config.get(self.section, "log_filename", fallback="ethic.chictr.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        thread_count = self.config.getint(self.section, "thread_count", fallback=20)
         ctr_db_path = self.config.get("ethic", "ctr_db_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)

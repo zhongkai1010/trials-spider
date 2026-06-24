@@ -41,11 +41,10 @@ class ReviewSupplementWorker(BaseWorker):
         """
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "review_supplement"
-        name = self.config.get(sec, "name", fallback="补充申请公示")
-        log_filename = self.config.get(sec, "log_filename", fallback="cde_review_supplement.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=True)
-        target_url = self.config.get(sec, "target_url", fallback="")
+        name = self.config.get(self.section, "name", fallback="补充申请公示")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cde_review_supplement.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
+        target_url = self.config.get(self.section, "target_url", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  目标网址: {}", target_url or "(未配置)")

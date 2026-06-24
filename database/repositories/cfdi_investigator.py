@@ -155,6 +155,7 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
                 self.model.institution_name,
                 self.model.principal_investigator,
                 func.group_concat(func.distinct(self.model.specialty_name)).label("specialty_names"),
+                func.min(self.model.registration_time).label("registration_time"),
             )
             .filter(
                 func.trim(func.coalesce(self.model.institution_name, "")) != "",
@@ -171,6 +172,7 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
                 "institution_name": (r[0] or ""),
                 "principal_investigator": (r[1] or ""),
                 "specialty_names": (r[2] or ""),
+                "registration_time": (r[3] or ""),
             }
             for r in rows
         ]

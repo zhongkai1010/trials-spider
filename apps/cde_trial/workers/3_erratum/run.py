@@ -43,12 +43,11 @@ class ErratumWorker(BaseWorker):
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
-        sec = "erratum"
-        name = self.config.get(sec, "name", fallback="勘误处理")
-        log_filename = self.config.get(sec, "log_filename", fallback="cde_erratum.log")
-        enabled = self.config.getboolean(sec, "enabled", fallback=False)
-        target_url = get_target_url(self.config, sec)
-        max_refresh_retries = self.config.getint(sec, "max_refresh_retries", fallback=2)
+        name = self.config.get(self.section, "name", fallback="勘误处理")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cde_erratum.log")
+        enabled = self.config.getboolean(self.section, "enabled", fallback=False)
+        target_url = get_target_url(self.config, self.section)
+        max_refresh_retries = self.config.getint(self.section, "max_refresh_retries", fallback=2)
         download_dir = self.config.get("cde", "download_dir", fallback="")
         status_file = self.config.get("cde", "status_file", fallback="status.json")
         if self.logger:
