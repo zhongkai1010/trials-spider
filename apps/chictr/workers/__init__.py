@@ -4,8 +4,7 @@
 通过此文件保持统一导入路径。
 """
 
-import sys
-from importlib import import_module
+from common.worker_registry import register_worker
 
 _WORKER_DIRS = {
     "scraper": "1_scraper",
@@ -38,28 +37,18 @@ _WORKER_CLASSES = {
 }
 
 
-def _get_worker(name: str):
-    new_dir = _WORKER_DIRS[name]
-    class_name = _WORKER_CLASSES[name]
-    pkg = __name__
-    module = import_module(f".{new_dir}", package=pkg)
-    sys.modules[f"{pkg}.{name}"] = module
-    sys.modules[f"{pkg}.{new_dir}"] = module
-    return getattr(module, class_name)
-
-
-ScraperWorker = _get_worker("scraper")
-DownloadWorker = _get_worker("download")
-ParserWorker = _get_worker("parser")
-InstitutionWorker = _get_worker("institution")
-InvestigatorWorker = _get_worker("investigator")
-EthicsWorker = _get_worker("ethics")
-DiseaseWorker = _get_worker("disease")
-ArchiveWorker = _get_worker("archive")
-ChangeScraperWorker = _get_worker("change_scraper")
-ChangeDownloadWorker = _get_worker("change_download")
-ChangeParserWorker = _get_worker("change_parser")
-StatusCheckWorker = _get_worker("status_check")
+ScraperWorker = register_worker("scraper", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+DownloadWorker = register_worker("download", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ParserWorker = register_worker("parser", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+InstitutionWorker = register_worker("institution", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+InvestigatorWorker = register_worker("investigator", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+EthicsWorker = register_worker("ethics", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+DiseaseWorker = register_worker("disease", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ArchiveWorker = register_worker("archive", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ChangeScraperWorker = register_worker("change_scraper", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ChangeDownloadWorker = register_worker("change_download", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ChangeParserWorker = register_worker("change_parser", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+StatusCheckWorker = register_worker("status_check", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 __all__ = [
     "ScraperWorker",

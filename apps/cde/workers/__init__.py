@@ -6,8 +6,7 @@
 每个 worker 导出其 Worker 类（通过 importlib 加载，避免数字目录名导致的语法问题）。
 """
 
-import sys
-from importlib import import_module
+from common.worker_registry import register_worker
 
 _WORKER_DIRS = {
     "accept": "1_accept",
@@ -52,34 +51,24 @@ _WORKER_CLASSES = {
 }
 
 
-def _get_worker(name: str):
-    new_dir = _WORKER_DIRS[name]
-    class_name = _WORKER_CLASSES[name]
-    pkg = __name__
-    module = import_module(f".{new_dir}", package=pkg)
-    sys.modules[f"{pkg}.{name}"] = module
-    sys.modules[f"{pkg}.{new_dir}"] = module
-    return getattr(module, class_name)
-
-
-AcceptWorker = _get_worker("accept")
-AcceptReviewWorker = _get_worker("accept_review")
-ReviewNewWorker = _get_worker("review_new")
-ReviewSupplementWorker = _get_worker("review_supplement")
-ReviewDirectWorker = _get_worker("review_direct")
-ConsultationWorker = _get_worker("consultation")
-PriorityWorker = _get_worker("priority")
-BreakthroughWorker = _get_worker("breakthrough")
-ProblemWorker = _get_worker("problem")
-DefaultWorker = _get_worker("default")
-MarketWorker = _get_worker("market")
-MaterialApiWorker = _get_worker("material_api")
-MaterialCertificateWorker = _get_worker("material_certificate")
-MaterialPackageWorker = _get_worker("material_package")
-ChemicalDrugWorker = _get_worker("chemical_drug")
-ConditionalWorker = _get_worker("conditional")
-AcceptTimelineWorker = _get_worker("accept_timeline")
-CompanyTimelineWorker = _get_worker("company_timeline")
+AcceptWorker = register_worker("accept", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+AcceptReviewWorker = register_worker("accept_review", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ReviewNewWorker = register_worker("review_new", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ReviewSupplementWorker = register_worker("review_supplement", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ReviewDirectWorker = register_worker("review_direct", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ConsultationWorker = register_worker("consultation", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+PriorityWorker = register_worker("priority", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+BreakthroughWorker = register_worker("breakthrough", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ProblemWorker = register_worker("problem", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+DefaultWorker = register_worker("default", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+MarketWorker = register_worker("market", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+MaterialApiWorker = register_worker("material_api", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+MaterialCertificateWorker = register_worker("material_certificate", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+MaterialPackageWorker = register_worker("material_package", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ChemicalDrugWorker = register_worker("chemical_drug", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ConditionalWorker = register_worker("conditional", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+AcceptTimelineWorker = register_worker("accept_timeline", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CompanyTimelineWorker = register_worker("company_timeline", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 
 __all__ = [

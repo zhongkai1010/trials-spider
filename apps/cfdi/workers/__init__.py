@@ -3,8 +3,7 @@
 目录按执行顺序命名 (``1_scraper`` ~ ``13_archive``), 通过此文件统一导出 Worker 类.
 """
 
-import sys
-from importlib import import_module
+from common.worker_registry import register_worker
 
 _WORKER_DIRS = {
     "scraper": "1_scraper",
@@ -38,30 +37,19 @@ _WORKER_CLASSES = {
     "archive": "ArchiveWorker",
 }
 
-
-def _get_worker(name: str):
-    new_dir = _WORKER_DIRS[name]
-    class_name = _WORKER_CLASSES[name]
-    pkg = __name__
-    module = import_module(f".{new_dir}", package=pkg)
-    sys.modules[f"{pkg}.{name}"] = module
-    sys.modules[f"{pkg}.{new_dir}"] = module
-    return getattr(module, class_name)
-
-
-ScraperWorker = _get_worker("scraper")
-UnregisterWorker = _get_worker("unregister")
-DownloadWorker = _get_worker("download")
-UpdateWorker = _get_worker("update")
-ErratumWorker = _get_worker("erratum")
-ChangeWorker = _get_worker("change")
-ParserWorker = _get_worker("parser")
-AddressWorker = _get_worker("address")
-ProvinceWorker = _get_worker("province")
-GeocoderWorker = _get_worker("geocoder")
-InvestigatorWorker = _get_worker("investigator")
-InspectionWorker = _get_worker("inspection")
-ArchiveWorker = _get_worker("archive")
+ScraperWorker = register_worker("scraper", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+UnregisterWorker = register_worker("unregister", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+DownloadWorker = register_worker("download", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+UpdateWorker = register_worker("update", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ErratumWorker = register_worker("erratum", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ChangeWorker = register_worker("change", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ParserWorker = register_worker("parser", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+AddressWorker = register_worker("address", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ProvinceWorker = register_worker("province", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+GeocoderWorker = register_worker("geocoder", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+InvestigatorWorker = register_worker("investigator", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+InspectionWorker = register_worker("inspection", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+ArchiveWorker = register_worker("archive", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 __all__ = [
     "ScraperWorker",

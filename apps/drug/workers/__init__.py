@@ -4,8 +4,7 @@
 通过此文件保持统一导入路径。
 """
 
-import sys
-from importlib import import_module
+from common.worker_registry import register_worker
 
 _WORKER_DIRS = {
     "cde": "1_cde",
@@ -34,26 +33,16 @@ _WORKER_CLASSES = {
 }
 
 
-def _get_worker(name: str):
-    new_dir = _WORKER_DIRS[name]
-    class_name = _WORKER_CLASSES[name]
-    pkg = __name__
-    module = import_module(f".{new_dir}", package=pkg)
-    sys.modules[f"{pkg}.{name}"] = module
-    sys.modules[f"{pkg}.{new_dir}"] = module
-    return getattr(module, class_name)
-
-
-CdeDrugWorker = _get_worker("cde")
-CdeTrialDrugWorker = _get_worker("cde_trial")
-NormalizeNameWorker = _get_worker("normalize_name")
-CnEngMixedCleansingWorker = _get_worker("cn_eng_mixed_cleansing")
-CnPureCleansingWorker = _get_worker("cn_pure_cleansing")
-EngPureCleansingWorker = _get_worker("eng_pure_cleansing")
-NoneLangCleansingWorker = _get_worker("none_lang_cleansing")
-GroupMergeWorker = _get_worker("group_merge")
-CnMatchWorker = _get_worker("cn_match")
-TimelineDrugCleanWorker = _get_worker("timeline_drug_clean")
+CdeDrugWorker = register_worker("cde", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CdeTrialDrugWorker = register_worker("cde_trial", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+NormalizeNameWorker = register_worker("normalize_name", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CnEngMixedCleansingWorker = register_worker("cn_eng_mixed_cleansing", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CnPureCleansingWorker = register_worker("cn_pure_cleansing", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+EngPureCleansingWorker = register_worker("eng_pure_cleansing", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+NoneLangCleansingWorker = register_worker("none_lang_cleansing", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+GroupMergeWorker = register_worker("group_merge", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CnMatchWorker = register_worker("cn_match", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+TimelineDrugCleanWorker = register_worker("timeline_drug_clean", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 __all__ = [
     "CdeDrugWorker",
