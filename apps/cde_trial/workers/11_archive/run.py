@@ -31,16 +31,16 @@ from apps.cde_trial.utils.archive_zip import (
 )
 from apps.cde_trial.utils.file import stem_to_reg_no
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
 from common.file import read_status_value
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
+from database.repositories.cde_trial import CDETrialRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
 
 @dataclass
-class ArchiveConfig(BrowserConfig, DatabaseConfig):
+class ArchiveConfig(DatabaseConfig):
     """[archive] 数据归档配置。"""
 
     name: str = ""
@@ -61,7 +61,6 @@ class ArchiveWorker(BaseWorker):
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
-        browser_cfg = load_browser_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="数据归档")
         download_dir = self.config.get(CDE_CONFIG_SECTION, "download_dir", fallback="")
         save_dir = self.config.get(CDE_CONFIG_SECTION, "save_dir", fallback="")
@@ -89,7 +88,6 @@ class ArchiveWorker(BaseWorker):
             self.logger.info("  打包后并行删除线程数: {}", max(1, zip_delete_workers))
         return ArchiveConfig(
             **asdict(db_cfg),
-            **asdict(browser_cfg),
             name=name,
             download_dir=download_dir,
             save_dir=save_dir,
@@ -111,8 +109,6 @@ class ArchiveWorker(BaseWorker):
             init_db(cfg)
             try:
                 with get_session_local()() as session:
-                    from database.repositories.cde_trial import CDETrialRepository
-
                     reset_count = CDETrialRepository(session).reset_all_is_parsed()
                 self.logger.info("  重置解析状态完成，重置记录数={}", reset_count)
             except Exception as e:

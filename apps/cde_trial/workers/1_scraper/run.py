@@ -107,10 +107,15 @@ class ScraperWorker(BaseWorker):
             max_quantity=max_quantity,
         )
 
-    def execute(self) -> dict[str, Any]:
-        return asyncio.run(self._execute_async())
+    def _execute_steps(self) -> dict[str, Any]:
+        """步骤化业务编排入口，内部委托给异步实现并经 asyncio.run 驱动。
 
-    async def _execute_async(self) -> dict[str, Any]:
+        通过 ``_execute_steps`` 而非覆写 ``execute()``，可保留 ``BaseWorker.execute()``
+        对 ``STEP_ABORT_EXCEPTIONS`` 的统一捕获逻辑。
+        """
+        return asyncio.run(self._execute_async_steps())
+
+    async def _execute_async_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: ScraperConfig = self.load_config_safe()
             self.require_str(cfg.target_url, "target_url")

@@ -4,6 +4,7 @@ from typing import Any
 
 from apps.cde_trial.utils.page import parse_from_html
 from common.file import get_file_content
+from common.log import Logger
 
 # 带「总条数-页码-注册号」的文件名：{total}-{page}-{registration_number}.html
 FILENAME_PATTERN = re.compile(r"^(\d+)-(\d+)-(.+)\.html$")
@@ -57,6 +58,7 @@ def parse_dir_html(
     dir_path: Path,
     registration_number: str,
     file_stem: str | None = None,
+    logger: Logger | None = None,
 ) -> dict[str, Any] | None:
     """解析子目录下 HTML 文件，失败返回 None。
 
@@ -64,6 +66,7 @@ def parse_dir_html(
         dir_path: 目录路径
         registration_number: 注册号（用于逻辑标识）
         file_stem: 文件名（不含 .html）；缺省时用 registration_number
+        logger: 日志记录器；提供时以 warning 输出文件缺失，否则静默返回 None
 
     Returns:
         解析后的数据字典，失败返回 None
@@ -71,7 +74,8 @@ def parse_dir_html(
     stem = file_stem if file_stem is not None else registration_number
     p = dir_path / f"{stem}.html"
     if not p.is_file():
-        print(f"文件不存在，文件路径：{p}")
+        if logger is not None:
+            logger.warning("文件不存在，文件路径：{}", p)
         return None
     try:
         html = get_file_content(str(p), encoding="utf-8")

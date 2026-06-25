@@ -1,7 +1,7 @@
 """CDE 浏览器操作工具模块
 
 基于 common.browser_asyn，仅保留 CDE 专用：get_trial_total_count_async、jump_to_page_async、
-fetch_single_page_once。重复的 launch/context/page 逻辑已移除。
+fetch_single_page_content。
 """
 
 import re
@@ -158,77 +158,6 @@ async def fetch_single_page_content(
                 continue
             raise
     raise last_error
-
-
-async def fetch_single_page_once(
-    page: Page,
-    page_num: int,
-    logger: Logger,
-    range_id: str,
-    total_items: Optional[int] = None,
-) -> tuple[bool, str, str]:
-    """单次尝试抓取一页（不包含刷新重试逻辑）。
-
-    Args:
-        page: 页面实例
-        total_pages: 总页数
-        page_num: 页码
-        logger: 日志记录器
-        range_id: 范围 ID
-
-    Returns:
-        tuple[bool, str, str]: 结果
-        - ok: 是否成功
-        - filename: 文件名
-        - html_or_message: 页面 HTML 内容或错误信息
-    """
-
-    # 1. 跳转到指定页
-    if page_num != 1:
-        try:
-            await jump_to_page_async(page, page_num, logger)
-        except RuntimeError as e:
-            return False, "", str(e)
-    else:
-        await page.wait_for_load_state("networkidle")
-
-    # 2. 获取注册号
-    registration_number = await get_registration_number_by_locator(page)
-    if not registration_number:
-        return False, "", "未获取到注册号"
-
-    new_total_items = await get_total_items_by_locator(page)
-    if new_total_items == 0:
-        return False, "", "未获取到总记录数"
-
-    new_number_items = await get_current_number_by_locator(page)
-    if new_number_items == 0:
-        return False, "", "未获取到当前条号"
-
-    # 3. 获取并校验 HTML 内容
-    try:
-        html_content = await page.content()
-    except Exception as e:
-        logger.debug(
-            "任务 {}: 第 {} 页获取页面内容异常: {}",
-            range_id,
-            page_num,
-            e,
-        )
-        return False, registration_number, "获取页面内容异常"
-
-    if not is_html_complete(html_content):
-        return False, registration_number, "内容不完整"
-
-    # 5. 生成文件名
-    if total_items is None:
-        filename = f"{registration_number}.html"
-    else:
-        diff_total_items = new_total_items - total_items
-        old_number_items = new_number_items - diff_total_items
-        filename = f"{total_items}-{old_number_items}-{registration_number}.html"
-
-    return True, filename, html_content
 
 
 async def get_trial_total_items(

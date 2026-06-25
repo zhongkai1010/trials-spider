@@ -1,6 +1,8 @@
 """CDE 数据比较辅助函数
 
 提供数据比较相关的辅助函数，包括值标准化、差异检测、数据解析、行构建及单文件/目录对比较等。
+
+本模块为纯业务逻辑层，不直接写库；写库由调用方（Worker）自行 upsert。
 """
 
 import json
@@ -13,9 +15,6 @@ from typing import Any, Optional
 from apps.cde_trial.utils.file import list_html_paths_recursive_sorted, parse_dir_html, stem_to_reg_no
 from common.file import append_status_pair_to_list_key, read_status_pairs
 from common.log import Logger
-from database import get_session_local, init_db
-from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
-from database.types import DatabaseConfig
 
 # 按日期命名的 zip 文件名 stem（YYYYMMDD）
 COMPARE_ZIP_DATE_STEM_PATTERN = re.compile(r"^\d{8}$")
@@ -265,6 +264,76 @@ def has_diff(old_data: dict[str, Any], new_data: dict[str, Any]) -> bool:
     return False
 
 
+def _normalize_field_value(raw: Any, normalized: str) -> Any:
+    """将单字段的原始值标准化为变更日志存储格式。
+
+    - None → None
+    - str → 去除空白与换行，空串 → None
+    - list/dict → 基于 normalized 的 JSON 字符串，清理换行，空 → None
+    - 其他 → str(raw).strip()，空 → None
+
+    Args:
+        raw: 字段原始值。
+        normalized: 经 ``normalize_value`` 处理后的字符串，用于 list/dict 分支。
+
+    Returns:
+        标准化后的存储值（可能为 None）。
+    """
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        cleaned = raw.replace("\n", " ").replace("\r", " ").strip()
+        return cleaned if cleaned else None
+    if isinstance(raw, (list, dict)):
+        cleaned = normalized.replace("\\n", " ").replace("\n", " ") if normalized else ""
+        return cleaned if cleaned else None
+    stripped = str(raw).strip()
+    return stripped if stripped else None
+
+
+def _build_change_log_row_impl(
+    registration_number: str,
+    source_date: str,
+    compare_date: str,
+    old_data: dict[str, Any],
+    new_data: dict[str, Any],
+) -> dict[str, Any]:
+    """构建变更日志行数据的公共实现。
+
+    遍历 ``COMPARE_FIELDS``，使用标准化值比较是否相等：
+    - 相等：``_old``/``_new`` 均写 None（表示无变化）
+    - 不等：分别写入经 ``_normalize_field_value`` 处理后的旧值与新值
+
+    Args:
+        registration_number: 注册号。
+        source_date: 源日期（较早日期，例如 20260121）。
+        compare_date: 比较日期（较晚日期，例如 20260123）。
+        old_data: 旧数据字典。
+        new_data: 新数据字典。
+
+    Returns:
+        变更日志行数据字典。
+    """
+    row: dict[str, Any] = {
+        "registration_number": registration_number,
+        "source_date": source_date,
+        "compare_date": compare_date,
+    }
+    for k in COMPARE_FIELDS:
+        old_raw = old_data.get(k)
+        new_raw = new_data.get(k)
+        old_normalized = normalize_value(old_raw)
+        new_normalized = normalize_value(new_raw)
+        if old_normalized == new_normalized:
+            # 标准化后相等视为无变化，两侧均置 None
+            row[f"{k}_old"] = None
+            row[f"{k}_new"] = None
+        else:
+            row[f"{k}_old"] = _normalize_field_value(old_raw, old_normalized)
+            row[f"{k}_new"] = _normalize_field_value(new_raw, new_normalized)
+    return row
+
+
 def build_change_log_row(
     registration_number: str,
     source_dir: Path,
@@ -276,7 +345,7 @@ def build_change_log_row(
     source_stem: str | None = None,
     compare_stem: str | None = None,
 ) -> dict[str, Any]:
-    """构建变更日志行数据。
+    """构建变更日志行数据（HTML 目录对比较用）。
 
     注意：
     - source_dir/source_time：原目录（较早的日期，例如 20260121）
@@ -297,114 +366,13 @@ def build_change_log_row(
     Returns:
         变更日志行数据字典
     """
-    row: dict[str, Any] = {
-        "registration_number": registration_number,
-        "source_date": source_time,  # 原日期（较早的日期，例如 20260121）
-        "compare_date": compare_time,  # 比较日期（较晚的日期，例如 20260123）
-    }
-    # 各比较字段：使用标准化值比较是否相等
-    # 有差异时：新值和旧值都要写入（无论是否为空）
-    # 相同时：两个字段都写 None（表示没有变化）
-    for k in COMPARE_FIELDS:
-        # 直接从字典获取值（如果字段不存在，get 返回 None）
-        old_raw = old_data.get(k)
-        new_raw = new_data.get(k)
-
-        # 标准化值用于比较（处理 None、空字符串、空白字符等情况）
-        old_normalized = normalize_value(old_raw)
-        new_normalized = normalize_value(new_raw)
-
-        # 如果标准化后的值相等，则两个字段都写 None（表示没有变化）
-        if old_normalized == new_normalized:
-            row[f"{k}_old"] = None
-            row[f"{k}_new"] = None
-        else:
-            # 有差异时，新值和旧值都要写入
-            # 处理 old 值
-            if old_raw is None:
-                row[f"{k}_old"] = None
-            elif isinstance(old_raw, str):
-                # 字符串类型：去除空白和换行符后存储（如果为空字符串，存储 None）
-                cleaned = old_raw.replace("\n", " ").replace("\r", " ").strip()
-                row[f"{k}_old"] = cleaned if cleaned else None
-            elif isinstance(old_raw, (list, dict)):
-                # 列表或字典：转换为 JSON 字符串存储（如果为空，存储 None）
-                # 清理 JSON 字符串中的换行符
-                cleaned = old_normalized.replace("\\n", " ").replace("\n", " ") if old_normalized else ""
-                row[f"{k}_old"] = cleaned if cleaned else None
-            else:
-                # 其他类型：转换为字符串并去除空白
-                stripped = str(old_raw).strip()
-                row[f"{k}_old"] = stripped if stripped else None
-
-            # 处理 new 值
-            if new_raw is None:
-                row[f"{k}_new"] = None
-            elif isinstance(new_raw, str):
-                # 字符串类型：去除空白和换行符后存储（如果为空字符串，存储 None）
-                cleaned = new_raw.replace("\n", " ").replace("\r", " ").strip()
-                row[f"{k}_new"] = cleaned if cleaned else None
-            elif isinstance(new_raw, (list, dict)):
-                # 列表或字典：转换为 JSON 字符串存储（如果为空，存储 None）
-                # 清理 JSON 字符串中的换行符
-                cleaned = new_normalized.replace("\\n", " ").replace("\n", " ") if new_normalized else ""
-                row[f"{k}_new"] = cleaned if cleaned else None
-            else:
-                # 其他类型：转换为字符串并去除空白
-                stripped = str(new_raw).strip()
-                row[f"{k}_new"] = stripped if stripped else None
-    return row
-
-
-def build_change_log_row_db_compare(
-    registration_number: str,
-    source_date: str,
-    compare_date: str,
-    old_data: dict[str, Any],
-    new_data: dict[str, Any],
-) -> dict[str, Any]:
-    """构建变更日志行（HTML 与 DB 比对用）。
-
-    source_date 一般为 cde_trial.updated_at，compare_date 为当前比较时间。
-    """
-    row: dict[str, Any] = {
-        "registration_number": registration_number,
-        "source_date": source_date,
-        "compare_date": compare_date,
-    }
-    for k in COMPARE_FIELDS:
-        old_raw = old_data.get(k)
-        new_raw = new_data.get(k)
-        old_normalized = normalize_value(old_raw)
-        new_normalized = normalize_value(new_raw)
-        if old_normalized == new_normalized:
-            row[f"{k}_old"] = None
-            row[f"{k}_new"] = None
-        else:
-            if old_raw is None:
-                row[f"{k}_old"] = None
-            elif isinstance(old_raw, str):
-                cleaned = old_raw.replace("\n", " ").replace("\r", " ").strip()
-                row[f"{k}_old"] = cleaned if cleaned else None
-            elif isinstance(old_raw, (list, dict)):
-                cleaned = old_normalized.replace("\\n", " ").replace("\n", " ") if old_normalized else ""
-                row[f"{k}_old"] = cleaned if cleaned else None
-            else:
-                stripped = str(old_raw).strip()
-                row[f"{k}_old"] = stripped if stripped else None
-
-            if new_raw is None:
-                row[f"{k}_new"] = None
-            elif isinstance(new_raw, str):
-                cleaned = new_raw.replace("\n", " ").replace("\r", " ").strip()
-                row[f"{k}_new"] = cleaned if cleaned else None
-            elif isinstance(new_raw, (list, dict)):
-                cleaned = new_normalized.replace("\\n", " ").replace("\n", " ") if new_normalized else ""
-                row[f"{k}_new"] = cleaned if cleaned else None
-            else:
-                stripped = str(new_raw).strip()
-                row[f"{k}_new"] = stripped if stripped else None
-    return row
+    return _build_change_log_row_impl(
+        registration_number,
+        source_time,
+        compare_time,
+        old_data,
+        new_data,
+    )
 
 
 def _registration_number_text(value: Any) -> str:
@@ -470,8 +438,8 @@ def compare_single_file_to_row(
         logger.debug("    源文件路径: {}", source_file_path)
         logger.debug("    比较文件路径: {}", compare_file_path)
 
-        old_data = parse_dir_html(source_dir, reg_no, source_stem)
-        new_data = parse_dir_html(compare_dir, reg_no, compare_stem)
+        old_data = parse_dir_html(source_dir, reg_no, source_stem, logger=logger)
+        new_data = parse_dir_html(compare_dir, reg_no, compare_stem, logger=logger)
         if old_data is None or new_data is None:
             logger.warning("    解析失败: {}", reg_no)
             return False, None, "解析失败"

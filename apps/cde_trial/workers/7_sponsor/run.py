@@ -16,7 +16,6 @@ from typing import Any, ClassVar
 from apps.cde_trial.constants import APP_NAME
 from apps.cde_trial.utils.extract import extract_sponsors
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
 from common.log import Logger
 from common.str_utils import val
 from common.tqdm import create_tqdm
@@ -28,7 +27,7 @@ from database.utils import load_database_config
 
 
 @dataclass
-class SponsorConfig(BrowserConfig, DatabaseConfig):
+class SponsorConfig(DatabaseConfig):
     """[sponsor] 申办方提取配置。"""
 
     name: str = ""
@@ -46,7 +45,6 @@ class SponsorWorker(BaseWorker):
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
-        browser_cfg = load_browser_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="申办方提取")
         log_filename = self.config.get(self.section, "log_filename", fallback="cde_sponsor.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
@@ -58,7 +56,6 @@ class SponsorWorker(BaseWorker):
             self.logger.info("  批量提交条数: {}", batch_size)
         return SponsorConfig(
             **asdict(db_cfg),
-            **asdict(browser_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,

@@ -20,7 +20,6 @@ from apps.cde_trial.utils.compare import (
 )
 from apps.cde_trial.utils.file import build_reg_no_html_path_index
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
 from common.file import append_status_pair_to_list_key
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
@@ -30,7 +29,7 @@ from database.utils import load_database_config
 
 
 @dataclass
-class CompareConfig(BrowserConfig, DatabaseConfig):
+class CompareConfig(DatabaseConfig):
     """[compare] 配置。"""
 
     name: str = ""
@@ -50,7 +49,6 @@ class CompareWorker(BaseWorker):
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
-        browser_cfg = load_browser_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="数据对比")
         log_filename = self.config.get(self.section, "log_filename", fallback="cde_compare.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
@@ -65,7 +63,6 @@ class CompareWorker(BaseWorker):
             self.logger.info("  每批主文件数: {}", batch_size)
         return CompareConfig(
             **asdict(db_cfg),
-            **asdict(browser_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,

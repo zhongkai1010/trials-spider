@@ -18,7 +18,6 @@ from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
 from common.log import Logger
 from common.str_utils import val
 from common.tqdm import create_tqdm
@@ -37,7 +36,7 @@ _STATISTICS_DB_WRITE_LOCK = threading.Lock()  # 多线程写 cde_trial_statistic
 
 
 @dataclass
-class StatisticsConfig(BrowserConfig, DatabaseConfig):
+class StatisticsConfig(DatabaseConfig):
     """[statistics] 试验统计指标计算配置。"""
 
     name: str = ""
@@ -53,9 +52,8 @@ class StatisticsWorker(BaseWorker):
     SECTION: ClassVar[str] = "statistics"
 
     def load_config(self) -> Any:
-        # 加载数据库和浏览器配置（来自通用配置段）
+        # 加载数据库配置（来自通用配置段）
         db_cfg = load_database_config(self.config, self.logger)
-        browser_cfg = load_browser_config(self.config, self.logger)
         # 读取 [statistics] 段专有配置项
         name = self.config.get(self.section, "name", fallback="统计指标计算")
         log_filename = self.config.get(self.section, "log_filename", fallback="cde_statistics.log")
@@ -69,7 +67,6 @@ class StatisticsWorker(BaseWorker):
         # 合并所有配置为 StatisticsConfig 实例，确保 thread_count 和 batch_size 至少为 1
         return StatisticsConfig(
             **asdict(db_cfg),
-            **asdict(browser_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
