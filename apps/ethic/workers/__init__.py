@@ -17,7 +17,7 @@ _WORKER_DIRS = {
     "group_merge": "8_group_merge",
     "match_institution": "9_match_institution",
     "match_ethic": "10_match_ethic",
-    "clean_cde": "11_clean_cde",
+    "clean_cde_trial": "11_clean_cde_trial",
     "clean_chictr": "12_clean_chictr",
 }
 
@@ -32,7 +32,7 @@ _WORKER_CLASSES = {
     "group_merge": "GroupMergeWorker",
     "match_institution": "MatchInstitutionWorker",
     "match_ethic": "MatchEthicWorker",
-    "clean_cde": "CleanCdeWorker",
+    "clean_cde_trial": "CleanCdeTrialWorker",
     "clean_chictr": "CleanChictrWorker",
 }
 
@@ -46,7 +46,7 @@ NoneLangCleansingWorker = register_worker("none_lang_cleansing", _WORKER_DIRS, _
 GroupMergeWorker = register_worker("group_merge", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 MatchInstitutionWorker = register_worker("match_institution", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 MatchEthicWorker = register_worker("match_ethic", _WORKER_DIRS, _WORKER_CLASSES, __name__)
-CleanCdeWorker = register_worker("clean_cde", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CleanCdeTrialWorker = register_worker("clean_cde_trial", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CleanChictrWorker = register_worker("clean_chictr", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 __all__ = [
@@ -60,6 +60,6 @@ __all__ = [
     "GroupMergeWorker",
     "MatchInstitutionWorker",
     "MatchEthicWorker",
-    "CleanCdeWorker",
+    "CleanCdeTrialWorker",
     "CleanChictrWorker",
 ]

@@ -1,4 +1,4 @@
-"""CDE 伦理委员会数据清洗 run 模块.
+"""CDE 试验伦理委员会数据清洗 run 模块.
 
 对 spider-cde-trial.db 中 ``cde_trial_ethic`` 表按 ``name`` 匹配
 ``trials_ethic_committee.aliases``：命中则写入标准 ``clean_name``，未命中则置 ``clean_name`` 为空字符串。
@@ -34,8 +34,8 @@ _EthicRepo = CDETrialEthicRepository
 
 
 @dataclass
-class CleanCdeConfig(DatabaseConfig):
-    """[clean_cde] CDE 伦理委员会数据清洗配置."""
+class CleanCdeTrialConfig(DatabaseConfig):
+    """[clean_cde_trial] CDE 试验伦理委员会数据清洗配置."""
 
     name: str = ""
     log_filename: str = ""
@@ -43,27 +43,27 @@ class CleanCdeConfig(DatabaseConfig):
     thread_count: int = 4
 
 
-class CleanCdeWorker(BaseWorker):
-    """CDE 伦理委员会数据清洗 Worker：回写 cde_trial_ethic 表的 clean_name."""
+class CleanCdeTrialWorker(BaseWorker):
+    """CDE 试验伦理委员会数据清洗 Worker：回写 cde_trial_ethic 表的 clean_name."""
 
-    SECTION: ClassVar[str] = "clean_cde"
+    SECTION: ClassVar[str] = "clean_cde_trial"
 
     # region 顶层：配置加载
     def load_config(self) -> Any:
-        """加载 clean_cde 节点配置.
+        """加载 clean_cde_trial 节点配置.
 
         Returns:
-            解析后的 CleanCdeConfig 实例。
+            解析后的 CleanCdeTrialConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
-        name = self.config.get(self.section, "name", fallback="CDE伦理委员会数据清洗")
-        log_filename = self.config.get(self.section, "log_filename", fallback="ethic.clean_cde.log")
+        name = self.config.get(self.section, "name", fallback="CDE试验伦理委员会数据清洗")
+        log_filename = self.config.get(self.section, "log_filename", fallback="ethic.clean_cde_trial.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
         thread_count = self.config.getint(self.section, "thread_count", fallback=4)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  并发线程数: {}", max(1, thread_count))
-        return CleanCdeConfig(
+        return CleanCdeTrialConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
@@ -120,7 +120,7 @@ class CleanCdeWorker(BaseWorker):
     # region 中层：表处理编排
     def _process_table(
         self,
-        cfg: CleanCdeConfig,
+        cfg: CleanCdeTrialConfig,
         repo_cls: type[_EthicRepo],
         alias_index: Mapping[str, dict[str, Any]],
     ) -> tuple[int, int, int]:
@@ -163,7 +163,7 @@ class CleanCdeWorker(BaseWorker):
     # region 中层：数据加载
     def _load_alias_index(
         self,
-        cfg: CleanCdeConfig,
+        cfg: CleanCdeTrialConfig,
         ethic_database_path: str,
         database_path: str,
     ) -> dict[str, dict[str, Any]]:
@@ -204,7 +204,7 @@ class CleanCdeWorker(BaseWorker):
     # region 中层：线程调度
     def _run_thread_fetch(
         self,
-        cfg: CleanCdeConfig,
+        cfg: CleanCdeTrialConfig,
         repo_cls: type[_EthicRepo],
         alias_index: Mapping[str, dict[str, Any]],
         task_ranges: list[tuple[int, int, int]],
@@ -225,7 +225,7 @@ class CleanCdeWorker(BaseWorker):
         def _submit(executor, idx, rng):
             start, end, range_total = rng
             return executor.submit(
-                CleanCdeWorker._process_range,
+                CleanCdeTrialWorker._process_range,
                 start,
                 end,
                 range_total,
@@ -246,7 +246,7 @@ class CleanCdeWorker(BaseWorker):
     # region 中层：任务分片构建
     @staticmethod
     def _build_task_ranges(
-        cfg: CleanCdeConfig,
+        cfg: CleanCdeTrialConfig,
         repo_cls: type[_EthicRepo],
         id_ranges: list[tuple[int, int]],
     ) -> list[tuple[int, int, int]]:
@@ -278,12 +278,12 @@ class CleanCdeWorker(BaseWorker):
         end_id: int,
         range_total: int,
         thread_id: int,
-        cfg: CleanCdeConfig,
+        cfg: CleanCdeTrialConfig,
         repo_cls: type[_EthicRepo],
         alias_index: Mapping[str, dict[str, Any]],
         logger: Logger,
         position: int = 0,
-        worker_name: str = "CDE伦理委员会数据清洗",
+        worker_name: str = "CDE试验伦理委员会数据清洗",
         pbar_lock: threading.Lock | None = None,
     ) -> dict[str, int]:
         """用小事务处理一个 id 区间.
@@ -328,7 +328,7 @@ class CleanCdeWorker(BaseWorker):
                         break
                     for row in entities:
                         last_id = int(getattr(row, "id") or last_id)
-                        outcome = CleanCdeWorker._match_one_entity(row, alias_index, logger)
+                        outcome = CleanCdeTrialWorker._match_one_entity(row, alias_index, logger)
                         stats[outcome] += 1
                         with _lock:
                             pbar.update(1)
@@ -385,4 +385,4 @@ class CleanCdeWorker(BaseWorker):
 
 
 if __name__ == "__main__":
-    CleanCdeWorker.main()
+    CleanCdeTrialWorker.main()

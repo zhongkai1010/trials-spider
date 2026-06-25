@@ -10,7 +10,7 @@ from common.runner import run_standard_pipeline
 from workers import (
     CdeEthicWorker,  # pyrefly: ignore
     ChictrEthicWorker,  # pyrefly: ignore
-    CleanCdeWorker,  # pyrefly: ignore
+    CleanCdeTrialWorker,  # pyrefly: ignore
     CleanChictrWorker,  # pyrefly: ignore
     CnEngMixedCleansingWorker,  # pyrefly: ignore
     CnPureCleansingWorker,  # pyrefly: ignore
@@ -33,7 +33,7 @@ _WORKER_CLASSES = [
     GroupMergeWorker,
     MatchInstitutionWorker,
     MatchEthicWorker,
-    CleanCdeWorker,
+    CleanCdeTrialWorker,
     CleanChictrWorker,
 ]
 
