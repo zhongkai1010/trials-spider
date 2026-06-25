@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
-from multiprocessing import cpu_count
 from typing import Any, ClassVar
 
 from common.base_worker import BaseWorker
+from common.config import load_thread_count
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
@@ -38,6 +38,7 @@ class InstitutionWorker(BaseWorker):
 
     def load_config(self) -> Any:
         """加载 institution 与 chictr 节点配置。
+
         Returns:
             解析后的 InstitutionConfig 实例。
         """
@@ -45,20 +46,14 @@ class InstitutionWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="机构信息解析")
         log_filename = self.config.get(self.section, "log_filename", fallback="chictr_institution.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
-        if raw_tc is None or raw_tc.strip().lower() == "none":
-            thread_count = cpu_count() or 1
-            tc_label = f"自动 = {thread_count}"
-        else:
-            thread_count = max(1, int(raw_tc))
-            tc_label = str(thread_count)
+        thread_count = load_thread_count(self.config, self.section, allow_none=False)
 
         download_dir = self.config.get("chictr", "download_dir", fallback="")
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
-            self.logger.info("  线程数: {}", tc_label)
+            self.logger.info("  线程数: {}", thread_count)
 
         return InstitutionConfig(
             **asdict(db_cfg),
@@ -73,6 +68,7 @@ class InstitutionWorker(BaseWorker):
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 统计 → 分片 → 多线程写入 → 汇总。
+
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
         """
@@ -126,6 +122,7 @@ class InstitutionWorker(BaseWorker):
         task_ranges: list[tuple[int, int]],
     ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的机构解析任务。
+
         Args:
             cfg: 含 thread_count、database_path 等的配置。
             task_ranges: 各线程负责的行索引闭区间列表。
@@ -148,43 +145,6 @@ class InstitutionWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
-    def _parse_recruitment_locations_chinese(recruitment_locations_raw: str) -> list[dict[str, str]]:
-        """解析 recruitment_locations JSON，返回仅含中文字段的列表。
-        Args:
-            recruitment_locations_raw: 详情表 recruitment_locations 原始 JSON 字符串。
-        Returns:
-            每项含 institution_hospital、level、country、province、city 的字典列表。
-        """
-        if not recruitment_locations_raw or not recruitment_locations_raw.strip():
-            # 空 JSON 返回空列表
-            return []
-
-        try:
-            data = json.loads(recruitment_locations_raw)
-        except (json.JSONDecodeError, TypeError):
-            return []
-
-        if not isinstance(data, list):
-            return []
-
-        result: list[dict[str, str]] = []
-        for item in data:
-            if not isinstance(item, dict):
-                continue
-
-            result.append(
-                {
-                    "institution_hospital": (item.get("institution_hospital") or "").strip(),
-                    "level": (item.get("level") or "").strip(),
-                    "country": (item.get("country") or "").strip(),
-                    "province": (item.get("province") or "").strip(),
-                    "city": (item.get("city") or "").strip(),
-                }
-            )
-
-        return result
-
-    @staticmethod
     def _process_range(
         start_index: int,
         end_index: int,
@@ -193,6 +153,7 @@ class InstitutionWorker(BaseWorker):
         logger: Logger,
     ) -> dict[str, int]:
         """处理详情行闭区间 ``[start_index, end_index]``，写入 ctr_trial_institution。
+
         Args:
             start_index: 起始行索引（含），0-based。
             end_index: 结束行索引（含），闭区间。
@@ -241,6 +202,7 @@ class InstitutionWorker(BaseWorker):
                 for registration_number, recruitment_locations_raw in rows:
                     registration_number = (registration_number or "").strip()
                     if not registration_number:
+                        # 登记号为空记为错误
                         error += 1
                         pbar.update(1)
                         continue
@@ -252,6 +214,7 @@ class InstitutionWorker(BaseWorker):
                             # 空机构名跳过
                             continue
 
+                        # 第一条机构记为牵头单位
                         is_lead = 1 if idx == 0 else 0
                         try:
                             ok = inst_repo.insert(
@@ -294,6 +257,44 @@ class InstitutionWorker(BaseWorker):
             # endregion
 
         return {"inserted": inserted, "skipped": skipped, "error": error}
+
+    @staticmethod
+    def _parse_recruitment_locations_chinese(recruitment_locations_raw: str) -> list[dict[str, str]]:
+        """解析 recruitment_locations JSON，返回仅含中文字段的列表。
+
+        Args:
+            recruitment_locations_raw: 详情表 recruitment_locations 原始 JSON 字符串。
+        Returns:
+            每项含 institution_hospital、level、country、province、city 的字典列表。
+        """
+        if not recruitment_locations_raw or not recruitment_locations_raw.strip():
+            # 空 JSON 返回空列表
+            return []
+
+        try:
+            data = json.loads(recruitment_locations_raw)
+        except (json.JSONDecodeError, TypeError):
+            return []
+
+        if not isinstance(data, list):
+            return []
+
+        result: list[dict[str, str]] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+
+            result.append(
+                {
+                    "institution_hospital": (item.get("institution_hospital") or "").strip(),
+                    "level": (item.get("level") or "").strip(),
+                    "country": (item.get("country") or "").strip(),
+                    "province": (item.get("province") or "").strip(),
+                    "city": (item.get("city") or "").strip(),
+                }
+            )
+
+        return result
 
 
 if __name__ == "__main__":

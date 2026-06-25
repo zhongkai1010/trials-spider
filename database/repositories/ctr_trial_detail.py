@@ -180,6 +180,37 @@ class CTRTrialDetailRepository(BaseRepository[CTRTrialDetail]):
         self._finalize(commit=True)
         return True
 
+    def batch_insert_or_replace(self, records: list[dict]) -> tuple[int, int]:
+        """批量插入详情记录，按 registration_number upsert。
+
+        已存在的记录会更新业务字段，不存在的记录会新增并标记 ``is_parsed=1``。
+
+        Args:
+            records: 每项为详情字段的 dict，必须含 ``registration_number``。
+
+        Returns:
+            ``(written, skipped)`` — written 为新增+更新行数，
+            skipped 为登记号为空被跳过的行数。
+        """
+        valid_rows: list[dict[str, Any]] = []
+        skipped = 0
+        for data in records:
+            registration_number = (data.get("registration_number") or "").strip()
+            if not registration_number:
+                skipped += 1
+                continue
+            row: dict[str, Any] = {
+                "registration_number": registration_number,
+                "is_parsed": 1,
+            }
+            for f in _CTR_TRIALS_DETAILS_FIELDS:
+                row[f] = data.get(f, "") or ""
+            valid_rows.append(row)
+        if not valid_rows:
+            return 0, skipped
+        written, _ = self.batch_upsert(valid_rows, ["registration_number"])
+        return written, skipped
+
     def update_is_parsed(self, registration_number: str, is_parsed: int = 1) -> None:
         """标记指定登记号的详情已解析。"""
         existing = self.get_or_none(registration_number=registration_number)

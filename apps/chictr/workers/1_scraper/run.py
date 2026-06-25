@@ -7,7 +7,8 @@ from typing import Any, ClassVar
 
 from playwright.sync_api import sync_playwright
 
-from apps.chictr.utils.browser import LIST_BASE_URL, fetch_chictr_total_pages, get_table_rows_from_page
+from apps.chictr.constants import SEARCH_PROJ_BASE_URL
+from apps.chictr.utils.browser import fetch_chictr_total_pages, get_table_rows_from_page
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
@@ -17,8 +18,6 @@ from database import get_session_local, init_db
 from database.repositories.ctr_trial import CTRTrialRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-
-BASE_URL = "https://www.chictr.org.cn/searchproj.html"
 
 
 @dataclass
@@ -41,6 +40,7 @@ class ScraperWorker(BaseWorker):
 
     def load_config(self) -> Any:
         """加载 scraper 与 chictr 节点配置。
+
         Returns:
             解析后的 ScraperConfig 实例。
         """
@@ -72,6 +72,7 @@ class ScraperWorker(BaseWorker):
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 总页数 → 顺序翻页 → 汇总。
+
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
         """
@@ -86,7 +87,7 @@ class ScraperWorker(BaseWorker):
             page_timeout = getattr(cfg, "page_timeout", 30000) or 30000
             sleep_after_load = self.config.getfloat("browser", "sleep_page_load_delay", fallback=1.0) or 1.0
             total_pages = fetch_chictr_total_pages(cfg, self.config, self.logger)
-            self.logger.info("  列表页: {}, 总页数: {}", f"{LIST_BASE_URL}?page=1", total_pages)
+            self.logger.info("  列表页: {}, 总页数: {}", f"{SEARCH_PROJ_BASE_URL}?page=1", total_pages)
             if total_pages <= 0:
                 # 无有效页数则提前返回
                 return self.empty_result(ok=True)
@@ -126,6 +127,7 @@ class ScraperWorker(BaseWorker):
         sleep_after_load: float,
     ) -> tuple[int, int, int]:
         """顺序翻页抓取列表并写入数据库。
+
         Args:
             cfg: 含 exists_cumulative_count、database_path 等的配置。
             total_pages: 列表总页数。
@@ -153,10 +155,8 @@ class ScraperWorker(BaseWorker):
                         page = create_browser_page(context)
                         try:
                             for page_num in range(1, total_pages + 1):
-                                if exists_cumulative_count >= 0:
-                                    cumulative_exists = exists_cumulative_count
-
-                                page.goto(BASE_URL + "?page=" + str(page_num), timeout=page_timeout)
+                                # 每页直接导航，循环末尾不再预跳转下一页
+                                page.goto(f"{SEARCH_PROJ_BASE_URL}?page={page_num}", timeout=page_timeout)
                                 if sleep_after_load:
                                     page.wait_for_timeout(int(sleep_after_load * 1000))
 
@@ -170,28 +170,18 @@ class ScraperWorker(BaseWorker):
                                 inserted += page_ins
                                 skipped += page_skipped
                                 error_count += page_err
+                                # 累计已存在数，用于按配置阈值中断
                                 cumulative_exists += page_exists
                                 pbar.update(1)
-                                if exists_cumulative_count >= 0 and page_exists >= exists_cumulative_count:
-                                    # exists_cumulative 达到阈值，提前停止抓取
+
+                                # 累计已存在数达到阈值则停止抓取
+                                if exists_cumulative_count > 0 and cumulative_exists >= exists_cumulative_count:
                                     self.logger.info(
-                                        "  本页已存在数 {} >= exists_cumulative_count {}, 停止抓取",
-                                        page_exists,
+                                        "  累计已存在数 {} >= 阈值 {}, 停止抓取",
+                                        cumulative_exists,
                                         exists_cumulative_count,
                                     )
                                     break
-
-                                if page_num < total_pages:
-                                    next_page = page_num + 1
-                                    page.goto(BASE_URL + "?page=" + str(next_page), timeout=page_timeout)
-                                    if sleep_after_load:
-                                        page.wait_for_timeout(int(sleep_after_load * 1000))
-
-                                    self.logger.info(
-                                        "  处理完第 {} 页表格, 已跳转至第 {} 页",
-                                        page_num,
-                                        next_page,
-                                    )
                         finally:
                             context.close()
                     finally:
@@ -211,7 +201,8 @@ class ScraperWorker(BaseWorker):
         timeout_table_ms: int,
         logger: Logger,
     ) -> tuple[int, int, int, int]:
-        """处理单页列表：解析表格并按登记号写入或更新 ctr_trial。
+        """处理单页列表：解析表格并按登记号 upsert 到 ctr_trial。
+
         Args:
             page: Playwright 当前页。
             page_num: 当前页码。
@@ -219,7 +210,8 @@ class ScraperWorker(BaseWorker):
             timeout_table_ms: 等待表格可见超时（毫秒）。
             logger: 日志器。
         Returns:
-            ``(inserted, skipped, error, exists_count)``，其中 skipped 为更新条数。
+            ``(inserted, skipped, error, exists_count)``，其中 skipped 为更新条数，
+            exists_count 为本页已存在（更新）的条数，用于累计中断判断。
         """
         # region 1. 拉取当前页表格行
         rows_data = get_table_rows_from_page(page, timeout_table_ms, logger)
@@ -231,7 +223,7 @@ class ScraperWorker(BaseWorker):
         error_count = 0
         exists_count = 0
 
-        # region 2. 按登记号 insert 或 update
+        # region 2. 按登记号 upsert（已存在则更新，否则新增）
         init_db(cfg)
         with get_session_local()() as session:
             repo = CTRTrialRepository(session)
@@ -242,29 +234,21 @@ class ScraperWorker(BaseWorker):
                     continue
 
                 try:
-                    if repo.exists_by_registration_number(rn):
-                        repo.update_by_registration_number(
-                            rn,
-                            research_title=row.get("research_title"),
-                            institution=row.get("institution"),
-                            trial_id=row.get("trial_id"),
-                            research_type=row.get("research_type"),
-                            registration_time=row.get("registration_time"),
-                            history_url=row.get("history_url"),
-                        )
+                    is_new = repo.upsert_by_registration_number(
+                        rn,
+                        research_title=row.get("research_title"),
+                        institution=row.get("institution"),
+                        trial_id=row.get("trial_id"),
+                        research_type=row.get("research_type"),
+                        registration_time=row.get("registration_time"),
+                        history_url=row.get("history_url"),
+                    )
+                    if is_new:
+                        inserted += 1
+                    else:
+                        # 已存在并更新，计入累计中断统计
                         skipped += 1
                         exists_count += 1
-                    else:
-                        repo.insert(
-                            rn,
-                            research_title=row.get("research_title"),
-                            institution=row.get("institution"),
-                            trial_id=row.get("trial_id"),
-                            research_type=row.get("research_type"),
-                            registration_time=row.get("registration_time"),
-                            history_url=row.get("history_url"),
-                        )
-                        inserted += 1
                 except Exception as exc:
                     session.rollback()
                     logger.warning("  登记号 {} 处理失败: {}", rn, exc)

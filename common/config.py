@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import configparser
+from multiprocessing import cpu_count
 from pathlib import Path
+from typing import overload
 
 from common.constants import (
     CONFIG_MAIN_FALLBACK_NAME,
@@ -23,6 +25,7 @@ __all__ = [
     "is_worker_enabled",
     "load_config",
     "load_database_config",
+    "load_thread_count",
 ]
 
 
@@ -119,3 +122,44 @@ def get_config_worker_name(section: str, config: configparser.ConfigParser) -> s
         raise ValueError(f"配置文件{section}节点,缺少{WORKER_NAME}字段")
 
     return name
+
+
+@overload
+def load_thread_count(
+    config: configparser.ConfigParser,
+    section: str,
+    *,
+    allow_none: bool = False,
+) -> int: ...
+
+
+@overload
+def load_thread_count(
+    config: configparser.ConfigParser,
+    section: str,
+    *,
+    allow_none: bool = True,
+) -> int | None: ...
+
+
+def load_thread_count(
+    config: configparser.ConfigParser,
+    section: str,
+    *,
+    allow_none: bool = False,
+) -> int | None:
+    """从 config.ini 的指定 section 加载 thread_count。
+
+    Args:
+        config: 配置解析器。
+        section: 配置节名。
+        allow_none: 为 True 时返回 ``int | None``（None 表示自动）；
+            为 False 时返回 ``int``（None 时使用 CPU 核数）。
+
+    Returns:
+        线程数；allow_none=True 且配置为 None 时返回 None，否则返回至少为 1 的 int。
+    """
+    raw = config.get(section, "thread_count", fallback="None")
+    if raw is None or raw.strip().lower() == "none":
+        return None if allow_none else max(1, cpu_count() or 1)
+    return max(1, int(raw))

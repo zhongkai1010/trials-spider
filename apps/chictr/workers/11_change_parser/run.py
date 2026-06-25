@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import shutil
 from dataclasses import asdict, dataclass
-from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, ClassVar
 
 from apps.chictr.utils.file import extract_history_version_date, extract_registration_number
 from apps.chictr.utils.parser_history import parse_history_detail_html
 from common.base_worker import BaseWorker
+from common.config import load_thread_count
 from common.exceptions import ValidationError
 from common.file import get_html_files
 from common.log import Logger
@@ -27,6 +27,9 @@ from database import session_scope
 from database.repositories.ctr_trial_change_detail import CTRTrialChangeDetailRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
+
+# 批量写入阈值：达到该数量后调用 batch_insert_or_replace 提交一次
+BATCH_SIZE = 500
 
 
 @dataclass
@@ -60,11 +63,7 @@ class ChangeParserWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="历史版本详情解析")
         log_filename = self.config.get(self.section, "log_filename", fallback="chictr_change_parser.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
-        if raw_tc is None or raw_tc.strip().lower() == "none":
-            thread_count: int | None = None
-        else:
-            thread_count = max(1, int(raw_tc))
+        thread_count = load_thread_count(self.config, self.section, allow_none=True)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  历史版本下载目录: {}", history_download_dir)
@@ -82,19 +81,6 @@ class ChangeParserWorker(BaseWorker):
             history_download_dir=history_download_dir,
             thread_count=thread_count,
         )
-
-    def _effective_thread_count(self, cfg: ChangeParserConfig) -> int:
-        """解析实际使用的线程数。
-
-        Args:
-            cfg: 含 thread_count 的配置；为 None 时使用 CPU 核数。
-
-        Returns:
-            至少为 1 的线程数。
-        """
-        if cfg.thread_count is None:
-            return max(1, cpu_count() or 1)
-        return max(1, cfg.thread_count)
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 枚举文件 → 分片解析 → 归档迁移 → 汇总。
@@ -128,7 +114,7 @@ class ChangeParserWorker(BaseWorker):
 
         # region 步骤3: 划分任务范围
         with self.step(3, "划分任务范围"):
-            thread_count = self._effective_thread_count(cfg)
+            thread_count = self._effective_thread_count(cfg.thread_count)
             task_ranges = self.split_task_ranges(total_files, thread_count, start_index=0)
             self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
@@ -153,51 +139,6 @@ class ChangeParserWorker(BaseWorker):
         # endregion
 
         return self.make_result(total, agg["inserted"], agg["skipped"], agg["error"])
-
-    def _migrate_to_archive(self, cfg: ChangeParserConfig, file_list: list[Path]) -> tuple[int, int]:
-        """将已解析的历史版本 html 迁移到 archive_dir/登记号/。
-
-        Args:
-            cfg: 含 archive_dir 的配置。
-            file_list: 待迁移的文件路径列表。
-
-        Returns:
-            (migrate_success, migrate_error) 成功与失败计数。
-        """
-        archive_dir = Path(cfg.archive_dir or "").resolve()
-        if not archive_dir.as_posix().strip():
-            self.logger.warning("  归档目录未配置，跳过迁移")
-            return 0, 0
-        if not archive_dir.is_dir():
-            self.logger.warning("  归档目录不存在: {}，跳过迁移", archive_dir)
-            return 0, 0
-
-        # region 逐文件提取登记号并迁移
-        migrate_success = 0
-        migrate_error = 0
-        with self.tqdm_console_guard():
-            pbar = create_tqdm(total=len(file_list), desc="历史版本归档", unit="文件")
-            try:
-                for file_path in file_list:
-                    regno = extract_registration_number(file_path.name)
-                    if not regno:
-                        migrate_error += 1
-                        pbar.update(1)
-                        continue
-                    target_dir = archive_dir / regno
-                    target_path = target_dir / file_path.name
-                    try:
-                        target_dir.mkdir(parents=True, exist_ok=True)
-                        shutil.move(str(file_path), str(target_path))
-                        migrate_success += 1
-                    except (OSError, shutil.Error) as exc:
-                        self.logger.warning("  迁移失败 {}: {}", file_path.name, exc)
-                        migrate_error += 1
-                    pbar.update(1)
-            finally:
-                pbar.close()
-        # endregion
-        return migrate_success, migrate_error
 
     def _run_thread_fetch(
         self,
@@ -230,7 +171,57 @@ class ChangeParserWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
+        return self.run_thread_pool(
+            task_ranges,
+            _submit,
+            self._effective_thread_count(cfg.thread_count),
+        )
+
+    def _migrate_to_archive(self, cfg: ChangeParserConfig, file_list: list[Path]) -> tuple[int, int]:
+        """将已解析的历史版本 html 迁移到 archive_dir/登记号/。
+
+        Args:
+            cfg: 含 archive_dir 的配置。
+            file_list: 待迁移的文件路径列表。
+
+        Returns:
+            (migrate_success, migrate_error) 成功与失败计数。
+        """
+        archive_dir = Path(cfg.archive_dir or "").resolve()
+        if not archive_dir.as_posix().strip():
+            self.logger.warning("  归档目录未配置，跳过迁移")
+            return 0, 0
+        if not archive_dir.is_dir():
+            self.logger.warning("  归档目录不存在: {}，跳过迁移", archive_dir)
+            return 0, 0
+
+        # region 逐文件提取登记号并迁移
+        migrate_success = 0
+        migrate_error = 0
+        with self.tqdm_console_guard():
+            pbar = create_tqdm(total=len(file_list), desc="历史版本归档", unit="文件")
+            try:
+                for file_path in file_list:
+                    regno = extract_registration_number(file_path.name)
+                    if not regno:
+                        # 文件名无法提取登记号记为失败
+                        migrate_error += 1
+                        pbar.update(1)
+                        continue
+                    target_dir = archive_dir / regno
+                    target_path = target_dir / file_path.name
+                    try:
+                        target_dir.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(file_path), str(target_path))
+                        migrate_success += 1
+                    except (OSError, shutil.Error) as exc:
+                        self.logger.warning("  迁移失败 {}: {}", file_path.name, exc)
+                        migrate_error += 1
+                    pbar.update(1)
+            finally:
+                pbar.close()
+        # endregion
+        return migrate_success, migrate_error
 
     @staticmethod
     def _process_file_range(
@@ -275,7 +266,8 @@ class ChangeParserWorker(BaseWorker):
         )
         # endregion
 
-        # region 2. 逐文件读取、解析并 upsert 到 ctr_trial_change_detail
+        # region 2. 逐文件读取、解析，分批 upsert 到 ctr_trial_change_detail
+        batch_records: list[dict] = []
         try:
             with session_scope(cfg) as session:
                 details_repo = CTRTrialChangeDetailRepository(session)
@@ -295,34 +287,59 @@ class ChangeParserWorker(BaseWorker):
                         pbar.update(1)
                         continue
 
+                    # 解析 html 得到字段 dict
                     data = parse_history_detail_html(content) or {}
+                    # 文件名中的登记号与版本日期优先级更高
                     reg_from_file = extract_registration_number(file_path.name)
                     date_from_file = extract_history_version_date(file_path.name)
                     if reg_from_file:
                         data["registration_number"] = reg_from_file
                     if date_from_file:
                         data["last_refreshed_date"] = date_from_file
+                    # 登记号为空直接跳过
                     if not (data.get("registration_number") or "").strip():
                         skipped += 1
                         pbar.update(1)
                         continue
 
+                    batch_records.append(data)
+                    pbar.set_postfix(登记号=(data.get("registration_number") or "")[:16])
+
+                    # 达到批次阈值则批量提交
+                    if len(batch_records) >= BATCH_SIZE:
+                        try:
+                            written, skip_n = details_repo.batch_insert_or_replace(batch_records)
+                            inserted += written
+                            skipped += skip_n
+                        except Exception as exc:
+                            session.rollback()
+                            logger.warning(
+                                "  线程 {} 批次写入失败，跳过该批 {} 条: {}",
+                                thread_id,
+                                len(batch_records),
+                                exc,
+                            )
+                            error += len(batch_records)
+                        batch_records = []
+
+                    pbar.update(1)
+
+                # 处理剩余记录
+                if batch_records:
                     try:
-                        if details_repo.insert_or_replace(data):
-                            inserted += 1
-                        else:
-                            skipped += 1
-                        pbar.set_postfix(登记号=(data.get("registration_number") or "")[:16])
+                        written, skip_n = details_repo.batch_insert_or_replace(batch_records)
+                        inserted += written
+                        skipped += skip_n
                     except Exception as exc:
                         session.rollback()
                         logger.warning(
-                            "  线程 {} 写入失败 {}: {}",
+                            "  线程 {} 批次写入失败，跳过该批 {} 条: {}",
                             thread_id,
-                            file_path.name,
+                            len(batch_records),
                             exc,
                         )
-                        error += 1
-                    pbar.update(1)
+                        error += len(batch_records)
+                    batch_records = []
         finally:
             pbar.close()
         # endregion

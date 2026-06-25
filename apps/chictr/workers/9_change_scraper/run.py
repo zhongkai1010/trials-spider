@@ -10,18 +10,18 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import asdict, dataclass
-from multiprocessing import cpu_count
 from typing import Any, ClassVar, cast
 from urllib.parse import urljoin
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 from selectolax.parser import HTMLParser
 
+from apps.chictr.constants import NO_DATA_TEXT, VERSION_DATE_PATTERN
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.config import load_thread_count
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
@@ -30,9 +30,6 @@ from database.repositories.ctr_trial import CTRTrialRepository
 from database.repositories.ctr_trial_change import CTRTrialChangeRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-
-NO_DATA_TEXT = "没有查询到任何符合条件的历史版本。"
-VERSION_DATE_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
 
 @dataclass
@@ -69,11 +66,7 @@ class ChangeScraperWorker(BaseWorker):
         log_filename = self.config.get(self.section, "log_filename", fallback="chictr_change_scraper.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
         max_count = self.config.getint(self.section, "max_count", fallback=-1)
-        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
-        if raw_tc is None or raw_tc.strip().lower() == "none":
-            thread_count: int | None = None
-        else:
-            thread_count = max(1, int(raw_tc))
+        thread_count = load_thread_count(self.config, self.section, allow_none=True)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  最大处理数量: {}", max_count)
@@ -93,19 +86,6 @@ class ChangeScraperWorker(BaseWorker):
             thread_count=thread_count,
             max_count=max_count,
         )
-
-    def _effective_thread_count(self, cfg: ChangeScraperConfig) -> int:
-        """解析实际使用的线程数。
-
-        Args:
-            cfg: 含 thread_count 的配置；为 None 时使用 CPU 核数。
-
-        Returns:
-            至少为 1 的线程数。
-        """
-        if cfg.thread_count is None:
-            return max(1, cpu_count() or 1)
-        return max(1, cfg.thread_count)
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：统计待处理 → 分片 → 多线程抓取 → 重置 is_update → 汇总。
@@ -132,6 +112,7 @@ class ChangeScraperWorker(BaseWorker):
                     cause=exc,
                 ) from exc
 
+            # max_count 控制本次处理上限：1=全部，>0=取较小值，其他=全部
             if cfg.max_count == 1:
                 process_count = total_unupdated
             elif cfg.max_count > 0:
@@ -147,7 +128,7 @@ class ChangeScraperWorker(BaseWorker):
 
         # region 步骤3: 划分任务范围
         with self.step(3, "划分任务范围"):
-            thread_count = self._effective_thread_count(cfg)
+            thread_count = self._effective_thread_count(cfg.thread_count)
             task_ranges = self.split_task_ranges(process_count, thread_count, start_index=0)
             self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
@@ -167,6 +148,7 @@ class ChangeScraperWorker(BaseWorker):
                         "  is_update=1 且 delete_status!=2 的记录数: {}",
                         count,
                     )
+                    # 全部处理完成才重置，避免误覆盖
                     if count == 0:
                         updated = trials_repo.reset_all_is_update_to_zero()
                         self.logger.info("  已将全部 is_update 置 0，更新行数: {}", updated)
@@ -216,7 +198,184 @@ class ChangeScraperWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
+        return self.run_thread_pool(
+            task_ranges,
+            _submit,
+            self._effective_thread_count(cfg.thread_count),
+        )
+
+    @staticmethod
+    def _process_range(
+        start_index: int,
+        end_index: int,
+        thread_id: int,
+        cfg: ChangeScraperConfig,
+        logger: Logger,
+        position: int = 0,
+    ) -> dict[str, int]:
+        """按行索引闭区间处理 is_update=0 的试验历史版本列表。
+
+        Args:
+            start_index: 区间起始行偏移（含）。
+            end_index: 区间结束行偏移（含）。
+            thread_id: 线程编号。
+            cfg: 含 database_path、browser 参数的配置。
+            logger: 用于记录单条加载/写入失败的日志器。
+            position: tqdm 纵向位置偏移。
+
+        Returns:
+            total_processed、inserted、skipped、error 计数。
+        """
+        total_processed = 0
+        inserted = 0
+        skipped = 0
+        error = 0
+        limit = end_index - start_index + 1
+        offset = start_index
+
+        page_timeout_ms = getattr(cfg, "page_timeout", 60000) or 60000
+
+        # region 1. 查询阶段：独立 session 拉取本区间 is_update=0 的试验记录
+        try:
+            with session_scope(cfg) as session:
+                rows = CTRTrialRepository(session).get_unupdated_dicts(limit=limit, offset=offset)
+        except Exception as exc:
+            logger.warning("  线程 {} 查询 ctr_trial 失败: {}", thread_id, exc)
+            return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 1}
+
+        if not rows:
+            return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+        # endregion
+
+        # region 2. 浏览器阶段：逐条打开 history_url，解析表格收集 entries
+        # 收集 (row_id, reg_num, entries) 三元组，浏览器操作期间不持有 session
+        collected: list[tuple[int | None, str, list[tuple[str, str, str]]]] = []
+        pbar = create_tqdm(
+            total=len(rows),
+            desc=f"{cfg.name}[{start_index}-{end_index}]",
+            unit="条",
+            position=position,
+        )
+        try:
+            with sync_playwright() as playwright:
+                browser = create_browser(playwright, cfg)
+                try:
+                    context = create_browser_context(browser, cfg)
+                    try:
+                        for row in rows:
+                            total_processed += 1
+                            _rid = row.get("id")
+                            row_id: int | None = cast(int, _rid) if _rid is not None else None
+                            reg_num = (str(row.get("registration_number") or "")).strip()
+                            history_url = (str(row.get("history_url") or "")).strip()
+
+                            # history_url 为空直接跳过，待写入阶段标记 is_update=1
+                            if not history_url:
+                                skipped += 1
+                                collected.append((row_id, reg_num, []))
+                                pbar.update(1)
+                                continue
+
+                            page = create_browser_page(context)
+                            try:
+                                page.goto(
+                                    history_url,
+                                    wait_until="domcontentloaded",
+                                    timeout=page_timeout_ms,
+                                )
+                                page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
+                                html = page.content()
+                            except PlaywrightTimeoutError as exc:
+                                logger.warning(
+                                    "  线程 {} 登记号={} 加载超时: {}",
+                                    thread_id,
+                                    reg_num,
+                                    exc,
+                                )
+                                error += 1
+                                pbar.update(1)
+                                continue
+                            except Exception as exc:
+                                logger.warning(
+                                    "  线程 {} 登记号={} 异常: {}",
+                                    thread_id,
+                                    reg_num,
+                                    exc,
+                                )
+                                error += 1
+                                pbar.update(1)
+                                continue
+                            finally:
+                                try:
+                                    page.close()
+                                except Exception:
+                                    pass
+
+                            # 历史版本无数据直接跳过
+                            if NO_DATA_TEXT in html:
+                                skipped += 1
+                                collected.append((row_id, reg_num, []))
+                                pbar.update(1)
+                                continue
+
+                            # 解析表格提取 entries
+                            base_url = history_url.split("?")[0]
+                            if not base_url.endswith("/"):
+                                base_url = base_url.rsplit("/", 1)[0] + "/"
+                            entries = ChangeScraperWorker._parse_history_table(html, base_url)
+                            if not entries:
+                                # 表格为空也跳过
+                                skipped += 1
+                                collected.append((row_id, reg_num, []))
+                                pbar.update(1)
+                                continue
+
+                            collected.append((row_id, reg_num, entries))
+                            pbar.set_postfix(
+                                regno=reg_num[:16] if reg_num else "",
+                                新增=len(entries),
+                            )
+                            pbar.update(1)
+                    finally:
+                        try:
+                            context.close()
+                        except Exception:
+                            pass
+                finally:
+                    try:
+                        browser.close()
+                    except Exception:
+                        pass
+        finally:
+            pbar.close()
+        # endregion
+
+        # region 3. 写入阶段：独立 session 批量写入 ctr_trial_change 并标记 is_update=1
+        try:
+            with session_scope(cfg) as session:
+                trials_repo = CTRTrialRepository(session)
+                changes_repo = CTRTrialChangeRepository(session)
+                for row_id, _reg_num, entries in collected:
+                    # 写入历史版本条目
+                    for regno, version_time, file_url in entries:
+                        if changes_repo.insert(regno, version_time, file_url, is_download=0):
+                            inserted += 1
+                        else:
+                            skipped += 1
+                    # 标记该试验已处理（含无 entries 的情况）
+                    if row_id is not None:
+                        trials_repo.set_is_update(row_id, 1)
+        except Exception as exc:
+            logger.warning("  线程 {} 写入阶段失败: {}", thread_id, exc)
+            error += 1
+        # endregion
+
+        return {
+            "total_processed": total_processed,
+            "inserted": inserted,
+            "skipped": skipped,
+            "error": error,
+        }
 
     @staticmethod
     def _parse_version_date(raw: str) -> str:
@@ -272,176 +431,6 @@ class ChangeScraperWorker(BaseWorker):
                 result.append((regno, version_time, file_url))
         # endregion
         return result
-
-    @staticmethod
-    def _process_range(
-        start_index: int,
-        end_index: int,
-        thread_id: int,
-        cfg: ChangeScraperConfig,
-        logger: Logger,
-        position: int = 0,
-    ) -> dict[str, int]:
-        """按行索引闭区间处理 is_update=0 的试验历史版本列表。
-
-        Args:
-            start_index: 区间起始行偏移（含）。
-            end_index: 区间结束行偏移（含）。
-            thread_id: 线程编号。
-            cfg: 含 database_path、browser 参数的配置。
-            logger: 用于记录单条加载/写入失败的日志器。
-            position: tqdm 纵向位置偏移。
-
-        Returns:
-            total_processed、inserted、skipped、error 计数。
-        """
-        total_processed = 0
-        inserted = 0
-        skipped = 0
-        error = 0
-        limit = end_index - start_index + 1
-        offset = start_index
-
-        page_timeout_ms = getattr(cfg, "page_timeout", 60000) or 60000
-
-        # region 1. 按偏移查询 is_update=0 的试验记录
-        with session_scope(cfg) as session:
-            trials_repo = CTRTrialRepository(session)
-            changes_repo = CTRTrialChangeRepository(session)
-            try:
-                rows = trials_repo.get_unupdated_dicts(limit=limit, offset=offset)
-            except Exception as exc:
-                logger.warning("  线程 {} 查询 ctr_trial 失败: {}", thread_id, exc)
-                return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 1}
-
-            if not rows:
-                return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
-            # endregion
-
-            # region 2. 初始化进度条与 Playwright 浏览器
-            pbar = create_tqdm(
-                total=len(rows),
-                desc=f"{cfg.name}[{start_index}-{end_index}]",
-                unit="条",
-                position=position,
-            )
-            try:
-                with sync_playwright() as playwright:
-                    browser = create_browser(playwright, cfg)
-                    try:
-                        context = create_browser_context(browser, cfg)
-                        try:
-                            # endregion
-                            # region 3. 逐条打开 history_url 并写入 ctr_trial_change
-                            for row in rows:
-                                total_processed += 1
-                                _rid = row.get("id")
-                                row_id: int | None = cast(int, _rid) if _rid is not None else None
-                                reg_num = (str(row.get("registration_number") or "")).strip()
-                                history_url = (str(row.get("history_url") or "")).strip()
-
-                                if not history_url:
-                                    skipped += 1
-                                    if row_id is not None:
-                                        trials_repo.set_is_update(row_id, 1)
-                                    pbar.update(1)
-                                    continue
-
-                                page = create_browser_page(context)
-                                try:
-                                    page.goto(
-                                        history_url,
-                                        wait_until="domcontentloaded",
-                                        timeout=page_timeout_ms,
-                                    )
-                                    page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
-                                    html = page.content()
-                                except PlaywrightTimeoutError as exc:
-                                    logger.warning(
-                                        "  线程 {} 登记号={} 加载超时: {}",
-                                        thread_id,
-                                        reg_num,
-                                        exc,
-                                    )
-                                    error += 1
-                                    pbar.update(1)
-                                    continue
-                                except Exception as exc:
-                                    logger.warning(
-                                        "  线程 {} 登记号={} 异常: {}",
-                                        thread_id,
-                                        reg_num,
-                                        exc,
-                                    )
-                                    error += 1
-                                    pbar.update(1)
-                                    continue
-                                finally:
-                                    try:
-                                        page.close()
-                                    except Exception:
-                                        pass
-
-                                try:
-                                    if NO_DATA_TEXT in html:
-                                        skipped += 1
-                                        if row_id is not None:
-                                            trials_repo.set_is_update(row_id, 1)
-                                        pbar.update(1)
-                                        continue
-
-                                    base_url = history_url.split("?")[0]
-                                    if not base_url.endswith("/"):
-                                        base_url = base_url.rsplit("/", 1)[0] + "/"
-                                    entries = ChangeScraperWorker._parse_history_table(html, base_url)
-                                    if not entries:
-                                        skipped += 1
-                                        if row_id is not None:
-                                            trials_repo.set_is_update(row_id, 1)
-                                        pbar.update(1)
-                                        continue
-
-                                    for regno, version_time, file_url in entries:
-                                        if changes_repo.insert(regno, version_time, file_url, is_download=0):
-                                            inserted += 1
-                                        else:
-                                            skipped += 1
-                                    if row_id is not None:
-                                        trials_repo.set_is_update(row_id, 1)
-                                    pbar.set_postfix(
-                                        regno=reg_num[:16] if reg_num else "",
-                                        新增=len(entries),
-                                    )
-                                except Exception as exc:
-                                    logger.warning(
-                                        "  线程 {} 登记号={} 写入失败: {}",
-                                        thread_id,
-                                        reg_num,
-                                        exc,
-                                    )
-                                    error += 1
-                                pbar.update(1)
-                            # endregion
-                        finally:
-                            try:
-                                context.close()
-                            except Exception:
-                                pass
-                    finally:
-                        try:
-                            browser.close()
-                        except Exception:
-                            pass
-            finally:
-                pbar.close()
-            # endregion
-
-        return {
-            "total_processed": total_processed,
-            "inserted": inserted,
-            "skipped": skipped,
-            "error": error,
-        }
 
 
 if __name__ == "__main__":

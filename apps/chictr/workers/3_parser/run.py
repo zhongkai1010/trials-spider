@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, ClassVar
 
 from apps.chictr.utils.parser_details import parse_from_html
 from common.base_worker import BaseWorker
+from common.config import load_thread_count
 from common.exceptions import DatabaseError
 from common.file import get_html_files
 from common.log import Logger
@@ -17,6 +17,9 @@ from database import get_session_local, init_db
 from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
+
+# 批量写入的阈值，达到该数量后调用 batch_insert_or_replace 提交一次
+BATCH_SIZE = 500
 
 
 @dataclass
@@ -39,6 +42,7 @@ class ParserWorker(BaseWorker):
 
     def load_config(self) -> Any:
         """加载 parser 与 chictr 节点配置。
+
         Returns:
             解析后的 ParserConfig 实例。
         """
@@ -46,13 +50,7 @@ class ParserWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="详情页解析")
         log_filename = self.config.get(self.section, "log_filename", fallback="chictr_parser.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
-        if raw_tc is None or raw_tc.strip().lower() == "none":
-            thread_count = cpu_count() or 1
-            tc_label = f"自动 = {thread_count}"
-        else:
-            thread_count = max(1, int(raw_tc))
-            tc_label = str(thread_count)
+        thread_count = load_thread_count(self.config, self.section, allow_none=False)
 
         download_dir = self.config.get("chictr", "download_dir", fallback="")
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
@@ -60,7 +58,7 @@ class ParserWorker(BaseWorker):
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  下载目录: {}", download_dir)
-            self.logger.info("  线程数: {}", tc_label)
+            self.logger.info("  线程数: {}", thread_count)
 
         return ParserConfig(
             **asdict(db_cfg),
@@ -75,6 +73,7 @@ class ParserWorker(BaseWorker):
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 枚举文件 → 分片 → 多线程解析 → 汇总。
+
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
         """
@@ -132,6 +131,7 @@ class ParserWorker(BaseWorker):
         file_list: list[Path],
     ) -> list[dict[str, int]]:
         """在线程池中提交各文件索引区间的解析任务。
+
         Args:
             cfg: 含 thread_count、database_path 等的配置。
             task_ranges: 各线程负责的文件下标闭区间列表。
@@ -165,6 +165,7 @@ class ParserWorker(BaseWorker):
         file_list: list[Path],
     ) -> dict[str, int]:
         """处理文件列表闭区间 ``[start_index, end_index]``。
+
         Args:
             start_index: 起始文件下标（含）。
             end_index: 结束文件下标（含）。
@@ -193,8 +194,9 @@ class ParserWorker(BaseWorker):
         )
 
         # endregion
+        batch_records: list[dict] = []
         try:
-            # region 2. 逐文件解析并 insert_or_replace
+            # region 2. 逐文件解析并累计到批次，达到 BATCH_SIZE 后批量提交
             init_db(cfg)
             with get_session_local()() as session:
                 details_repo = CTRTrialDetailRepository(session)
@@ -207,16 +209,9 @@ class ParserWorker(BaseWorker):
                     try:
                         content = file_path.read_text(encoding="utf-8")
                         data = parse_from_html(content)
-                        ok = details_repo.insert_or_replace(data)
-                        if ok:
-                            inserted += 1
-                        else:
-                            # upsert 跳过（无变更）
-                            skipped += 1
-
-                        pbar.set_postfix(文件=fn[:40])
+                        batch_records.append(data)
                     except (ValueError, OSError) as exc:
-                        logger.warning("  线程 {} 文件 {} 解析或写入失败: {}", thread_id, fn, exc)
+                        logger.warning("  线程 {} 文件 {} 解析失败: {}", thread_id, fn, exc)
                         error += 1
                         pbar.set_postfix(异常=(str(exc))[:40])
                     except Exception as exc:
@@ -226,6 +221,37 @@ class ParserWorker(BaseWorker):
 
                     pbar.update(1)
 
+                    # 达到批次大小则提交
+                    if len(batch_records) >= BATCH_SIZE:
+                        try:
+                            written, skip_batch = details_repo.batch_insert_or_replace(batch_records)
+                            inserted += written
+                            skipped += skip_batch
+                        except Exception as exc:
+                            logger.warning(
+                                "  线程 {} 批次写入失败，跳过该批 {} 条: {}",
+                                thread_id,
+                                len(batch_records),
+                                exc,
+                            )
+                            error += len(batch_records)
+                        batch_records = []
+
+                # 处理剩余记录
+                if batch_records:
+                    try:
+                        written, skip_batch = details_repo.batch_insert_or_replace(batch_records)
+                        inserted += written
+                        skipped += skip_batch
+                    except Exception as exc:
+                        logger.warning(
+                            "  线程 {} 批次写入失败，跳过该批 {} 条: {}",
+                            thread_id,
+                            len(batch_records),
+                            exc,
+                        )
+                        error += len(batch_records)
+                    batch_records = []
             # endregion
         except Exception as exc:
             logger.exception("  线程 {} 执行异常: {}", thread_id, exc)

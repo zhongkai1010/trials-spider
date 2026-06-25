@@ -12,6 +12,7 @@ from apps.chictr.utils.browser import build_proj_url, save_page_and_mark
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.config import load_thread_count
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
@@ -41,6 +42,7 @@ class DownloadWorker(BaseWorker):
 
     def load_config(self) -> Any:
         """加载 download 与 chictr 节点配置。
+
         Returns:
             解析后的 DownloadConfig 实例。
         """
@@ -49,14 +51,14 @@ class DownloadWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="详情页下载")
         log_filename = self.config.get(self.section, "log_filename", fallback="chictr_download.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        thread_count = self.config.getint(self.section, "thread_count", fallback=5)
+        thread_count = load_thread_count(self.config, self.section, allow_none=False)
         download_dir = self.config.get("chictr", "download_dir", fallback="")
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
         history_download_dir = self.config.get("chictr", "history_download_dir", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  下载目录: {}", download_dir)
-            self.logger.info("  线程数: {}", max(1, thread_count))
+            self.logger.info("  线程数: {}", thread_count)
 
         return DownloadConfig(
             **asdict(db_cfg),
@@ -67,11 +69,12 @@ class DownloadWorker(BaseWorker):
             download_dir=download_dir,
             archive_dir=archive_dir,
             history_download_dir=history_download_dir,
-            thread_count=max(1, thread_count),
+            thread_count=thread_count,
         )
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 统计 → 分片 → 多线程下载 → 汇总。
+
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
         """
@@ -135,6 +138,7 @@ class DownloadWorker(BaseWorker):
         task_ranges: list[tuple[int, int]],
     ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的下载任务。
+
         Args:
             cfg: 含 thread_count、database_path 等的配置。
             download_dir: 详情 HTML 保存目录。
@@ -168,6 +172,7 @@ class DownloadWorker(BaseWorker):
         logger: Logger,
     ) -> dict[str, int]:
         """处理未下载列表区间 ``[start_index, end_index)``。
+
         Args:
             start_index: 起始偏移（含）。
             end_index: 结束偏移（不含）。

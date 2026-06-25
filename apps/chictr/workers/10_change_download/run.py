@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -21,6 +20,7 @@ from apps.chictr.utils.file import save_change_detail_html
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.config import load_thread_count
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
@@ -62,11 +62,7 @@ class ChangeDownloadWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="历史版本详情下载")
         log_filename = self.config.get(self.section, "log_filename", fallback="chictr_change_download.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
-        if raw_tc is None or raw_tc.strip().lower() == "none":
-            thread_count: int | None = None
-        else:
-            thread_count = max(1, int(raw_tc))
+        thread_count = load_thread_count(self.config, self.section, allow_none=True)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  历史版本下载目录: {}", history_download_dir)
@@ -85,19 +81,6 @@ class ChangeDownloadWorker(BaseWorker):
             history_download_dir=history_download_dir,
             thread_count=thread_count,
         )
-
-    def _effective_thread_count(self, cfg: ChangeDownloadConfig) -> int:
-        """解析实际使用的线程数。
-
-        Args:
-            cfg: 含 thread_count 的配置；为 None 时使用 CPU 核数。
-
-        Returns:
-            至少为 1 的线程数。
-        """
-        if cfg.thread_count is None:
-            return max(1, cpu_count() or 1)
-        return max(1, cfg.thread_count)
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 统计 → 分片 → 多线程下载 → 汇总。
@@ -134,7 +117,7 @@ class ChangeDownloadWorker(BaseWorker):
 
         # region 步骤3: 划分任务范围
         with self.step(3, "划分任务范围"):
-            thread_count = self._effective_thread_count(cfg)
+            thread_count = self._effective_thread_count(cfg.thread_count)
             task_ranges = self.split_task_ranges(total_count, thread_count, start_index=0)
             self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
@@ -182,7 +165,11 @@ class ChangeDownloadWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
+        return self.run_thread_pool(
+            task_ranges,
+            _submit,
+            self._effective_thread_count(cfg.thread_count),
+        )
 
     @staticmethod
     def _process_range(
@@ -223,105 +210,120 @@ class ChangeDownloadWorker(BaseWorker):
         total_error = 0
         # endregion
 
+        # region 2. 查询阶段：独立 session 拉取本区间未下载记录
         try:
-            # region 2. 查询未下载记录并初始化进度条
             with session_scope(cfg) as session:
-                changes_repo = CTRTrialChangeRepository(session)
-                rows = changes_repo.get_undownloaded(limit=limit, offset=start_index)
-                if not rows:
-                    return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-                pbar = create_tqdm(
-                    total=len(rows),
-                    desc=f"{cfg.name}[{start_index}-{start_index + len(rows) - 1}]",
-                    unit="条",
-                    position=position,
+                rows = CTRTrialChangeRepository(session).get_undownloaded(
+                    limit=limit,
+                    offset=start_index,
                 )
-                # endregion
+        except Exception as exc:
+            logger.warning("  线程 {} 查询未下载记录失败: {}", thread_id, exc)
+            return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 1}
+
+        if not rows:
+            return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+        # endregion
+
+        # region 3. 浏览器阶段：逐条下载详情页并保存到磁盘，收集成功记录的 row_id
+        # 收集 (row_id, reg_num, version_time) 三元组，浏览器操作期间不持有 session
+        success_rows: list[tuple[int, str, str]] = []
+        pbar = create_tqdm(
+            total=len(rows),
+            desc=f"{cfg.name}[{start_index}-{start_index + len(rows) - 1}]",
+            unit="条",
+            position=position,
+        )
+        try:
+            with sync_playwright() as playwright:
+                browser = create_browser(playwright, cfg)
                 try:
-                    # region 3. 启动 Playwright 并逐条下载详情页
-                    with sync_playwright() as playwright:
-                        browser = create_browser(playwright, cfg)
-                        try:
-                            context = create_browser_context(browser, cfg)
+                    context = create_browser_context(browser, cfg)
+                    try:
+                        for row in rows:
+                            total_processed += 1
+                            row_id = row.get("id")
+                            if row_id is not None:
+                                row_id = int(row_id)
+                            reg_num = (str(row.get("registration_number") or "")).strip()
+                            version_time = (str(row.get("version_time") or "")).strip()
+                            file_url = (str(row.get("file_url") or "")).strip()
+
+                            # file_url 为空直接记为失败
+                            if not file_url:
+                                total_error += 1
+                                pbar.update(1)
+                                continue
+
+                            page = create_browser_page(context)
                             try:
-                                for row in rows:
-                                    total_processed += 1
-                                    row_id = row.get("id")
-                                    if row_id is not None:
-                                        row_id = int(row_id)
-                                    reg_num = (str(row.get("registration_number") or "")).strip()
-                                    version_time = (str(row.get("version_time") or "")).strip()
-                                    file_url = (str(row.get("file_url") or "")).strip()
-
-                                    if not file_url:
-                                        total_error += 1
-                                        pbar.update(1)
-                                        continue
-
-                                    page = create_browser_page(context)
-                                    try:
-                                        page.goto(
-                                            file_url,
-                                            wait_until="domcontentloaded",
-                                            timeout=page_timeout_ms,
-                                        )
-                                        page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
-                                        content = filter_script_tags(page.content())
-                                        save_change_detail_html(
-                                            content,
-                                            download_dir,
-                                            reg_num,
-                                            version_time or None,
-                                        )
-                                        if row_id is not None:
-                                            changes_repo.set_is_download_by_id(row_id, 1)
-                                        total_success += 1
-                                        pbar.set_postfix(登记号=(reg_num or "")[:20] if reg_num else "")
-                                    except PlaywrightTimeoutError as exc:
-                                        logger.warning(
-                                            "  线程 {} 登记号={} 加载超时: {}",
-                                            thread_id,
-                                            reg_num,
-                                            exc,
-                                        )
-                                        total_error += 1
-                                        pbar.set_postfix(异常="超时")
-                                    except (ValueError, OSError) as exc:
-                                        logger.warning("  登记号={} 保存失败: {}", reg_num, exc)
-                                        total_error += 1
-                                        pbar.set_postfix(异常=(str(exc))[:20])
-                                    except Exception as exc:
-                                        logger.exception("  登记号={} 异常: {}", reg_num, exc)
-                                        total_error += 1
-                                        pbar.set_postfix(异常=(str(exc))[:20])
-                                    finally:
-                                        try:
-                                            page.close()
-                                        except Exception:
-                                            pass
-                                        pbar.update(1)
+                                page.goto(
+                                    file_url,
+                                    wait_until="domcontentloaded",
+                                    timeout=page_timeout_ms,
+                                )
+                                page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
+                                content = filter_script_tags(page.content())
+                                # 保存到磁盘
+                                save_change_detail_html(
+                                    content,
+                                    download_dir,
+                                    reg_num,
+                                    version_time or None,
+                                )
+                                # 收集成功记录，待写入阶段统一标记
+                                if row_id is not None:
+                                    success_rows.append((row_id, reg_num, version_time))
+                                total_success += 1
+                                pbar.set_postfix(登记号=(reg_num or "")[:20] if reg_num else "")
+                            except PlaywrightTimeoutError as exc:
+                                logger.warning(
+                                    "  线程 {} 登记号={} 加载超时: {}",
+                                    thread_id,
+                                    reg_num,
+                                    exc,
+                                )
+                                total_error += 1
+                                pbar.set_postfix(异常="超时")
+                            except (ValueError, OSError) as exc:
+                                logger.warning("  登记号={} 保存失败: {}", reg_num, exc)
+                                total_error += 1
+                                pbar.set_postfix(异常=(str(exc))[:20])
+                            except Exception as exc:
+                                logger.exception("  登记号={} 异常: {}", reg_num, exc)
+                                total_error += 1
+                                pbar.set_postfix(异常=(str(exc))[:20])
                             finally:
                                 try:
-                                    context.close()
+                                    page.close()
                                 except Exception:
                                     pass
-                        finally:
-                            try:
-                                browser.close()
-                            except Exception:
-                                pass
-                    # endregion
+                                pbar.update(1)
+                    finally:
+                        try:
+                            context.close()
+                        except Exception:
+                            pass
                 finally:
-                    pbar.close()
-        except Exception as exc:
-            logger.warning("  线程 {} 执行异常: {}", thread_id, exc)
-            return {
-                "total_processed": total_processed,
-                "inserted": total_success,
-                "skipped": 0,
-                "error": max(1, total_error),
-            }
+                    try:
+                        browser.close()
+                    except Exception:
+                        pass
+        finally:
+            pbar.close()
+        # endregion
+
+        # region 4. 写入阶段：独立 session 批量标记 is_download=1
+        if success_rows:
+            try:
+                with session_scope(cfg) as session:
+                    changes_repo = CTRTrialChangeRepository(session)
+                    for row_id, _reg_num, _version_time in success_rows:
+                        changes_repo.set_is_download_by_id(row_id, 1)
+            except Exception as exc:
+                logger.warning("  线程 {} 写入阶段失败: {}", thread_id, exc)
+                total_error += 1
+        # endregion
 
         return {
             "total_processed": total_processed,

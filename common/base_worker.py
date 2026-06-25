@@ -19,6 +19,7 @@ from collections.abc import Callable, Generator
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from configparser import ConfigParser
 from contextlib import contextmanager
+from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, ClassVar, TypeVar
 
@@ -444,6 +445,20 @@ class BaseWorker(ABC):
             提交线程任务时通常按 ``end + 1`` 转为半开区间使用。
         """
         return split_tasks(total_count, thread_count, start_index=start_index)
+
+    @staticmethod
+    def _effective_thread_count(thread_count: int | None) -> int:
+        """解析实际使用的线程数。None 时使用 CPU 核数。
+
+        Args:
+            thread_count: 配置中的线程数；为 None 时使用 CPU 核数。
+
+        Returns:
+            至少为 1 的线程数。
+        """
+        if thread_count is None:
+            return max(1, cpu_count() or 1)
+        return max(1, thread_count)
 
     @contextmanager
     def tqdm_console_guard(self) -> Generator[None, None, None]:

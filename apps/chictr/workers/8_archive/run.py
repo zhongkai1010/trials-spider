@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import shutil
 from dataclasses import asdict, dataclass
-from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, ClassVar
 
 from apps.chictr.utils.file import extract_registration_number
 from common.base_worker import BaseWorker
+from common.config import load_thread_count
 from common.exceptions import DatabaseError, ValidationError
 from common.file import get_html_files
 from common.log import Logger
@@ -47,6 +47,7 @@ class ArchiveWorker(BaseWorker):
 
     def load_config(self) -> Any:
         """加载 archive 与 [chictr] 节点配置。
+
         Returns:
             ``ArchiveConfig`` 实例。
         """
@@ -57,11 +58,7 @@ class ArchiveWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="文件归档")
         log_filename = self.config.get(self.section, "log_filename", fallback="chictr_archive.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
-        if raw_tc is None or raw_tc.strip().lower() == "none":
-            thread_count: int | None = None
-        else:
-            thread_count = max(1, int(raw_tc))
+        thread_count = load_thread_count(self.config, self.section, allow_none=True)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  下载目录: {}", download_dir)
@@ -81,19 +78,9 @@ class ArchiveWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def _effective_thread_count(self, cfg: ArchiveConfig) -> int:
-        """解析实际使用的线程数。
-        Args:
-            cfg: 含 thread_count 的归档配置；为 None 时使用 CPU 核数。
-        Returns:
-            至少为 1 的线程数。
-        """
-        if cfg.thread_count is None:
-            return max(1, cpu_count() or 1)
-        return max(1, cfg.thread_count)
-
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 枚举文件 → 分片归档 → 重置 is_parsed → 汇总。
+
         Returns:
             含 total、inserted、error 等键的统计字典。
         """
@@ -133,7 +120,7 @@ class ArchiveWorker(BaseWorker):
 
         # region 步骤3: 划分任务范围
         with self.step(3, "划分任务范围"):
-            thread_count = self._effective_thread_count(cfg)
+            thread_count = self._effective_thread_count(cfg.thread_count)
             task_ranges = self.split_task_ranges(total_files, thread_count, start_index=0)
             self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
@@ -159,25 +146,6 @@ class ArchiveWorker(BaseWorker):
         # endregion
         return self.make_result(total, agg["inserted"], 0, agg["error"])
 
-    def _reset_all_is_parsed(self, cfg: ArchiveConfig) -> int:
-        """将全部 ctr_trial_detail.is_parsed 置 0。
-        Args:
-            cfg: 含 database_path 的配置。
-        Returns:
-            更新的行数。
-        Raises:
-            DatabaseError: 数据库更新失败时抛出。
-        """
-        try:
-            with session_scope(cfg) as session:
-                return CTRTrialDetailRepository(session).reset_all_is_parsed()
-        except Exception as exc:
-            raise DatabaseError(
-                "重置 is_parsed 失败",
-                context={"database_path": cfg.database_path},
-                cause=exc,
-            ) from exc
-
     def _run_thread_fetch(
         self,
         cfg: ArchiveConfig,
@@ -185,6 +153,7 @@ class ArchiveWorker(BaseWorker):
         file_list: list[Path],
     ) -> list[dict[str, int]]:
         """在线程池中提交各文件索引区间的归档任务。
+
         Args:
             cfg: 归档配置。
             task_ranges: 各线程负责的 (start, end) 闭区间列表。
@@ -207,7 +176,31 @@ class ArchiveWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
+        return self.run_thread_pool(
+            task_ranges,
+            _submit,
+            self._effective_thread_count(cfg.thread_count),
+        )
+
+    def _reset_all_is_parsed(self, cfg: ArchiveConfig) -> int:
+        """将全部 ctr_trial_detail.is_parsed 置 0。
+
+        Args:
+            cfg: 含 database_path 的配置。
+        Returns:
+            更新的行数。
+        Raises:
+            DatabaseError: 数据库更新失败时抛出。
+        """
+        try:
+            with session_scope(cfg) as session:
+                return CTRTrialDetailRepository(session).reset_all_is_parsed()
+        except Exception as exc:
+            raise DatabaseError(
+                "重置 is_parsed 失败",
+                context={"database_path": cfg.database_path},
+                cause=exc,
+            ) from exc
 
     @staticmethod
     def _process_file_range(
@@ -220,6 +213,7 @@ class ArchiveWorker(BaseWorker):
         position: int = 0,
     ) -> dict[str, int]:
         """按索引闭区间迁移 file_list 中的 html 到 archive_dir/登记号/。
+
         Args:
             start_index: 区间起始文件索引（含）。
             end_index: 区间结束文件索引（含）。
@@ -268,6 +262,7 @@ class ArchiveWorker(BaseWorker):
                 filename = file_path.name
                 regno = extract_registration_number(filename)
                 if not regno:
+                    # 文件名无法提取登记号记为失败
                     error += 1
                     pbar.update(1)
                     continue

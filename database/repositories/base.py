@@ -299,7 +299,7 @@ class BaseRepository(Generic[M]):
 
     def batch_upsert(
         self,
-        data_list: list[dict[str, Any] | None],
+        data_list: Sequence[dict[str, Any] | None],
         unique_keys: list[str],
         *,
         commit: bool = True,
@@ -307,10 +307,10 @@ class BaseRepository(Generic[M]):
         """按 ``unique_keys`` 批量插入或更新。
 
         对每行数据，按 unique_keys 查找已存在行；存在则更新字段，不存在则创建新行。
+        ``None`` 项会被跳过并计入 skipped。
 
         Args:
-            data_list: 每项为 model 字段的 ``dict``（键名与 Model 列属性一致）；
-                ``None`` 值将被跳过（不计入 written，计入 skipped）。
+            data_list: 每项为 model 字段的 ``dict``（键名与 Model 列属性一致），允许 ``None``。
             unique_keys: 用于定位已存在行的字段名列表（如 ``["acceptid_code"]``）。
             commit: 处理完所有行后是否自动提交，默认 ``True``。
 

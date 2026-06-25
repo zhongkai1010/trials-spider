@@ -165,3 +165,30 @@ class CTRTrialChangeDetailRepository(BaseRepository[CTRTrialChangeDetail]):
             self.session.rollback()
             self.batch_upsert([kwargs], unique_keys=_UNIQUE_KEYS)
         return existing is None
+
+    def batch_insert_or_replace(self, records: list[dict]) -> tuple[int, int]:
+        """批量插入或更新变更详情，按 (registration_number, last_refreshed_date) upsert。
+
+        Args:
+            records: 每项为变更详情字段的 dict，必须含 ``registration_number``。
+
+        Returns:
+            ``(written, skipped)`` — written 为新增+更新行数，
+            skipped 为登记号为空被跳过的行数。
+        """
+        valid_rows: list[dict[str, Any]] = []
+        skipped = 0
+        for data in records:
+            try:
+                valid_rows.append(self._row_from_data(data))
+            except ValueError:
+                skipped += 1
+                continue
+        if not valid_rows:
+            return 0, skipped
+        try:
+            written, _ = self.batch_upsert(valid_rows, unique_keys=_UNIQUE_KEYS)
+        except IntegrityError:
+            self.session.rollback()
+            written, _ = self.batch_upsert(valid_rows, unique_keys=_UNIQUE_KEYS)
+        return written, skipped

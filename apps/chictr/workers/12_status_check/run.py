@@ -9,14 +9,20 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from multiprocessing import cpu_count
 from typing import Any, ClassVar
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
+from apps.chictr.constants import (
+    DELETE_STATUS_EXISTS,
+    DELETE_STATUS_NOT_FOUND,
+    NOT_FOUND_MARKER,
+    SEARCH_PROJ_BASE_URL,
+)
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.config import load_thread_count
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
@@ -24,11 +30,6 @@ from database import session_scope
 from database.repositories.ctr_trial import CTRTrialRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
-
-DELETE_STATUS_EXISTS = 1
-DELETE_STATUS_NOT_FOUND = 2
-SEARCH_PROJ_BASE_URL = "https://www.chictr.org.cn/searchproj.html"
-NOT_FOUND_MARKER = "没有查询到任何符合条件的公开项目。"
 
 
 @dataclass
@@ -51,6 +52,7 @@ class StatusCheckWorker(BaseWorker):
 
     def load_config(self) -> Any:
         """加载 status_check、[chictr]、[browser]、[database] 配置。
+
         Returns:
             ``StatusCheckConfig`` 实例。
         """
@@ -62,11 +64,7 @@ class StatusCheckWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="试验状态检查")
         log_filename = self.config.get(self.section, "log_filename", fallback="chictr_status_check.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
-        if raw_tc is None or raw_tc.strip().lower() == "none":
-            thread_count: int | None = None
-        else:
-            thread_count = max(1, int(raw_tc))
+        thread_count = load_thread_count(self.config, self.section, allow_none=True)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info(
@@ -85,19 +83,9 @@ class StatusCheckWorker(BaseWorker):
             thread_count=thread_count,
         )
 
-    def _effective_thread_count(self, cfg: StatusCheckConfig) -> int:
-        """解析实际使用的线程数。
-        Args:
-            cfg: 含 thread_count 的配置；为 None 时使用 CPU 核数。
-        Returns:
-            至少为 1 的线程数。
-        """
-        if cfg.thread_count is None:
-            return max(1, cpu_count() or 1)
-        return max(1, cfg.thread_count)
-
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：统计待检查 → 分片 → 多线程检查 → 汇总。
+
         Returns:
             含 total、inserted（存在）、skipped（不存在）、error 的统计字典。
         """
@@ -124,7 +112,7 @@ class StatusCheckWorker(BaseWorker):
 
         # region 步骤3: 划分任务范围
         with self.step(3, "划分任务范围"):
-            thread_count = self._effective_thread_count(cfg)
+            thread_count = self._effective_thread_count(cfg.thread_count)
             task_ranges = self.split_task_ranges(total_count, thread_count, start_index=0)
             self.logger.info("  线程数: {}, 任务数: {}", thread_count, len(task_ranges))
         # endregion
@@ -151,6 +139,7 @@ class StatusCheckWorker(BaseWorker):
         task_ranges: list[tuple[int, int]],
     ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的状态检查任务。
+
         Args:
             cfg: 含 database_path、browser 参数的配置。
             task_ranges: 各线程负责的 (start, end) 闭区间列表。
@@ -171,11 +160,16 @@ class StatusCheckWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(task_ranges, _submit, self._effective_thread_count(cfg))
+        return self.run_thread_pool(
+            task_ranges,
+            _submit,
+            self._effective_thread_count(cfg.thread_count),
+        )
 
     @staticmethod
     def _is_proj_not_found(html: str) -> bool:
         """判断搜索页是否表示项目不存在。
+
         Args:
             html: searchproj 页面 HTML。
         Returns:
@@ -195,6 +189,7 @@ class StatusCheckWorker(BaseWorker):
         position: int = 0,
     ) -> dict[str, int]:
         """按半开区间 [start_index, end_index) 检查试验在 ChiCTR 是否存在。
+
         Args:
             start_index: 起始偏移（含）。
             end_index: 结束偏移（不含）。
@@ -214,108 +209,124 @@ class StatusCheckWorker(BaseWorker):
         exists_count = 0
         not_found_count = 0
         error_count = 0
+
+        # region 1. 查询阶段：独立 session 拉取本区间 delete_status=0 的试验
         try:
-            # region 1. 查询 delete_status=0 的试验并初始化进度条
             with session_scope(cfg) as session:
-                trials_repo = CTRTrialRepository(session)
-                rows = trials_repo.get_unchecked_delete_status(limit=limit, offset=start_index)
-                if not rows:
-                    return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
-
-                pbar = create_tqdm(
-                    total=len(rows),
-                    desc=f"{cfg.name}[{start_index}-{start_index + len(rows) - 1}]",
-                    unit="条",
-                    position=position,
+                rows = CTRTrialRepository(session).get_unchecked_delete_status(
+                    limit=limit,
+                    offset=start_index,
                 )
-                # endregion
-                try:
-                    # region 2. 启动 Playwright 并逐条访问 searchproj 更新 delete_status
-                    with sync_playwright() as playwright:
-                        browser = create_browser(playwright, cfg)
-                        try:
-                            context = create_browser_context(browser, cfg)
-                            try:
-                                for row in rows:
-                                    total_processed += 1
-                                    _rid = row.id
-                                    row_id: int | None = _rid
-                                    reg_num = (row.registration_number or "").strip()
-                                    if not reg_num:
-                                        error_count += 1
-                                        logger.warning(
-                                            "  线程 {} id={} registration_number 为空",
-                                            thread_id,
-                                            row_id,
-                                        )
-                                        pbar.update(1)
-                                        continue
+        except Exception as exc:
+            logger.warning("  线程 {} 查询待检查试验失败: {}", thread_id, exc)
+            return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 1}
 
-                                    url = f"{SEARCH_PROJ_BASE_URL}?regno={reg_num}"
-                                    page = create_browser_page(context)
-                                    try:
-                                        page.goto(
-                                            url,
-                                            wait_until="domcontentloaded",
-                                            timeout=page_timeout_ms,
-                                        )
-                                        page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
-                                        html = page.content()
-                                        if StatusCheckWorker._is_proj_not_found(html):
-                                            status = DELETE_STATUS_NOT_FOUND
-                                            not_found_count += 1
-                                            pbar.set_postfix(状态="不存在")
-                                        else:
-                                            status = DELETE_STATUS_EXISTS
-                                            exists_count += 1
-                                            pbar.set_postfix(状态="存在")
-                                        if row_id is not None:
-                                            trials_repo.set_delete_status(row_id, status)
-                                    except PlaywrightTimeoutError as exc:
-                                        logger.warning(
-                                            "  线程 {} registration_number={} 超时: {}",
-                                            thread_id,
-                                            reg_num,
-                                            exc,
-                                        )
-                                        error_count += 1
-                                        pbar.set_postfix(异常="超时")
-                                    except Exception as exc:
-                                        logger.warning(
-                                            "  线程 {} registration_number={} 异常: {}",
-                                            thread_id,
-                                            reg_num,
-                                            exc,
-                                        )
-                                        error_count += 1
-                                        pbar.set_postfix(异常=(str(exc))[:20])
-                                    finally:
-                                        try:
-                                            page.close()
-                                        except Exception:
-                                            pass
-                                        pbar.update(1)
+        if not rows:
+            return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+        # endregion
+
+        # region 2. 浏览器阶段：逐条访问 searchproj 判断存在性，收集结果
+        # 收集 (row_id, status) 二元组，浏览器操作期间不持有 session
+        results: list[tuple[int, int]] = []
+        pbar = create_tqdm(
+            total=len(rows),
+            desc=f"{cfg.name}[{start_index}-{start_index + len(rows) - 1}]",
+            unit="条",
+            position=position,
+        )
+        try:
+            with sync_playwright() as playwright:
+                browser = create_browser(playwright, cfg)
+                try:
+                    context = create_browser_context(browser, cfg)
+                    try:
+                        for row in rows:
+                            total_processed += 1
+                            _rid = row.id
+                            row_id: int | None = _rid
+                            reg_num = (row.registration_number or "").strip()
+                            # 登记号为空直接记为错误
+                            if not reg_num:
+                                error_count += 1
+                                logger.warning(
+                                    "  线程 {} id={} registration_number 为空",
+                                    thread_id,
+                                    row_id,
+                                )
+                                pbar.update(1)
+                                continue
+
+                            url = f"{SEARCH_PROJ_BASE_URL}?regno={reg_num}"
+                            page = create_browser_page(context)
+                            try:
+                                page.goto(
+                                    url,
+                                    wait_until="domcontentloaded",
+                                    timeout=page_timeout_ms,
+                                )
+                                page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
+                                html = page.content()
+                                # 根据页面标记判断试验是否存在
+                                if StatusCheckWorker._is_proj_not_found(html):
+                                    status = DELETE_STATUS_NOT_FOUND
+                                    not_found_count += 1
+                                    pbar.set_postfix(状态="不存在")
+                                else:
+                                    status = DELETE_STATUS_EXISTS
+                                    exists_count += 1
+                                    pbar.set_postfix(状态="存在")
+                                # 收集结果，待写入阶段统一更新
+                                if row_id is not None:
+                                    results.append((row_id, status))
+                            except PlaywrightTimeoutError as exc:
+                                logger.warning(
+                                    "  线程 {} registration_number={} 超时: {}",
+                                    thread_id,
+                                    reg_num,
+                                    exc,
+                                )
+                                error_count += 1
+                                pbar.set_postfix(异常="超时")
+                            except Exception as exc:
+                                logger.warning(
+                                    "  线程 {} registration_number={} 异常: {}",
+                                    thread_id,
+                                    reg_num,
+                                    exc,
+                                )
+                                error_count += 1
+                                pbar.set_postfix(异常=(str(exc))[:20])
                             finally:
                                 try:
-                                    context.close()
+                                    page.close()
                                 except Exception:
                                     pass
-                        finally:
-                            try:
-                                browser.close()
-                            except Exception:
-                                pass
-                    # endregion
+                                pbar.update(1)
+                    finally:
+                        try:
+                            context.close()
+                        except Exception:
+                            pass
                 finally:
-                    pbar.close()
-        except Exception as exc:
-            logger.warning("  线程 {} 执行异常: {}", thread_id, exc)
-            return {
-                "total_processed": total_processed,
-                "inserted": exists_count,
-                "skipped": not_found_count,
-                "error": max(1, error_count),
-            }
+                    try:
+                        browser.close()
+                    except Exception:
+                        pass
+        finally:
+            pbar.close()
+        # endregion
+
+        # region 3. 写入阶段：独立 session 批量更新 delete_status
+        if results:
+            try:
+                with session_scope(cfg) as session:
+                    trials_repo = CTRTrialRepository(session)
+                    for row_id, status in results:
+                        trials_repo.set_delete_status(row_id, status)
+            except Exception as exc:
+                logger.warning("  线程 {} 写入阶段失败: {}", thread_id, exc)
+                error_count += 1
+        # endregion
 
         return {
             "total_processed": total_processed,

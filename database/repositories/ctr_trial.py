@@ -187,6 +187,64 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
             setattr(existing, key, value)
         self._finalize(commit=True)
 
+    def upsert_by_registration_number(
+        self,
+        registration_number: str,
+        research_title: Optional[str] = None,
+        institution: Optional[str] = None,
+        trial_id: Optional[str] = None,
+        research_type: Optional[str] = None,
+        registration_time: Union[str, date, None] = None,
+        history_url: Optional[str] = None,
+    ) -> bool:
+        """按登记号 upsert，返回 True=新增，False=更新。
+
+        Args:
+            registration_number: 试验登记号。
+            research_title: 研究题目。
+            institution: 注册机构。
+            trial_id: 试验 ID（用于详情页 URL）。
+            research_type: 研究类型。
+            registration_time: 注册时间。
+            history_url: 历史版本列表 URL。
+
+        Returns:
+            True 表示新增，False 表示已存在并已更新。
+        """
+        rn = (registration_number or "").strip()
+        if not rn:
+            return False
+        existing = self.get_or_none(registration_number=rn)
+        if existing is None:
+            self.session.add(
+                self.model(
+                    registration_number=rn,
+                    research_title=research_title or None,
+                    institution=institution or None,
+                    trial_id=trial_id or None,
+                    research_type=research_type or None,
+                    registration_time=parse_sqlite_date(registration_time),
+                    history_url=history_url or None,
+                )
+            )
+            self._finalize(commit=True)
+            return True
+        # 已存在则更新非空字段
+        if research_title is not None:
+            existing.research_title = research_title
+        if institution is not None:
+            existing.institution = institution
+        if trial_id is not None:
+            existing.trial_id = trial_id
+        if research_type is not None:
+            existing.research_type = research_type
+        if registration_time is not None:
+            existing.registration_time = parse_sqlite_date(registration_time)
+        if history_url is not None:
+            existing.history_url = history_url
+        self._finalize(commit=True)
+        return False
+
     def set_is_update(self, row_id: int, is_update: int = 1) -> int:
 
         existing = self.session.get(self.model, row_id)

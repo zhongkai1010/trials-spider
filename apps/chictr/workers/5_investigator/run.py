@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from multiprocessing import cpu_count
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -11,6 +10,7 @@ from common.address import load_region_json
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
 from common.base_worker import BaseWorker
+from common.config import load_thread_count
 from common.exceptions import DatabaseError, ValidationError
 from common.log import Logger
 from common.tqdm import create_tqdm
@@ -44,6 +44,7 @@ class InvestigatorWorker(BaseWorker):
 
     def load_config(self) -> Any:
         """加载 investigator 与 chictr 节点配置。
+
         Returns:
             解析后的 InvestigatorConfig 实例。
         """
@@ -51,13 +52,7 @@ class InvestigatorWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="研究者信息解析")
         log_filename = self.config.get(self.section, "log_filename", fallback="chictr_investigator.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        raw_tc = self.config.get(self.section, "thread_count", fallback="None")
-        if raw_tc is None or raw_tc.strip().lower() == "none":
-            thread_count = cpu_count() or 1
-            tc_label = f"自动 = {thread_count}"
-        else:
-            thread_count = max(1, int(raw_tc))
-            tc_label = str(thread_count)
+        thread_count = load_thread_count(self.config, self.section, allow_none=False)
 
         download_dir = self.config.get("chictr", "download_dir", fallback="")
         archive_dir = self.config.get("chictr", "archive_dir", fallback="")
@@ -65,7 +60,7 @@ class InvestigatorWorker(BaseWorker):
         address_json_path = self.config.get(self.section, "address_json_path", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
-            self.logger.info("  线程数: {}", tc_label)
+            self.logger.info("  线程数: {}", thread_count)
             self.logger.info("  地址解析 JSON 文件路径: {}", address_json_path)
 
         return InvestigatorConfig(
@@ -82,6 +77,7 @@ class InvestigatorWorker(BaseWorker):
 
     def _execute_steps(self) -> dict[str, Any]:
         """按步骤执行：加载配置 → 统计 → 分片 → 区域 JSON → 多线程写入 → 汇总。
+
         Returns:
             含 total、inserted、skipped、error 等键的统计字典。
         """
@@ -154,6 +150,7 @@ class InvestigatorWorker(BaseWorker):
         region_data: RegionJson,
     ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的研究者解析任务。
+
         Args:
             cfg: 含 thread_count、database_path 等的配置。
             task_ranges: 各线程负责的行索引闭区间列表。
@@ -187,6 +184,7 @@ class InvestigatorWorker(BaseWorker):
         logger: Logger,
     ) -> dict[str, int]:
         """处理详情行闭区间 ``[start_index, end_index]``，写入 ctr_trial_investigator。
+
         Args:
             start_index: 起始行索引（含），0-based。
             end_index: 结束行索引（含），闭区间。
@@ -242,8 +240,9 @@ class InvestigatorWorker(BaseWorker):
                         study_leader_email,
                         study_leader_address,
                         leader_affiliation,
-                    ) = (c.strip() for c in row[:7])
+                    ) = (c.strip() for c in row[:7])  # 拆包并去除首尾空白
                     if not registration_number:
+                        # 登记号为空记为错误
                         error += 1
                         pbar.update(1)
                         continue

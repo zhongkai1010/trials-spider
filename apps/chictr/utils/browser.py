@@ -1,32 +1,32 @@
 """ChiCTR 浏览器工具函数.
 
-封装列表首页总页数解析、详情页批量开 tab 与保存等逻辑，供 scraper / download worker 使用。
+封装列表首页总页数解析、详情页保存等逻辑，供 scraper / download worker 使用。
 """
 
 import re
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from configparser import ConfigParser
 from pathlib import Path
 from typing import Optional
 
 from playwright.sync_api import (
-    BrowserContext,
     Page,
     TimeoutError as PlaywrightTimeoutError,
     sync_playwright,
 )
 
-from apps.chictr.constants import PARAM_PROJ, PROJ_BASE_URL, SCRIPT_TAG_PATTERN
+from apps.chictr.constants import (
+    PARAM_PROJ,
+    PROJ_BASE_URL,
+    SCRIPT_TAG_PATTERN,
+    SEARCH_PROJ_BASE_URL,
+)
 from apps.chictr.utils.file import save_trial_detail_html
 from common.browser import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.log import Logger
 
-# ChiCTR 列表页基础 URL (页码参数: ?page=1, ?page=2, ...)
-LIST_BASE_URL = "https://www.chictr.org.cn/searchproj.html"
-
+# ChiCTR 站点根 URL，用于拼接相对 href
 CHICTR_BASE_URL = "https://www.chictr.org.cn"
-
 
 # 分页区域 "共 N 页" 的正则, 用于提取总页数
 RE_TOTAL_PAGES = re.compile(r"共\s*(\d+)\s*页")
@@ -46,7 +46,7 @@ def fetch_chictr_total_pages(
         try:
             context = create_browser_context(browser, scraper_config)
             page = create_browser_page(context)
-            page.goto(LIST_BASE_URL, wait_until="networkidle", timeout=page_timeout)
+            page.goto(SEARCH_PROJ_BASE_URL, wait_until="networkidle", timeout=page_timeout)
 
             try:
                 # 分页信息在页底, 如 "首页 < 1 2 ... > 尾页 共 11627 页 每页10条"
@@ -169,50 +169,6 @@ def build_proj_url(trial_id: str) -> str:
 def filter_script_tags(html: str) -> str:
     """移除 HTML 中的 script 标签。"""
     return re.sub(SCRIPT_TAG_PATTERN, "", html)
-
-
-def open_batch_tabs(
-    context: BrowserContext,
-    rows: list[dict[str, object]],
-    page_timeout_ms: int,
-    logger: Logger,
-) -> list[tuple[dict[str, object], Page]]:
-    """按 batch 一次性打开所有 tab，导航到详情页，等待 networkidle。返回 [(row, page), ...]。"""
-    pages_with_rows: list[tuple[dict[str, object], Page]] = []
-    for row in rows:
-        trial_id = (str(row.get("trial_id") or "")).strip()
-        if not trial_id:
-            continue
-        url = build_proj_url(trial_id)
-        page = create_browser_page(context)
-        try:
-            page.goto(
-                url,
-                wait_until="domcontentloaded",
-                timeout=page_timeout_ms,
-            )
-        except PlaywrightTimeoutError as e:
-            logger.warning("  trial_id={} 导航超时: {}", trial_id, e)
-        pages_with_rows.append((row, page))
-
-    if not pages_with_rows:
-        return pages_with_rows
-
-    def _wait_networkidle(page: Page, timeout_ms: int) -> None:
-        try:
-            page.wait_for_load_state("networkidle", timeout=timeout_ms)
-        except PlaywrightTimeoutError:
-            pass
-
-    with ThreadPoolExecutor(max_workers=len(pages_with_rows)) as executor:
-        futures = {executor.submit(_wait_networkidle, page, page_timeout_ms): (_row, page) for _row, page in pages_with_rows}
-        for future in as_completed(futures):
-            try:
-                future.result()
-            except Exception:
-                pass
-
-    return pages_with_rows
 
 
 def save_page_and_mark(
