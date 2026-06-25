@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
-from apps.syn_mysql.utils.sync_worker import TABLE_MAPPING, build_same_name_mappings, run_sqlite_mysql_table_sync
+from apps.syn_mysql.utils.sync_worker import TABLE_MAPPING, run_sqlite_mysql_table_sync
+from apps.syn_mysql.utils.types import build_same_name_mappings
 from common.base_worker import BaseWorker
 
 _CDE_TRIAL_TABLE_NAMES: tuple[str, ...] = (

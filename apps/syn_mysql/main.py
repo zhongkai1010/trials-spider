@@ -16,13 +16,13 @@
 使用方式：在 apps/syn_mysql 目录下执行 python main.py
 """
 
-import os
 import sys
 from pathlib import Path
 
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import setup_app_logger
+from constants import APP_NAME
 from workers import (
     SynCDETrialWorker,  # pyrefly: ignore
     SynCDEWorker,  # pyrefly: ignore
@@ -42,7 +42,7 @@ def main() -> None:
     config_path = Path(__file__).parent / "config.ini"
     config = load_config(config_path)
 
-    app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback="syn_mysql")
+    app_name = config.get(CONFIG_MAIN_SECTION, CONFIG_MAIN_NAME, fallback=APP_NAME)
     logger = setup_app_logger(config)
 
     logger.info("=" * 60)
@@ -63,13 +63,14 @@ def main() -> None:
     ]
 
     for worker_cls, section in workers:
-        enabled = config.getboolean(section, "enabled", fallback=False)
+        enabled = config.getboolean(section, "enabled", fallback=True)
         name = config.get(section, "name", fallback=section).strip() or section
         logger.info("-" * 60)
         logger.info("[{}] 开始", name)
         logger.info("-" * 60)
         if enabled:
-            worker_cls.main()
+            worker = worker_cls(config, logger)
+            worker.run(config_path)
         else:
             logger.info("[{}] 任务已禁用", name)
         logger.info("")
@@ -84,4 +85,4 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         sys.stderr.write("\n程序被用户中断\n")
-        os._exit(1)
+        sys.exit(1)

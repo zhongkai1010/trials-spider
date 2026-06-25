@@ -48,7 +48,12 @@ class NoneLangCleansingWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "none_lang_cleansing"
 
-    def load_config(self) -> Any:
+    def load_config(self) -> NoneLangCleansingConfig:
+        """加载 [none_lang_cleansing] 配置.
+
+        Returns:
+            解析后的 NoneLangCleansingConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="无语言信息名称清洗")
         log_filename = self.config.get(self.section, "log_filename", fallback="ethic.none_lang_cleansing.log")
@@ -181,7 +186,17 @@ class NoneLangCleansingWorker(BaseWorker):
                         )
                     with _lock:
                         pbar.update(1)
-                repo.batch_update_clean_name_and_category(updates)
+                # 批量提交保护：失败时记录该批错误并继续，避免整批丢失。
+                try:
+                    repo.batch_update_clean_name_and_category(updates)
+                except Exception as exc:
+                    stats["error"] += len(updates)
+                    logger.exception(
+                        "NONE_LANG 批量提交失败: thread={} batch_size={} error={}",
+                        thread_id,
+                        len(updates),
+                        exc,
+                    )
         except Exception as exc:
             logger.exception("NONE_LANG 子线程处理失败: rows={}, error={}", total, exc)
             stats["error"] += 1

@@ -47,7 +47,12 @@ class NormalizeNameWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "normalize_name"
 
-    def load_config(self) -> Any:
+    def load_config(self) -> NormalizeNameConfig:
+        """加载 [normalize_name] 配置.
+
+        Returns:
+            解析后的 NormalizeNameConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="伦理委员会名称规范化")
         log_filename = self.config.get(self.section, "log_filename", fallback="ethic.normalize_name.log")
@@ -172,7 +177,17 @@ class NormalizeNameWorker(BaseWorker):
                         logger.exception("NORMALIZE 处理失败: id={}, name={}, error={}", row.get("id"), row.get("name"), exc)
                     with _lock:
                         pbar.update(1)
-                repo.batch_update_clean_name_and_category(updates)
+                # 批量提交保护：失败时记录该批错误并继续，避免整批丢失。
+                try:
+                    repo.batch_update_clean_name_and_category(updates)
+                except Exception as exc:
+                    stats["error"] += len(updates)
+                    logger.exception(
+                        "NORMALIZE 批量提交失败: thread={} batch_size={} error={}",
+                        thread_id,
+                        len(updates),
+                        exc,
+                    )
         except Exception as exc:
             logger.exception("NORMALIZE 子线程处理失败: rows={}, error={}", total, exc)
             stats["error"] += 1

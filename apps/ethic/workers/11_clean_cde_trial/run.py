@@ -49,7 +49,7 @@ class CleanCdeTrialWorker(BaseWorker):
     SECTION: ClassVar[str] = "clean_cde_trial"
 
     # region 顶层：配置加载
-    def load_config(self) -> Any:
+    def load_config(self) -> CleanCdeTrialConfig:
         """加载 clean_cde_trial 节点配置.
 
         Returns:
@@ -332,7 +332,19 @@ class CleanCdeTrialWorker(BaseWorker):
                         stats[outcome] += 1
                         with _lock:
                             pbar.update(1)
-                    session.flush()
+                    # 批量提交保护：失败时记录该批错误并继续，避免整批丢失。
+                    try:
+                        session.flush()
+                    except Exception as exc:
+                        stats["error"] += len(entities)
+                        logger.exception(
+                            "CLEAN_CDE_TRIAL 批量提交失败: start_id={} end_id={} last_id={} batch_size={} error={}",
+                            start_id,
+                            end_id,
+                            last_id,
+                            len(entities),
+                            exc,
+                        )
                 if len(entities) < _BATCH_SIZE:
                     break
         except Exception as exc:

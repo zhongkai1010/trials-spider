@@ -2,31 +2,20 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from apps.syn_mysql.utils.mysql import connect_web_mysql, table_exists as mysql_table_exists, truncate_table
+from apps.syn_mysql.utils.mysql import (
+    connect_web_mysql,
+    create_table_like,
+    swap_tables,
+    table_exists as mysql_table_exists,
+    truncate_table,
+)
 from apps.syn_mysql.utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
 from apps.syn_mysql.utils.sync import count_source_rows, sync_one_table
+from apps.syn_mysql.utils.types import TABLE_MAPPING, TableCheckResult, build_same_name_mappings  # noqa: F401
 from common.base_worker import BaseWorker
-
-TABLE_MAPPING = tuple[str, str]
-
-
-@dataclass
-class TableCheckResult:
-    """单张表的源/目标存在性检查结果."""
-
-    source_table: str
-    target_table: str
-    source_exists: bool
-    target_exists: bool
-
-
-def build_same_name_mappings(table_names: tuple[str, ...] | list[str]) -> list[TABLE_MAPPING]:
-    """将表名列表转为 (source, target) 同名映射列表."""
-    return [(name, name) for name in table_names]
 
 
 def check_table_mappings(
@@ -81,6 +70,7 @@ def run_sqlite_mysql_table_sync(
     tables: list[TABLE_MAPPING],
     skip_if_columns_by_table: dict[str, list[str]] | None = None,
     clear_target_tables: set[str] | None = None,
+    swap_target_tables: set[str] | None = None,
 ) -> dict[str, Any]:
     """执行步骤2~N: 检查表映射并按表同步.
 
@@ -93,6 +83,9 @@ def run_sqlite_mysql_table_sync(
             例如 {"trials_institution": ["name"]}
         clear_target_tables: 同步前需清空目标表的源表名集合，
             例如 {"trials_institution_similarity"}
+        swap_target_tables: 使用 staging 表原子交换的源表名集合，
+            与 clear_target_tables 互斥，优先使用 swap。
+            同步到 staging 表后原子交换，消除数据空窗。
 
     Returns:
         标准 Worker 结果 dict
@@ -117,9 +110,20 @@ def run_sqlite_mysql_table_sync(
                 worker.logger.warning("  源表不存在，跳过同步")
                 continue
 
-            # 同步前清空目标表
+            swap_set = swap_target_tables or set()
             clear_set = clear_target_tables or set()
-            if item.source_table in clear_set:
+            # 决定实际同步的目标表名：swap 表使用 staging 表
+            actual_target = item.target_table
+            if item.source_table in swap_set:
+                actual_target = f"{item.target_table}_new"
+                mysql_conn = connect_web_mysql(cfg)
+                try:
+                    create_table_like(conn=mysql_conn, source_table=item.target_table, target_table=actual_target)
+                    worker.logger.info("  已创建 staging 表: {}", actual_target)
+                finally:
+                    mysql_conn.close()
+            elif item.source_table in clear_set:
+                # 同步前清空目标表（非 swap 模式）
                 mysql_conn = connect_web_mysql(cfg)
                 try:
                     deleted = truncate_table(conn=mysql_conn, table_name=item.target_table)
@@ -139,9 +143,9 @@ def run_sqlite_mysql_table_sync(
                 cfg=cfg,
                 source_db_path=str(source_db),
                 source_table=item.source_table,
-                target_table=item.target_table,
+                target_table=actual_target,
                 logger=worker.logger,
-                pbar_desc=f"{item.source_table} -> {item.target_table}",
+                pbar_desc=f"{item.source_table} -> {actual_target}",
                 skip_if_columns=extra_cols,
             )
             inserted = stats.get("inserted", 0) or 0
@@ -149,6 +153,16 @@ def run_sqlite_mysql_table_sync(
             inserted_all += inserted
             skipped_all += skipped
             error_all += stats.get("error", 0) or 0
+
+            # swap 表同步完成后原子交换
+            if item.source_table in swap_set:
+                mysql_conn = connect_web_mysql(cfg)
+                try:
+                    swap_tables(conn=mysql_conn, staging_table=actual_target, target_table=item.target_table)
+                    worker.logger.info("  已原子交换: {} -> {}", actual_target, item.target_table)
+                finally:
+                    mysql_conn.close()
+
             worker.logger.info(
                 "  源表总数: {}, 新增: {}, 跳过: {}",
                 pending,

@@ -48,7 +48,12 @@ class CnEngMixedCleansingWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "cn_eng_mixed_cleansing"
 
-    def load_config(self) -> Any:
+    def load_config(self) -> CnEngMixedCleansingConfig:
+        """加载 [cn_eng_mixed_cleansing] 配置.
+
+        Returns:
+            解析后的 CnEngMixedCleansingConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="中英混合伦理委员会名称清洗")
         log_filename = self.config.get(self.section, "log_filename", fallback="ethic.cn_eng_mixed_cleansing.log")
@@ -186,7 +191,17 @@ class CnEngMixedCleansingWorker(BaseWorker):
                         )
                     with _lock:
                         pbar.update(1)
-                repo.batch_update_clean_name_and_category(updates)
+                # 批量提交保护：失败时记录该批错误并继续，避免整批丢失。
+                try:
+                    repo.batch_update_clean_name_and_category(updates)
+                except Exception as exc:
+                    stats["error"] += len(updates)
+                    logger.exception(
+                        "CN_ENG_MIXED 批量提交失败: thread={} batch_size={} error={}",
+                        thread_id,
+                        len(updates),
+                        exc,
+                    )
         except Exception as exc:
             logger.exception("CN_ENG_MIXED 子线程处理失败: rows={}, error={}", total, exc)
             stats["error"] += 1

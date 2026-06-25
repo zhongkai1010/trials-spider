@@ -9,6 +9,7 @@ from common.mysql import UID_COLUMN, build_common_columns_ordered
 from common.tqdm import create_tqdm
 
 from .mysql import (
+    _safe_identifier,
     connect_web_mysql,
     fetch_existing_column_values,
     insert_rows_ignore,
@@ -20,6 +21,11 @@ CHUNK_SIZE = 1000
 
 
 def _empty_result() -> dict[str, int]:
+    """构造空的统计结果字典。
+
+    Returns:
+        含 processed/inserted/skipped/error 均为 0 的字典。
+    """
     return {"processed": 0, "inserted": 0, "skipped": 0, "error": 0}
 
 
@@ -113,28 +119,31 @@ def sync_one_table(
         col_list = ", ".join(common_cols)
         stats = _empty_result()
         total_rows = count_table_rows(src_conn, source_table)
-        offset = 0
+        # 一次性加载目标表中所有已存在的 uid，避免逐批查询
+        existing_uids: set[str] = set()
+        with mysql_conn.cursor() as mcur:
+            safe_uid = _safe_identifier(UID_COLUMN, "列名")
+            safe_target = _safe_identifier(target_table, "表名")
+            mcur.execute(f"SELECT {safe_uid} FROM {safe_target}")
+            for row in mcur.fetchall():
+                val = row.get(UID_COLUMN) if isinstance(row, dict) else row[0]
+                if val:
+                    existing_uids.add(str(val))
+
+        last_id = 0
 
         with create_tqdm(total=total_rows, desc=pbar_desc, unit="条", ncols=120, leave=False, position=0) as pbar:
             while True:
-                rows = fetch_rows(src_conn, source_table, col_list, offset, chunk_size)
+                rows = fetch_rows(src_conn, source_table, col_list, last_id, chunk_size)
                 if not rows:
                     break
 
                 batch = [dict(r) for r in rows]
-                offset += len(batch)
+                last_id = max(int(r["id"]) for r in rows)
 
                 try:
                     mcur = mysql_conn.cursor()
                     try:
-                        uid_values = [_extract_uid(r) for r in batch]
-                        existing = fetch_existing_column_values(
-                            mcur,
-                            target_table,
-                            UID_COLUMN,
-                            uid_values,
-                        )
-
                         extra_existing: dict[str, set[str]] = {}
                         for col in extra_cols:
                             col_vals = [str(r.get(col) or "").strip() for r in batch]
@@ -148,7 +157,7 @@ def sync_one_table(
                         to_insert: list[dict[str, Any]] = []
                         for r in batch:
                             uid = _extract_uid(r)
-                            if not uid or uid in existing:
+                            if not uid or uid in existing_uids:
                                 continue
                             extra_skip = False
                             for col in extra_cols:

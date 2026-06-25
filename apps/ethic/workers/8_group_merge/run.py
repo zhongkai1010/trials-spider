@@ -36,7 +36,12 @@ class GroupMergeWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "group_merge"
 
-    def load_config(self) -> Any:
+    def load_config(self) -> GroupMergeConfig:
+        """加载 [group_merge] 配置.
+
+        Returns:
+            解析后的 GroupMergeConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="分组聚合伦理委员会标准表")
         log_filename = self.config.get(self.section, "log_filename", fallback="ethic.group_merge.log")
@@ -127,7 +132,17 @@ class GroupMergeWorker(BaseWorker):
                             error += 1
                             self.logger.exception("写入标准伦理委员会失败: clean_name={}, error={}", clean_name, exc)
                         pbar.update(1)
-                    written, batch_skipped = standard_repo.batch_upsert_standard(records)
+                    # 批量提交保护：失败时记录该批错误并继续，避免整批丢失。
+                    try:
+                        written, batch_skipped = standard_repo.batch_upsert_standard(records)
+                    except Exception as exc:
+                        error += len(records)
+                        self.logger.exception(
+                            "GROUP_MERGE 批量写入失败: batch_size={} error={}",
+                            len(records),
+                            exc,
+                        )
+                        written, batch_skipped = 0, 0
                     inserted += written
                     skipped += batch_skipped
             finally:

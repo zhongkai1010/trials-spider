@@ -81,11 +81,11 @@ def fetch_rows(
     conn: sqlite3.Connection,
     table_name: str,
     col_list: str,
-    offset: int,
+    after_id: int,
     limit: int,
     db_alias: str = "main",
 ) -> list[sqlite3.Row]:
-    """按分片读取表行（按 id 升序分页）。"""
+    """按分片读取表行（keyset 分页，按 id 升序）。"""
     safe_alias = _safe_identifier(db_alias, "库别名")
     safe_table = _safe_identifier(table_name, "表名")
     safe_cols = ", ".join(_safe_identifier(c.strip(), "列名") for c in col_list.split(",") if c.strip())
@@ -93,9 +93,9 @@ def fetch_rows(
         f"""
         SELECT {safe_cols}
         FROM {safe_alias}.{safe_table}
+        WHERE id > ?
         ORDER BY id
         LIMIT ?
-        OFFSET ?
         """,
-        (limit, offset),
+        (after_id, limit),
     ).fetchall()

@@ -49,7 +49,12 @@ class MatchInstitutionWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "match_institution"
 
-    def load_config(self) -> Any:
+    def load_config(self) -> MatchInstitutionConfig:
+        """加载 [match_institution] 配置.
+
+        Returns:
+            解析后的 MatchInstitutionConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="伦理委员会匹配机构")
         log_filename = self.config.get(self.section, "log_filename", fallback="ethic.match_institution.log")

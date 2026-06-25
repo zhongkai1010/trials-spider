@@ -34,7 +34,12 @@ class ChictrEthicWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "chictr"
 
-    def load_config(self) -> Any:
+    def load_config(self) -> ChictrEthicConfig:
+        """加载 [chictr] 配置.
+
+        Returns:
+            解析后的 ChictrEthicConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="ChiCTR伦理委员会名称收集")
         log_filename = self.config.get(self.section, "log_filename", fallback="ethic.chictr.log")
@@ -220,7 +225,19 @@ class ChictrEthicWorker(BaseWorker):
                             exc,
                         )
                     pbar.update(1)
-                written, skipped = repo.batch_upsert_approvals(records)
+                # 批量提交保护：失败时记录该批错误并继续，避免整批丢失。
+                try:
+                    written, skipped = repo.batch_upsert_approvals(records)
+                except Exception as exc:
+                    stats["error"] += len(records)
+                    logger.exception(
+                        "CTR 伦理表批量写入失败: start={} end={} batch_size={} error={}",
+                        start_idx,
+                        end_idx,
+                        len(records),
+                        exc,
+                    )
+                    written, skipped = 0, 0
                 stats["inserted"] += written
                 stats["skipped"] += skipped
             # endregion
@@ -295,7 +312,19 @@ class ChictrEthicWorker(BaseWorker):
                             exc,
                         )
                     pbar.update(1)
-                written, skipped = repo.batch_upsert_approvals(records)
+                # 批量提交保护：失败时记录该批错误并继续，避免整批丢失。
+                try:
+                    written, skipped = repo.batch_upsert_approvals(records)
+                except Exception as exc:
+                    stats["error"] += len(records)
+                    logger.exception(
+                        "CTR 详情表批量写入失败: start={} end={} batch_size={} error={}",
+                        start_idx,
+                        end_idx,
+                        len(records),
+                        exc,
+                    )
+                    written, skipped = 0, 0
                 stats["inserted"] += written
                 stats["skipped"] += skipped
         except Exception as exc:
