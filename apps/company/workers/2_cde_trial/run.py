@@ -243,25 +243,34 @@ class CdeTrialCompanyWorker(BaseWorker):
         pending: list[dict[str, Any]],
         stats: dict[str, int],
         cfg: CdeTrialCompanyConfig,
+        logger: Logger | None = None,
     ) -> None:
         """将待写入批次提交到目标库并累加统计.
 
         经 ``TrialsCompanyEventRepository.batch_upsert`` 按 (third_party_id, source)
         插入或更新；已存在且 ``is_manual=1`` 的记录不覆盖。
+        批次提交失败时记录日志并跳过该批，避免整批记录丢失无法追溯。
 
         Args:
             repo: 目标库 Repository
             pending: 待 upsert 记录列表（调用后清空）
-            stats: 线程统计 dict，就地更新 inserted
+            stats: 线程统计 dict，就地更新 inserted / error
             cfg: 数据库配置（含锁重试参数）
+            logger: 日志记录器，用于记录批次失败告警
         """
         if not pending:
             return
-        stats["inserted"] += repo.batch_upsert_records(
-            pending,
-            max_retries=max(1, cfg.db_max_retries),
-            retry_delay=max(0.0, cfg.db_retry_delay),
-        )
+        try:
+            stats["inserted"] += repo.batch_upsert_records(
+                pending,
+                max_retries=max(1, cfg.db_max_retries),
+                retry_delay=max(0.0, cfg.db_retry_delay),
+            )
+        except Exception as exc:
+            # 批次写入失败时记录日志并跳过该批，避免整批记录丢失无法追溯
+            if logger is not None:
+                logger.exception("CDE_TRIAL_COMPANY 批次写入失败，跳过 {} 条: {}", len(pending), exc)
+            stats["error"] += len(pending)
         pending.clear()
 
     @staticmethod
@@ -329,10 +338,10 @@ class CdeTrialCompanyWorker(BaseWorker):
 
                     pending.append(record)
                     if len(pending) >= batch_size:
-                        CdeTrialCompanyWorker._flush_upsert_batch(repo, pending, stats, cfg)
+                        CdeTrialCompanyWorker._flush_upsert_batch(repo, pending, stats, cfg, logger)
                     with _lock:
                         pbar.update(1)
-                CdeTrialCompanyWorker._flush_upsert_batch(repo, pending, stats, cfg)
+                CdeTrialCompanyWorker._flush_upsert_batch(repo, pending, stats, cfg, logger)
                 with _lock:
                     pbar.close()
             logger.info(

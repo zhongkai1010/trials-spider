@@ -14,6 +14,7 @@ from apps.company.utils.name_eng_pure import clean_eng_pure_name
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
+from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import TrialCompanyEvent
@@ -37,11 +38,20 @@ class EngPureCleansingConfig(DatabaseConfig):
 
 
 class EngPureCleansingWorker(BaseWorker):
-    """纯英文公司名称清洗 Worker。"""
+    """纯英文公司名称清洗 Worker。
+
+    统计口径说明：清洗 Worker（4-7）的 ``inserted`` 字段语义为"已变更/已更新"的记录数
+    （实际执行 UPDATE 而非 INSERT），与 1_cde/2_cde_trial 的"新插入"含义不同。
+    """
 
     SECTION: ClassVar[str] = "eng_pure_cleansing"
 
     def load_config(self) -> Any:
+        """加载 [eng_pure_cleansing] 配置节点.
+
+        Returns:
+            EngPureCleansingConfig 实例，含 thread_count 等字段
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="纯英文申办方名称清洗")
         log_filename = self.config.get(self.section, "log_filename", fallback="company.eng_pure_cleansing.log")
@@ -121,7 +131,11 @@ class EngPureCleansingWorker(BaseWorker):
 
     @staticmethod
     def _clean_one_entity(row: TrialCompanyEvent, logger: Logger) -> _RecordOutcome:
-        """清洗单条 ORM 记录：仅更新 clean_name（category 不变，不立即 commit）."""
+        """清洗单条 ORM 记录：有变更则更新 clean_name 与 category（不立即 commit）.
+
+        统一 category 更新策略：清洗可能改变名称语言组成，因此与 4/5 保持一致，
+        清洗后用 classify_name 重算 category。
+        """
         record_id = int(getattr(row, "id") or 0)
         old_clean_name = str(getattr(row, "clean_name") or "")
 
@@ -130,10 +144,15 @@ class EngPureCleansingWorker(BaseWorker):
 
         try:
             new_clean_name = clean_eng_pure_name(old_clean_name)
-            if new_clean_name == old_clean_name:
+            new_category = classify_name(new_clean_name)
+            old_category = str(getattr(row, "category") or "")
+
+            if new_clean_name == old_clean_name and new_category == old_category:
                 return "skipped"
 
+            # 直接改 session 内实体，等区间结束后统一 commit
             setattr(row, "clean_name", new_clean_name)
+            setattr(row, "category", new_category)
             return "inserted"
         except Exception as exc:
             logger.exception("ENG_PURE 处理失败: id={}, clean_name={}, error={}", record_id, old_clean_name, exc)
@@ -162,9 +181,11 @@ class EngPureCleansingWorker(BaseWorker):
         )
         last_id = start_id - 1
         try:
+            # keyset 分页循环：每批拉取 _BATCH_SIZE 条，直到区间末尾或无更多数据
             while last_id < end_id:
                 with session_scope(cfg) as session:
                     repo = TrialsCompanyEventRepository(session)
+                    # 按 after_id 游标拉取本批待清洗实体（避免 OFFSET 性能问题）
                     entities = repo.fetch_candidate_entities_id_window(
                         min_id=start_id,
                         max_id=end_id,
@@ -175,13 +196,16 @@ class EngPureCleansingWorker(BaseWorker):
                     )
                     if not entities:
                         break
+                    # 逐条清洗并累加统计，last_id 随游标推进
                     for row in entities:
                         last_id = int(getattr(row, "id") or last_id)
                         outcome = EngPureCleansingWorker._clean_one_entity(row, logger)
                         stats[outcome] += 1
                         with _lock:
                             pbar.update(1)
+                    # 批内 flush 但不 commit，由 session_scope 退出时统一提交
                     session.flush()
+                # 拉取量不足一批说明区间已到末尾，提前退出
                 if len(entities) < _BATCH_SIZE:
                     break
         except Exception as exc:

@@ -203,6 +203,7 @@ class CnMatchWorker(BaseWorker):
         )
         last_id = start_id - 1
         try:
+            # keyset 分页循环：每批拉取 _BATCH_SIZE 条，直到区间末尾或无更多数据
             while last_id < end_id:
                 with session_scope(cfg) as session:
                     repo = TrialsCompanyEventRepository(session)
@@ -215,13 +216,16 @@ class CnMatchWorker(BaseWorker):
                     )
                     if not entities:
                         break
+                    # 逐条匹配 alias 并回写，last_id 随游标推进
                     for row in entities:
                         last_id = int(getattr(row, "id") or last_id)
                         outcome = CnMatchWorker._match_one_entity(row, alias_index, logger)
                         stats[outcome] += 1
                         with _lock:
                             pbar.update(1)
+                    # 批内 flush 但不 commit，由 session_scope 退出时统一提交
                     session.flush()
+                # 拉取量不足一批说明区间已到末尾，提前退出
                 if len(entities) < _BATCH_SIZE:
                     break
         except Exception as exc:

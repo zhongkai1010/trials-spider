@@ -40,6 +40,11 @@ class GroupMergeWorker(BaseWorker):
     SECTION: ClassVar[str] = "group_merge"
 
     def load_config(self) -> Any:
+        """加载 [group_merge] 配置节点.
+
+        Returns:
+            GroupMergeConfig 实例
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="分组聚合申办方标准表")
         log_filename = self.config.get(self.section, "log_filename", fallback="company.group_merge.log")
@@ -124,18 +129,36 @@ class GroupMergeWorker(BaseWorker):
                                 }
                             )
                             if len(pending) >= _BATCH_SIZE:
-                                batch_stats = standard_repo.batch_upsert_standard(pending)
-                                inserted += batch_stats["inserted"] + batch_stats["updated"]
-                                skipped += batch_stats["skipped"]
+                                # 批次提交失败时记录日志并跳过该批，避免整批记录丢失
+                                try:
+                                    batch_stats = standard_repo.batch_upsert_standard(pending)
+                                    inserted += batch_stats["inserted"] + batch_stats["updated"]
+                                    skipped += batch_stats["skipped"]
+                                except Exception as batch_exc:
+                                    error += len(pending)
+                                    self.logger.exception(
+                                        "GROUP_MERGE 批次写入失败，跳过 {} 条: {}",
+                                        len(pending),
+                                        batch_exc,
+                                    )
                                 pending.clear()
                         except Exception as exc:
                             error += 1
                             self.logger.exception("写入标准公司失败: clean_name={}, error={}", clean_name, exc)
                         pbar.update(1)
                     if pending:
-                        batch_stats = standard_repo.batch_upsert_standard(pending)
-                        inserted += batch_stats["inserted"] + batch_stats["updated"]
-                        skipped += batch_stats["skipped"]
+                        # 提交最后一批，失败时记录日志并跳过
+                        try:
+                            batch_stats = standard_repo.batch_upsert_standard(pending)
+                            inserted += batch_stats["inserted"] + batch_stats["updated"]
+                            skipped += batch_stats["skipped"]
+                        except Exception as batch_exc:
+                            error += len(pending)
+                            self.logger.exception(
+                                "GROUP_MERGE 末批写入失败，跳过 {} 条: {}",
+                                len(pending),
+                                batch_exc,
+                            )
             finally:
                 pbar.close()
 
