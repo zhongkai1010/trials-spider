@@ -101,7 +101,10 @@ class CleanCtrWorker(BaseWorker):
 
         with self.step(3, "处理 ctr_trial_institution"):
             inserted, skipped, errors = self._process_table(
-                cfg, CTRTrialInstitutionRepository, alias_index, CleanCtrWorker._match_one_entity,
+                cfg,
+                CTRTrialInstitutionRepository,
+                alias_index,
+                CleanCtrWorker._match_one_entity,
             )
             total_inserted += inserted
             total_skipped += skipped
@@ -109,7 +112,10 @@ class CleanCtrWorker(BaseWorker):
 
         with self.step(4, "处理 ctr_trial_investigator"):
             inserted, skipped, errors = self._process_table(
-                cfg, CTRTrialInvestigatorRepository, alias_index, CleanCtrWorker._match_one_investigator,
+                cfg,
+                CTRTrialInvestigatorRepository,
+                alias_index,
+                CleanCtrWorker._match_one_investigator,
             )
             total_inserted += inserted
             total_skipped += skipped

@@ -5,7 +5,6 @@ fetch_single_page_content。
 """
 
 import re
-from typing import Optional
 
 from playwright.async_api import Page, async_playwright
 

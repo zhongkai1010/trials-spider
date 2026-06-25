@@ -9,8 +9,8 @@ from common.runner import run_standard_pipeline
 from workers import (
     CdeDrugWorker,  # pyrefly: ignore
     CdeTrialDrugWorker,  # pyrefly: ignore
-    CleanCdeWorker,  # pyrefly: ignore
     CleanCdeTrialWorker,  # pyrefly: ignore
+    CleanCdeWorker,  # pyrefly: ignore
     CnEngMixedCleansingWorker,  # pyrefly: ignore
     CnMatchWorker,  # pyrefly: ignore
     CnPureCleansingWorker,  # pyrefly: ignore

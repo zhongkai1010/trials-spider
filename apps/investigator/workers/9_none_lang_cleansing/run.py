@@ -36,8 +36,12 @@ class NoneLangCleansingWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "none_lang_cleansing"
 
-    def load_config(self) -> Any:
-        """加载 none_lang_cleansing 节点配置."""
+    def load_config(self) -> NoneLangCleansingConfig:
+        """加载 none_lang_cleansing 节点配置.
+
+        Returns:
+            解析后的 NoneLangCleansingConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="无语言研究者名称清洗")
         log_filename = self.config.get(self.section, "log_filename", fallback="investigator.none_lang_cleansing.log")
@@ -189,7 +193,19 @@ class NoneLangCleansingWorker(BaseWorker):
                             logger.exception("  同步 clean_name/category 失败 id={}: {}", getattr(row, "id", None), exc)
                         with _lock:
                             pbar.update(1)
-                    session.commit()
+                    # 批量提交保护：失败时记录该批错误并继续后续批次，避免整批丢失。
+                    try:
+                        session.commit()
+                    except Exception as exc:
+                        stats["error"] += len(rows)
+                        logger.exception(
+                            "NONE_LANG 批量提交失败: start_id={} end_id={} after_id={} batch_size={} error={}",
+                            start_id,
+                            end_id,
+                            after_id,
+                            len(rows),
+                            exc,
+                        )
         except Exception as exc:
             logger.exception("  批量同步 clean_name/category 失败: {}", exc)
             stats["error"] += 1

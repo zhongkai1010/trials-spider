@@ -35,8 +35,8 @@ class CnPureCleansingWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "cn_pure_cleansing"
 
-    def load_config(self) -> Any:
-        """加载 cn_pure_cleansing 节点配置。
+    def load_config(self) -> CnPureCleansingConfig:
+        """加载 cn_pure_cleansing 节点配置.
 
         Returns:
             解析后的 CnPureCleansingConfig 实例。

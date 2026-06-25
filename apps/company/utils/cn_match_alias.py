@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from database.models import TrialCompanyEvent
 from database.alias_index import build_alias_index as build_alias_index_for_cn_match
+from database.models import TrialCompanyEvent
 
 __all__ = ["build_alias_index_for_cn_match", "apply_company_alias_match_to_entity"]
 

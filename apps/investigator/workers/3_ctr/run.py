@@ -34,8 +34,12 @@ class CtrWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "ctr"
 
-    def load_config(self) -> Any:
-        """加载 [ctr] 配置。"""
+    def load_config(self) -> CtrConfig:
+        """加载 [ctr] 配置.
+
+        Returns:
+            解析后的 CtrConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="CTR 研究者同步")
         log_filename = self.config.get(self.section, "log_filename", fallback="investigator.ctr.log")
@@ -186,8 +190,10 @@ class CtrWorker(BaseWorker):
                         limit=_READ_BATCH_SIZE,
                     )
                 if not source_rows:
+                    # 当前区间无更多可处理记录，退出外层循环。
                     break
 
+                # 更新 last_id 为本批最大 id，下一轮从此处继续 keyset 分页。
                 last_id = int(source_rows[-1].get("id") or last_id)
                 # 先转换为目标库批量 upsert 结构，缺少关键字段的记录计入跳过。
                 records, skipped = CtrWorker._build_target_records(source_rows)
@@ -199,9 +205,11 @@ class CtrWorker(BaseWorker):
                         with session_scope(cfg) as write_session:
                             names_repo = TrialsInvestigatorProjectRepository(write_session)
                             result = names_repo.batch_upsert_records(records)
+                        # batch_upsert 同时统计新增与更新，统一累加到 inserted。
                         stats["inserted"] += result["inserted"] + result["updated"]
                         stats["skipped"] += result["skipped"]
                 except Exception as exc:
+                    # 批量提交失败时记录该批错误条数，不中断后续区间处理。
                     stats["error"] += len(records)
                     logger.exception(
                         "CTR 批量写入失败: start_id={} end_id={} last_id={} batch_size={} error={}",
@@ -213,6 +221,7 @@ class CtrWorker(BaseWorker):
                     )
 
                 pbar.update(len(source_rows))
+                # 本批不足一个读取批次，说明已到达区间末尾，提前退出。
                 if len(source_rows) < _READ_BATCH_SIZE:
                     break
         except Exception as exc:

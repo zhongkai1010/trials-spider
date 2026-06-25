@@ -46,7 +46,7 @@ class InstitutionNameWorker(BaseWorker):
     SECTION: ClassVar[str] = "institution_name"
 
     # region 顶层：配置加载
-    def load_config(self) -> Any:
+    def load_config(self) -> InstitutionNameConfig:
         """加载 [institution_name] 配置.
 
         Returns:

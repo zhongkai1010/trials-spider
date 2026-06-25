@@ -28,7 +28,7 @@ class CnMatchWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "cn_match"
 
-    def load_config(self) -> Any:
+    def load_config(self) -> CnMatchConfig:
         """加载 cn_match 节点配置。
 
         Returns:

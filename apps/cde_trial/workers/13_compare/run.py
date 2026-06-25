@@ -210,9 +210,7 @@ class CompareWorker(BaseWorker):
                         for batch_lo in range(0, len(main_html_files), batch_size):
                             batch_hi = min(batch_lo + batch_size, len(main_html_files))
                             batch_paths = main_html_files[batch_lo:batch_hi]
-                            matched, unmatched = match_main_paths_batch(
-                                batch_paths, compare_by_reg, self.logger
-                            )
+                            matched, unmatched = match_main_paths_batch(batch_paths, compare_by_reg, self.logger)
                             errors += unmatched
                             pbar.update(unmatched)
                             futures = [

@@ -10,10 +10,10 @@ from typing import Any, ClassVar
 from apps.region.utils.download import download_image_to_base64
 from apps.region.utils.parser_country_code import parse_html_to_list
 from common.base_worker import BaseWorker
-from common.tqdm import create_tqdm
 from common.browser import BrowserConfig, load_browser_config
 from common.exceptions import DatabaseError, ScrapeError
 from common.http import get_request_text
+from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.region_country_code import RegionCountryCodeRepository
 from database.types import DatabaseConfig

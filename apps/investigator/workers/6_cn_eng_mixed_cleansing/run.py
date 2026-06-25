@@ -37,8 +37,12 @@ class CnEngMixedCleansingWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "cn_eng_mixed_cleansing"
 
-    def load_config(self) -> Any:
-        """加载 cn_eng_mixed_cleansing 节点配置."""
+    def load_config(self) -> CnEngMixedCleansingConfig:
+        """加载 cn_eng_mixed_cleansing 节点配置.
+
+        Returns:
+            解析后的 CnEngMixedCleansingConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="中英混合研究者名称清洗")
         log_filename = self.config.get(self.section, "log_filename", fallback="investigator.cn_eng_mixed_cleansing.log")
@@ -191,7 +195,19 @@ class CnEngMixedCleansingWorker(BaseWorker):
                             logger.exception("  同步 clean_name/category 失败 id={}: {}", getattr(row, "id", None), exc)
                         with _lock:
                             pbar.update(1)
-                    session.commit()
+                    # 批量提交保护：失败时记录该批错误并继续后续批次，避免整批丢失。
+                    try:
+                        session.commit()
+                    except Exception as exc:
+                        stats["error"] += len(rows)
+                        logger.exception(
+                            "CN_ENG_MIXED 批量提交失败: start_id={} end_id={} after_id={} batch_size={} error={}",
+                            start_id,
+                            end_id,
+                            after_id,
+                            len(rows),
+                            exc,
+                        )
         except Exception as exc:
             logger.exception("  批量同步 clean_name/category 失败: {}", exc)
             stats["error"] += 1

@@ -34,8 +34,12 @@ class ClassifyWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "classify"
 
-    def load_config(self) -> Any:
-        """Load [classify] config."""
+    def load_config(self) -> ClassifyConfig:
+        """Load [classify] config.
+
+        Returns:
+            解析后的 ClassifyConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="investigator classify")
         log_filename = self.config.get(self.section, "log_filename", fallback="investigator.classify.log")

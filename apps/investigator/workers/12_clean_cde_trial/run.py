@@ -35,7 +35,7 @@ class CleanCdeTrialWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "clean_cde_trial"
 
-    def load_config(self) -> Any:
+    def load_config(self) -> CleanCdeTrialConfig:
         """加载 clean_cde_trial 节点配置。
 
         Returns:
@@ -70,7 +70,7 @@ class CleanCdeTrialWorker(BaseWorker):
             含 total、inserted、skipped、error 等键的统计字典。
         """
         with self.step(1, "加载配置和初始化"):
-            cfg = self.load_config_safe()
+            self.load_config_safe()
 
         with self.step(2, "清洗 CDE 试验研究者数据（待实现）"):
             self.logger.info("  清洗逻辑暂未实现")

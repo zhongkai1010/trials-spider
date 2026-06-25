@@ -35,8 +35,12 @@ class NormalizeNameWorker(BaseWorker):
 
     SECTION: ClassVar[str] = "normalize_name"
 
-    def load_config(self) -> Any:
-        """加载 [normalize_name] 配置节点."""
+    def load_config(self) -> NormalizeNameConfig:
+        """加载 [normalize_name] 配置节点.
+
+        Returns:
+            解析后的 NormalizeNameConfig 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="研究者名称规范化")
         log_filename = self.config.get(self.section, "log_filename", fallback="investigator.normalize_name.log")
@@ -138,6 +142,7 @@ class NormalizeNameWorker(BaseWorker):
         last_id = start_id - 1
         try:
             while last_id < end_id:
+                # keyset 小批读取，避免 OFFSET 深分页性能退化。
                 with session_scope(cfg) as session:
                     repo = TrialsInvestigatorProjectRepository(session)
                     rows = repo.fetch_non_manual_entities_id_window(
@@ -172,7 +177,19 @@ class NormalizeNameWorker(BaseWorker):
                             )
                         with lock:
                             pbar.update(1)
-                    session.flush()
+                    # 批量提交保护：失败时记录该批错误并继续后续区间，避免整批丢失。
+                    try:
+                        session.flush()
+                    except Exception as exc:
+                        stats["error"] += len(rows)
+                        logger.exception(
+                            "NORMALIZE 批量提交失败: start_id={} end_id={} last_id={} batch_size={} error={}",
+                            start_id,
+                            end_id,
+                            last_id,
+                            len(rows),
+                            exc,
+                        )
                 if len(rows) < _BATCH_SIZE:
                     break
         except Exception as exc:

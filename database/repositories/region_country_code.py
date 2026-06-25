@@ -156,9 +156,7 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
             self.session.query(self.model)
             .filter(self.model.icon.isnot(None))
             .filter(self.model.icon != "")
-            .filter(
-                (self.model.icon_base64.is_(None)) | (self.model.icon_base64 == "")
-            )
+            .filter((self.model.icon_base64.is_(None)) | (self.model.icon_base64 == ""))
             .all()
         )
 

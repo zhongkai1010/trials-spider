@@ -101,7 +101,10 @@ class CleanCdeTrialWorker(BaseWorker):
 
         with self.step(3, "处理 cde_trial_institution"):
             inserted, skipped, errors = self._process_table(
-                cfg, CDETrialInstitutionRepository, alias_index, CleanCdeTrialWorker._match_one_entity,
+                cfg,
+                CDETrialInstitutionRepository,
+                alias_index,
+                CleanCdeTrialWorker._match_one_entity,
             )
             total_inserted += inserted
             total_skipped += skipped
@@ -109,7 +112,10 @@ class CleanCdeTrialWorker(BaseWorker):
 
         with self.step(4, "处理 cde_trial_investigator"):
             inserted, skipped, errors = self._process_table(
-                cfg, CDETrialInvestigatorRepository, alias_index, CleanCdeTrialWorker._match_one_investigator,
+                cfg,
+                CDETrialInvestigatorRepository,
+                alias_index,
+                CleanCdeTrialWorker._match_one_investigator,
             )
             total_inserted += inserted
             total_skipped += skipped

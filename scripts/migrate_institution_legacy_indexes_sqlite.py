@@ -14,9 +14,7 @@ DATA_DIR = ROOT.parent / "data"
 DB_PATH = DATA_DIR / "trials-spider-institution.db"
 
 _LEGACY_INDEXES: dict[str, tuple[str, ...]] = {
-    "trials_institution": (
-        "idx_trials_institution_name_clean_name_unique",
-    ),
+    "trials_institution": ("idx_trials_institution_name_clean_name_unique",),
     "trials_institution_project": (
         "idx_trials_institution_name_category",
         "idx_trials_institution_name_category_manual_clean",
