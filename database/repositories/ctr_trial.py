@@ -111,9 +111,10 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
             for r in self.get_unupdated(limit=limit, offset=offset)
         ]
 
-    def get_unchecked_delete_status(self, limit: int = 100, offset: int = 0) -> list[CTRTrial]:
+    def get_unchecked_delete_status(self, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+        """查询待检查删除状态的试验记录（返回字典，避免 session 关闭后触发 DetachedInstanceError）。"""
 
-        return (
+        rows = (
             self.session.query(self.model)
             .filter(
                 self.model.delete_status == 0,
@@ -126,6 +127,13 @@ class CTRTrialRepository(BaseRepository[CTRTrial]):
             .limit(limit)
             .all()
         )
+        return [
+            {
+                "id": r.id,
+                "registration_number": r.registration_number,
+            }
+            for r in rows
+        ]
 
     def insert(
         self,

@@ -242,9 +242,8 @@ class StatusCheckWorker(BaseWorker):
                     try:
                         for row in rows:
                             total_processed += 1
-                            _rid = row.id
-                            row_id: int | None = _rid
-                            reg_num = (row.registration_number or "").strip()
+                            row_id = row.get("id")
+                            reg_num = (row.get("registration_number") or "").strip()
                             # 登记号为空直接记为错误
                             if not reg_num:
                                 error_count += 1
