@@ -1,7 +1,8 @@
-"""CTR 试验数据清洗 run 模块.
+"""CTR 试验机构与研究者数据清洗 run 模块.
 
-对 spider-ctr.db 中 ``ctr_trial_institution`` 表按 ``institution_name`` 匹配
-``trials_institution.aliases``：命中则写入标准 ``institution_clean_name``，未命中则置 ``institution_clean_name`` 为空字符串。
+对 spider-ctr.db 中 ``ctr_trial_institution`` 和 ``ctr_trial_investigator`` 表
+按 ``institution_name`` 匹配 ``trials_institution.aliases``：
+命中则写入标准 ``institution_clean_name``，未命中则置 ``institution_clean_name`` 为空字符串。
 
 统计口径:
     - inserted: ``institution_clean_name`` 发生变更
@@ -12,7 +13,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Literal
 
@@ -22,15 +23,16 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.models import CTRTrialInstitution
+from database.models import CTRTrialInstitution, CTRTrialInvestigator
 from database.repositories.ctr_trial_institution import CTRTrialInstitutionRepository
+from database.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
 from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
 _BATCH_SIZE = 1000
 _RecordOutcome = Literal["inserted", "skipped", "error"]
-_InstitutionRepo = CTRTrialInstitutionRepository
+_MatchFn = Callable[[Any, Mapping[str, dict[str, Any]], Logger], _RecordOutcome]
 
 
 @dataclass
@@ -44,7 +46,7 @@ class CleanCtrConfig(DatabaseConfig):
 
 
 class CleanCtrWorker(BaseWorker):
-    """CTR 试验数据清洗 Worker：回写 ctr_trial_institution 表的 institution_clean_name."""
+    """CTR 试验数据清洗 Worker：回写 ctr_trial_institution 和 ctr_trial_investigator 表的 institution_clean_name."""
 
     SECTION: ClassVar[str] = "clean_ctr"
 
@@ -88,7 +90,7 @@ class CleanCtrWorker(BaseWorker):
             cfg = self.load_config_safe()
             ctr_database_path = self.require_str(self.config.get("institution", "ctr_db_path", fallback=""), "ctr_db_path")
             institution_database_path = self.require_str(cfg.database_path, "database_path")
-            cfg.database_path = ctr_database_path  # 主库指向 CTR 数据库（ctr_trial_institution 所在库）
+            cfg.database_path = ctr_database_path  # 主库指向 CTR 数据库
             init_db(cfg)
 
         with self.step(2, "查询 trials_institution 表并展开 aliases"):
@@ -98,12 +100,22 @@ class CleanCtrWorker(BaseWorker):
                 self.logger.warning("  标准机构 aliases 索引为空，未命中记录将写入空字符串")
 
         with self.step(3, "处理 ctr_trial_institution"):
-            inserted, skipped, errors = self._process_table(cfg, CTRTrialInstitutionRepository, alias_index)
+            inserted, skipped, errors = self._process_table(
+                cfg, CTRTrialInstitutionRepository, alias_index, CleanCtrWorker._match_one_entity,
+            )
             total_inserted += inserted
             total_skipped += skipped
             total_errors += errors
 
-        with self.step(4, "汇总结果", end_division=False):
+        with self.step(4, "处理 ctr_trial_investigator"):
+            inserted, skipped, errors = self._process_table(
+                cfg, CTRTrialInvestigatorRepository, alias_index, CleanCtrWorker._match_one_investigator,
+            )
+            total_inserted += inserted
+            total_skipped += skipped
+            total_errors += errors
+
+        with self.step(5, "汇总结果", end_division=False):
             total = total_inserted + total_skipped + total_errors
             self.logger.info(
                 "  总计: {} 条, 更新: {}, 跳过: {}, 错误: {}",
@@ -121,15 +133,17 @@ class CleanCtrWorker(BaseWorker):
     def _process_table(
         self,
         cfg: CleanCtrConfig,
-        repo_cls: type[_InstitutionRepo],
+        repo_cls: type,
         alias_index: Mapping[str, dict[str, Any]],
+        match_fn: _MatchFn,
     ) -> tuple[int, int, int]:
-        """按 id 区间多线程处理 ctr_trial_institution 表.
+        """按 id 区间多线程处理表.
 
         Args:
             cfg: 清洗配置。
-            repo_cls: 参与机构表 Repository 类。
+            repo_cls: Repository 类。
             alias_index: 标准机构 aliases 去重索引。
+            match_fn: 单条匹配函数。
 
         Returns:
             (inserted, skipped, error) 三元组。
@@ -151,7 +165,7 @@ class CleanCtrWorker(BaseWorker):
             task_ranges = self._build_task_ranges(cfg, repo_cls, id_ranges)
             if not task_ranges:
                 return 0, 0, 0
-            results = self._run_thread_fetch(cfg, repo_cls, alias_index, task_ranges)
+            results = self._run_thread_fetch(cfg, repo_cls, alias_index, match_fn, task_ranges)
             agg = self.aggregate_thread_results(results)
             return agg["inserted"], agg["skipped"], agg["error"]
         except Exception as exc:
@@ -206,16 +220,18 @@ class CleanCtrWorker(BaseWorker):
     def _run_thread_fetch(
         self,
         cfg: CleanCtrConfig,
-        repo_cls: type[_InstitutionRepo],
+        repo_cls: type,
         alias_index: Mapping[str, dict[str, Any]],
+        match_fn: _MatchFn,
         task_ranges: list[tuple[int, int, int]],
     ) -> list[dict[str, int]]:
         """将 id 区间提交到线程池.
 
         Args:
             cfg: 清洗配置。
-            repo_cls: 参与机构表 Repository 类。
+            repo_cls: Repository 类。
             alias_index: 标准机构 aliases 去重索引。
+            match_fn: 单条匹配函数。
             task_ranges: 任务分片列表。
 
         Returns:
@@ -234,6 +250,7 @@ class CleanCtrWorker(BaseWorker):
                 cfg,
                 repo_cls,
                 alias_index,
+                match_fn,
                 self.logger,
                 idx - 1,
                 cfg.name,
@@ -248,14 +265,14 @@ class CleanCtrWorker(BaseWorker):
     @staticmethod
     def _build_task_ranges(
         cfg: CleanCtrConfig,
-        repo_cls: type[_InstitutionRepo],
+        repo_cls: type,
         id_ranges: list[tuple[int, int]],
     ) -> list[tuple[int, int, int]]:
         """为每个 id 区间统计真实记录数，供进度条与线程分片使用.
 
         Args:
             cfg: 清洗配置。
-            repo_cls: 参与机构表 Repository 类。
+            repo_cls: Repository 类。
             id_ranges: id 区间列表，每项为 (start_id, end_id)。
 
         Returns:
@@ -280,8 +297,9 @@ class CleanCtrWorker(BaseWorker):
         range_total: int,
         thread_id: int,
         cfg: CleanCtrConfig,
-        repo_cls: type[_InstitutionRepo],
+        repo_cls: type,
         alias_index: Mapping[str, dict[str, Any]],
+        match_fn: _MatchFn,
         logger: Logger,
         position: int = 0,
         worker_name: str = "CTR试验数据清洗",
@@ -295,8 +313,9 @@ class CleanCtrWorker(BaseWorker):
             range_total: 区间内预估记录数，用于进度条。
             thread_id: 线程编号。
             cfg: 清洗配置。
-            repo_cls: 参与机构表 Repository 类。
+            repo_cls: Repository 类。
             alias_index: 标准机构 aliases 去重索引。
+            match_fn: 单条匹配函数。
             logger: 日志记录器。
             position: 进度条位置。
             worker_name: Worker 名称，用于进度条描述。
@@ -329,7 +348,7 @@ class CleanCtrWorker(BaseWorker):
                         break
                     for row in entities:
                         last_id = int(getattr(row, "id") or last_id)
-                        outcome = CleanCtrWorker._match_one_entity(row, alias_index, logger)
+                        outcome = match_fn(row, alias_index, logger)
                         stats[outcome] += 1
                         with _lock:
                             pbar.update(1)
@@ -353,7 +372,7 @@ class CleanCtrWorker(BaseWorker):
         alias_index: Mapping[str, dict[str, Any]],
         logger: Logger,
     ) -> _RecordOutcome:
-        """匹配单条 ORM 记录并更新 institution_clean_name（不立即 commit）.
+        """匹配单条 ctr_trial_institution ORM 记录并更新 institution_clean_name（不立即 commit）.
 
         Args:
             row: ChiCTR 参与机构 ORM 记录。
@@ -376,6 +395,41 @@ class CleanCtrWorker(BaseWorker):
         except Exception as exc:
             logger.exception(
                 "机构名称 aliases 匹配失败: id={}, name={}, error={}",
+                record_id,
+                name,
+                exc,
+            )
+            return "error"
+
+    @staticmethod
+    def _match_one_investigator(
+        row: CTRTrialInvestigator,
+        alias_index: Mapping[str, dict[str, Any]],
+        logger: Logger,
+    ) -> _RecordOutcome:
+        """匹配单条 ctr_trial_investigator ORM 记录并更新 institution_clean_name（不立即 commit）.
+
+        Args:
+            row: ChiCTR 研究者 ORM 记录。
+            alias_index: 标准机构 aliases 去重索引。
+            logger: 日志记录器。
+
+        Returns:
+            匹配结果统计标签。
+        """
+        record_id = int(getattr(row, "id") or 0)
+        name = getattr(row, "institution_name", None)
+
+        try:
+            new_clean_name = resolve_clean_name_from_alias(name, alias_index)
+            old_clean_name = str(getattr(row, "institution_clean_name") or "")
+            if new_clean_name == old_clean_name:
+                return "skipped"
+            setattr(row, "institution_clean_name", new_clean_name)
+            return "inserted"
+        except Exception as exc:
+            logger.exception(
+                "研究者机构名称 aliases 匹配失败: id={}, name={}, error={}",
                 record_id,
                 name,
                 exc,
