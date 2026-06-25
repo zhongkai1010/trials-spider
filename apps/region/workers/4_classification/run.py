@@ -32,6 +32,51 @@ def _target_level_path_key(row: dict[str, Any]) -> tuple[str, str, str, str, str
     )
 
 
+def _lookup_postal_code(
+    *,
+    target_level: str,
+    province_name: str,
+    city_name: str,
+    district_name: str,
+    city_postal_map: dict[str, dict[str, str]],
+    district_postal_map: dict[tuple[str, str, str], str],
+) -> str:
+    """从预加载的 xzqh 邮编映射反查邮编，保持与原 LIKE 前缀匹配语义一致。
+
+    Args:
+        target_level: 目标层级（``city`` / ``district``）。
+        province_name: 省份名称（前缀匹配基准）。
+        city_name: 城市名称。
+        district_name: 区县名称。
+        city_postal_map: ``{province_raw: {prefecture_raw: postal_code}}``。
+        district_postal_map: ``{(province_raw, prefecture_raw, county_raw): postal_code}``。
+
+    Returns:
+        匹配到的邮编字符串；无匹配时返回空字符串。
+    """
+    if target_level == "city" and city_name:
+        # 城市层级：省份前缀匹配 + 地市精确匹配
+        for prov_raw, pref_map in city_postal_map.items():
+            if prov_raw.startswith(province_name):
+                postal = pref_map.get(city_name, "")
+                if postal:
+                    return postal
+        return ""
+    if target_level == "district" and district_name:
+        # 区县层级：省份前缀匹配 + 地市/区县精确匹配
+        if city_name:
+            # 有城市名时带城市名反查
+            for prov_key, key_postal in district_postal_map.items():
+                if prov_key[0].startswith(province_name) and prov_key[1] == city_name and prov_key[2] == district_name:
+                    return key_postal
+        else:
+            # 无城市名（如直辖市）用空地市兜底
+            for prov_key, key_postal in district_postal_map.items():
+                if prov_key[0].startswith(province_name) and prov_key[1] == "" and prov_key[2] == district_name:
+                    return key_postal
+    return ""
+
+
 @dataclass
 class ClassificationConfig(DatabaseConfig):
     """[classification] 行政区域数据归类配置。"""
@@ -234,10 +279,20 @@ class ClassificationWorker(BaseWorker):
                 ) from exc
             # endregion
 
-            # region 2. 邮编反查并更新
-            updated_postal = 0
+            # region 2. 预加载 xzqh 邮编映射，避免逐条查询
+            try:
+                city_postal_map, district_postal_map = xzqh_repo.build_postal_code_map()
+            except Exception as exc:
+                raise DatabaseError(
+                    "预加载 xzqh 邮编映射失败",
+                    context={"step": 5, "section": self.section},
+                    cause=exc,
+                ) from exc
+            # endregion
+
+            # region 3. 邮编反查并批量更新
             postal_updates: list[dict[str, Any]] = []
-            for uf in uf_rows:  # 逐条反查城市/区县的邮编
+            for uf in uf_rows:
                 row_id = uf.get("id")
                 target_level = (uf.get("target_level") or "").strip()
                 province_name = uf.get("province_name") or ""
@@ -248,26 +303,14 @@ class ClassificationWorker(BaseWorker):
                 if not row_id or not province_name:
                     continue
 
-                postal_code = ""
-                # 城市层级按省+地市反查邮编
-                if target_level == "city" and city_name:
-                    postal_code = xzqh_repo.get_postal_code_for_city(
-                        province_raw=province_name,
-                        prefecture_raw=city_name,
-                    )
-                elif target_level == "district" and district_name:  # 区县层级按省+地市+区县反查邮编
-                    if city_name:
-                        postal_code = xzqh_repo.get_postal_code_for_district(  # 有城市名时带城市名反查
-                            province_raw=province_name,
-                            prefecture_raw=city_name,
-                            county_raw=district_name,
-                        )
-                    else:
-                        postal_code = xzqh_repo.get_postal_code_for_district(  # 无城市名（如直辖市）用空地市兜底
-                            province_raw=province_name,
-                            prefecture_raw="",
-                            county_raw=district_name,
-                        )
+                postal_code = _lookup_postal_code(
+                    target_level=target_level,
+                    province_name=province_name,
+                    city_name=city_name,
+                    district_name=district_name,
+                    city_postal_map=city_postal_map,
+                    district_postal_map=district_postal_map,
+                )
 
                 if postal_code:  # 只收集有效邮编，最后批量提交
                     postal_updates.append({"row_id": row_id, "postal_code": postal_code})

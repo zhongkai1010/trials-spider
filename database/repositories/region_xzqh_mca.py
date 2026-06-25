@@ -193,3 +193,44 @@ class RegionXzqhMcaRepository(BaseRepository[RegionXzqhMca]):
             .first()
         )
         return str(getattr(row, "postal_code") or "").strip() if row else ""
+
+    def build_postal_code_map(self) -> tuple[dict[str, dict[str, str]], dict[tuple[str, str, str], str]]:
+        """一次性预加载 xzqh 邮编映射，供批量反查使用。
+
+        一次查询加载全部带邮编的记录，构建两级映射：
+        - city 级：``{province_raw: {prefecture_raw: postal_code}}``
+        - district 级：``{(province_raw, prefecture_raw, county_raw): postal_code}``
+
+        Returns:
+            ``(city_postal_map, district_postal_map)``，反查时需对 province_raw
+            做 LIKE 前缀匹配，保持与 get_postal_code_for_city/district 语义一致。
+        """
+        rows = (
+            self.session.query(
+                self.model.province,
+                self.model.prefecture,
+                self.model.county,
+                self.model.postal_code,
+            )
+            .filter(self.model.postal_code != "")
+            .all()
+        )
+        city_postal_map: dict[str, dict[str, str]] = {}
+        district_postal_map: dict[tuple[str, str, str], str] = {}
+        for province, prefecture, county, postal_code in rows:
+            province_raw = str(province or "")
+            prefecture_raw = str(prefecture or "")
+            county_raw = str(county or "")
+            postal = str(postal_code or "").strip()
+            if not postal:
+                continue
+            # 城市级映射：以地市为主键，省份归组（同地市取首次出现邮编）
+            city_postal_map.setdefault(province_raw, {})
+            if prefecture_raw and prefecture_raw not in city_postal_map[province_raw]:
+                city_postal_map[province_raw][prefecture_raw] = postal
+            # 区县级映射：(province, prefecture, county) -> postal_code
+            if prefecture_raw and county_raw:
+                key = (province_raw, prefecture_raw, county_raw)
+                if key not in district_postal_map:
+                    district_postal_map[key] = postal
+        return city_postal_map, district_postal_map

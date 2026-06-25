@@ -168,32 +168,23 @@ class DmfwMcaWorker(BaseWorker):
                 )
         # endregion
 
-        # region 步骤3: 获取并写入二级数据
-        with self.step(3, "获取二级数据"):
-            try:
-                inserted_total += self._run_level_task(cfg, get_list_url, download_dir, level=1, progress_desc="level=1 children")
-            except DatabaseError as exc:
-                return self.on_step_error(exc)
+        # region 步骤3: 分级采集二/三/四级数据
+        with self.step(3, "分级采集二/三/四级数据"):
+            for level in (1, 2, 3):
+                try:
+                    inserted_total += self._run_level_task(
+                        cfg,
+                        get_list_url,
+                        download_dir,
+                        level=level,
+                        progress_desc=f"level={level} children",
+                    )
+                except DatabaseError as exc:
+                    return self.on_step_error(exc)
         # endregion
 
-        # region 步骤4: 获取并写入三级数据
-        with self.step(4, "获取三级数据"):
-            try:
-                inserted_total += self._run_level_task(cfg, get_list_url, download_dir, level=2, progress_desc="level=2 children")
-            except DatabaseError as exc:
-                return self.on_step_error(exc)
-        # endregion
-
-        # region 步骤5: 获取并写入四级数据
-        with self.step(5, "获取四级数据"):
-            try:
-                inserted_total += self._run_level_task(cfg, get_list_url, download_dir, level=3, progress_desc="level=3 children")
-            except DatabaseError as exc:
-                return self.on_step_error(exc)
-        # endregion
-
-        # region 步骤6: 汇总统计
-        with self.step(6, "汇总结果", end_division=False):
+        # region 步骤4: 汇总统计
+        with self.step(4, "汇总结果", end_division=False):
             self.logger.info("  总写入条数: {}", inserted_total)
             self.logger.info("  成功: {}", inserted_total)
         # endregion
