@@ -22,6 +22,7 @@ from apps.cde.utils.page_market import (
     scrape_postmarket_detail_fields,
     set_market_laypage_limits_per_page,
 )
+from apps.cde.utils.response_parser import records_from_api_response
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
@@ -328,7 +329,7 @@ class MarketWorker(BaseWorker):
                             logger=logger,
                         )
                         # 从响应中提取 record 列表
-                        records = _records_from_post_market_response(data)
+                        records = records_from_api_response(data)
                         # 逐条打开详情页抓取字段，与列表数据合并后再写入数据库
                         enriched_records = MarketWorker._enrich_records_with_details(context, records, thread_id, timeout_ms, logger)
                         inc, skp = MarketWorker._upsert_list_batch(cfg, enriched_records, logger)
@@ -466,24 +467,10 @@ class MarketWorker(BaseWorker):
         """
         if not records:
             return 0, 0
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEMarketDrugRepository(session)
-                return repo.upsert_batch(records)
-        except Exception:
-            raise
-
-
-def _records_from_post_market_response(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """从 getPostMarketList 响应 JSON 中取出 records 列表。"""
-    inner = data.get("data")
-    if not isinstance(inner, dict):
-        inner = {}
-    raw = inner.get("records")
-    if not isinstance(raw, list):
-        return []
-    return [r for r in raw if isinstance(r, dict)]
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEMarketDrugRepository(session)
+            return repo.upsert_batch(records)
 
 
 if __name__ == "__main__":

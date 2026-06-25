@@ -55,7 +55,6 @@ class ProblemConfig(BrowserConfig, DatabaseConfig):
     log_filename: str = ""
     enabled: bool = True
     target_url: str = ""
-    thread_count: int = 5
     max_browser_restarts: int = 5
     max_pages: int = -1
 
@@ -76,7 +75,6 @@ class ProblemWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="采集共性问题公示")
         log_filename = self.config.get(self.section, "log_filename", fallback="cde_problem.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        thread_count = self.config.getint(self.section, "thread_count", fallback=5)
         target_url = self.config.get(self.section, "target_url", fallback="")
         max_browser_restarts = self.config.getint(self.section, "max_browser_restarts", fallback=5)
         max_pages = self.config.getint(self.section, "max_pages", fallback=-1)
@@ -89,7 +87,6 @@ class ProblemWorker(BaseWorker):
             name=name,
             log_filename=log_filename,
             enabled=enabled,
-            thread_count=max(1, thread_count),
             target_url=target_url,
             max_browser_restarts=max(1, max_browser_restarts),
             max_pages=max_pages,
@@ -275,13 +272,10 @@ class ProblemWorker(BaseWorker):
         """
         if not records:
             return 0, 0
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEProblemRepository(session)
-                return repo.upsert_batch(records, problem_type=problem_type)
-        except Exception:
-            raise
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEProblemRepository(session)
+            return repo.upsert_batch(records, problem_type=problem_type)
 
 
 if __name__ == "__main__":

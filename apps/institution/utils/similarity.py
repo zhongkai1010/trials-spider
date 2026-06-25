@@ -266,22 +266,6 @@ def apply_numeric_consistency_penalty(
     return max(0.0, min(1.0, x * 0.60))
 
 
-def _apply_numeric_consistency_penalty(
-    base_score_01: float,
-    source_name: str | None,
-    target_name: str | None,
-    *,
-    token_markers: Sequence[str] | None = None,
-) -> float:
-    """内部封装：数字一致性惩罚（供汇总函数调用）。"""
-    return apply_numeric_consistency_penalty(
-        base_score_01,
-        source_name,
-        target_name,
-        token_markers=token_markers,
-    )
-
-
 def apply_prefix2_consistency_adjustment(
     base_score_01: float,
     source_name: str | None,
@@ -325,19 +309,6 @@ def apply_prefix2_consistency_adjustment(
     return max(0.0, min(1.0, x * mismatch_multiplier))
 
 
-def _apply_prefix2_consistency_adjustment(
-    base_score_01: float,
-    source_name: str | None,
-    target_name: str | None,
-) -> float:
-    """内部封装：前2字一致性加减分（供汇总函数调用）。"""
-    return apply_prefix2_consistency_adjustment(
-        base_score_01,
-        source_name,
-        target_name,
-    )
-
-
 def apply_center_phrase_penalty(
     base_score_01: float,
     source_name: str | None,
@@ -345,12 +316,12 @@ def apply_center_phrase_penalty(
     *,
     penalty_multiplier: float = 0.85,
 ) -> float:
-    """针对“中心”被误匹配为“中”的情况施加惩罚。
+    """针对"中心"被误匹配为"中"的情况施加惩罚。
 
     触发条件（按用户经验规则）：
-    - source 含 “中心”
-    - target 不含 “中心”
-    - target 含 “中”
+    - source 含 "中心"
+    - target 不含 "中心"
+    - target 含 "中"
 
     Args:
         base_score_01: 基础相似度分数（0~1）。
@@ -375,19 +346,6 @@ def apply_center_phrase_penalty(
     return max(0.0, min(1.0, x * penalty_multiplier))
 
 
-def _apply_center_phrase_penalty(
-    base_score_01: float,
-    source_name: str | None,
-    target_name: str | None,
-) -> float:
-    """内部封装：“中心/中”短匹配惩罚（供汇总函数调用）。"""
-    return apply_center_phrase_penalty(
-        base_score_01,
-        source_name,
-        target_name,
-    )
-
-
 def apply_cn_similarity_adjustments(
     base_score_01: float,
     source_name: str | None,
@@ -402,7 +360,7 @@ def apply_cn_similarity_adjustments(
     - 规则顺序（当前）：
       1) 数字一致性惩罚
       2) 前2字一致性加减分
-      3) “中心”被误匹配为“中”的惩罚
+      3) "中心"被误匹配为"中"的惩罚
 
     Args:
         base_score_01: 基础相似度分数（0~1）。
@@ -414,20 +372,20 @@ def apply_cn_similarity_adjustments(
         调整后的分数（0~1）。
     """
     # 数字一致性惩罚。
-    x = _apply_numeric_consistency_penalty(
+    x = apply_numeric_consistency_penalty(
         base_score_01,
         source_name,
         target_name,
         token_markers=numeric_token_markers,
     )
     # 前2字一致性加减分。
-    x = _apply_prefix2_consistency_adjustment(
+    x = apply_prefix2_consistency_adjustment(
         x,
         source_name,
         target_name,
     )
-    # “中心”被误匹配为“中”的惩罚。
-    x = _apply_center_phrase_penalty(
+    # "中心"被误匹配为"中"的惩罚。
+    x = apply_center_phrase_penalty(
         x,
         source_name,
         target_name,

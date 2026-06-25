@@ -20,6 +20,7 @@ from apps.cde.utils.page_default import (
     get_default_pagination_meta,
     set_default_laypage_limits_per_page,
 )
+from apps.cde.utils.response_parser import records_from_api_response
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.log import Logger
@@ -223,7 +224,7 @@ class DefaultWorker(BaseWorker):
                             timeout_ms=timeout_ms,
                             logger=logger,
                         )
-                        records = _records_from_clinical_response(data)
+                        records = records_from_api_response(data)
                         inc, skp = DefaultWorker._upsert_batch(cfg, records, logger)
                         inserted += inc
                         skipped += skp
@@ -273,24 +274,10 @@ class DefaultWorker(BaseWorker):
         """
         if not records:
             return 0, 0
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEDefaultRepository(session)
-                return repo.upsert_batch(records)
-        except Exception:
-            raise
-
-
-def _records_from_clinical_response(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """从 getCliniCalList 响应 JSON 中取出 records 列表。"""
-    inner = data.get("data")
-    if not isinstance(inner, dict):
-        inner = {}
-    raw = inner.get("records")
-    if not isinstance(raw, list):
-        return []
-    return [r for r in raw if isinstance(r, dict)]
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEDefaultRepository(session)
+            return repo.upsert_batch(records)
 
 
 if __name__ == "__main__":

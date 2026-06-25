@@ -39,10 +39,6 @@ class CNSimilarityConfig(DatabaseConfig):
     min_similarity_to_insert: float = 0.0  # 最小写入相似度阈值（0-1）
     similarity_use_province_bucket: bool = True  # 是否按省分桶缩小候选池
     similarity_fallback_all_when_bucket_empty: bool = True  # 分桶为空时是否回退全量
-    cde_trial_db_path: str = ""  # CDE 临床试验库路径（跨库备用）
-    cfdi_db_path: str = ""  # CFDI 库路径（跨库备用）
-    ctr_db_path: str = ""  # ChiCTR 库路径（跨库备用）
-    standard_file: str = ""  # 标准机构文件路径
 
 
 class CnSimilarityWorker(BaseWorker):
@@ -76,10 +72,6 @@ class CnSimilarityWorker(BaseWorker):
         min_similarity_to_insert = self.config.getfloat(self.section, "min_similarity_to_insert", fallback=0.0)
         similarity_use_province_bucket = self.config.getboolean(self.section, "similarity_use_province_bucket", fallback=True)
         similarity_fallback_all_when_bucket_empty = self.config.getboolean(self.section, "similarity_fallback_all_when_bucket_empty", fallback=True)
-        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")  # 跨节读取 CDE 库路径
-        cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")  # 跨节读取 CFDI 库路径
-        ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")  # 跨节读取 ChiCTR 库路径
-        standard_file = self.config.get("institution", "standard_file", fallback="")
         if self.logger:  # 有日志器时输出配置摘要
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  并发线程数: {}", max(1, thread_count))
@@ -96,10 +88,6 @@ class CnSimilarityWorker(BaseWorker):
             min_similarity_to_insert=min_similarity_to_insert,
             similarity_use_province_bucket=similarity_use_province_bucket,
             similarity_fallback_all_when_bucket_empty=similarity_fallback_all_when_bucket_empty,
-            cde_trial_db_path=cde_trial_db_path,
-            cfdi_db_path=cfdi_db_path,
-            ctr_db_path=ctr_db_path,
-            standard_file=standard_file,
         )
 
     def _execute_steps(self) -> dict[str, Any]:

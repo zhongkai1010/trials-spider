@@ -1,6 +1,6 @@
 """CN_PURE 名称清洗辅助函数.
 
-提供纯中文机构名称的清洗逻辑, 供 workers/5_cn_pure_cleansing/task.py 调用.
+提供纯中文机构名称的清洗逻辑, 供 workers/6_cn_pure_cleansing/run.py 调用.
 """
 
 from __future__ import annotations

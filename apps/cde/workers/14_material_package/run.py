@@ -21,6 +21,7 @@ from apps.cde.utils.page_material_package import (
     set_material_package_laypage_limits_per_page,
     switch_to_material_package_tab,
 )
+from apps.cde.utils.response_parser import records_from_api_response
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.log import Logger
@@ -151,17 +152,6 @@ class MaterialPackageWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
-    def _records_from_yfb_response(data: dict[str, Any]) -> list:
-        """从 getYfbListHc 响应 JSON 中取出 records 列表。"""
-        inner = data.get("data")
-        if not isinstance(inner, dict):
-            inner = {}
-        raw = inner.get("records")
-        if not isinstance(raw, list):
-            return []
-        return [r for r in raw if isinstance(r, dict)]
-
-    @staticmethod
     def _process_page_range(
         start_page: int,
         end_page: int,
@@ -248,7 +238,7 @@ class MaterialPackageWorker(BaseWorker):
                             timeout_ms=timeout_ms,
                             logger=logger,
                         )
-                        records = MaterialPackageWorker._records_from_yfb_response(data)
+                        records = records_from_api_response(data)
 
                         inc, skp = MaterialPackageWorker._upsert_batch(cfg, records, logger)
                         inserted += inc
@@ -300,13 +290,10 @@ class MaterialPackageWorker(BaseWorker):
         """
         if not records:
             return 0, 0
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEMaterialPackageRepository(session)
-                return repo.upsert_batch(records)
-        except Exception:
-            raise
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEMaterialPackageRepository(session)
+            return repo.upsert_batch(records)
 
 
 if __name__ == "__main__":

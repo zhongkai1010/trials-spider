@@ -152,18 +152,15 @@ class ReviewNewWorker(BaseWorker):
         """
         if not records:
             return 0, 0
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEReviewNewRepository(session)
-                return repo.upsert_batch(
-                    records,
-                    publicity_type=publicity_type,
-                    review_task_class=review_task_class,
-                    category_from_page=category_from_page,
-                )
-        except Exception:
-            raise
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEReviewNewRepository(session)
+            return repo.upsert_batch(
+                records,
+                publicity_type=publicity_type,
+                review_task_class=review_task_class,
+                category_from_page=category_from_page,
+            )
 
 
 if __name__ == "__main__":

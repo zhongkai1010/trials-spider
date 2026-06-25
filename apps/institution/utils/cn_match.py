@@ -39,36 +39,6 @@ def apply_standard_match(
     return True
 
 
-def _try_hierarchy_region(
-    repo: TrialsInstitutionProjectRepository,
-    record_id: int,
-    row: Mapping[str, object],
-    standard_region_json: RegionJson,
-) -> bool:
-    """在 address 为空时将 province/city/district/clean_name 拼接后整体解析并写回。"""
-    province_raw = str(row.get("province") or "").strip()
-    city_raw = str(row.get("city") or "").strip()
-    district_raw = str(row.get("district") or "").strip()
-    clean_name = str(row.get("clean_name") or "").strip()
-    combined = f"{province_raw}{city_raw}{district_raw}{clean_name}"
-    if not combined.strip():
-        return False
-    parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
-        combined,
-        standard_region_json,
-    )
-    if not (parsed_province or parsed_city or parsed_district):
-        return False
-    repo.update_location_fields(
-        record_id=record_id,
-        province=parsed_province,
-        city=parsed_city,
-        district=parsed_district,
-        only_when_not_manual=True,
-    )
-    return True
-
-
 def region_fallback_stats(
     repo: TrialsInstitutionProjectRepository,
     record_id: int,
@@ -145,3 +115,33 @@ def build_region_fallback_update(
         "city": parsed_city,
         "district": parsed_district,
     }
+
+
+def _try_hierarchy_region(
+    repo: TrialsInstitutionProjectRepository,
+    record_id: int,
+    row: Mapping[str, object],
+    standard_region_json: RegionJson,
+) -> bool:
+    """在 address 为空时将 province/city/district/clean_name 拼接后整体解析并写回。"""
+    province_raw = str(row.get("province") or "").strip()
+    city_raw = str(row.get("city") or "").strip()
+    district_raw = str(row.get("district") or "").strip()
+    clean_name = str(row.get("clean_name") or "").strip()
+    combined = f"{province_raw}{city_raw}{district_raw}{clean_name}"
+    if not combined.strip():
+        return False
+    parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
+        combined,
+        standard_region_json,
+    )
+    if not (parsed_province or parsed_city or parsed_district):
+        return False
+    repo.update_location_fields(
+        record_id=record_id,
+        province=parsed_province,
+        city=parsed_city,
+        district=parsed_district,
+        only_when_not_manual=True,
+    )
+    return True

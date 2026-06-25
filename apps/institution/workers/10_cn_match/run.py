@@ -34,10 +34,6 @@ class CNMatchConfig(DatabaseConfig):
     thread_count: int = 20  # 并发线程数
     update_batch_size: int = 1000  # 批量更新条数
     standard_address_json_file: str = ""  # 标准地址解析 JSON 文件路径
-    cde_trial_db_path: str = ""  # CDE 临床试验库路径（跨库备用）
-    cfdi_db_path: str = ""  # CFDI 库路径（跨库备用）
-    ctr_db_path: str = ""  # ChiCTR 库路径（跨库备用）
-    standard_file: str = ""  # 标准机构文件路径
 
 
 class CnMatchWorker(BaseWorker):
@@ -58,10 +54,6 @@ class CnMatchWorker(BaseWorker):
         thread_count = self.config.getint(self.section, "thread_count", fallback=20)
         update_batch_size = self.config.getint(self.section, "update_batch_size", fallback=1000)
         standard_address_json_file = self.config.get(self.section, "standard_address_json_file", fallback="")
-        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")  # 跨节读取 CDE 库路径
-        cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")  # 跨节读取 CFDI 库路径
-        ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")  # 跨节读取 ChiCTR 库路径
-        standard_file = self.config.get("institution", "standard_file", fallback="")
         if self.logger:  # 有日志器时输出配置摘要
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  日志文件名: {}", log_filename)
@@ -77,10 +69,6 @@ class CnMatchWorker(BaseWorker):
             thread_count=max(1, thread_count),
             update_batch_size=max(1, update_batch_size),
             standard_address_json_file=standard_address_json_file,
-            cde_trial_db_path=cde_trial_db_path,
-            cfdi_db_path=cfdi_db_path,
-            ctr_db_path=ctr_db_path,
-            standard_file=standard_file,
         )
 
     def _execute_steps(self) -> dict[str, Any]:

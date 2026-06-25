@@ -38,10 +38,6 @@ class CNBaiduBaikeConfig(DatabaseConfig, BrowserConfig):
     thread_count: int = 20
     web_url: str = ""
     ignore_file: str = ""
-    cde_trial_db_path: str = ""
-    cfdi_db_path: str = ""
-    ctr_db_path: str = ""
-    standard_file: str = ""
 
 
 class CnBaiduBaikeWorker(BaseWorker):
@@ -64,10 +60,6 @@ class CnBaiduBaikeWorker(BaseWorker):
         thread_count = self.config.getint(self.section, "thread_count", fallback=20)
         web_url = self.config.get(self.section, "web_url", fallback="")
         ignore_file = self.config.get(self.section, "ignore_file", fallback="")
-        cde_trial_db_path = self.config.get("institution", "cde_trial_db_path", fallback="")
-        cfdi_db_path = self.config.get("institution", "cfdi_db_path", fallback="")
-        ctr_db_path = self.config.get("institution", "ctr_db_path", fallback="")
-        standard_file = self.config.get("institution", "standard_file", fallback="")
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  百度百科基础链接: {}", web_url)
@@ -81,10 +73,6 @@ class CnBaiduBaikeWorker(BaseWorker):
             thread_count=max(1, thread_count),
             web_url=web_url,
             ignore_file=ignore_file,
-            cde_trial_db_path=cde_trial_db_path,
-            cfdi_db_path=cfdi_db_path,
-            ctr_db_path=ctr_db_path,
-            standard_file=standard_file,
         )
 
     def _execute_steps(self) -> dict[str, Any]:
@@ -464,75 +452,78 @@ class CnBaiduBaikeWorker(BaseWorker):
                 browser = create_browser(playwright, cfg)
                 try:
                     context = create_browser_context(browser, cfg)
-                    with session_scope(cfg) as session:
-                        standard_repo = TrialInstitutionRepository(session)
-                        slice_groups = list(groups[start_idx : end_idx + 1])
-                        for row in slice_groups:
-                            clean_name = str(row.get("clean_name") or "").strip()
-                            if not clean_name:
+                    try:
+                        with session_scope(cfg) as session:
+                            standard_repo = TrialInstitutionRepository(session)
+                            slice_groups = list(groups[start_idx : end_idx + 1])
+                            for row in slice_groups:
+                                clean_name = str(row.get("clean_name") or "").strip()
+                                if not clean_name:
+                                    processed += 1
+                                    with _lock:
+                                        pbar.update(1)
+                                    continue
+
+                                encoded_name = quote(clean_name, safe="")
+                                url = f"{url_prefix}{encoded_name}"
+                                page = None
+                                try:
+                                    page = create_browser_page(context)
+                                    page.goto(url, wait_until="domcontentloaded", timeout=page_timeout)
+                                    visited.append(clean_name)
+
+                                    matched_name = get_matched_name_from_page(page, logger)
+                                    # 页面未解析出匹配名则跳过
+                                    if not matched_name:
+                                        processed += 1
+                                        with _lock:
+                                            pbar.update(1)
+                                        continue
+                                    # 尝试标准名匹配
+                                    standard_row = standard_repo.get_by_alias(alias=matched_name)
+                                    if not standard_row:
+                                        processed += 1
+                                        with _lock:
+                                            pbar.update(1)
+                                        continue
+
+                                    updates.append(
+                                        {
+                                            "standard_id": standard_row.get("id"),
+                                            "old_clean_name": clean_name,
+                                        }
+                                    )
+                                    opened += 1
+                                except PlaywrightTimeoutError as exc:
+                                    error += 1
+                                    logger.warning(
+                                        "  线程{}: 打开百度百科链接超时: name={}, url={}, error={}",
+                                        thread_id,
+                                        clean_name,
+                                        url,
+                                        exc,
+                                    )
+                                except Exception as exc:
+                                    error += 1
+                                    logger.exception(
+                                        "  线程{}: 打开或处理百度百科链接异常: name={}, url={}, error={}",
+                                        thread_id,
+                                        clean_name,
+                                        url,
+                                        exc,
+                                    )
+                                finally:
+                                    if page is not None:
+                                        try:
+                                            page.close()
+                                        except Exception:
+                                            pass
+
                                 processed += 1
                                 with _lock:
                                     pbar.update(1)
-                                continue
-
-                            encoded_name = quote(clean_name, safe="")
-                            url = f"{url_prefix}{encoded_name}"
-                            page = None
-                            try:
-                                page = create_browser_page(context)
-                                page.goto(url, wait_until="domcontentloaded", timeout=page_timeout)
-                                visited.append(clean_name)
-
-                                matched_name = get_matched_name_from_page(page, logger)
-                                # 页面未解析出匹配名则跳过
-                                if not matched_name:
-                                    processed += 1
-                                    with _lock:
-                                        pbar.update(1)
-                                    continue
-                                # 尝试标准名匹配
-                                standard_row = standard_repo.get_by_alias(alias=matched_name)
-                                if not standard_row:
-                                    processed += 1
-                                    with _lock:
-                                        pbar.update(1)
-                                    continue
-
-                                updates.append(
-                                    {
-                                        "standard_id": standard_row.get("id"),
-                                        "old_clean_name": clean_name,
-                                    }
-                                )
-                                opened += 1
-                            except PlaywrightTimeoutError as exc:
-                                error += 1
-                                logger.warning(
-                                    "  线程{}: 打开百度百科链接超时: name={}, url={}, error={}",
-                                    thread_id,
-                                    clean_name,
-                                    url,
-                                    exc,
-                                )
-                            except Exception as exc:
-                                error += 1
-                                logger.exception(
-                                    "  线程{}: 打开或处理百度百科链接异常: name={}, url={}, error={}",
-                                    thread_id,
-                                    clean_name,
-                                    url,
-                                    exc,
-                                )
-                            finally:
-                                if page is not None:
-                                    try:
-                                        page.close()
-                                    except Exception:
-                                        pass
-
-                            processed += 1
-                            with _lock:
-                                pbar.update(1)
+                    finally:
+                        context.close()
                 finally:
                     browser.close()
         except Exception as exc:

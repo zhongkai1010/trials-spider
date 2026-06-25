@@ -21,7 +21,7 @@ _CATEGORY = "cn_eng_mixed"
 
 
 @dataclass
-class CleansingConfig(DatabaseConfig):
+class CnEngMixedCleansingConfig(DatabaseConfig):
     """[cn_eng_mixed_cleansing] 中英混合名称清洗配置."""
 
     name: str = ""
@@ -39,7 +39,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         """加载 cn_eng_mixed_cleansing 节点配置。
 
         Returns:
-            解析后的 CleansingConfig 实例。
+            解析后的 CnEngMixedCleansingConfig 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="中英混合名称清洗")
@@ -48,7 +48,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         thread_count = self.config.getint(self.section, "thread_count", fallback=20)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
-        return CleansingConfig(
+        return CnEngMixedCleansingConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
@@ -107,7 +107,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
 
     def _run_thread_fetch(
         self,
-        cfg: CleansingConfig,
+        cfg: CnEngMixedCleansingConfig,
         task_ranges: list[tuple[int, int]],
     ) -> list[dict[str, int]]:
         """在线程池中提交各索引区间的清洗任务。
@@ -143,7 +143,7 @@ class CnEngMixedCleansingWorker(BaseWorker):
         start_idx: int,
         end_idx: int,
         thread_id: int,
-        cfg: CleansingConfig,
+        cfg: CnEngMixedCleansingConfig,
         logger: Logger,
         position: int = 0,
         worker_name: str = "中英混合清洗",

@@ -56,6 +56,11 @@ class AcceptTimelineWorker(BaseWorker):
     _commit_lock: ClassVar[Lock] = Lock()
 
     def load_config(self) -> Any:
+        """加载 accept_timeline 节点配置。
+
+        Returns:
+            ``AcceptTimelineConfig`` 实例。
+        """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="受理号时间线聚合")
         log_filename = self.config.get(self.section, "log_filename", fallback="cde_timeline_accept.log")
@@ -70,6 +75,7 @@ class AcceptTimelineWorker(BaseWorker):
         )
 
     def _execute_steps(self) -> dict[str, Any]:
+        """按步骤执行：加载配置 → 清空目标表 → 逐表聚合写入时间线 → 汇总。"""
         with self.step(1, "加载配置和初始化"):
             cfg = self.load_config_safe()
             self.require_str(cfg.database_path, "database_path")
@@ -156,7 +162,21 @@ class AcceptTimelineWorker(BaseWorker):
         repo_cls,
         process_func,
         process_kwargs: dict | None = None,
-    ) -> tuple:
+    ) -> tuple[int, int]:
+        """分页读取源表并批量写入 cde_timeline_accept。
+
+        按 ``_READ_BATCH_SIZE`` 分页读取源表，每页转换为目标记录后，
+        再按 ``_INSERT_BATCH_SIZE`` 分片插入并提交，避免大事务和内存堆积。
+
+        Args:
+            cfg: worker 配置。
+            repo_cls: 源表 Repository 类。
+            process_func: 将源表行转换为目标记录列表的函数。
+            process_kwargs: 传给 process_func 的额外关键字参数。
+
+        Returns:
+            ``(写入条数, 失败标记)``；失败标记为 0 表示成功，1 表示异常。
+        """
         try:
             init_db(cfg)
             with get_session_local()() as session:

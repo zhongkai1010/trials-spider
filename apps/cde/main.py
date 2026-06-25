@@ -24,8 +24,6 @@ from workers import (
     ReviewDirectWorker,  # pyrefly: ignore
     ReviewNewWorker,  # pyrefly: ignore
     ReviewSupplementWorker,  # pyrefly: ignore
-    TimelineCompanyCleanWorker,  # pyrefly: ignore
-    TimelineDrugCleanWorker,  # pyrefly: ignore
 )
 
 _WORKER_CLASSES = [
@@ -47,8 +45,6 @@ _WORKER_CLASSES = [
     ConditionalWorker,
     AcceptTimelineWorker,
     CompanyTimelineWorker,
-    TimelineCompanyCleanWorker,
-    TimelineDrugCleanWorker,
 ]
 
 if __name__ == "__main__":

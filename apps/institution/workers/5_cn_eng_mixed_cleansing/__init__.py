@@ -1,5 +1,5 @@
 """中英混合名称清洗 worker 包."""
 
-from .run import CleansingConfig, CnEngMixedCleansingWorker  # pyright: ignore[reportMissingImports]
+from .run import CnEngMixedCleansingConfig, CnEngMixedCleansingWorker  # pyright: ignore[reportMissingImports]
 
-__all__ = ["CnEngMixedCleansingWorker", "CleansingConfig"]
+__all__ = ["CnEngMixedCleansingWorker", "CnEngMixedCleansingConfig"]

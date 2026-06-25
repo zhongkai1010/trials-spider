@@ -137,16 +137,13 @@ class ReviewDirectWorker(BaseWorker):
         """
         if not records:
             return 0, 0
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEReviewDirectRepository(session)
-                return repo.upsert_batch(
-                    records,
-                    publicity_type=publicity_type,
-                )
-        except Exception:
-            raise
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEReviewDirectRepository(session)
+            return repo.upsert_batch(
+                records,
+                publicity_type=publicity_type,
+            )
 
 
 if __name__ == "__main__":

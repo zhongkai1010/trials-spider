@@ -8,10 +8,12 @@ from typing import Optional
 
 
 def entry_key(name: str, raw_clean_name: str) -> tuple[str, str]:
+    """构建索引键（名称 + 原始清洗名）。"""
     return (name, raw_clean_name)
 
 
 def norm_str_or_none(value: object) -> Optional[str]:
+    """将值规范化为字符串，空串返回 None。"""
     s = str(value or "").strip()
     return s or None
 

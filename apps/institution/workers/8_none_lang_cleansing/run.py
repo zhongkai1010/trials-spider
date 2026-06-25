@@ -20,7 +20,7 @@ _CATEGORY = "none_lang"
 
 
 @dataclass
-class CleansingConfig(DatabaseConfig):
+class NoneLangCleansingConfig(DatabaseConfig):
     """[none_lang_cleansing] 无语言名称清洗配置."""
 
     name: str = ""
@@ -38,7 +38,7 @@ class NoneLangCleansingWorker(BaseWorker):
         """加载 none_lang_cleansing 节点配置。
 
         Returns:
-            解析后的 ``CleansingConfig`` 实例。
+            解析后的 ``NoneLangCleansingConfig`` 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="无语言机构名称清理与映射")
@@ -47,7 +47,7 @@ class NoneLangCleansingWorker(BaseWorker):
         thread_count = self.config.getint(self.section, "thread_count", fallback=20)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
-        return CleansingConfig(
+        return NoneLangCleansingConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
@@ -95,7 +95,7 @@ class NoneLangCleansingWorker(BaseWorker):
 
     def _run_thread_fetch(
         self,
-        cfg: CleansingConfig,
+        cfg: NoneLangCleansingConfig,
         task_ranges: list[tuple[int, int]],
     ) -> list[dict[str, int]]:
         """在线程池中按任务范围并发清洗无语言名称。
@@ -140,7 +140,7 @@ class NoneLangCleansingWorker(BaseWorker):
         start_idx: int,
         end_idx: int,
         thread_id: int,
-        cfg: CleansingConfig,
+        cfg: NoneLangCleansingConfig,
         logger: Logger,
         position: int = 0,
         worker_name: str = "无语言清洗",

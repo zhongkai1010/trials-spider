@@ -1,6 +1,6 @@
 """ENG_PURE 名称清洗辅助函数。
 
-提供纯英文机构名称的清洗逻辑，供 workers/6_eng_pure_cleansing/task.py 调用。
+提供纯英文机构名称的清洗逻辑，供 workers/7_eng_pure_cleansing/run.py 调用。
 
 注意：
 - 目前先提供统一入口函数，暂时空实现（原样返回），便于后续逐步补充规则。

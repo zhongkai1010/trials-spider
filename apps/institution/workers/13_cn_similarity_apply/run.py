@@ -214,7 +214,6 @@ class CnSimilarityApplyWorker(BaseWorker):
                 start,
                 end,
                 idx,
-                cfg,
                 self.logger,
                 pending_rows,
                 standards_by_uid,
@@ -255,7 +254,6 @@ class CnSimilarityApplyWorker(BaseWorker):
         start_idx: int,
         end_idx: int,
         thread_id: int,
-        cfg: CNSimilarityApplyConfig,
         logger: Logger,
         pending_rows: Sequence[dict[str, Any]],
         standards_by_uid: Mapping[str, Mapping[str, object]],
@@ -264,7 +262,6 @@ class CnSimilarityApplyWorker(BaseWorker):
         pbar_lock: threading.Lock | None = None,
     ) -> dict[str, object]:
         """处理指定区间的 similarity 记录，仅组装写库参数。"""
-        _ = cfg  # 保留参数位，当前线程内不直接使用 cfg
         _lock = pbar_lock if pbar_lock is not None else threading.Lock()
         stats: dict[str, int] = {"processed": 0, "skipped": 0, "error": 0}
         name_operations: list[dict[str, str]] = []  # 待同步的 name 操作列表

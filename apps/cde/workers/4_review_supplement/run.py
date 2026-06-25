@@ -155,19 +155,16 @@ class ReviewSupplementWorker(BaseWorker):
         """
         if not records:
             return 0, 0
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEReviewSupplementRepository(session)
-                return repo.upsert_batch(
-                    records,
-                    publicity_type=publicity_type,
-                    review_department=review_department,
-                    review_branch=review_branch,
-                    type_label=type_label,
-                )
-        except Exception:
-            raise
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEReviewSupplementRepository(session)
+            return repo.upsert_batch(
+                records,
+                publicity_type=publicity_type,
+                review_department=review_department,
+                review_branch=review_branch,
+                type_label=type_label,
+            )
 
 
 if __name__ == "__main__":

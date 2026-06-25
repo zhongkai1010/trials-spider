@@ -315,13 +315,10 @@ class ConditionalWorker(BaseWorker):
         """
         if not records:
             return 0, 0
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEConditionalRepository(session)
-                return repo.upsert_batch(records)
-        except Exception:
-            raise
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEConditionalRepository(session)
+            return repo.upsert_batch(records)
 
 
 if __name__ == "__main__":

@@ -243,13 +243,10 @@ class ChemicalDrugWorker(BaseWorker):
         Returns:
             待抓详情条数。
         """
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEChemicalDrugRepository(session)
-                return repo.count_pending_details()
-        except Exception:
-            raise
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEChemicalDrugRepository(session)
+            return repo.count_pending_details()
 
     def _parse_details_from_dir(self, cfg: ChemicalDrugConfig) -> dict[str, int]:
         """扫描 ``save_dir`` 下 ``*.html``，解析后写入 ``cde_chemical_drug``。
@@ -317,6 +314,10 @@ class ChemicalDrugWorker(BaseWorker):
         position: int = 0,
     ) -> dict[str, int]:
         """处理列表页码区间 ``[start_page, end_page)``（右开），降序处理。
+
+        设计意图：化学药品列表的新数据位于靠后的页码，采用降序（从末页向前）
+        抓取可尽早遇到已存在的记录。当累计跳过数达到
+        ``LIST_CUMULATIVE_SKIP_EXIT_THRESHOLD`` 时提前退出，避免重复抓取。
 
         Args:
             start_page: 起始页码（含）。
@@ -425,13 +426,10 @@ class ChemicalDrugWorker(BaseWorker):
         """
         if not records:
             return 0, 0
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEChemicalDrugRepository(session)
-                return repo.upsert_list_batch(records)
-        except Exception:
-            raise
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEChemicalDrugRepository(session)
+            return repo.upsert_list_batch(records)
 
     @staticmethod
     def _process_detail_range(
@@ -575,13 +573,10 @@ class ChemicalDrugWorker(BaseWorker):
         Returns:
             ``(updated, skipped)``。
         """
-        try:
-            init_db(cfg)
-            with get_session_local()() as session:
-                repo = CDEChemicalDrugRepository(session)
-                return repo.mark_downloaded(id_code)
-        except Exception:
-            raise
+        init_db(cfg)
+        with get_session_local()() as session:
+            repo = CDEChemicalDrugRepository(session)
+            return repo.mark_downloaded(id_code)
 
 
 if __name__ == "__main__":
