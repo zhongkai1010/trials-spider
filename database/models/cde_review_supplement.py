@@ -1,11 +1,14 @@
-"""补充申请公示表 ORM 模型."""
+﻿"""补充申请公示表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDEReviewSupplement(BaseModel):
@@ -36,10 +39,10 @@ class CDEReviewSupplement(BaseModel):
     accept_id: Mapped[str | None] = mapped_column(String, comment="受理号")
     acceptid_code: Mapped[str | None] = mapped_column(String, comment="CDE 受理侧编码")
     company_name: Mapped[str | None] = mapped_column(String, comment="企业名称")
-    acceptance_date: Mapped[str | None] = mapped_column(String, comment="承办日期")
+    acceptance_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="承办日期")
     drug_name: Mapped[str | None] = mapped_column(String, comment="药品名称")
     drug_type: Mapped[str | None] = mapped_column(String, comment="药品类型")
-    task_start_time: Mapped[str | None] = mapped_column(String, comment="任务启动时间")
+    task_start_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="任务启动时间")
     review_status: Mapped[str | None] = mapped_column(String, comment="审评状态")
     pharmacology_toxicology: Mapped[str | None] = mapped_column(String, comment="药理毒理")
     clinical: Mapped[str | None] = mapped_column(String, comment="临床")

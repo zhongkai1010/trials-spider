@@ -1,4 +1,4 @@
-"""受理号时间线表
+﻿"""受理号时间线表
 
 基于 accept_id / acceptid_code 聚合 CDE 各业务表的事件，
 按时间排序形成单一受理号的完整审评审批时间线。
@@ -15,6 +15,10 @@
 - cde_market_drug（上市药品目录） ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
+
+from database.types import FlexibleDate
 
 from sqlalchemy import Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -51,7 +55,7 @@ class CDETimelineAccept(BaseModel):
     company_name: Mapped[str | None] = mapped_column(String, comment="企业名称（申请单位/注册申请人）")
     company_clean_name: Mapped[str | None] = mapped_column(String, comment="企业清洗名称")
     event_type: Mapped[str | None] = mapped_column(String, comment="事件类型：受理/审评进度/新报公示/补充申请/直接审批/优先审评/突破性治疗/默示许可/上市药品")
-    event_date: Mapped[str | None] = mapped_column(String, comment="事件日期")
+    event_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="事件日期")
     event_status: Mapped[str | None] = mapped_column(String, comment="事件状态/结论（如审评状态、公示类型等）")
     source_table: Mapped[str | None] = mapped_column(String, comment="数据来源表名")
     remark: Mapped[str | None] = mapped_column(Text, comment="备注/补充信息（如适应症、审评理由等）")

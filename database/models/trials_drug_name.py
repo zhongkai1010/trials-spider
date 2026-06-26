@@ -1,11 +1,14 @@
-"""药品名称汇总表 ORM 模型."""
+﻿"""药品名称汇总表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class TrialDrugName(BaseModel):
@@ -27,9 +30,9 @@ class TrialDrugName(BaseModel):
     company_name: Mapped[str | None] = mapped_column(String, comment="企业名称（申请单位/注册申请人/上市许可持有人等）")
     company_clean_name: Mapped[str | None] = mapped_column(String, comment="企业清洗后名称")
     category: Mapped[str | None] = mapped_column(String, comment="语言分类（cn_pure/eng_pure/cn_eng_mixed）")
-    event_date: Mapped[str | None] = mapped_column(String, comment="事件日期")
+    event_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="事件日期")
     event_summary: Mapped[str | None] = mapped_column(Text, comment="事件摘要")
     source: Mapped[str | None] = mapped_column(String, comment="来源（cde/cde_trial）")
     third_party_id: Mapped[str | None] = mapped_column(String, comment="第三方ID")
     is_manual: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否手动录入")
-    registration_time: Mapped[str | None] = mapped_column(String, comment="登记时间")
+    registration_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="登记时间")

@@ -1,11 +1,14 @@
-"""中国上市化学药品目录表 ORM 模型."""
+﻿"""中国上市化学药品目录表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDEChemicalDrug(BaseModel):
@@ -35,7 +38,7 @@ class CDEChemicalDrug(BaseModel):
     strength: Mapped[str | None] = mapped_column(String, comment="规格")
     is_reference_listed: Mapped[str | None] = mapped_column(String, comment="是否参比制剂目录收载")
     atc_code: Mapped[str | None] = mapped_column(String, comment="ATC 代码")
-    approval_date: Mapped[str | None] = mapped_column(String, comment="批准日期")
+    approval_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="批准日期")
     marketing_authorization_holder: Mapped[str | None] = mapped_column(String, comment="上市许可持有人")
     manufacturer: Mapped[str | None] = mapped_column(String, comment="生产企业")
     marketing_status: Mapped[str | None] = mapped_column(String, comment="上市状态")

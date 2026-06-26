@@ -1,6 +1,10 @@
-"""伦理委员会审查信息明细表（与 cde_trials 主表一对多） ORM 模型."""
+﻿"""伦理委员会审查信息明细表（与 cde_trials 主表一对多） ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
+
+from database.types import FlexibleDate
 
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
@@ -19,4 +23,4 @@ class CDETrialEthic(BaseModel):
     name: Mapped[str | None] = mapped_column(String, comment="伦理委员会名称")
     clean_name: Mapped[str | None] = mapped_column(String, comment="伦理委员会清洗名称")
     review_conclusion: Mapped[str | None] = mapped_column(String, comment="审查结论")
-    approval_date: Mapped[str | None] = mapped_column(String, comment="批准日期")
+    approval_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="批准日期")

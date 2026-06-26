@@ -1,11 +1,14 @@
-"""突破性治疗表 ORM 模型."""
+﻿"""突破性治疗表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDEBreakthrough(BaseModel):
@@ -34,9 +37,9 @@ class CDEBreakthrough(BaseModel):
     drug_name: Mapped[str | None] = mapped_column(String, comment="药品名称")
     drug_type: Mapped[str | None] = mapped_column(String, comment="药品类型")
     registrant: Mapped[str | None] = mapped_column(String, comment="注册申请人")
-    application_date: Mapped[str | None] = mapped_column(String, comment="申请日期")
-    publicity_date: Mapped[str | None] = mapped_column(String, comment="公示日期")
-    publicity_deadline: Mapped[str | None] = mapped_column(String, comment="公示截止日期")
+    application_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="申请日期")
+    publicity_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="公示日期")
+    publicity_deadline: Mapped[date | None] = mapped_column(FlexibleDate, comment="公示截止日期")
     is_rare_disease: Mapped[str | None] = mapped_column(String, comment="是否罕见病药物")
     indication: Mapped[str | None] = mapped_column(Text, comment="适应症")
     reason: Mapped[str | None] = mapped_column(Text, comment="拟纳入理由")

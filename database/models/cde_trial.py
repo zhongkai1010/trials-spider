@@ -1,6 +1,10 @@
-"""临床试验主表 ORM 模型."""
+﻿"""临床试验主表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
+
+from database.types import FlexibleDate
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -20,7 +24,7 @@ class CDETrial(BaseModel):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str] = mapped_column(String, unique=True, nullable=False, comment="登记号")
-    first_public_info_date: Mapped[str | None] = mapped_column(String, comment="首次公示信息日期")
+    first_public_info_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="首次公示信息日期")
     related_registration_number: Mapped[str | None] = mapped_column(String, comment="相关登记号")
     drug_name: Mapped[str | None] = mapped_column(String, comment="药物名称")
     former_name: Mapped[str | None] = mapped_column(String, comment="曾用名")
@@ -31,7 +35,7 @@ class CDETrial(BaseModel):
     popular_title: Mapped[str | None] = mapped_column(String, comment="试验通俗题目")
     trial_protocol_number: Mapped[str | None] = mapped_column(String, comment="试验方案编号")
     latest_protocol_version: Mapped[str | None] = mapped_column(String, comment="方案最新版本号")
-    version_date: Mapped[str | None] = mapped_column(String, comment="版本日期")
+    version_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="版本日期")
     combined_medication: Mapped[str | None] = mapped_column(String, comment="是否联合用药")
     applicant_name: Mapped[str | None] = mapped_column(String, comment="申请人名称")
     contact_name: Mapped[str | None] = mapped_column(String, comment="联系人姓名")
@@ -72,12 +76,12 @@ class CDETrial(BaseModel):
     target_enrollment: Mapped[str | None] = mapped_column(String, comment="目标入组（文本汇总）")
     current_enrollment: Mapped[str | None] = mapped_column(String, comment="当前入组（文本汇总）")
     total_actual_enrollment: Mapped[str | None] = mapped_column(String, comment="实际入组（文本汇总）")
-    first_consent_date_domestic: Mapped[str | None] = mapped_column(String, comment="首例知情同意日期（国内）")
-    first_consent_date_foreign: Mapped[str | None] = mapped_column(String, comment="首例知情同意日期（国外）")
-    first_enrollment_date_domestic: Mapped[str | None] = mapped_column(String, comment="首例入组日期（国内）")
-    first_enrollment_date_foreign: Mapped[str | None] = mapped_column(String, comment="首例入组日期（国外）")
-    completion_date_domestic: Mapped[str | None] = mapped_column(String, comment="完成日期（国内）")
-    completion_date_foreign: Mapped[str | None] = mapped_column(String, comment="完成日期（国外）")
+    first_consent_date_domestic: Mapped[date | None] = mapped_column(FlexibleDate, comment="首例知情同意日期（国内）")
+    first_consent_date_foreign: Mapped[date | None] = mapped_column(FlexibleDate, comment="首例知情同意日期（国外）")
+    first_enrollment_date_domestic: Mapped[date | None] = mapped_column(FlexibleDate, comment="首例入组日期（国内）")
+    first_enrollment_date_foreign: Mapped[date | None] = mapped_column(FlexibleDate, comment="首例入组日期（国外）")
+    completion_date_domestic: Mapped[date | None] = mapped_column(FlexibleDate, comment="完成日期（国内）")
+    completion_date_foreign: Mapped[date | None] = mapped_column(FlexibleDate, comment="完成日期（国外）")
     clinical_trial_results_summary: Mapped[str | None] = mapped_column(Text, comment="临床试验结果摘要")
     is_parsed: Mapped[int | None] = mapped_column(Integer, default=0, comment="是否已解析（0/1）")
     delete_status: Mapped[int | None] = mapped_column(Integer, default=0, comment="删除标记（0 正常）")

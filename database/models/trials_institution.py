@@ -1,11 +1,14 @@
-"""标准机构表 ORM 模型."""
+﻿"""标准机构表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class TrialInstitution(BaseModel):
@@ -27,7 +30,7 @@ class TrialInstitution(BaseModel):
     city: Mapped[str | None] = mapped_column(String, comment="市")
     district: Mapped[str | None] = mapped_column(String, comment="区")
     address: Mapped[str | None] = mapped_column(String, comment="地址")
-    registration_time: Mapped[str | None] = mapped_column(String, comment="登记时间")
+    registration_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="登记时间")
     source: Mapped[str | None] = mapped_column(String, comment="数据来源")
     registration_status: Mapped[str | None] = mapped_column(String, comment="登记状态")
     is_manual: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否手动录入")

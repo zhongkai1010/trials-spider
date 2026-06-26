@@ -1,11 +1,14 @@
-"""优先审评表 ORM 模型."""
+﻿"""优先审评表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDEPriority(BaseModel):
@@ -37,9 +40,9 @@ class CDEPriority(BaseModel):
     drug_name: Mapped[str | None] = mapped_column(String, comment="药品名称")
     drug_type: Mapped[str | None] = mapped_column(String, comment="药品类型")
     registrant: Mapped[str | None] = mapped_column(String, comment="注册申请人")
-    acceptance_date: Mapped[str | None] = mapped_column(String, comment="承办日期")
-    application_date: Mapped[str | None] = mapped_column(String, comment="申请日期")
-    publicity_date: Mapped[str | None] = mapped_column(String, comment="公示日期")
+    acceptance_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="承办日期")
+    application_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="申请日期")
+    publicity_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="公示日期")
     status: Mapped[str | None] = mapped_column(String, comment="状态")
     is_rare_disease: Mapped[str | None] = mapped_column(String, comment="是否罕见病药物")
     dosage_form: Mapped[str | None] = mapped_column(String, comment="剂型")

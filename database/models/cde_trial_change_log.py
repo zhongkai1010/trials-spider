@@ -1,6 +1,10 @@
-"""临床试验变更日志表 ORM 模型."""
+﻿"""临床试验变更日志表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
+
+from database.types import FlexibleDate
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -24,8 +28,8 @@ class CDETrialChangeLog(BaseModel):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str] = mapped_column(String, nullable=False, comment="登记号")
-    source_date: Mapped[str] = mapped_column(String, nullable=False, comment="源快照日期")
-    compare_date: Mapped[str] = mapped_column(String, nullable=False, comment="对比快照日期")
+    source_date: Mapped[date] = mapped_column(FlexibleDate, nullable=False, comment="源快照日期")
+    compare_date: Mapped[date] = mapped_column(FlexibleDate, nullable=False, comment="对比快照日期")
     related_registration_number_old: Mapped[str | None] = mapped_column(String, comment="关联登记号(变更前)")
     related_registration_number_new: Mapped[str | None] = mapped_column(String, comment="关联登记号(变更后)")
     former_name_old: Mapped[str | None] = mapped_column(String, comment="曾用名(变更前)")
@@ -36,8 +40,8 @@ class CDETrialChangeLog(BaseModel):
     trial_protocol_dup_reason_new: Mapped[str | None] = mapped_column(String, comment="试验方案重复理由(变更后)")
     latest_protocol_version_old: Mapped[str | None] = mapped_column(String, comment="最新方案版本号(变更前)")
     latest_protocol_version_new: Mapped[str | None] = mapped_column(String, comment="最新方案版本号(变更后)")
-    version_date_old: Mapped[str | None] = mapped_column(String, comment="版本日期(变更前)")
-    version_date_new: Mapped[str | None] = mapped_column(String, comment="版本日期(变更后)")
+    version_date_old: Mapped[date | None] = mapped_column(FlexibleDate, comment="版本日期(变更前)")
+    version_date_new: Mapped[date | None] = mapped_column(FlexibleDate, comment="版本日期(变更后)")
     contact_name_old: Mapped[str | None] = mapped_column(String, comment="联系人姓名(变更前)")
     contact_name_new: Mapped[str | None] = mapped_column(String, comment="联系人姓名(变更后)")
     contact_landline_old: Mapped[str | None] = mapped_column(String, comment="联系人座机(变更前)")

@@ -46,14 +46,14 @@ def parse_sqlite_date(value: DateLike) -> date | None:
     raw = value.strip()
     if not raw:
         return None
-    for fmt in ("%Y/%m/{}", "%Y-%m-{}", "%Y.%m.{}"):
+    for fmt in ("%Y/%m/%d", "%Y-%m-%d", "%Y.%m.%d", "%Y-%m-%dT%H:%M:%S"):
         try:
             return datetime.strptime(raw, fmt).date()
         except ValueError:
             continue
     if len(raw) >= 8 and raw[:8].isdigit():
         try:
-            return datetime.strptime(raw[:8], "%Y%m{}").date()
+            return datetime.strptime(raw[:8], "%Y%m%d").date()
         except ValueError:
             pass
     return None

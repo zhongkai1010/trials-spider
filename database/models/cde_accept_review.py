@@ -1,11 +1,14 @@
-"""审评进度表 ORM 模型."""
+﻿"""审评进度表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDEAcceptReview(BaseModel):
@@ -33,4 +36,4 @@ class CDEAcceptReview(BaseModel):
     application_type: Mapped[str | None] = mapped_column(String, comment="申请类型")
     registration_class: Mapped[str | None] = mapped_column(String, comment="注册分类")
     company_name: Mapped[str | None] = mapped_column(String, comment="企业名称")
-    acceptance_date: Mapped[str | None] = mapped_column(String, comment="承办日期")
+    acceptance_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="承办日期")

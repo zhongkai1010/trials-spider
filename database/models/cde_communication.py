@@ -1,11 +1,14 @@
-"""沟通交流表 ORM 模型."""
+﻿"""沟通交流表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDECommunication(BaseModel):
@@ -26,5 +29,5 @@ class CDECommunication(BaseModel):
     application_number: Mapped[str | None] = mapped_column(String, comment="申请编号")
     applicant_unit: Mapped[str | None] = mapped_column(String, comment="申请单位")
     meeting_type: Mapped[str | None] = mapped_column(String, comment="会议类型")
-    received_time: Mapped[str | None] = mapped_column(String, comment="收到时间")
+    received_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="收到时间")
     current_status: Mapped[str | None] = mapped_column(String, comment="当前状态")

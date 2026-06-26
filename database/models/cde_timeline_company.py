@@ -1,4 +1,4 @@
-"""企业时间线表
+﻿"""企业时间线表
 
 跨 CDE 各业务表，按企业维度汇总所有业务事件的时间线。
 一条源记录若包含多个企业（以 ``;`` 分隔），
@@ -6,6 +6,10 @@
 raw_company_name 保留原始值便于回溯。 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
+
+from database.types import FlexibleDate
 
 from sqlalchemy import Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
@@ -32,7 +36,7 @@ class CDETimelineCompany(BaseModel):
     event_type: Mapped[str | None] = mapped_column(
         String, comment="事件类型：受理/审评进度/沟通交流/优先审评/突破性治疗/附条件批准/默示许可/上市药品/原料药登记/药用辅料登记/药包材登记/上市化学药品"
     )
-    event_date: Mapped[str | None] = mapped_column(String, comment="事件日期")
+    event_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="事件日期")
     drug_name: Mapped[str | None] = mapped_column(String, comment="关联品种名称")
     drug_clean_name: Mapped[str | None] = mapped_column(String, comment="药品清洗名称")
     accept_id: Mapped[str | None] = mapped_column(String, comment="关联受理号")

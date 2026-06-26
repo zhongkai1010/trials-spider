@@ -1,11 +1,14 @@
-"""原料药登记列表表 ORM 模型."""
+﻿"""原料药登记列表表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDEMaterialApi(BaseModel):
@@ -27,7 +30,7 @@ class CDEMaterialApi(BaseModel):
     product_source: Mapped[str | None] = mapped_column(String, comment="产品来源")
     package_spec: Mapped[str | None] = mapped_column(String, comment="包装规格")
     specification: Mapped[str | None] = mapped_column(String, comment="规格")
-    update_date: Mapped[str | None] = mapped_column(String, comment="更新日期")
+    update_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="更新日期")
     co_review_with_preparation_result: Mapped[str | None] = mapped_column(String, comment="与制剂共同审评审批结果")
     validity_period: Mapped[str | None] = mapped_column(String, comment="有效期")
     remarks: Mapped[str | None] = mapped_column(Text, comment="备注")

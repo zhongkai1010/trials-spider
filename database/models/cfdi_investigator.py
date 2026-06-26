@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CFDIInvestigator(BaseModel):
@@ -20,4 +23,4 @@ class CFDIInvestigator(BaseModel):
     specialty_name: Mapped[str] = mapped_column(String, nullable=False, comment="专业名称")
     principal_investigator: Mapped[str] = mapped_column(String, nullable=False, comment="主要研究者")
     title: Mapped[str | None] = mapped_column(String, comment="职称")
-    registration_time: Mapped[str | None] = mapped_column(String, comment="注册时间")
+    registration_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="注册时间")

@@ -134,7 +134,7 @@ def _print_list_items(field_name_cn: str, items: list) -> None:
 def test_parse_ctr20180508():
     """测试解析 CTR20180508 HTML 文件"""
     # 固定文件路径
-    html_file_path = Path(r"D:\药物临床试验登记与信息公示平台\20260123\CTR20202121.html")
+    html_file_path = Path(r"D:\projects\trials\trials-spider\tests\cde_trial\parser\CTR20161074.html")
 
     print("=" * 80)
     print("测试 CDE HTML 解析函数")

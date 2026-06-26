@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CFDIInstitutionChange(BaseModel):
@@ -22,8 +25,8 @@ class CFDIInstitutionChange(BaseModel):
     registration_number: Mapped[str] = mapped_column(String, nullable=False, comment="登记号")
     original_path_file: Mapped[str | None] = mapped_column(String, comment="原路径文件")
     compare_path_file: Mapped[str | None] = mapped_column(String, comment="比较路径文件")
-    source_time: Mapped[str | None] = mapped_column(String, comment="来源时间")
-    compare_time: Mapped[str | None] = mapped_column(String, comment="比较时间")
+    source_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="来源时间")
+    compare_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="比较时间")
     institution_name_old: Mapped[str | None] = mapped_column(String, comment="机构名称（旧值）")
     institution_name_new: Mapped[str | None] = mapped_column(String, comment="机构名称（新值）")
     institution_level_old: Mapped[str | None] = mapped_column(String, comment="机构级别（旧值）")
@@ -36,10 +39,10 @@ class CFDIInstitutionChange(BaseModel):
     contact_person_new: Mapped[str | None] = mapped_column(String, comment="联系人（新值）")
     contact_info_old: Mapped[str | None] = mapped_column(String, comment="联系方式（旧值）")
     contact_info_new: Mapped[str | None] = mapped_column(String, comment="联系方式（新值）")
-    first_registration_time_old: Mapped[str | None] = mapped_column(String, comment="首次注册时间（旧值）")
-    first_registration_time_new: Mapped[str | None] = mapped_column(String, comment="首次注册时间（新值）")
-    registration_time_old: Mapped[str | None] = mapped_column(String, comment="注册时间（旧值）")
-    registration_time_new: Mapped[str | None] = mapped_column(String, comment="注册时间（新值）")
+    first_registration_time_old: Mapped[date | None] = mapped_column(FlexibleDate, comment="首次注册时间（旧值）")
+    first_registration_time_new: Mapped[date | None] = mapped_column(FlexibleDate, comment="首次注册时间（新值）")
+    registration_time_old: Mapped[date | None] = mapped_column(FlexibleDate, comment="注册时间（旧值）")
+    registration_time_new: Mapped[date | None] = mapped_column(FlexibleDate, comment="注册时间（新值）")
     registration_status_old: Mapped[str | None] = mapped_column(String, comment="注册状态（旧值）")
     registration_status_new: Mapped[str | None] = mapped_column(String, comment="注册状态（新值）")
     registered_specialty_and_principal_investigator_old: Mapped[str | None] = mapped_column(Text, comment="注册专业和主要研究者（旧值）")

@@ -1,11 +1,14 @@
-"""共性问题公示表 ORM 模型."""
+﻿"""共性问题公示表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDEProblem(BaseModel):
@@ -23,4 +26,4 @@ class CDEProblem(BaseModel):
     problem_type: Mapped[str | None] = mapped_column(String, comment="类型")
     answer_content: Mapped[str | None] = mapped_column(Text, comment="回答内容")
     problem_content: Mapped[str | None] = mapped_column(Text, comment="问题内容")
-    publish_time: Mapped[str | None] = mapped_column(String, comment="公示时间")
+    publish_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="公示时间")

@@ -1,11 +1,14 @@
-"""标准伦理委员会表 ORM 模型."""
+﻿"""标准伦理委员会表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class TrialEthicCommittee(BaseModel):
@@ -29,4 +32,4 @@ class TrialEthicCommittee(BaseModel):
     contacts: Mapped[str | None] = mapped_column(Text, comment="联系人JSON数组")
     is_manual: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否手动录入")
     source: Mapped[str | None] = mapped_column(String, comment="数据来源")
-    registration_time: Mapped[str | None] = mapped_column(String, comment="登记时间")
+    registration_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="登记时间")

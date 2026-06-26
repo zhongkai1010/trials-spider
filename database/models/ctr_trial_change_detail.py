@@ -1,11 +1,14 @@
-"""ChiCTR 变更详情表 ORM 模型."""
+﻿"""ChiCTR 变更详情表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CTRTrialChangeDetail(BaseModel):
@@ -21,8 +24,8 @@ class CTRTrialChangeDetail(BaseModel):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str] = mapped_column(String, nullable=False, comment="注册号")
-    last_refreshed_date: Mapped[str | None] = mapped_column(String, comment="最后刷新日期")
-    registration_date: Mapped[str | None] = mapped_column(String, comment="注册日期")
+    last_refreshed_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="最后刷新日期")
+    registration_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="注册日期")
     registration_status: Mapped[str | None] = mapped_column(String, comment="注册状态(中文)")
     registration_status_en: Mapped[str | None] = mapped_column(String, comment="注册状态(英文)")
     public_title: Mapped[str | None] = mapped_column(String, comment="公开标题(中文)")
@@ -60,7 +63,7 @@ class CTRTrialChangeDetail(BaseModel):
     ethic_committee_file: Mapped[str | None] = mapped_column(String, comment="伦理委员会批件文件")
     ethic_committee_name: Mapped[str | None] = mapped_column(String, comment="伦理委员会名称(中文)")
     ethic_committee_name_en: Mapped[str | None] = mapped_column(String, comment="伦理委员会名称(英文)")
-    ethic_committee_approval_date: Mapped[str | None] = mapped_column(String, comment="伦理委员会批准日期")
+    ethic_committee_approval_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="伦理委员会批准日期")
     ethic_committee_contact_name: Mapped[str | None] = mapped_column(String, comment="伦理委员会联系人(中文)")
     ethic_committee_contact_name_en: Mapped[str | None] = mapped_column(String, comment="伦理委员会联系人(英文)")
     ethic_committee_contact_address: Mapped[str | None] = mapped_column(String, comment="伦理委员会联系地址(中文)")
@@ -92,10 +95,10 @@ class CTRTrialChangeDetail(BaseModel):
     inclusion_criteria_en: Mapped[str | None] = mapped_column(Text, comment="纳入标准(英文)")
     exclusion_criteria: Mapped[str | None] = mapped_column(Text, comment="排除标准(中文)")
     exclusion_criteria_en: Mapped[str | None] = mapped_column(Text, comment="排除标准(英文)")
-    study_execution_start_time: Mapped[str | None] = mapped_column(String, comment="研究执行开始时间")
-    study_execution_end_time: Mapped[str | None] = mapped_column(String, comment="研究执行结束时间")
-    recruiting_start_time: Mapped[str | None] = mapped_column(String, comment="招募开始时间")
-    recruiting_end_time: Mapped[str | None] = mapped_column(String, comment="招募结束时间")
+    study_execution_start_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="研究执行开始时间")
+    study_execution_end_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="研究执行结束时间")
+    recruiting_start_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="招募开始时间")
+    recruiting_end_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="招募结束时间")
     interventions: Mapped[str | None] = mapped_column(Text, comment="干预措施")
     recruitment_locations: Mapped[str | None] = mapped_column(Text, comment="招募地点")
     outcomes: Mapped[str | None] = mapped_column(Text, comment="结局指标")

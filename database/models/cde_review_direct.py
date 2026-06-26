@@ -1,11 +1,14 @@
-"""直接审批公示表 ORM 模型."""
+﻿"""直接审批公示表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDEReviewDirect(BaseModel):
@@ -28,5 +31,5 @@ class CDEReviewDirect(BaseModel):
     company_name: Mapped[str | None] = mapped_column(String, comment="企业名称")
     drug_name: Mapped[str | None] = mapped_column(String, comment="药品名称")
     drug_type: Mapped[str | None] = mapped_column(String, comment="药品类型")
-    acceptance_date: Mapped[str | None] = mapped_column(String, comment="承办日期")
+    acceptance_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="承办日期")
     publicity_type: Mapped[str | None] = mapped_column(String, comment="公示类型")

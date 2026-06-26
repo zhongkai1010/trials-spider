@@ -1,11 +1,14 @@
-"""上市药品目录表 ORM 模型."""
+﻿"""上市药品目录表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDEMarketDrug(BaseModel):
@@ -25,11 +28,11 @@ class CDEMarketDrug(BaseModel):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     accept_id: Mapped[str | None] = mapped_column(String, comment="受理侧 ID")
     acceptid_code: Mapped[str | None] = mapped_column(String, comment="受理侧编码")
-    createddate: Mapped[str | None] = mapped_column(String, comment="创建日期")
+    createddate: Mapped[date | None] = mapped_column(FlexibleDate, comment="创建日期")
     companys: Mapped[str | None] = mapped_column(String, comment="企业名称")
     drgnamecn: Mapped[str | None] = mapped_column(String, comment="药品中文名称")
     drug_type: Mapped[str | None] = mapped_column(String, comment="药品类型")
     registerkind: Mapped[str | None] = mapped_column(String, comment="注册分类")
     attachment: Mapped[str | None] = mapped_column(Text, comment="附件")
     is_downloaded: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="是否下载")
-    public_notice_date: Mapped[str | None] = mapped_column(String, comment="公示日期")
+    public_notice_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="公示日期")

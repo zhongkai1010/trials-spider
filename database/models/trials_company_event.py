@@ -1,11 +1,14 @@
-"""企业事件汇总表 ORM 模型."""
+﻿"""企业事件汇总表 ORM 模型."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class TrialCompanyEvent(BaseModel):
@@ -35,7 +38,7 @@ class TrialCompanyEvent(BaseModel):
     city: Mapped[str | None] = mapped_column(String, comment="市")
     district: Mapped[str | None] = mapped_column(String, comment="区")
     address: Mapped[str | None] = mapped_column(String, comment="地址")
-    event_date: Mapped[str | None] = mapped_column(String, comment="事件日期")
+    event_date: Mapped[date | None] = mapped_column(FlexibleDate, comment="事件日期")
     event_summary: Mapped[str | None] = mapped_column(String, comment="事件摘要")
     source: Mapped[str | None] = mapped_column(String, comment="来源（cde/cde_trial/ctr_trial/cfdi）")
     third_party_id: Mapped[str | None] = mapped_column(String, comment="第三方ID")
