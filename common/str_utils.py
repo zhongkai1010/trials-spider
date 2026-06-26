@@ -1,15 +1,22 @@
 """通用字符串/取值工具。"""
 
 import re
-from typing import Optional
+from datetime import date, datetime
+from typing import Any, Optional
 
 import zhconv
 
 
-def val(s: Optional[str]) -> Optional[str]:
-    """空字符串视为 None。"""
+def val(s: Any) -> Optional[str]:
+    """空字符串视为 None；``date``/``datetime`` 转为 ISO 日期字符串。"""
     if s is None:
         return None
+    if isinstance(s, datetime):
+        return s.date().isoformat()
+    if isinstance(s, date):
+        return s.isoformat()
+    if not isinstance(s, str):
+        s = str(s)
     t = s.strip()
     return t if t else None
 

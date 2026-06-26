@@ -120,6 +120,80 @@ _UNIQUE_KEYS = ["registration_number", "last_refreshed_date"]
 class CTRTrialChangeDetailRepository(BaseRepository[CTRTrialChangeDetail]):
     model = CTRTrialChangeDetail
 
+    def count_all(self) -> int:
+        """统计变更详情总记录数。"""
+        return self.session.query(self.model).count()
+
+    def _ordered_rows(self, limit: int, offset: int) -> list[CTRTrialChangeDetail]:
+        """按登记号、版本日期排序分页查询。"""
+        return (
+            self.session.query(self.model)
+            .order_by(self.model.registration_number, self.model.last_refreshed_date)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+
+    def fetch_recruitment_range(self, limit: int, offset: int) -> list[tuple[str, str]]:
+        """分页查询招募机构 JSON 字段。"""
+        return [
+            (
+                str(getattr(r, "registration_number") or ""),
+                str(getattr(r, "recruitment_locations") or ""),
+            )
+            for r in self._ordered_rows(limit, offset)
+        ]
+
+    def fetch_ethics_range(self, limit: int, offset: int) -> list[tuple[str, ...]]:
+        """分页查询伦理委员会相关字段。"""
+        return [
+            (
+                str(getattr(r, "registration_number") or ""),
+                str(getattr(r, "ethic_committee_name") or ""),
+                str(getattr(r, "ethic_committee_name_en") or ""),
+                str(getattr(r, "ethic_committee_approved") or ""),
+                str(getattr(r, "ethic_committee_approved_en") or ""),
+                str(getattr(r, "ethic_committee_no") or ""),
+                str(getattr(r, "ethic_committee_file") or ""),
+                str(getattr(r, "ethic_committee_approval_date") or ""),
+                str(getattr(r, "ethic_committee_contact_name") or ""),
+                str(getattr(r, "ethic_committee_contact_name_en") or ""),
+                str(getattr(r, "ethic_committee_contact_address") or ""),
+                str(getattr(r, "ethic_committee_contact_address_en") or ""),
+                str(getattr(r, "ethic_committee_contact_phone") or ""),
+                str(getattr(r, "ethic_committee_contact_email") or ""),
+            )
+            for r in self._ordered_rows(limit, offset)
+        ]
+
+    def fetch_disease_range(self, limit: int, offset: int) -> list[tuple[str, ...]]:
+        """分页查询目标疾病相关字段。"""
+        return [
+            (
+                str(getattr(r, "registration_number") or ""),
+                str(getattr(r, "target_disease") or ""),
+                str(getattr(r, "target_disease_en") or ""),
+                str(getattr(r, "target_disease_code") or ""),
+                str(getattr(r, "target_disease_code_en") or ""),
+            )
+            for r in self._ordered_rows(limit, offset)
+        ]
+
+    def fetch_investigator_range(self, limit: int, offset: int) -> list[tuple[str, ...]]:
+        """分页查询研究负责人相关字段。"""
+        return [
+            (
+                str(getattr(r, "registration_number") or ""),
+                str(getattr(r, "study_leader") or ""),
+                str(getattr(r, "study_leader_phone") or ""),
+                str(getattr(r, "study_leader_fax") or ""),
+                str(getattr(r, "study_leader_email") or ""),
+                str(getattr(r, "study_leader_address") or ""),
+                str(getattr(r, "leader_affiliation") or ""),
+            )
+            for r in self._ordered_rows(limit, offset)
+        ]
+
     def list_by_registration_number(self, reg: str) -> list[CTRTrialChangeDetail]:
         """按登记号查询变更详情列表。"""
         return self.list_by(registration_number=reg, limit=-1)

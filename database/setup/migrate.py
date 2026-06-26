@@ -1,16 +1,75 @@
-"""按 ORM 模型创建缺失表并校验库结构（不做自动迁移/兼容修复）."""
+"""按 ORM 模型创建缺失表/列/索引，并校验库结构差异."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from loguru import logger
 from sqlalchemy import Index, Table, inspect, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.schema import CreateColumn
 
 
 class SchemaMismatchError(RuntimeError):
     """数据库结构与 ORM 模型不一致。"""
+
+
+@dataclass(frozen=True)
+class TableSchemaDiff:
+    """单张表与 ORM 模型的结构差异。"""
+
+    table_name: str
+    missing_columns: tuple[str, ...]
+    extra_columns: tuple[str, ...]
+    missing_indexes: tuple[str, ...]
+    extra_indexes: tuple[str, ...]
+
+    @property
+    def columns_ok(self) -> bool:
+        """字段是否与模型一致。"""
+        return not self.missing_columns and not self.extra_columns
+
+    @property
+    def indexes_ok(self) -> bool:
+        """索引是否与模型一致。"""
+        return not self.missing_indexes and not self.extra_indexes
+
+
+def analyze_schema_diff(engine: Engine, tables: Sequence[Table]) -> list[TableSchemaDiff]:
+    """逐表对比 ORM 与 SQLite 实际结构，返回差异列表。"""
+    inspector = inspect(engine)
+    diffs: list[TableSchemaDiff] = []
+
+    for table in tables:
+        if not inspector.has_table(table.name):
+            diffs.append(
+                TableSchemaDiff(
+                    table_name=table.name,
+                    missing_columns=tuple(col.name for col in table.columns),
+                    extra_columns=(),
+                    missing_indexes=tuple(sorted(_expected_index_names(table))),
+                    extra_indexes=(),
+                )
+            )
+            continue
+
+        model_cols = {col.name for col in table.columns}
+        db_cols = {col["name"] for col in inspector.get_columns(table.name)}
+        expected_indexes = _expected_index_names(table)
+        actual_indexes = _actual_index_names(engine, table.name)
+
+        diffs.append(
+            TableSchemaDiff(
+                table_name=table.name,
+                missing_columns=tuple(sorted(model_cols - db_cols)),
+                extra_columns=tuple(sorted(db_cols - model_cols)),
+                missing_indexes=tuple(sorted(expected_indexes - actual_indexes)),
+                extra_indexes=tuple(sorted(actual_indexes - expected_indexes)),
+            )
+        )
+
+    return diffs
 
 
 def _column_unique_index_name(table: Table, column_name: str) -> str:
@@ -57,6 +116,77 @@ def create_missing_tables(engine: Engine, tables: Sequence[Table]) -> None:
             continue
         table.create(bind=engine, checkfirst=True)
         logger.debug("  创建表: {}", table.name)
+
+
+def create_missing_columns(engine: Engine, tables: Sequence[Table]) -> list[str]:
+    """为已存在的表补齐 ORM 定义但库中缺失的列（SQLite ``ALTER TABLE ADD COLUMN``）。
+
+    Returns:
+        已添加列的 ``表名.列名`` 列表。
+    """
+    inspector = inspect(engine)
+    applied: list[str] = []
+
+    for table in tables:
+        if not inspector.has_table(table.name):
+            continue
+        db_cols = {col["name"] for col in inspector.get_columns(table.name)}
+        for column in table.columns:
+            if column.name in db_cols:
+                continue
+            col_ddl = str(CreateColumn(column).compile(dialect=engine.dialect))
+            with engine.begin() as conn:
+                conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN {col_ddl}'))
+            applied.append(f"{table.name}.{column.name}")
+            logger.debug("  添加列: {}.{}", table.name, column.name)
+
+    return applied
+
+
+def drop_extra_columns(engine: Engine, tables: Sequence[Table]) -> list[str]:
+    """删除库中存在但 ORM 未定义的列（SQLite 3.35+ ``DROP COLUMN``）。
+
+    Returns:
+        已删除列的 ``表名.列名`` 列表。
+    """
+    inspector = inspect(engine)
+    dropped: list[str] = []
+
+    for table in tables:
+        if not inspector.has_table(table.name):
+            continue
+        model_cols = {col.name for col in table.columns}
+        db_cols = {col["name"] for col in inspector.get_columns(table.name)}
+        for col_name in sorted(db_cols - model_cols):
+            with engine.begin() as conn:
+                conn.execute(text(f'ALTER TABLE "{table.name}" DROP COLUMN "{col_name}"'))
+            dropped.append(f"{table.name}.{col_name}")
+            logger.debug("  删除列: {}.{}", table.name, col_name)
+
+    return dropped
+
+
+def drop_extra_indexes(engine: Engine, tables: Sequence[Table]) -> list[str]:
+    """删除库中存在但 ORM 未定义的索引。
+
+    Returns:
+        已删除索引的 ``表名:索引名`` 列表。
+    """
+    inspector = inspect(engine)
+    dropped: list[str] = []
+
+    for table in tables:
+        if not inspector.has_table(table.name):
+            continue
+        expected = _expected_index_names(table)
+        actual = _actual_index_names(engine, table.name)
+        for idx_name in sorted(actual - expected):
+            with engine.begin() as conn:
+                conn.execute(text(f'DROP INDEX IF EXISTS "{idx_name}"'))
+            dropped.append(f"{table.name}:{idx_name}")
+            logger.debug("  删除索引: {} ({})", idx_name, table.name)
+
+    return dropped
 
 
 def create_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
