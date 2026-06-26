@@ -184,9 +184,7 @@ class NormalizeNameWorker(BaseWorker):
                     stats["error"] += len(updates)
                     logger.exception(
                         "NORMALIZE 批量提交失败: thread={} batch_size={} error={}",
-                        thread_id,
-                        len(updates),
-                        exc,
+                        thread_id, len(updates), exc,
                     )
         except Exception as exc:
             logger.exception("NORMALIZE 子线程处理失败: rows={}, error={}", total, exc)

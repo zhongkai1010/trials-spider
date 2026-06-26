@@ -339,11 +339,7 @@ class CleanCdeTrialWorker(BaseWorker):
                         stats["error"] += len(entities)
                         logger.exception(
                             "CLEAN_CDE_TRIAL 批量提交失败: start_id={} end_id={} last_id={} batch_size={} error={}",
-                            start_id,
-                            end_id,
-                            last_id,
-                            len(entities),
-                            exc,
+                            start_id, end_id, last_id, len(entities), exc,
                         )
                 if len(entities) < _BATCH_SIZE:
                     break

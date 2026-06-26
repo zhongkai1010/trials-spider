@@ -5,6 +5,10 @@
 本模块为纯业务逻辑层，不直接写库；写库由调用方（Worker）自行 upsert。
 """
 
+from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
+from database import init_db
+from database import get_session_local
+from database.types import DatabaseConfig
 import json
 import re
 import shutil
