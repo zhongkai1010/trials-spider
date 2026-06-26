@@ -185,7 +185,10 @@ class CdeEthicWorker(BaseWorker):
                     stats["error"] += len(records)
                     logger.exception(
                         "CDE 批量写入失败: start={} end={} batch_size={} error={}",
-                        start_idx, end_idx, len(records), exc,
+                        start_idx,
+                        end_idx,
+                        len(records),
+                        exc,
                     )
                     written, skipped = 0, 0
                 stats["inserted"] += written

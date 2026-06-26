@@ -232,7 +232,10 @@ class ChictrEthicWorker(BaseWorker):
                     stats["error"] += len(records)
                     logger.exception(
                         "CTR 伦理表批量写入失败: start={} end={} batch_size={} error={}",
-                        start_idx, end_idx, len(records), exc,
+                        start_idx,
+                        end_idx,
+                        len(records),
+                        exc,
                     )
                     written, skipped = 0, 0
                 stats["inserted"] += written
@@ -316,7 +319,10 @@ class ChictrEthicWorker(BaseWorker):
                     stats["error"] += len(records)
                     logger.exception(
                         "CTR 详情表批量写入失败: start={} end={} batch_size={} error={}",
-                        start_idx, end_idx, len(records), exc,
+                        start_idx,
+                        end_idx,
+                        len(records),
+                        exc,
                     )
                     written, skipped = 0, 0
                 stats["inserted"] += written

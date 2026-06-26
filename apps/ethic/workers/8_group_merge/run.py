@@ -139,7 +139,8 @@ class GroupMergeWorker(BaseWorker):
                         error += len(records)
                         self.logger.exception(
                             "GROUP_MERGE 批量写入失败: batch_size={} error={}",
-                            len(records), exc,
+                            len(records),
+                            exc,
                         )
                         written, batch_skipped = 0, 0
                     inserted += written

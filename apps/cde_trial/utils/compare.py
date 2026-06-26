@@ -5,10 +5,6 @@
 本模块为纯业务逻辑层，不直接写库；写库由调用方（Worker）自行 upsert。
 """
 
-from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
-from database import init_db
-from database import get_session_local
-from database.types import DatabaseConfig
 import json
 import re
 import shutil
@@ -19,6 +15,9 @@ from typing import Any, Optional
 from apps.cde_trial.utils.file import list_html_paths_recursive_sorted, parse_dir_html, stem_to_reg_no
 from common.file import append_status_pair_to_list_key, read_status_pairs
 from common.log import Logger
+from database import get_session_local, init_db
+from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
+from database.types import DatabaseConfig
 
 # 按日期命名的 zip 文件名 stem（YYYYMMDD）
 COMPARE_ZIP_DATE_STEM_PATTERN = re.compile(r"^\d{8}$")
