@@ -1,4 +1,4 @@
-﻿"""直接审批公示表 ORM 模型."""
+"""直接审批公示表 ORM 模型."""
 
 from __future__ import annotations
 

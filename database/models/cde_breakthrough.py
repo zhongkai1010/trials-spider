@@ -1,4 +1,4 @@
-﻿"""突破性治疗表 ORM 模型."""
+"""突破性治疗表 ORM 模型."""
 
 from __future__ import annotations
 

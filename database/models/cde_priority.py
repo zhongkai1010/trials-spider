@@ -1,4 +1,4 @@
-﻿"""优先审评表 ORM 模型."""
+"""优先审评表 ORM 模型."""
 
 from __future__ import annotations
 

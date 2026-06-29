@@ -410,9 +410,7 @@ def main() -> None:
     print(_c("=" * 60, "bold"))
 
     default_dir = str((_PROJECT_ROOT.parent / "data").resolve())
-    user_input = input(
-        f"\n  {_c('数据目录', 'cyan')} [{_c(default_dir, 'dim')} 回车确认 / Q 退出]: "
-    ).strip()
+    user_input = input(f"\n  {_c('数据目录', 'cyan')} [{_c(default_dir, 'dim')} 回车确认 / Q 退出]: ").strip()
     _check_quit(user_input)
 
     data_dir = Path(user_input) if user_input else Path(default_dir)

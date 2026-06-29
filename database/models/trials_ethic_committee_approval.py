@@ -1,4 +1,4 @@
-﻿"""伦理委员会审批汇总表 ORM 模型."""
+"""伦理委员会审批汇总表 ORM 模型."""
 
 from __future__ import annotations
 

@@ -311,9 +311,7 @@ def _search_and_download_company_details(context: BrowserContext, result_page: P
             continue
 
         try:
-            save_path = _download_matched_detail_page(
-                context, result_page, f0, wait_ms=search_wait_ms
-            )
+            save_path = _download_matched_detail_page(context, result_page, f0, wait_ms=search_wait_ms)
         except (PlaywrightTimeoutError, RuntimeError) as exc:
             print(f"  {company_name}: 请求成功, {f0}, 详情失败: {exc}")
             continue
@@ -419,13 +417,9 @@ def _click_drug_manufacturer_link(page: Page, *, wait_ms: int = 30_000) -> None:
         if status == 400:  # 需重启浏览器重试
             print("  config 接口返回 HTTP 400，将关闭浏览器并重新开启后重试")
             time.sleep(10000)
-            raise NmpaConfigBadStatusError(
-                f"点击「药品生产企业」后 config 接口返回 HTTP 400: {response.url}"
-            )
+            raise NmpaConfigBadStatusError(f"点击「药品生产企业」后 config 接口返回 HTTP 400: {response.url}")
         if status != 200:
-            raise RuntimeError(
-                f"点击后 config 响应非 HTTP 200（实际 {status}），中止后续步骤: {response.url}"
-            )
+            raise RuntimeError(f"点击后 config 响应非 HTTP 200（实际 {status}），中止后续步骤: {response.url}")
     except PlaywrightTimeoutError as exc:
         print('  已点击 a[title="药品生产企业"]')
         raise RuntimeError("点击后未同步捕获 config 响应，中止后续步骤") from exc

@@ -1,4 +1,4 @@
-﻿"""中国上市化学药品目录表 ORM 模型."""
+"""中国上市化学药品目录表 ORM 模型."""
 
 from __future__ import annotations
 

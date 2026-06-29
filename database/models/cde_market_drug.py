@@ -1,4 +1,4 @@
-﻿"""上市药品目录表 ORM 模型."""
+"""上市药品目录表 ORM 模型."""
 
 from __future__ import annotations
 

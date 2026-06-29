@@ -1,4 +1,4 @@
-﻿"""标准研究者表 ORM 模型."""
+"""标准研究者表 ORM 模型."""
 
 from __future__ import annotations
 

@@ -1,15 +1,14 @@
-﻿"""临床试验变更日志表 ORM 模型."""
+"""临床试验变更日志表 ORM 模型."""
 
 from __future__ import annotations
 
 from datetime import date
 
-from database.types import FlexibleDate
-
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDETrialChangeLog(BaseModel):

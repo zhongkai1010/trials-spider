@@ -1,4 +1,4 @@
-﻿"""企业事件汇总表 ORM 模型."""
+"""企业事件汇总表 ORM 模型."""
 
 from __future__ import annotations
 

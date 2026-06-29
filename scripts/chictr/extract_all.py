@@ -101,9 +101,7 @@ class ScriptErrorLog:
         logger.setLevel(logging.DEBUG)
         logger.handlers.clear()
         handler = logging.FileHandler(self._path, encoding="utf-8")
-        handler.setFormatter(
-            logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
-        )
+        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
         logger.addHandler(handler)
         logger.propagate = False
         self._logger = logger
@@ -218,10 +216,7 @@ def run_extract_main(
     results: list[ThreadResult] = []
 
     with ThreadPoolExecutor(max_workers=thread_count) as executor:
-        futures: dict[Future[ThreadResult], int] = {
-            executor.submit(process_range, start, end, idx + 1, idx + 1): idx
-            for idx, (start, end) in enumerate(task_ranges)
-        }
+        futures: dict[Future[ThreadResult], int] = {executor.submit(process_range, start, end, idx + 1, idx + 1): idx for idx, (start, end) in enumerate(task_ranges)}
         for future in as_completed(futures):
             thread_idx = futures[future]
             try:
@@ -330,9 +325,7 @@ ALL_STEPS: tuple[tuple[str, Any], ...] = (
 _STEP_BY_NAME = {name: fn for name, fn in ALL_STEPS}
 
 
-def _process_institution_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_institution_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理变更详情区间并写入机构子表。"""
     limit = end_index - start_index + 1
     offset = start_index
@@ -365,9 +358,7 @@ def _process_institution_range(
                 pbar.update(1)
                 continue
             try:
-                locations = _InstitutionWorker._parse_recruitment_locations_chinese(
-                    recruitment_locations_raw
-                )
+                locations = _InstitutionWorker._parse_recruitment_locations_chinese(recruitment_locations_raw)
                 for idx, loc in enumerate(locations):
                     institution_name = loc.get("institution_hospital") or ""
                     if not institution_name:
@@ -410,9 +401,7 @@ def _process_institution_range(
     return {"inserted": inserted, "skipped": skipped, "error": error}
 
 
-def _process_investigator_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_investigator_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理变更详情区间并写入研究者子表。"""
     limit = end_index - start_index + 1
     offset = start_index
@@ -430,9 +419,7 @@ def _process_investigator_range(
     init_db(make_db_config(_ctx_db_path(), busy_timeout_ms=_ctx_busy_timeout()))
     try:
         with get_session_local()() as read_session:
-            rows = CTRTrialChangeDetailRepository(read_session).fetch_investigator_range(
-                limit, offset
-            )
+            rows = CTRTrialChangeDetailRepository(read_session).fetch_investigator_range(limit, offset)
     except Exception as exc:
         if _error_log is not None:
             _error_log.write(f"[研究者] 线程{process_id} 查询失败", exc=exc)
@@ -495,9 +482,7 @@ def _process_investigator_range(
     return {"inserted": inserted, "skipped": skipped, "error": error}
 
 
-def _process_ethic_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_ethic_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理变更详情区间并写入伦理子表。"""
     limit = end_index - start_index + 1
     offset = start_index
@@ -584,9 +569,7 @@ def _process_ethic_range(
     return {"inserted": inserted, "skipped": skipped, "error": error}
 
 
-def _process_disease_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_disease_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理变更详情区间并写入目标疾病子表。"""
     limit = end_index - start_index + 1
     offset = start_index

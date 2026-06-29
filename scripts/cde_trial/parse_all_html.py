@@ -79,9 +79,7 @@ class ScriptErrorLog:
         logger.setLevel(logging.DEBUG)
         logger.handlers.clear()
         handler = logging.FileHandler(self._path, encoding="utf-8")
-        handler.setFormatter(
-            logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
-        )
+        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
         logger.addHandler(handler)
         logger.propagate = False
         self._logger = logger

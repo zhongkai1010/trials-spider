@@ -7,7 +7,7 @@ CFDI 机构表 CRUD, 查询
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy import update
 
@@ -71,7 +71,7 @@ def _institution_from_api_record(
 class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
     model = CFDIInstitution
 
-    def get_by_registration_number(self, reg: str) -> Optional[CFDIInstitution]:
+    def get_by_registration_number(self, reg: str) -> CFDIInstitution | None:
         """按注册号查询单条机构记录。"""
         return self.get_or_none(registration_number=reg)
 
@@ -87,7 +87,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         )
         return [r[0] for r in rows if r[0]]
 
-    def get_institution_address_info(self, registration_number: str) -> Optional[dict[str, Any]]:
+    def get_institution_address_info(self, registration_number: str) -> dict[str, Any] | None:
         """查询机构的地址和省市区信息.
 
         Returns:
@@ -115,7 +115,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             .count()
         )
 
-    def get_for_change_compare(self, registration_number: str) -> Optional[dict[str, Any]]:
+    def get_for_change_compare(self, registration_number: str) -> dict[str, Any] | None:
         """按备案号查询变更比较所需字段及 updated_at."""
         inst = self.get_or_none(registration_number=registration_number)
         if not inst:
@@ -291,7 +291,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             .count()
         )
 
-    def get_undownloaded_data_drug(self, limit: Optional[int] = None, offset: int = 0) -> list[tuple[str, str]]:
+    def get_undownloaded_data_drug(self, limit: int | None = None, offset: int = 0) -> list[tuple[str, str]]:
         """查询未下载的药物机构数据."""
         q = (
             self.session.query(self.model)
@@ -317,7 +317,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             for r in rows
         ]
 
-    def get_undownloaded_data_medical_device(self, limit: Optional[int] = None, offset: int = 0) -> list[tuple[str, str]]:
+    def get_undownloaded_data_medical_device(self, limit: int | None = None, offset: int = 0) -> list[tuple[str, str]]:
         """查询未下载的医疗器械数据."""
         q = (
             self.session.query(self.model)
@@ -385,7 +385,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             .count()
         )
 
-    def get_unupdated_data_drug(self, limit: Optional[int] = None, offset: int = 0) -> list[tuple[str, str]]:
+    def get_unupdated_data_drug(self, limit: int | None = None, offset: int = 0) -> list[tuple[str, str]]:
         """查询未更新的药物机构数据."""
         q = (
             self.session.query(self.model)
@@ -411,7 +411,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             for r in rows
         ]
 
-    def get_unupdated_data_medical_device(self, limit: Optional[int] = None, offset: int = 0) -> list[tuple[str, str]]:
+    def get_unupdated_data_medical_device(self, limit: int | None = None, offset: int = 0) -> list[tuple[str, str]]:
 
         q = (
             self.session.query(self.model)
@@ -516,7 +516,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         city: str,
         district: str,
         *,
-        is_manual: Optional[int] = None,
+        is_manual: int | None = None,
     ) -> None:
         """更新机构省市区；可选设置 is_manual."""
         inst = self.get_or_none(registration_number=registration_number)
@@ -529,7 +529,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             inst.is_manual = is_manual  # pyrefly: ignore
         self._finalize(commit=True)
 
-    def get_parsed_institution_detail(self, reg: str) -> Optional[dict[str, Any]]:
+    def get_parsed_institution_detail(self, reg: str) -> dict[str, Any] | None:
         """查询已解析机构详情."""
         inst = self.get_or_none(registration_number=reg, is_parsed=1)
         if not inst:

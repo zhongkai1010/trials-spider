@@ -126,13 +126,7 @@ class CTRTrialChangeDetailRepository(BaseRepository[CTRTrialChangeDetail]):
 
     def _ordered_rows(self, limit: int, offset: int) -> list[CTRTrialChangeDetail]:
         """按登记号、版本日期排序分页查询。"""
-        return (
-            self.session.query(self.model)
-            .order_by(self.model.registration_number, self.model.last_refreshed_date)
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
+        return self.session.query(self.model).order_by(self.model.registration_number, self.model.last_refreshed_date).offset(offset).limit(limit).all()
 
     def fetch_recruitment_range(self, limit: int, offset: int) -> list[tuple[str, str]]:
         """分页查询招募机构 JSON 字段。"""

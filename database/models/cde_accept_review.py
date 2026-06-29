@@ -1,4 +1,4 @@
-﻿"""审评进度表 ORM 模型."""
+"""审评进度表 ORM 模型."""
 
 from __future__ import annotations
 

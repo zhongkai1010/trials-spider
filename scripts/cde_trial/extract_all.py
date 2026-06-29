@@ -73,9 +73,7 @@ from database.repositories.cde_trial_statistic import CDETrialStatisticRepositor
 from database.types import DatabaseConfig
 from database.utils import retry_on_database_lock
 
-_StatisticsWorker = importlib.import_module(
-    "apps.cde_trial.workers.10_statistics.run"
-).StatisticsWorker
+_StatisticsWorker = importlib.import_module("apps.cde_trial.workers.10_statistics.run").StatisticsWorker
 
 _PROJECT_ROOT = _TRIALS_SPIDER_ROOT
 
@@ -165,9 +163,7 @@ class ScriptErrorLog:
         logger.setLevel(logging.DEBUG)
         logger.handlers.clear()
         handler = logging.FileHandler(self._path, encoding="utf-8")
-        handler.setFormatter(
-            logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
-        )
+        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
         logger.addHandler(handler)
         logger.propagate = False
         self._logger = logger
@@ -311,10 +307,7 @@ def run_extract_main(
     results: list[ThreadResult] = []
 
     with ThreadPoolExecutor(max_workers=thread_count) as executor:
-        futures: dict[Future[ThreadResult], int] = {
-            executor.submit(process_range, start, end, idx + 1, idx + 1): idx
-            for idx, (start, end) in enumerate(task_ranges)
-        }
+        futures: dict[Future[ThreadResult], int] = {executor.submit(process_range, start, end, idx + 1, idx + 1): idx for idx, (start, end) in enumerate(task_ranges)}
         for future in as_completed(futures):
             thread_idx = futures[future]
             try:
@@ -465,9 +458,7 @@ ALL_STEPS: tuple[tuple[str, Any], ...] = (
 _STEP_BY_NAME = {name: fn for name, fn in ALL_STEPS}
 
 
-def _process_institution_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_institution_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理索引区间内的 cde_trial 记录并写入机构子表。"""
     total = end_index - start_index + 1
     pbar = create_tqdm(
@@ -497,9 +488,7 @@ def _process_institution_range(
                     inst_repo.upsert_record(**inst, commit=False)
                 success_count += 1
                 trials_since_commit += 1
-                trials_since_commit = commit_if_batch_full(
-                    session, _COMMIT_LOCK, trials_since_commit, _ctx_batch_size()
-                )
+                trials_since_commit = commit_if_batch_full(session, _COMMIT_LOCK, trials_since_commit, _ctx_batch_size())
             except Exception as e:
                 session.rollback()
                 trials_since_commit = 0
@@ -514,9 +503,7 @@ def _process_institution_range(
     return {"inserted": success_count, "skipped": 0, "error": error_count}
 
 
-def _process_investigator_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_investigator_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理索引区间内的 cde_trial 记录并写入研究者子表。"""
     total = end_index - start_index + 1
     pbar = create_tqdm(
@@ -546,9 +533,7 @@ def _process_investigator_range(
                     inv_repo.upsert_record(**inv, commit=False)
                 success_count += 1
                 trials_since_commit += 1
-                trials_since_commit = commit_if_batch_full(
-                    session, _COMMIT_LOCK, trials_since_commit, _ctx_batch_size()
-                )
+                trials_since_commit = commit_if_batch_full(session, _COMMIT_LOCK, trials_since_commit, _ctx_batch_size())
             except Exception as e:
                 session.rollback()
                 trials_since_commit = 0
@@ -563,9 +548,7 @@ def _process_investigator_range(
     return {"inserted": success_count, "skipped": 0, "error": error_count}
 
 
-def _process_sponsor_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_sponsor_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理索引区间内的 cde_trial 记录并写入申办方子表。"""
     total = end_index - start_index + 1
     pbar = create_tqdm(
@@ -595,9 +578,7 @@ def _process_sponsor_range(
                     spn_repo.upsert_record(**spon, commit=False)
                 success_count += 1
                 trials_since_commit += 1
-                trials_since_commit = commit_if_batch_full(
-                    session, _COMMIT_LOCK, trials_since_commit, _ctx_batch_size()
-                )
+                trials_since_commit = commit_if_batch_full(session, _COMMIT_LOCK, trials_since_commit, _ctx_batch_size())
             except Exception as e:
                 session.rollback()
                 trials_since_commit = 0
@@ -612,9 +593,7 @@ def _process_sponsor_range(
     return {"inserted": success_count, "skipped": 0, "error": error_count}
 
 
-def _process_drug_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_drug_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理索引区间内的 cde_trial 记录并写入试验药子表。"""
     ctx = _active_ctx
     if ctx is None:
@@ -666,9 +645,7 @@ def _process_drug_range(
                     )
                     rows_upserted += 1
                 trials_since_commit += 1
-                trials_since_commit = commit_if_batch_full(
-                    session, _COMMIT_LOCK, trials_since_commit, ctx.batch_size
-                )
+                trials_since_commit = commit_if_batch_full(session, _COMMIT_LOCK, trials_since_commit, ctx.batch_size)
             except Exception as e:
                 error_trials += 1
                 session.rollback()
@@ -683,9 +660,7 @@ def _process_drug_range(
     return {"inserted": rows_upserted, "skipped": 0, "error": error_trials}
 
 
-def _process_ethic_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_ethic_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理索引区间内的 cde_trial 记录并写入伦理子表。"""
     ctx = _active_ctx
     if ctx is None:
@@ -728,9 +703,7 @@ def _process_ethic_range(
                     )
                     rows_upserted += 1
                 trials_since_commit += 1
-                trials_since_commit = commit_if_batch_full(
-                    session, _COMMIT_LOCK, trials_since_commit, ctx.batch_size
-                )
+                trials_since_commit = commit_if_batch_full(session, _COMMIT_LOCK, trials_since_commit, ctx.batch_size)
             except Exception as e:
                 session.rollback()
                 trials_since_commit = 0
@@ -745,9 +718,7 @@ def _process_ethic_range(
     return {"inserted": rows_upserted, "skipped": 0, "error": error_trials}
 
 
-def _process_statistic_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_statistic_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理索引区间内的 cde_trial 记录并写入统计子表。"""
     ctx = _active_ctx
     if ctx is None:

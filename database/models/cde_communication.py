@@ -1,4 +1,4 @@
-﻿"""沟通交流表 ORM 模型."""
+"""沟通交流表 ORM 模型."""
 
 from __future__ import annotations
 

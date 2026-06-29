@@ -1,4 +1,4 @@
-﻿"""ChiCTR 变更详情表 ORM 模型."""
+"""ChiCTR 变更详情表 ORM 模型."""
 
 from __future__ import annotations
 

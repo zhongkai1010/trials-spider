@@ -1,4 +1,4 @@
-﻿"""标准药品表 ORM 模型."""
+"""标准药品表 ORM 模型."""
 
 from __future__ import annotations
 

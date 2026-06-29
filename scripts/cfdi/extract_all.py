@@ -89,9 +89,7 @@ class ScriptErrorLog:
         logger.setLevel(logging.DEBUG)
         logger.handlers.clear()
         handler = logging.FileHandler(self._path, encoding="utf-8")
-        handler.setFormatter(
-            logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
-        )
+        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
         logger.addHandler(handler)
         logger.propagate = False
         self._logger = logger
@@ -203,10 +201,7 @@ def run_json_sync_main(
     results: list[ThreadResult] = []
 
     with ThreadPoolExecutor(max_workers=thread_count) as executor:
-        futures: dict[Future[ThreadResult], int] = {
-            executor.submit(process_range, start, end, idx + 1, idx + 1): idx
-            for idx, (start, end) in enumerate(task_ranges)
-        }
+        futures: dict[Future[ThreadResult], int] = {executor.submit(process_range, start, end, idx + 1, idx + 1): idx for idx, (start, end) in enumerate(task_ranges)}
         for future in as_completed(futures):
             thread_idx = futures[future]
             try:
@@ -283,9 +278,7 @@ ALL_STEPS: tuple[tuple[str, Any], ...] = (
 _STEP_BY_NAME = {name: fn for name, fn in ALL_STEPS}
 
 
-def _process_inspection_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_inspection_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理机构索引区间并写入监督检查子表。"""
     return _process_json_sync_range(
         start_index,
@@ -298,9 +291,7 @@ def _process_inspection_range(
     )
 
 
-def _process_investigator_range(
-    start_index: int, end_index: int, process_id: int, position: int
-) -> dict[str, int]:
+def _process_investigator_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
     """处理机构索引区间并写入研究者子表。"""
     return _process_json_sync_range(
         start_index,
@@ -350,6 +341,7 @@ def _process_json_sync_range(
         for registration_number, institution_name, json_data in slice_rows:
             institution_name = (institution_name or "").strip()
             try:
+
                 def _sync(
                     registration_number: str = registration_number,
                     institution_name: str = institution_name,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from typing import Any, cast
 
 import pymysql
 import pymysql.cursors
@@ -77,7 +78,7 @@ def load_mysql_column_names(conn: PyMySQLConnection, table_name: str) -> list[st
     sql = "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s ORDER BY ORDINAL_POSITION"
     with conn.cursor() as cur:
         cur.execute(sql, (table_name,))
-        rows = cur.fetchall()
+        rows = cast(list[dict[str, Any]], cur.fetchall())
     return [str(row["COLUMN_NAME"]) for row in rows]
 
 

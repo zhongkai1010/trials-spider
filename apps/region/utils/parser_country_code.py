@@ -95,7 +95,10 @@ def parse_html_to_list(
         flag_td = tds[2]
         span_flag = flag_td.css_first("span.flagicon")
         img = span_flag.css_first("img") if span_flag else None
-        img_src = (img.attributes.get("src", "") if img else "").strip()
+        if img:
+            img_src = (img.attributes.get("src") or "").strip()
+        else:
+            img_src = ""
         # 无国旗 API 时必须有 img src；使用 API 时仅需 span_flag 存在
         if not span_flag or not span_flag.css_first("img"):
             continue

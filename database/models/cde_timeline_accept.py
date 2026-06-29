@@ -1,4 +1,4 @@
-﻿"""受理号时间线表
+"""受理号时间线表
 
 基于 accept_id / acceptid_code 聚合 CDE 各业务表的事件，
 按时间排序形成单一受理号的完整审评审批时间线。
@@ -18,12 +18,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from database.types import FlexibleDate
-
 from sqlalchemy import Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDETimelineAccept(BaseModel):

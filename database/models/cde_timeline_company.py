@@ -1,4 +1,4 @@
-﻿"""企业时间线表
+"""企业时间线表
 
 跨 CDE 各业务表，按企业维度汇总所有业务事件的时间线。
 一条源记录若包含多个企业（以 ``;`` 分隔），
@@ -9,12 +9,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from database.types import FlexibleDate
-
 from sqlalchemy import Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDETimelineCompany(BaseModel):

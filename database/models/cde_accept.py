@@ -1,4 +1,4 @@
-﻿"""受理品种表 ORM 模型."""
+"""受理品种表 ORM 模型."""
 
 from __future__ import annotations
 

@@ -22,7 +22,6 @@ from pathlib import Path
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import setup_app_logger
-from constants import APP_NAME
 from workers import (
     SynCDETrialWorker,  # pyrefly: ignore
     SynCDEWorker,  # pyrefly: ignore
@@ -35,6 +34,8 @@ from workers import (
     SynInvestigatorWorker,  # pyrefly: ignore
     SynRegionWorker,  # pyrefly: ignore
 )
+
+APP_NAME = "数据同步至 Web"
 
 
 def main() -> None:

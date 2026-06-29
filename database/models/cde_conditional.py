@@ -1,4 +1,4 @@
-﻿"""附条件批准品种表 ORM 模型."""
+"""附条件批准品种表 ORM 模型."""
 
 from __future__ import annotations
 

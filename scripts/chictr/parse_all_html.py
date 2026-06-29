@@ -118,9 +118,7 @@ def scan_trial_html_groups(html_root: Path) -> tuple[list[LatestHtmlItem], list[
             if not reg:
                 continue
             version_date = extract_history_version_date(file_path.name)
-            ranked.append(
-                (_version_sort_key(version_date), file_path.name, file_path, reg, version_date)
-            )
+            ranked.append((_version_sort_key(version_date), file_path.name, file_path, reg, version_date))
         if not ranked:
             continue
 
@@ -155,9 +153,7 @@ class ScriptErrorLog:
         logger.setLevel(logging.DEBUG)
         logger.handlers.clear()
         handler = logging.FileHandler(self._path, encoding="utf-8")
-        handler.setFormatter(
-            logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
-        )
+        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
         logger.addHandler(handler)
         logger.propagate = False
         self._logger = logger
@@ -258,10 +254,7 @@ def main() -> int:
     print(f"\n{'=' * 60}")
     print("步骤 1/2: 最新版本 → ctr_trial、ctr_trial_detail")
     latest_stats = _run_latest_step(latest_items, db_config)
-    print(
-        f"完成: 试验主表={latest_stats['trial_written']}, "
-        f"详情={latest_stats['detail_written']}, 失败={latest_stats['error']}"
-    )
+    print(f"完成: 试验主表={latest_stats['trial_written']}, 详情={latest_stats['detail_written']}, 失败={latest_stats['error']}")
     # endregion
 
     # region 4. 步骤二：历史版本 → ctr_trial_change / ctr_trial_change_detail
@@ -272,10 +265,7 @@ def main() -> int:
         history_stats = {"change_written": 0, "detail_written": 0, "error": 0}
     else:
         history_stats = _run_history_step(history_items, db_config)
-        print(
-            f"完成: 变更记录={history_stats['change_written']}, "
-            f"变更详情={history_stats['detail_written']}, 失败={history_stats['error']}"
-        )
+        print(f"完成: 变更记录={history_stats['change_written']}, 变更详情={history_stats['detail_written']}, 失败={history_stats['error']}")
     # endregion
 
     print(f"\n{'=' * 60}")
@@ -296,8 +286,7 @@ def _run_latest_step(items: list[LatestHtmlItem], db_config) -> dict[str, int]:
 
     with ThreadPoolExecutor(max_workers=THREAD_COUNT) as executor:
         futures: dict[Future[dict[str, int]], int] = {
-            executor.submit(_process_latest_range, items, start, end, idx + 1, idx + 1): idx
-            for idx, (start, end) in enumerate(task_ranges)
+            executor.submit(_process_latest_range, items, start, end, idx + 1, idx + 1): idx for idx, (start, end) in enumerate(task_ranges)
         }
         for future in as_completed(futures):
             thread_idx = futures[future]
@@ -322,8 +311,7 @@ def _run_history_step(items: list[HistoryHtmlItem], db_config) -> dict[str, int]
 
     with ThreadPoolExecutor(max_workers=THREAD_COUNT) as executor:
         futures: dict[Future[dict[str, int]], int] = {
-            executor.submit(_process_history_range, items, start, end, idx + 1, idx + 1): idx
-            for idx, (start, end) in enumerate(task_ranges)
+            executor.submit(_process_history_range, items, start, end, idx + 1, idx + 1): idx for idx, (start, end) in enumerate(task_ranges)
         }
         for future in as_completed(futures):
             thread_idx = futures[future]
@@ -388,9 +376,7 @@ def _process_latest_range(
                 detail_batch.append(detail)
 
                 if len(detail_batch) >= BATCH_SIZE:
-                    tw, dw, err = _flush_latest_batch(
-                        session, trial_repo, detail_repo, trial_batch, detail_batch
-                    )
+                    tw, dw, err = _flush_latest_batch(session, trial_repo, detail_repo, trial_batch, detail_batch)
                     trial_written += tw
                     detail_written += dw
                     error_count += err
@@ -406,9 +392,7 @@ def _process_latest_range(
             pbar.update(1)
 
         if detail_batch:
-            tw, dw, err = _flush_latest_batch(
-                session, trial_repo, detail_repo, trial_batch, detail_batch
-            )
+            tw, dw, err = _flush_latest_batch(session, trial_repo, detail_repo, trial_batch, detail_batch)
             trial_written += tw
             detail_written += dw
             error_count += err
@@ -482,15 +466,8 @@ def _process_history_range(
             try:
                 content = item.path.read_text(encoding=FILE_ENCODING)
                 data = parse_history_detail_html(content) or {}
-                reg = (
-                    extract_registration_number(item.path.name)
-                    or (data.get("registration_number") or "")
-                ).strip()
-                version_time = (
-                    item.version_date
-                    or extract_history_version_date(item.path.name)
-                    or (data.get("last_refreshed_date") or "")
-                ).strip()
+                reg = (extract_registration_number(item.path.name) or (data.get("registration_number") or "")).strip()
+                version_time = (item.version_date or extract_history_version_date(item.path.name) or (data.get("last_refreshed_date") or "")).strip()
                 if not reg:
                     error_count += 1
                     pbar.update(1)
@@ -550,9 +527,7 @@ def _detail_to_trial_row(detail: dict[str, Any]) -> dict[str, Any]:
     """从详情解析结果构造 ctr_trial 主表行。"""
     reg = (detail.get("registration_number") or "").strip()
     research_title = (detail.get("public_title") or detail.get("scientific_title") or "").strip()
-    institution = (
-        detail.get("applicant_institution") or detail.get("leader_affiliation") or ""
-    ).strip()
+    institution = (detail.get("applicant_institution") or detail.get("leader_affiliation") or "").strip()
     research_type = (detail.get("study_type") or "").strip()
     return {
         "registration_number": reg,

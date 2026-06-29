@@ -1,4 +1,4 @@
-﻿"""药用辅料登记列表表 ORM 模型."""
+"""药用辅料登记列表表 ORM 模型."""
 
 from __future__ import annotations
 

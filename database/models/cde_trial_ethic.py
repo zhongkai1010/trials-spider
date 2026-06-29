@@ -1,15 +1,14 @@
-﻿"""伦理委员会审查信息明细表（与 cde_trials 主表一对多） ORM 模型."""
+"""伦理委员会审查信息明细表（与 cde_trials 主表一对多） ORM 模型."""
 
 from __future__ import annotations
 
 from datetime import date
 
-from database.types import FlexibleDate
-
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
+from database.types import FlexibleDate
 
 
 class CDETrialEthic(BaseModel):
