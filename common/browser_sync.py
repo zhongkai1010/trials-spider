@@ -14,9 +14,13 @@
 """
 
 # region 导入与依赖
+import sys
+import threading
+from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Any, Optional
 
-from playwright.sync_api import Browser, BrowserContext, Page, Playwright
+from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_playwright
 
 from common.browser import (
     CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT,
@@ -33,6 +37,42 @@ from common.browser import (
     wire_chromium_navigator_hardware_patch_listeners_sync,
     wire_chromium_page_dedicated_worker_fingerprint_sync,
 )
+
+_PLAYWRIGHT_START_LOCK = threading.Lock()
+
+
+@contextmanager
+def managed_sync_playwright() -> Generator[Playwright, None, None]:
+    """串行化 Playwright 驱动进程启停，避免 Windows 多线程同时 spawn 触发 WinError 32。
+
+    仅锁定 ``sync_playwright`` 的 ``__enter__`` / ``__exit__``，不阻塞并发页面操作。
+    """
+    manager = sync_playwright()
+    with _PLAYWRIGHT_START_LOCK:
+        playwright = manager.__enter__()
+    exc_info: tuple[type[BaseException] | None, BaseException | None, Any] = (None, None, None)
+    try:
+        yield playwright
+    except BaseException:
+        exc_info = sys.exc_info()
+        raise
+    finally:
+        with _PLAYWRIGHT_START_LOCK:
+            manager.__exit__(*exc_info)
+
+
+def close_page_safely(page: Page | None) -> None:
+    """安全关闭页面，避免导航未完成时 ``close`` 阻塞线程。
+
+    ``page.goto`` 超时后 Playwright 可能仍在后台导航，此时普通 ``close()``
+    会等待导航结束，导致多线程下载 worker 卡死。
+    """
+    if page is None:
+        return
+    try:
+        page.close(run_before_unload=False)
+    except Exception:
+        pass
 
 
 def close_browser(
@@ -230,14 +270,18 @@ __all__ = (
     "create_browser",
     "create_browser_context",
     "create_browser_page",
+    "close_page_safely",
     "close_browser",
+    "managed_sync_playwright",
     "restart_browser",
 )
 __PRIMARY_API__: tuple[str, ...] = (
     "create_browser",
     "create_browser_context",
     "create_browser_page",
+    "close_page_safely",
     "close_browser",
+    "managed_sync_playwright",
     "restart_browser",
 )
 # endregion

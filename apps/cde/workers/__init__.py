@@ -19,7 +19,7 @@ _WORKER_DIRS = {
     "breakthrough": "8_breakthrough",
     "problem": "9_problem",
     "default": "10_default",
-    "market": "11_market",
+    "market_drug": "11_market_drug",
     "material_api": "12_material_api",
     "material_certificate": "13_material_certificate",
     "material_package": "14_material_package",
@@ -40,7 +40,7 @@ _WORKER_CLASSES = {
     "breakthrough": "BreakthroughWorker",
     "problem": "ProblemWorker",
     "default": "DefaultWorker",
-    "market": "MarketWorker",
+    "market_drug": "MarketDrugWorker",
     "material_api": "MaterialApiWorker",
     "material_certificate": "MaterialCertificateWorker",
     "material_package": "MaterialPackageWorker",
@@ -61,7 +61,7 @@ PriorityWorker = register_worker("priority", _WORKER_DIRS, _WORKER_CLASSES, __na
 BreakthroughWorker = register_worker("breakthrough", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 ProblemWorker = register_worker("problem", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 DefaultWorker = register_worker("default", _WORKER_DIRS, _WORKER_CLASSES, __name__)
-MarketWorker = register_worker("market", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+MarketDrugWorker = register_worker("market_drug", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 MaterialApiWorker = register_worker("material_api", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 MaterialCertificateWorker = register_worker("material_certificate", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 MaterialPackageWorker = register_worker("material_package", _WORKER_DIRS, _WORKER_CLASSES, __name__)
@@ -82,7 +82,7 @@ __all__ = [
     "BreakthroughWorker",
     "ProblemWorker",
     "DefaultWorker",
-    "MarketWorker",
+    "MarketDrugWorker",
     "MaterialApiWorker",
     "MaterialCertificateWorker",
     "MaterialPackageWorker",

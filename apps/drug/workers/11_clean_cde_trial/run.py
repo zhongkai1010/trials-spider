@@ -16,6 +16,8 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, Literal
 
+from sqlalchemy.engine import Engine
+
 from apps.cde.utils.timeline_clean import resolve_clean_name_from_alias
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
@@ -25,6 +27,8 @@ from database import get_session_local, init_db, session_scope
 from database.models import CDETrialDrug
 from database.repositories.cde_trial_drug import CDETrialDrugRepository
 from database.repositories.trials_drug import TrialDrugRepository
+from database.setup.migrate import create_missing_columns
+from database.setup.registry import get_tables_for_modules
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -90,6 +94,15 @@ class CleanCdeTrialWorker(BaseWorker):
             drug_database_path = self.require_str(cfg.database_path, "database_path")
             cfg.database_path = cde_trial_database_path  # 主库指向 CDE 临床试验数据库（cde_trial_drug 所在库）
             init_db(cfg)
+            applied: list[str] = []
+            with get_session_local()() as session:
+                bind = session.bind
+                if not isinstance(bind, Engine):
+                    raise DatabaseError("数据库引擎未初始化，无法补齐 cde_trial_drug 缺失列")
+                # 旧库可能缺少 drug_clean_name，启动时补齐列避免 ORM 写入失败
+                applied = create_missing_columns(bind, get_tables_for_modules(("cde_trial_drug",)))
+            if applied:
+                self.logger.info("  补齐缺失列: {}", ", ".join(applied))
 
         with self.step(2, "查询 trials_drug 表并展开 aliases"):
             alias_index = self._load_alias_index(cfg, drug_database_path, cde_trial_database_path)

@@ -17,6 +17,7 @@ class CDETrialDrug(BaseModel):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str] = mapped_column(String, nullable=False, comment="登记号")
     drug_name: Mapped[str | None] = mapped_column(String, comment="药物名称")
+    drug_clean_name: Mapped[str | None] = mapped_column(String, comment="药品清洗名称")
     drug_type: Mapped[str | None] = mapped_column(String, comment="药物类型")
     indication: Mapped[str | None] = mapped_column(String, comment="适应症")
     generic_name_cn: Mapped[str | None] = mapped_column(String, comment="中文通用名")

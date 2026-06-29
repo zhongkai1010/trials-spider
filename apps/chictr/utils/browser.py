@@ -180,25 +180,19 @@ def save_page_and_mark(
     """读取当前 tab 内容，保存到 download_dir。
 
     文件名格式由 utils.file.save_trial_detail_html 封装。出错或逻辑不符合时抛出异常，
-    由调用方 try/except 处理、写日志与计数。调用方不关闭 page，本函数内会关闭。
+    由调用方 try/except 处理、写日志与计数；页面关闭由调用方负责。
 
     Raises:
         ValueError: 文件名为空或路径不安全（来自 save_trial_detail_html）。
         OSError: 写入文件失败。
     """
     registration_number = (str(row.get("registration_number") or "")).strip()
-    try:
-        content = page.content()
-        if filter_script:
-            content = filter_script_tags(content)
-        save_trial_detail_html(
-            content,
-            download_dir,
-            registration_number,
-            row.get("registration_time"),
-        )
-    finally:
-        try:
-            page.close()
-        except Exception as close_err:
-            logger.debug("  关闭 tab 登记号={} 异常: {}", registration_number, close_err)
+    content = page.content()
+    if filter_script:
+        content = filter_script_tags(content)
+    save_trial_detail_html(
+        content,
+        download_dir,
+        registration_number,
+        row.get("registration_time"),
+    )

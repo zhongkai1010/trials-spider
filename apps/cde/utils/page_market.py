@@ -1,7 +1,7 @@
 """CDE 上市后变更公示列表页：分页与 getPostMarketList 响应解析。
 
-与 ``tests/cde/11_market/test_open_market_list.py`` 一致：分页在 ``content_*`` 根下 ``.layui-laypage-skip``。
-上市后变更单条详情页：``postmarketpage?acceptidCODE=``，表格结构见 ``tests/cde/11_market/details.html``。
+与 ``tests/cde/11_market_drug/test_open_market_list.py`` 一致：分页在 ``content_*`` 根下 ``.layui-laypage-skip``。
+上市后变更单条详情页：``postmarketpage?acceptidCODE=``，表格结构见 ``tests/cde/11_market_drug/details.html``。
 """
 
 import json

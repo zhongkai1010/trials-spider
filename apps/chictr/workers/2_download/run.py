@@ -11,7 +11,12 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_pla
 from apps.chictr.utils.browser import build_proj_url, save_page_and_mark
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.browser_sync import (
+    close_page_safely,
+    create_browser,
+    create_browser_context,
+    create_browser_page,
+)
 from common.config import load_thread_count
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -235,14 +240,15 @@ class DownloadWorker(BaseWorker):
 
                             url = build_proj_url(trial_id)
                             page = create_browser_page(context)
+                            page.set_default_timeout(page_timeout_ms)
                             last_error = ""
                             try:
+                                # domcontentloaded 足够保存详情 HTML，避免 networkidle 长时间阻塞
                                 page.goto(
                                     url,
                                     wait_until="domcontentloaded",
                                     timeout=page_timeout_ms,
                                 )
-                                page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
                                 try:
                                     save_page_and_mark(page, row, download_dir, logger)
                                     inserted += 1
@@ -270,10 +276,8 @@ class DownloadWorker(BaseWorker):
                                     pbar.set_postfix(登记号=reg_num or trial_id)
 
                                 pbar.update(1)
-                                try:
-                                    page.close()
-                                except Exception:
-                                    pass
+                                # goto 超时后须用 run_before_unload=False，否则 close 会等待导航结束而卡死
+                                close_page_safely(page)
 
                         if success_trial_ids:
                             # 批量标记 is_download

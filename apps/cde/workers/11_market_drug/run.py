@@ -35,8 +35,8 @@ from database.utils import load_database_config
 
 
 @dataclass
-class MarketConfig(BrowserConfig, DatabaseConfig):
-    """[market] 上市药品信息配置，含浏览器与数据库字段。"""
+class MarketDrugConfig(BrowserConfig, DatabaseConfig):
+    """[market_drug] 上市药品信息配置，含浏览器与数据库字段。"""
 
     name: str = ""
     log_filename: str = ""
@@ -47,21 +47,21 @@ class MarketConfig(BrowserConfig, DatabaseConfig):
     max_pages: int = -1
 
 
-class MarketWorker(BaseWorker):
+class MarketDrugWorker(BaseWorker):
     """上市药品信息 Worker：多线程逐页抓取并写入 cde_market_drug 表，含详情补全。"""
 
-    SECTION: ClassVar[str] = "market"
+    SECTION: ClassVar[str] = "market_drug"
 
     def load_config(self) -> Any:
-        """加载 market 节点配置。
+        """加载 market_drug 节点配置。
 
         Returns:
-            ``MarketConfig`` 实例。
+            ``MarketDrugConfig`` 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
         browser_cfg = load_browser_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="采集上市药品信息")
-        log_filename = self.config.get(self.section, "log_filename", fallback="cde_market.log")
+        log_filename = self.config.get(self.section, "log_filename", fallback="cde_market_drug.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
         thread_count = self.config.getint(self.section, "thread_count", fallback=5)
         target_url = self.config.get(self.section, "target_url", fallback="")
@@ -70,7 +70,7 @@ class MarketWorker(BaseWorker):
         if self.logger:
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  目标网址: {}", target_url or "(未配置)")
-        return MarketConfig(
+        return MarketDrugConfig(
             **asdict(db_cfg),
             **asdict(browser_cfg),
             name=name,
@@ -128,7 +128,7 @@ class MarketWorker(BaseWorker):
 
     def _run_thread_fetch(
         self,
-        cfg: MarketConfig,
+        cfg: MarketDrugConfig,
         target_url: str,
         task_ranges: list[tuple[int, int]],
     ) -> list[dict[str, int]]:
@@ -146,7 +146,7 @@ class MarketWorker(BaseWorker):
         def _submit(executor, idx, rng):
             start, end = rng
             return executor.submit(
-                MarketWorker._process_page_range,
+                MarketDrugWorker._process_page_range,
                 start,
                 end + 1,
                 idx,
@@ -238,7 +238,7 @@ class MarketWorker(BaseWorker):
         start_page: int,
         end_page: int,
         thread_id: int,
-        cfg: MarketConfig,
+        cfg: MarketDrugConfig,
         target_url: str,
         logger: Logger,
     ) -> dict[str, int]:
@@ -258,7 +258,7 @@ class MarketWorker(BaseWorker):
             ``{"inserted": n, "skipped": n, "error": n, "detail_ok": n, "detail_error": n}``。
         """
         # 第一阶段：下载本线程分片的待下载详情页（提前补全字段）
-        detail_ok, detail_err = MarketWorker._download_pending_details(cfg, thread_id, logger)
+        detail_ok, detail_err = MarketDrugWorker._download_pending_details(cfg, thread_id, logger)
 
         timeout_ms = getattr(cfg, "page_timeout", 600000)
         max_restarts = max(1, cfg.max_browser_restarts)
@@ -331,8 +331,8 @@ class MarketWorker(BaseWorker):
                         # 从响应中提取 record 列表
                         records = records_from_api_response(data)
                         # 逐条打开详情页抓取字段，与列表数据合并后再写入数据库
-                        enriched_records = MarketWorker._enrich_records_with_details(context, records, thread_id, timeout_ms, logger)
-                        inc, skp = MarketWorker._upsert_list_batch(cfg, enriched_records, logger)
+                        enriched_records = MarketDrugWorker._enrich_records_with_details(context, records, thread_id, timeout_ms, logger)
+                        inc, skp = MarketDrugWorker._upsert_list_batch(cfg, enriched_records, logger)
                         inserted += inc
                         skipped += skp
                         pbar.update(1)
@@ -374,7 +374,7 @@ class MarketWorker(BaseWorker):
 
     @staticmethod
     def _download_pending_details(
-        cfg: MarketConfig,
+        cfg: MarketDrugConfig,
         thread_id: int,
         logger: Logger,
     ) -> tuple[int, int]:
@@ -451,7 +451,7 @@ class MarketWorker(BaseWorker):
 
     @staticmethod
     def _upsert_list_batch(
-        cfg: MarketConfig,
+        cfg: MarketDrugConfig,
         records: list[dict[str, Any]],
         _logger: Logger,
     ) -> tuple[int, int]:
@@ -474,4 +474,4 @@ class MarketWorker(BaseWorker):
 
 
 if __name__ == "__main__":
-    MarketWorker.main()
+    MarketDrugWorker.main()

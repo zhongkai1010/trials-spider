@@ -14,11 +14,16 @@
 
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Optional
+from typing import Any, ClassVar
 
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Page
 
-from apps.cde.utils.browser import close_browser, restart_browser
+from apps.cde.utils.browser import (
+    close_browser,
+    create_browser,
+    create_browser_context,
+    restart_browser,
+)
 from apps.cde.utils.page_chemical_drug import (
     close_pages_safely,
     extract_drug_detail_fields_from_html,
@@ -29,6 +34,7 @@ from apps.cde.utils.page_chemical_drug import (
 )
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
+from common.browser_sync import managed_sync_playwright
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
@@ -131,7 +137,7 @@ class ChemicalDrugWorker(BaseWorker):
                 detail_ranges = self.split_task_ranges(pending_detail, thread_count, start_index=0)
                 self.logger.info("  详情任务数: {}", len(detail_ranges))
                 for i, (s, e) in enumerate(detail_ranges, 1):
-                    self.logger.info("    详情任务 {}: 下标 [{}, {}]", i, s, e)
+                    self.logger.info("    详情任务 {}: 范围 [{},{}]", i, s, e - 1)
 
         with self.step(7, "多线程详情 HTML 下载"):
             if pending_detail > 0:
@@ -230,6 +236,7 @@ class ChemicalDrugWorker(BaseWorker):
                 target_url,
                 save_dir_s,
                 self.logger,
+                position=idx,
             )
 
         return self.run_thread_pool(detail_ranges, _submit, len(detail_ranges))
@@ -352,7 +359,7 @@ class ChemicalDrugWorker(BaseWorker):
         browser, context, page = None, None, None
 
         try:
-            with sync_playwright() as playwright:
+            with managed_sync_playwright() as playwright:
                 while current_page >= start_page:
                     try:
                         if browser is None:
@@ -440,6 +447,7 @@ class ChemicalDrugWorker(BaseWorker):
         target_url: str,
         save_dir_s: str,
         logger: Logger,
+        position: int = 0,
     ) -> dict[str, int]:
         """处理待详情行下标闭区间 ``[start_rank, end_rank]``（含端点）。
 
@@ -451,6 +459,7 @@ class ChemicalDrugWorker(BaseWorker):
             target_url: 列表页 URL。
             save_dir_s: 详情 HTML 保存目录路径。
             logger: 日志器。
+            position: tqdm 进度条纵向位置。
 
         Returns:
             ``{"inserted": n, "skipped": n, "error": n}``。
@@ -480,54 +489,44 @@ class ChemicalDrugWorker(BaseWorker):
         if not id_codes:
             return {"inserted": 0, "skipped": 0, "error": 0}
 
+        pbar = create_tqdm(
+            total=len(id_codes),
+            desc=f"详情下载-线程{thread_id}[{start_rank}-{end_rank}]",
+            unit="条",
+            position=position,
+            leave=True,
+        )
+
         saved, skipped, err = 0, 0, 0
         restart_count = 0
         browser, context = None, None
         batch_start = 0
-        reuse_list_page: Optional[Page] = None
 
         try:
-            with sync_playwright() as playwright:
+            with managed_sync_playwright() as playwright:
                 while batch_start < len(id_codes):
-                    chunk = id_codes[batch_start : batch_start + DETAIL_PAGE_BATCH_SIZE]  # 每批最多 DETAIL_PAGE_BATCH_SIZE 条
+                    chunk = id_codes[batch_start : batch_start + DETAIL_PAGE_BATCH_SIZE]
+                    pages_batch: list[Page] = []
                     try:
                         if browser is None:
-                            browser, context, reuse_list_page = restart_browser(
-                                playwright,
-                                cfg,
-                                target_url,
-                                timeout_ms=timeout_ms,
-                            )
+                            browser = create_browser(playwright, cfg)
+                            context = create_browser_context(browser, cfg)
                         assert context is not None
 
-                        logger.info(
-                            "  线程 {} 详情批: {} 条 (首 id_code={})",
-                            thread_id,
-                            len(chunk),
-                            (chunk[0][:20] + "…") if chunk and len(chunk[0]) > 20 else (chunk[0] if chunk else ""),
-                        )
-
-                        pages_batch = open_detail_batch(
-                            context,
-                            chunk,
-                            timeout_ms,
-                            reuse_page=reuse_list_page,
-                        )
-                        reuse_list_page = None
-                        try:
-                            for p, idc in zip(pages_batch, chunk):
-                                try:
-                                    html = p.content()
-                                    out_path = save_root / f"{idc.strip()}.html"
-                                    out_path.write_text(html, encoding="utf-8")
-                                    u, s = ChemicalDrugWorker._mark_downloaded(cfg, idc, logger)
-                                    saved += u
-                                    skipped += s
-                                except OSError as oe:
-                                    logger.exception("  线程 {} 写入 {} 失败: {}", thread_id, idc, oe)
-                                    err += 1
-                        finally:
-                            close_pages_safely(pages_batch)
+                        pages_batch = open_detail_batch(context, chunk, timeout_ms)
+                        for p, idc in zip(pages_batch, chunk):
+                            try:
+                                html = p.content()
+                                out_path = save_root / f"{idc.strip()}.html"
+                                out_path.write_text(html, encoding="utf-8")
+                                u, s = ChemicalDrugWorker._mark_downloaded(cfg, idc, logger)
+                                saved += u
+                                skipped += s
+                            except OSError as oe:
+                                logger.exception("  线程 {} 写入 {} 失败: {}", thread_id, idc, oe)
+                                err += 1
+                            finally:
+                                pbar.update(1)
 
                         batch_start += len(chunk)
 
@@ -541,19 +540,31 @@ class ChemicalDrugWorker(BaseWorker):
                             restart_count + 1,
                             max_restarts,
                         )
+                        if context is not None:
+                            close_pages_safely(list(context.pages))
                         close_browser(browser, context)
                         browser, context = None, None
-                        reuse_list_page = None
                         restart_count += 1
                         if restart_count > max_restarts:
-                            logger.error("  线程 {} 详情重启次数已达上限，放弃", thread_id)
-                            err = 1
+                            remaining = len(id_codes) - batch_start
+                            if remaining > 0:
+                                err += remaining
+                                pbar.update(remaining)
+                                batch_start = len(id_codes)
                             break
+                    finally:
+                        close_pages_safely(pages_batch)
         except Exception as exc:
-            logger.exception("  线程 {} 详情任务异常: {}", thread_id, exc)
-            err = 1
+            logger.exception("  线程 {} Playwright 会话异常: {}", thread_id, exc)
+            remaining = len(id_codes) - batch_start
+            if remaining > 0:
+                err += remaining
+                pbar.update(remaining)
         finally:
+            if context is not None:
+                close_pages_safely(list(context.pages))
             close_browser(browser, context)
+            pbar.close()
 
         return {"inserted": saved, "skipped": skipped, "error": err}
 

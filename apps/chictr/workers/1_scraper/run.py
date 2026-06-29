@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
 from playwright.sync_api import sync_playwright
+from tqdm import tqdm
 
 from apps.chictr.constants import SEARCH_PROJ_BASE_URL
 from apps.chictr.utils.browser import fetch_chictr_total_pages, get_table_rows_from_page
@@ -18,6 +20,8 @@ from database import get_session_local, init_db
 from database.repositories.ctr_trial import CTRTrialRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
+
+SCRAPER_PARALLEL_THREAD_COUNT = 20
 
 
 @dataclass
@@ -34,7 +38,11 @@ class ScraperConfig(BrowserConfig, DatabaseConfig):
 
 
 class ScraperWorker(BaseWorker):
-    """ChiCTR 列表抓取 Worker：顺序翻页解析表格并写入 ctr_trial。"""
+    """ChiCTR 列表抓取 Worker：翻页解析表格并写入 ctr_trial。
+
+    ``exists_cumulative_count > 0`` 时单线程顺序翻页，累计已存在条数达阈值后中断；
+    ``exists_cumulative_count <= 0`` 时按总页数拆分为 5 线程并行抓取，不做累计中断。
+    """
 
     SECTION: ClassVar[str] = "scraper"
 
@@ -96,12 +104,22 @@ class ScraperWorker(BaseWorker):
 
         # region 步骤3: 按页循环处理表格数据
         with self.step(3, "按页循环处理表格数据"):
-            inserted, skipped, error_count = self._run_sequential_pages(
-                cfg,
-                total_pages,
-                page_timeout,
-                sleep_after_load,
-            )
+            if cfg.exists_cumulative_count > 0:
+                # 增量模式：单线程顺序翻页，累计已存在条数达阈值后停止
+                inserted, skipped, error_count = self._run_sequential_pages(
+                    cfg,
+                    total_pages,
+                    page_timeout,
+                    sleep_after_load,
+                )
+            else:
+                # 全量模式：按总页数划分区间，固定 5 线程并行抓取
+                inserted, skipped, error_count = self._run_parallel_pages(
+                    cfg,
+                    total_pages,
+                    page_timeout,
+                    sleep_after_load,
+                )
 
         # endregion
 
@@ -192,6 +210,185 @@ class ScraperWorker(BaseWorker):
         # endregion
 
         return inserted, skipped, error_count
+
+    def _run_parallel_pages(
+        self,
+        cfg: ScraperConfig,
+        total_pages: int,
+        page_timeout: int,
+        sleep_after_load: float,
+    ) -> tuple[int, int, int]:
+        """多线程按页码区间并行抓取列表并写入数据库。
+
+        Args:
+            cfg: worker 配置。
+            total_pages: 列表总页数。
+            page_timeout: 单页导航超时（毫秒）。
+            sleep_after_load: 页面加载后等待秒数。
+
+        Returns:
+            ``(inserted, skipped, error_count)``，其中 skipped 为更新条数。
+        """
+        thread_count = SCRAPER_PARALLEL_THREAD_COUNT
+        task_ranges = self.split_task_ranges(total_pages, thread_count, start_index=1)
+        self.logger.info("  多线程模式: 线程数={}, 任务数={}", thread_count, len(task_ranges))
+        for i, (start_page, end_page) in enumerate(task_ranges, 1):
+            self.logger.info("    列表任务 {}: 页码 [{}, {}]", i, start_page, end_page)
+
+        timeout_table_ms = self.config.getint("browser", "timeout_table_visible", fallback=10000) or 10000
+        results = self._run_thread_fetch(
+            cfg,
+            task_ranges,
+            page_timeout,
+            sleep_after_load,
+            timeout_table_ms,
+        )
+        agg = self.aggregate_thread_results(results)
+        return agg["inserted"], agg["skipped"], agg["error"]
+
+    def _run_thread_fetch(
+        self,
+        cfg: ScraperConfig,
+        task_ranges: list[tuple[int, int]],
+        page_timeout: int,
+        sleep_after_load: float,
+        timeout_table_ms: int,
+    ) -> list[dict[str, int]]:
+        """在线程池中提交各页码区间的列表抓取任务。
+
+        主线程预创建各线程独立 tqdm（``position=0..n-1``），再提交 worker 更新，
+        避免子线程内异步创建进度条时互相覆盖。
+
+        Args:
+            cfg: worker 配置。
+            task_ranges: 各线程负责的 ``(start, end)`` 闭区间（页码，1 基）。
+            page_timeout: 单页导航超时（毫秒）。
+            sleep_after_load: 页面加载后等待秒数。
+            timeout_table_ms: 等待表格可见超时（毫秒）。
+
+        Returns:
+            各线程返回的 inserted/skipped/error 统计字典列表。
+        """
+        if not task_ranges:
+            return []
+
+        def _submit(executor: ThreadPoolExecutor, idx: int, rng: tuple[int, int]) -> Future:
+            start, end = rng
+            return executor.submit(
+                ScraperWorker._process_page_range,
+                start,
+                end + 1,
+                idx,
+                cfg,
+                page_timeout,
+                sleep_after_load,
+                timeout_table_ms,
+                self.logger,
+                pbars[idx - 1],
+            )
+
+        results: list[dict[str, int]] = []
+        with self.tqdm_console_guard():
+            pbars: list[tqdm] = []
+            for idx, (start_page, end_page) in enumerate(task_ranges, 1):
+                page_count = end_page - start_page + 1
+                pbars.append(
+                    create_tqdm(
+                        total=page_count,
+                        desc=f"ChiCTR列表-线程{idx}[{start_page}-{end_page}页]",
+                        unit="页",
+                        position=idx - 1,
+                        leave=True,
+                    )
+                )
+            try:
+                with ThreadPoolExecutor(max_workers=SCRAPER_PARALLEL_THREAD_COUNT) as executor:
+                    futures = [_submit(executor, i, task_range) for i, task_range in enumerate(task_ranges, 1)]
+                    pending = set(futures)
+                    while pending:
+                        done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
+                        for fut in done:
+                            try:
+                                res = fut.result()
+                                if isinstance(res, dict):
+                                    results.append(res)
+                            except Exception as exc:
+                                self.logger.exception("  线程执行异常: {}", exc)
+                                results.append({"inserted": 0, "skipped": 0, "error": 1})
+            finally:
+                for pbar in pbars:
+                    pbar.close()
+
+        return results
+
+    @staticmethod
+    def _process_page_range(
+        start_page: int,
+        end_page: int,
+        thread_id: int,
+        cfg: ScraperConfig,
+        page_timeout: int,
+        sleep_after_load: float,
+        timeout_table_ms: int,
+        logger: Logger,
+        pbar: tqdm,
+    ) -> dict[str, int]:
+        """处理页码半开区间 ``[start_page, end_page)`` 的列表抓取。
+
+        Args:
+            start_page: 起始页码（含，1 基）。
+            end_page: 结束页码（不含）。
+            thread_id: 线程编号。
+            cfg: worker 配置。
+            page_timeout: 单页导航超时（毫秒）。
+            sleep_after_load: 页面加载后等待秒数。
+            timeout_table_ms: 等待表格可见超时（毫秒）。
+            logger: 日志器。
+            pbar: 主线程预分配的本线程 tqdm 进度条。
+
+        Returns:
+            ``{"inserted": n, "skipped": n, "error": n}``。
+        """
+        page_count = end_page - start_page
+        if page_count <= 0:
+            return {"inserted": 0, "skipped": 0, "error": 0}
+
+        inserted, skipped, err = 0, 0, 0
+        try:
+            with sync_playwright() as playwright:
+                browser = create_browser(playwright, cfg)
+                try:
+                    context = create_browser_context(browser, cfg)
+                    page = create_browser_page(context)
+                    try:
+                        for page_num in range(start_page, end_page):
+                            page.goto(
+                                f"{SEARCH_PROJ_BASE_URL}?page={page_num}",
+                                timeout=page_timeout,
+                            )
+                            if sleep_after_load:
+                                page.wait_for_timeout(int(sleep_after_load * 1000))
+
+                            page_ins, page_skipped, page_err, _ = ScraperWorker._process_page(
+                                page,
+                                page_num,
+                                cfg,
+                                timeout_table_ms,
+                                logger,
+                            )
+                            inserted += page_ins
+                            skipped += page_skipped
+                            err += page_err
+                            pbar.update(1)
+                    finally:
+                        context.close()
+                finally:
+                    browser.close()
+        except Exception as exc:
+            logger.exception("  线程 {} 列表抓取异常: {}", thread_id, exc)
+            err = 1
+
+        return {"inserted": inserted, "skipped": skipped, "error": err}
 
     @staticmethod
     def _process_page(

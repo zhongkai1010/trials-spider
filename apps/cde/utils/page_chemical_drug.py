@@ -9,7 +9,7 @@ from typing import Any, Optional
 from playwright.sync_api import BrowserContext, Page, sync_playwright
 
 from common.browser import BrowserConfig
-from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.browser_sync import close_page_safely, create_browser, create_browser_context, create_browser_page
 from common.log import Logger
 
 GET_LIST_URL_GLOB = "**/hymlj/getList*"
@@ -177,10 +177,7 @@ def detail_page_url(id_code: str) -> str:
 def close_pages_safely(pages: list[Page]) -> None:
     """逐个关闭 ``Page``，忽略关闭时的异常。"""
     for p in pages:
-        try:
-            p.close()
-        except Exception:
-            pass
+        close_page_safely(p)
 
 
 def open_detail_batch(
@@ -191,7 +188,7 @@ def open_detail_batch(
 ) -> list[Page]:
     """为 ``chunk`` 中每个 ``id_code`` 准备一页：可选复用已有页作第一个 tab，其余 ``new_page``。
 
-    导航策略：先各页 ``commit``，再依次 ``domcontentloaded``、``networkidle``。
+    导航策略：各页 ``commit`` 后等待 ``domcontentloaded``（不等待 ``networkidle``，避免长时间阻塞）。
     """
     n = len(chunk)
     if reuse_page is not None:
@@ -204,8 +201,6 @@ def open_detail_batch(
             p.goto(detail_page_url(idc), wait_until="commit", timeout=timeout_ms)
         for p in pages:
             p.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
-        for p in pages:
-            p.wait_for_load_state("networkidle", timeout=timeout_ms)
         return pages
     except Exception:
         close_pages_safely(pages)

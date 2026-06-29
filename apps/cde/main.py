@@ -15,7 +15,7 @@ from workers import (
     ConditionalWorker,  # pyrefly: ignore
     ConsultationWorker,  # pyrefly: ignore
     DefaultWorker,  # pyrefly: ignore
-    MarketWorker,  # pyrefly: ignore
+    MarketDrugWorker,  # pyrefly: ignore
     MaterialApiWorker,  # pyrefly: ignore
     MaterialCertificateWorker,  # pyrefly: ignore
     MaterialPackageWorker,  # pyrefly: ignore
@@ -37,7 +37,7 @@ _WORKER_CLASSES = [
     BreakthroughWorker,
     ProblemWorker,
     DefaultWorker,
-    MarketWorker,
+    MarketDrugWorker,
     MaterialApiWorker,
     MaterialCertificateWorker,
     MaterialPackageWorker,
