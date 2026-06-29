@@ -1,9 +1,11 @@
-"""打开 NMPA 数据查询首页（药品分类 yp），供后续企业/许可证相关操作调试.
+"""NMPA 药品数据查询（yp）选择器流程调试脚本.
+
+以 DOM 选择器驱动「药品生产企业」搜索与详情保存，含 intro 遮罩处理与 config HTTP 400 重试。
 
 目标: https://www.nmpa.gov.cn/datasearch/home-index.html#category=yp
 
 直接运行:
-    python tests/company/test_open_nmpa_datasearch_yp.py
+    python tests/company/test_nmpa_datasearch_yp_selector_flow.py
 
 步骤编号（调整顺序时可直接说「步骤 N」）:
     1. 打开目标页、监听 datasearch/config/*.json 并等待加载完成

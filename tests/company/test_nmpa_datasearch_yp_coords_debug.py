@@ -1,9 +1,11 @@
-"""company 模块 NMPA 浏览器调试脚本.
+"""NMPA 药品数据查询（yp）坐标调试脚本.
+
+以鼠标坐标驱动页面操作，便于探测布局与接口响应；交互较脆弱，适合本地调试。
 
 目标: https://www.nmpa.gov.cn/datasearch/home-index.html#category=yp
 
 直接运行:
-    python tests/company/test_company_browser.py
+    python tests/company/test_nmpa_datasearch_yp_coords_debug.py
 
 步骤:
     1. 打开首页，监听 config/*.json 并等待加载完成
@@ -50,7 +52,7 @@ def main() -> None:
     wait_ms = browser_config.page_timeout
 
     print("=" * 60)
-    print("  company NMPA 浏览器调试")
+    print("  NMPA yp 坐标调试")
     print("=" * 60)
     print(f"  无头模式: {browser_config.headless}")
     print("  目标: https://www.nmpa.gov.cn/datasearch/home-index.html#category=yp")
