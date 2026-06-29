@@ -14,16 +14,12 @@
 步骤12: 汇总结果
 """
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta
-from threading import Lock
-from typing import Any, ClassVar
-
-import sqlalchemy as sa
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, timedelta
+from typing import Any, Callable, ClassVar
 
 from common.base_worker import BaseWorker
 from database import get_session_local, init_db
-from database.models import CDETimelineAccept
 from database.repositories.cde_accept import CDEAcceptRepository
 from database.repositories.cde_accept_review import CDEAcceptReviewRepository
 from database.repositories.cde_breakthrough import CDEBreakthroughRepository
@@ -33,6 +29,7 @@ from database.repositories.cde_priority import CDEPriorityRepository
 from database.repositories.cde_review_direct import CDEReviewDirectRepository
 from database.repositories.cde_review_new import CDEReviewNewRepository
 from database.repositories.cde_review_supplement import CDEReviewSupplementRepository
+from database.repositories.cde_timeline_accept import CDETimelineAcceptRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -41,25 +38,24 @@ _INSERT_BATCH_SIZE = 1000
 
 
 @dataclass
-class AcceptTimelineConfig(DatabaseConfig):
-    """[accept_timeline] 受理号时间线聚合配置。"""
+class TimelineAcceptConfig(DatabaseConfig):
+    """[timeline_accept] 受理号时间线聚合配置。"""
 
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
 
 
-class AcceptTimelineWorker(BaseWorker):
+class TimelineAcceptWorker(BaseWorker):
     """受理号时间线聚合 Worker：从 CDE 各业务表读取数据，统一写入 cde_timeline_accept。"""
 
-    SECTION: ClassVar[str] = "accept_timeline"
-    _commit_lock: ClassVar[Lock] = Lock()
+    SECTION: ClassVar[str] = "timeline_accept"
 
     def load_config(self) -> Any:
-        """加载 accept_timeline 节点配置。
+        """加载 timeline_accept 节点配置。
 
         Returns:
-            ``AcceptTimelineConfig`` 实例。
+            ``TimelineAcceptConfig`` 实例。
         """
         db_cfg = load_database_config(self.config, self.logger)
         name = self.config.get(self.section, "name", fallback="受理号时间线聚合")
@@ -67,8 +63,8 @@ class AcceptTimelineWorker(BaseWorker):
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
-        return AcceptTimelineConfig(
-            **db_cfg.__dict__,
+        return TimelineAcceptConfig(
+            **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
@@ -83,74 +79,83 @@ class AcceptTimelineWorker(BaseWorker):
         with self.step(2, "清空 cde_timeline_accept 表"):
             init_db(cfg)
             with get_session_local()() as session:
-                session.query(CDETimelineAccept).delete()
-                session.commit()
-            self.logger.info("  cde_timeline_accept 表已清空")
+                deleted = CDETimelineAcceptRepository(session).delete_all()
+            self.logger.info("  cde_timeline_accept 表已清空，删除 {} 条", deleted)
 
         total = 0
         errors = 0
 
-        # --------------- 步骤 3: cde_accept ---------------
         with self.step(3, "从 cde_accept 写入时间线"):
-            count, err = self._process_table(cfg, CDEAcceptRepository, self._process_accept)
+            count, err = self._process_table(cfg, CDEAcceptRepository, TimelineAcceptWorker._process_accept)
             total += count
             errors += err
 
-        # --------------- 步骤 4: cde_accept_review ---------------
         with self.step(4, "从 cde_accept_review 写入时间线"):
-            count, err = self._process_table(cfg, CDEAcceptReviewRepository, self._process_accept_review)
+            count, err = self._process_table(
+                cfg,
+                CDEAcceptReviewRepository,
+                TimelineAcceptWorker._process_accept_review,
+            )
             total += count
             errors += err
 
-        # --------------- 步骤 5: cde_review_new ---------------
         with self.step(5, "从 cde_review_new 写入时间线"):
-            count, err = self._process_table(cfg, CDEReviewNewRepository, self._process_review_new)
+            count, err = self._process_table(cfg, CDEReviewNewRepository, TimelineAcceptWorker._process_review_new)
             total += count
             errors += err
 
-        # --------------- 步骤 6: cde_review_supplement ---------------
         with self.step(6, "从 cde_review_supplement 写入时间线"):
-            count, err = self._process_table(cfg, CDEReviewSupplementRepository, self._process_review_supplement)
+            count, err = self._process_table(
+                cfg,
+                CDEReviewSupplementRepository,
+                TimelineAcceptWorker._process_review_supplement,
+            )
             total += count
             errors += err
 
-        # --------------- 步骤 7: cde_review_direct ---------------
         with self.step(7, "从 cde_review_direct 写入时间线"):
-            count, err = self._process_table(cfg, CDEReviewDirectRepository, self._process_review_direct)
+            count, err = self._process_table(
+                cfg,
+                CDEReviewDirectRepository,
+                TimelineAcceptWorker._process_review_direct,
+            )
             total += count
             errors += err
 
-        # --------------- 步骤 8: cde_priority ---------------
         with self.step(8, "从 cde_priority 写入时间线"):
-            count, err = self._process_table(cfg, CDEPriorityRepository, self._process_priority)
+            count, err = self._process_table(cfg, CDEPriorityRepository, TimelineAcceptWorker._process_priority)
             total += count
             errors += err
 
-        # --------------- 步骤 9: cde_breakthrough ---------------
         with self.step(9, "从 cde_breakthrough 写入时间线"):
-            count, err = self._process_table(cfg, CDEBreakthroughRepository, self._process_breakthrough)
+            count, err = self._process_table(
+                cfg,
+                CDEBreakthroughRepository,
+                TimelineAcceptWorker._process_breakthrough,
+            )
             total += count
             errors += err
 
-        # --------------- 步骤 10: cde_default ---------------
         with self.step(10, "从 cde_default 写入时间线"):
-            default_event_dates = _build_default_event_date_map(cfg)
+            default_event_dates = TimelineAcceptWorker._build_default_event_date_map(cfg)
             count, err = self._process_table(
                 cfg,
                 CDEDefaultRepository,
-                self._process_default,
+                TimelineAcceptWorker._process_default,
                 process_kwargs={"default_event_date": default_event_dates},
             )
             total += count
             errors += err
 
-        # --------------- 步骤 11: cde_market_drug ---------------
         with self.step(11, "从 cde_market_drug 写入时间线"):
-            count, err = self._process_table(cfg, CDEMarketDrugRepository, self._process_market_drug)
+            count, err = self._process_table(
+                cfg,
+                CDEMarketDrugRepository,
+                TimelineAcceptWorker._process_market_drug,
+            )
             total += count
             errors += err
 
-        # --------------- 步骤 12: 汇总结果 ---------------
         with self.step(12, "汇总结果", end_division=False):
             self.logger.info("  总计写入: {} 条, 失败表数: {}", total, errors)
 
@@ -158,57 +163,64 @@ class AcceptTimelineWorker(BaseWorker):
 
     def _process_table(
         self,
-        cfg: AcceptTimelineConfig,
-        repo_cls,
-        process_func,
-        process_kwargs: dict | None = None,
+        cfg: TimelineAcceptConfig,
+        repo_cls: type,
+        process_func: Callable[..., list[dict[str, Any]]],
+        process_kwargs: dict[str, Any] | None = None,
     ) -> tuple[int, int]:
         """分页读取源表并批量写入 cde_timeline_accept。
 
         按 ``_READ_BATCH_SIZE`` 分页读取源表，每页转换为目标记录后，
-        再按 ``_INSERT_BATCH_SIZE`` 分片插入并提交，避免大事务和内存堆积。
+        再经 Repository 按 ``_INSERT_BATCH_SIZE`` 分片插入并提交。
 
         Args:
             cfg: worker 配置。
             repo_cls: 源表 Repository 类。
-            process_func: 将源表行转换为目标记录列表的函数。
+            process_func: 将源表行转换为目标记录列表的静态方法。
             process_kwargs: 传给 process_func 的额外关键字参数。
 
         Returns:
-            ``(写入条数, 失败标记)``；失败标记为 0 表示成功，1 表示异常。
+            ``(写入条数, 失败标记)``；失败标记为 0 表示成功，1 表示异常或存在失败条。
         """
         try:
             init_db(cfg)
             with get_session_local()() as session:
-                repo = repo_cls(session)
-                total_rows = repo.count_all()
+                source_repo = repo_cls(session)
+                timeline_repo = CDETimelineAcceptRepository(session)
+                total_rows = source_repo.count_all()
                 total_written = 0
+                total_failed = 0
                 kwargs = process_kwargs or {}
                 for offset in range(0, total_rows, _READ_BATCH_SIZE):
                     # 分页读取源表，避免一次性把大表和目标记录全部放入内存
-                    rows = repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
-                    batch_records: list = []
+                    rows = source_repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
+                    batch_records: list[dict[str, Any]] = []
                     for row in rows:
                         records = process_func(row, **kwargs)
                         if records:
                             batch_records.extend(records)
 
-                    for start in range(0, len(batch_records), _INSERT_BATCH_SIZE):
-                        # 目标表按小批次提交，降低单事务过大导致的锁等待
-                        insert_batch = batch_records[start : start + _INSERT_BATCH_SIZE]
-                        session.execute(sa.insert(CDETimelineAccept), insert_batch)
-                        with AcceptTimelineWorker._commit_lock:
-                            session.commit()
-                        total_written += len(insert_batch)
+                    if not batch_records:
+                        continue
+
+                    written, failed = timeline_repo.batch_insert_records(
+                        batch_records,
+                        batch_size=_INSERT_BATCH_SIZE,
+                        logger=self.logger,
+                    )
+                    total_written += written
+                    total_failed += failed
 
                 self.logger.info("  写入 {} 条", total_written)
-                return total_written, 0
+                if total_failed:
+                    self.logger.warning("  失败 {} 条", total_failed)
+                return total_written, 1 if total_failed else 0
         except Exception as exc:
             self.logger.exception("  写入失败 - {}", exc)
             return 0, 1
 
     @staticmethod
-    def _process_accept(row) -> list:
+    def _process_accept(row: Any) -> list[dict[str, Any]]:
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
@@ -225,7 +237,7 @@ class AcceptTimelineWorker(BaseWorker):
         ]
 
     @staticmethod
-    def _process_accept_review(row) -> list:
+    def _process_accept_review(row: Any) -> list[dict[str, Any]]:
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
@@ -242,7 +254,7 @@ class AcceptTimelineWorker(BaseWorker):
         ]
 
     @staticmethod
-    def _process_review_new(row) -> list:
+    def _process_review_new(row: Any) -> list[dict[str, Any]]:
         rtc = getattr(row, "review_task_class", "") or ""
         event_type = f"审评新报任务公示-{rtc}" if rtc else "新报公示"
         return [
@@ -261,7 +273,7 @@ class AcceptTimelineWorker(BaseWorker):
         ]
 
     @staticmethod
-    def _process_review_supplement(row) -> list:
+    def _process_review_supplement(row: Any) -> list[dict[str, Any]]:
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
@@ -278,7 +290,7 @@ class AcceptTimelineWorker(BaseWorker):
         ]
 
     @staticmethod
-    def _process_review_direct(row) -> list:
+    def _process_review_direct(row: Any) -> list[dict[str, Any]]:
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
@@ -295,7 +307,7 @@ class AcceptTimelineWorker(BaseWorker):
         ]
 
     @staticmethod
-    def _process_priority(row) -> list:
+    def _process_priority(row: Any) -> list[dict[str, Any]]:
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
@@ -324,7 +336,7 @@ class AcceptTimelineWorker(BaseWorker):
         ]
 
     @staticmethod
-    def _process_breakthrough(row) -> list:
+    def _process_breakthrough(row: Any) -> list[dict[str, Any]]:
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
@@ -365,7 +377,7 @@ class AcceptTimelineWorker(BaseWorker):
         ]
 
     @staticmethod
-    def _process_default(row, default_event_date: dict[str, str] | None = None) -> list:
+    def _process_default(row: Any, default_event_date: dict[str, date] | None = None) -> list[dict[str, Any]]:
         accept_id = getattr(row, "accept_id", None) or ""
         date_map = default_event_date or {}
         return [
@@ -376,7 +388,7 @@ class AcceptTimelineWorker(BaseWorker):
                 "drug_type": getattr(row, "drug_type", None),
                 "company_name": getattr(row, "applicant_name", None),
                 "event_type": "默示许可",
-                "event_date": date_map.get(accept_id) or None,
+                "event_date": date_map.get(accept_id),
                 "event_status": getattr(row, "registration_class", None),
                 "source_table": "cde_default",
                 "remark": getattr(row, "indication", None),
@@ -384,7 +396,7 @@ class AcceptTimelineWorker(BaseWorker):
         ]
 
     @staticmethod
-    def _process_market_drug(row) -> list:
+    def _process_market_drug(row: Any) -> list[dict[str, Any]]:
         return [
             {
                 "accept_id": getattr(row, "accept_id", None),
@@ -412,34 +424,41 @@ class AcceptTimelineWorker(BaseWorker):
             },
         ]
 
+    @staticmethod
+    def _build_default_event_date_map(cfg: TimelineAcceptConfig) -> dict[str, date]:
+        """为默示许可记录计算事件日期：受理日期 + 60 天。
 
-def _build_default_event_date_map(cfg) -> dict[str, str]:
-    """查询 cde_accept 表，为每个 accept_id 计算 acceptance_date + 60 天."""
-    init_db(cfg)
-    with get_session_local()() as session:
-        default_repo = CDEDefaultRepository(session)
-        total_rows = default_repo.count_all()
-        accept_ids: set[str] = set()
-        for offset in range(0, total_rows, _READ_BATCH_SIZE):
-            # 仅收集默示许可涉及的受理号，后续按 IN 分批查询受理日期
-            default_rows = default_repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
-            accept_ids.update((getattr(r, "accept_id", "") or "").strip() for r in default_rows)
-        accept_ids = {aid for aid in accept_ids if aid}
-        if not accept_ids:
-            return {}
+        Args:
+            cfg: worker 配置。
 
-        accept_repo = CDEAcceptRepository(session)
-        accept_date_map = accept_repo.get_acceptance_date_map(list(accept_ids))
+        Returns:
+            ``accept_id -> event_date`` 映射。
+        """
+        init_db(cfg)
+        with get_session_local()() as session:
+            default_repo = CDEDefaultRepository(session)
+            total_rows = default_repo.count_all()
+            accept_ids: set[str] = set()
+            for offset in range(0, total_rows, _READ_BATCH_SIZE):
+                # 仅收集默示许可涉及的受理号，后续按 IN 分批查询受理日期
+                default_rows = default_repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
+                accept_ids.update((getattr(r, "accept_id", "") or "").strip() for r in default_rows)
+            accept_ids = {aid for aid in accept_ids if aid}
+            if not accept_ids:
+                return {}
 
-    result: dict[str, str] = {}
-    for aid, date_str in accept_date_map.items():
-        try:
-            dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
-            result[aid] = (dt + timedelta(days=60)).strftime("%Y-%m-%d")
-        except (ValueError, IndexError):
-            pass
-    return result
+            accept_repo = CDEAcceptRepository(session)
+            accept_date_map = accept_repo.get_acceptance_date_map(list(accept_ids))
+
+        result: dict[str, date] = {}
+        for aid, date_str in accept_date_map.items():
+            try:
+                dt = datetime.strptime(date_str[:10], "%Y-%m-%d").date()
+                result[aid] = dt + timedelta(days=60)
+            except (ValueError, IndexError):
+                pass
+        return result
 
 
 if __name__ == "__main__":
-    AcceptTimelineWorker.main()
+    TimelineAcceptWorker.main()

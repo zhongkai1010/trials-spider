@@ -7,7 +7,7 @@ import database.models  # noqa: F401 — 注册 ORM 表元数据
 from common.runner import run_standard_pipeline
 from workers import (
     AcceptReviewWorker,  # pyrefly: ignore
-    AcceptTimelineWorker,  # pyrefly: ignore
+    TimelineAcceptWorker,  # pyrefly: ignore
     AcceptWorker,  # pyrefly: ignore
     BreakthroughWorker,  # pyrefly: ignore
     ChemicalDrugWorker,  # pyrefly: ignore
@@ -43,7 +43,7 @@ _WORKER_CLASSES = [
     MaterialPackageWorker,
     ChemicalDrugWorker,
     ConditionalWorker,
-    AcceptTimelineWorker,
+    TimelineAcceptWorker,
     CompanyTimelineWorker,
 ]
 

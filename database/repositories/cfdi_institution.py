@@ -5,12 +5,67 @@ CFDI 机构表 CRUD, 查询
 迁移自 ``apps/cfdi/database/cfdi_institution.py``
 """
 
+from __future__ import annotations
+
 from typing import Any, Optional
 
 from sqlalchemy import update
 
+from common.address_region import parse_address_with_region_json
+from common.address_types import RegionJson
+from common.log import Logger
 from database.models import CFDIInstitution
 from database.repositories.base import BaseRepository
+
+_API_INSERT_BATCH_SIZE = 500
+
+
+def _institution_from_api_record(
+    data: dict[str, Any],
+    region_data: RegionJson | None,
+) -> CFDIInstitution | None:
+    """将 API 单条记录转为 ORM 实例；无备案号时返回 None。
+
+    Args:
+        data: API 返回的机构字典。
+        region_data: 区域 address.json 数据，用于从 address 推算省市区。
+
+    Returns:
+        待插入的 ``CFDIInstitution``，或 None。
+    """
+    registration_number = (data.get("recordNo") or "").strip()
+    if not registration_number:
+        return None
+
+    address = (data.get("address") or "").strip()
+    province: str | None = None
+    city: str | None = None
+    district: str | None = None
+    if region_data is not None and address:  # 有地址字典时推算省市区
+        parsed_province, parsed_city, parsed_district = parse_address_with_region_json(
+            address,
+            region_data,
+        )
+        province = parsed_province or None
+        city = parsed_city or None
+        district = parsed_district or None
+
+    return CFDIInstitution(
+        registration_number=registration_number,
+        institution_name=(data.get("compName") or "").strip(),
+        address=address,
+        province=province,
+        city=city,
+        district=district,
+        contact_person=(data.get("linkMan") or "").strip(),
+        contact_info=(data.get("linkTel") or "").strip(),
+        registration_status=str(data.get("recordStatus") or "").strip(),
+        companyId=str(data.get("companyId") or "").strip(),
+        is_download=0,
+        is_manual=0,
+        is_deleted=0,
+        is_update=0,
+    )
 
 
 class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
@@ -139,45 +194,74 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         self._finalize(commit=True)
         return int(getattr(result, "rowcount", 0) or 0)
 
-    def batch_insert_from_api(self, data_list: list[dict[str, Any]]) -> tuple[int, int]:
+    def batch_insert_from_api(
+        self,
+        data_list: list[dict[str, Any]],
+        *,
+        batch_size: int = _API_INSERT_BATCH_SIZE,
+        logger: Logger | None = None,
+        region_data: RegionJson | None = None,
+    ) -> tuple[int, int, int]:
         """从 API 响应批量插入机构记录（registration_number 已存在则跳过）.
+
+        先按批提交；单批失败时回退逐条写入，避免整页数据丢失。
+        提供 ``region_data`` 时，会据 ``address`` 字段推算 ``province``/``city``/``district``。
 
         Args:
             data_list: API 返回的数据字典列表。
+            batch_size: 每批提交条数。
+            logger: 可选日志对象，用于记录失败批次与单条。
+            region_data: 区域 address.json 数据，可选。
 
         Returns:
-            ``(insert_count, skip_count)``。
+            ``(insert_count, skip_count, failed_count)``。
         """
         if not data_list:
-            return 0, 0
+            return 0, 0, 0
 
-        insert_count = 0
+        pending: list[CFDIInstitution] = []
         skip_count = 0
         for data in data_list:
-            registration_number = (data.get("recordNo") or "").strip()
-            if not registration_number:
+            institution = _institution_from_api_record(data, region_data)
+            if institution is None:
                 continue
-            if self.get_or_none(registration_number=registration_number):
+            if self.get_or_none(registration_number=institution.registration_number):
                 skip_count += 1
                 continue
-            self.session.add(
-                CFDIInstitution(
-                    registration_number=registration_number,
-                    institution_name=(data.get("compName") or "").strip(),
-                    address=(data.get("address") or "").strip(),
-                    contact_person=(data.get("linkMan") or "").strip(),
-                    contact_info=(data.get("linkTel") or "").strip(),
-                    registration_status=str(data.get("recordStatus") or "").strip(),
-                    companyId=str(data.get("companyId") or "").strip(),
-                    is_download=0,
-                    is_manual=0,
-                    is_deleted=0,
-                    is_update=0,
-                )
-            )
-            insert_count += 1
-        self._finalize(commit=True)
-        return insert_count, skip_count
+            pending.append(institution)
+
+        insert_count = 0
+        failed_count = 0
+        effective_batch_size = max(1, batch_size)
+        for start in range(0, len(pending), effective_batch_size):
+            batch = pending[start : start + effective_batch_size]
+            try:
+                for institution in batch:
+                    self.session.add(institution)
+                self._finalize(commit=True)
+                insert_count += len(batch)
+            except Exception:
+                self.session.rollback()
+                if logger is not None:
+                    logger.warning(
+                        "  批次 [{}:{}] 写入失败，回退逐条重试",
+                        start,
+                        start + len(batch),
+                    )
+                for institution in batch:
+                    try:
+                        self.session.add(institution)
+                        self._finalize(commit=True)
+                        insert_count += 1
+                    except Exception:
+                        self.session.rollback()
+                        failed_count += 1
+                        if logger is not None:
+                            logger.warning(
+                                "  单条写入失败 registration_number={}",
+                                institution.registration_number,
+                            )
+        return insert_count, skip_count, failed_count
 
     def get_undownloaded_count_drug(self) -> int:
         """查询药物机构未下载记录数."""

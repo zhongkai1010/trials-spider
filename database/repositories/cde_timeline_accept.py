@@ -1,12 +1,15 @@
 """cde_timeline_accept -- Repository
 
-受理号时间线表查询与批量读取。
+受理号时间线表查询、清空与批量写入。
 """
 
 from __future__ import annotations
 
-from sqlalchemy import func
+from typing import Any
 
+from sqlalchemy import func, insert
+
+from common.log import Logger
 from database.models import CDETimelineAccept
 from database.repositories.base import BaseRepository
 
@@ -54,3 +57,66 @@ class CDETimelineAcceptRepository(BaseRepository[CDETimelineAccept]):
             .limit(limit)
             .all()
         )
+
+    def delete_all(self) -> int:
+        """清空受理号时间线表。
+
+        Returns:
+            删除行数。
+        """
+        deleted = self.session.query(self.model).delete()
+        self._finalize(commit=True)
+        return deleted or 0
+
+    def batch_insert_records(
+        self,
+        records: list[dict[str, Any]],
+        *,
+        batch_size: int = 1000,
+        logger: Logger | None = None,
+    ) -> tuple[int, int]:
+        """分批插入时间线记录；单批失败时逐条回退，避免整批丢失。
+
+        Args:
+            records: 待写入字段 dict 列表。
+            batch_size: 每批提交条数。
+            logger: 可选日志对象，用于记录失败批次与单条。
+
+        Returns:
+            ``(成功条数, 失败条数)``。
+        """
+        if not records:
+            return 0, 0
+
+        written = 0
+        failed = 0
+        for start in range(0, len(records), batch_size):
+            batch = records[start : start + batch_size]
+            try:
+                self.session.execute(insert(self.model), batch)
+                self._finalize(commit=True)
+                written += len(batch)
+            except Exception:
+                self.session.rollback()
+                if logger is not None:
+                    logger.warning(
+                        "  批次 [{}:{}] 写入失败，回退逐条重试",
+                        start,
+                        start + len(batch),
+                    )
+                for record in batch:
+                    try:
+                        self.session.execute(insert(self.model), [record])
+                        self._finalize(commit=True)
+                        written += 1
+                    except Exception:
+                        self.session.rollback()
+                        failed += 1
+                        if logger is not None:
+                            accept_id = record.get("accept_id") or record.get("acceptid_code") or "?"
+                            logger.warning(
+                                "  单条写入失败 accept_id={} event_type={}",
+                                accept_id,
+                                record.get("event_type"),
+                            )
+        return written, failed

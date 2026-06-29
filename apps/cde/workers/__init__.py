@@ -25,7 +25,7 @@ _WORKER_DIRS = {
     "material_package": "14_material_package",
     "chemical_drug": "15_chemical_drug",
     "conditional": "16_conditional",
-    "accept_timeline": "17_timeline_accept",
+    "timeline_accept": "17_timeline_accept",
     "company_timeline": "18_timeline_company",
 }
 
@@ -46,7 +46,7 @@ _WORKER_CLASSES = {
     "material_package": "MaterialPackageWorker",
     "chemical_drug": "ChemicalDrugWorker",
     "conditional": "ConditionalWorker",
-    "accept_timeline": "AcceptTimelineWorker",
+    "timeline_accept": "TimelineAcceptWorker",
     "company_timeline": "CompanyTimelineWorker",
 }
 
@@ -67,7 +67,7 @@ MaterialCertificateWorker = register_worker("material_certificate", _WORKER_DIRS
 MaterialPackageWorker = register_worker("material_package", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 ChemicalDrugWorker = register_worker("chemical_drug", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 ConditionalWorker = register_worker("conditional", _WORKER_DIRS, _WORKER_CLASSES, __name__)
-AcceptTimelineWorker = register_worker("accept_timeline", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+TimelineAcceptWorker = register_worker("timeline_accept", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CompanyTimelineWorker = register_worker("company_timeline", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 
@@ -88,6 +88,6 @@ __all__ = [
     "MaterialPackageWorker",
     "ChemicalDrugWorker",
     "ConditionalWorker",
-    "AcceptTimelineWorker",
+    "TimelineAcceptWorker",
     "CompanyTimelineWorker",
 ]
