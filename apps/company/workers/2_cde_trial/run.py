@@ -189,6 +189,34 @@ class CdeTrialCompanyWorker(BaseWorker):
         )
 
     @staticmethod
+    def _join_summary(parts: list[Any]) -> str:
+        """将非空字段拼接为事件摘要.
+
+        Args:
+            parts: 待拼接字段列表（兼容 str、date 等类型）
+
+        Returns:
+            以 `` | `` 连接的事件摘要
+        """
+        summary_parts = [str(x).strip() for x in parts if x is not None and str(x).strip()]
+        return " | ".join(summary_parts)
+
+    @staticmethod
+    def _str_or_none(value: Any) -> str | None:
+        """将值转为非空字符串，否则返回 None.
+
+        Args:
+            value: 任意字段值（兼容 date 等非 str 类型）
+
+        Returns:
+            去首尾空白后的字符串；空值时返回 None
+        """
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+    @staticmethod
     def _build_upsert_record(
         sponsor: CDETrialSponsor,
         first_public_info_date: Any,
@@ -207,34 +235,29 @@ class CdeTrialCompanyWorker(BaseWorker):
             upsert 记录字典；机构名为空时返回 None
         """
         institution_name = (sponsor.name or "").strip()
-        if not institution_name:
+        if not institution_name:  # 机构名为空时不写入
             return None
 
-        event_summary_parts: list[str] = []
-        for val in (
-            sponsor.contact_name,
-            sponsor.contact_landline,
-            sponsor.contact_mobile,
-            sponsor.contact_email,
-            sponsor.contact_postal_address,
-            sponsor.contact_postal_code,
-            sponsor.registration_number,
-            first_public_info_date,
-            drug_name,
-            professional_title,
-        ):
-            s = (val or "").strip()
-            if s:
-                event_summary_parts.append(s)
-
-        event_date_val = str(first_public_info_date) if first_public_info_date is not None else None
         return {
             "name": institution_name,
             "third_party_id": sponsor.registration_number,
             "source": "cde_trial_sponsor",
             "category": classify_name(institution_name),
-            "event_date": event_date_val,
-            "event_summary": " | ".join(event_summary_parts),
+            "event_date": CdeTrialCompanyWorker._str_or_none(first_public_info_date),
+            "event_summary": CdeTrialCompanyWorker._join_summary(
+                [
+                    sponsor.contact_name,
+                    sponsor.contact_landline,
+                    sponsor.contact_mobile,
+                    sponsor.contact_email,
+                    sponsor.contact_postal_address,
+                    sponsor.contact_postal_code,
+                    sponsor.registration_number,
+                    first_public_info_date,
+                    drug_name,
+                    professional_title,
+                ]
+            ),
         }
 
     @staticmethod

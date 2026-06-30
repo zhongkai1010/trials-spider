@@ -1,6 +1,6 @@
 """CDE 临床试验数据同步 Worker。
 
-从 spider-cde-trial SQLite 迁移到 Web MySQL，按 uid 去重同步（已存在则跳过）。
+从 spider-cde-trial SQLite 迁移到 Web MySQL，按 uid upsert（已存在则更新）。
 同步表与 ``database/models/cde_trial.py`` 中 ORM 定义一致。
 """
 
@@ -10,8 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
-from apps.syn_mysql.utils.sync_worker import TABLE_MAPPING, run_sqlite_mysql_table_sync
-from apps.syn_mysql.utils.types import build_same_name_mappings
+from apps.syn_mysql.utils.mysql import connect_web_mysql, table_exists as mysql_table_exists
+from apps.syn_mysql.utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
+from apps.syn_mysql.utils.sync import count_source_rows, sync_one_table_upsert
+from apps.syn_mysql.utils.types import TABLE_MAPPING, build_same_name_mappings
 from common.base_worker import BaseWorker
 
 _CDE_TRIAL_TABLE_NAMES: tuple[str, ...] = (
@@ -24,6 +26,16 @@ _CDE_TRIAL_TABLE_NAMES: tuple[str, ...] = (
     "cde_trial_ethic",
     "cde_trial_statistic",
 )
+
+
+@dataclass
+class _TableCheckResult:
+    """单张表的源/目标存在性检查结果."""
+
+    source_table: str
+    target_table: str
+    source_exists: bool
+    target_exists: bool
 
 
 @dataclass
@@ -49,7 +61,7 @@ class SynCDETrialConfig:
 
 
 class SynCDETrialWorker(BaseWorker):
-    """CDE 临床试验数据同步 Worker。"""
+    """CDE 临床试验数据同步 Worker（按 uid upsert）。"""
 
     SECTION: ClassVar[str] = "syn_cde_trial"
 
@@ -83,6 +95,7 @@ class SynCDETrialWorker(BaseWorker):
             self.logger.info("  cde_trial 数据库: {}", cde_trial_database_path)
             self.logger.info("  同步目标: Web MySQL ({}:{}/{})", web_db_host, web_db_port, web_db_database)
             self.logger.info("  同步表数量: {}", len(self._TABLES))
+            self.logger.info("  同步策略: 按 uid upsert（已存在则更新）")
 
         return SynCDETrialConfig(
             section=sec,
@@ -100,6 +113,42 @@ class SynCDETrialWorker(BaseWorker):
             use_wal_mode=use_wal_mode,
         )
 
+    @staticmethod
+    def _check_table_mappings(
+        cfg: SynCDETrialConfig,
+        source_db: Path,
+        tables: list[TABLE_MAPPING],
+    ) -> list[_TableCheckResult]:
+        """检查各映射的源表与目标表是否存在."""
+        src_conn = open_sqlite(source_db, cfg.busy_timeout_ms, cfg.use_wal_mode)
+        mysql_conn = connect_web_mysql(cfg)
+        try:
+            results: list[_TableCheckResult] = []
+            for source_table, target_table in tables:
+                results.append(
+                    _TableCheckResult(
+                        source_table=source_table,
+                        target_table=target_table,
+                        source_exists=sqlite_table_exists(src_conn, source_table),
+                        target_exists=mysql_table_exists(mysql_conn, target_table),
+                    )
+                )
+            return results
+        finally:
+            mysql_conn.close()
+            src_conn.close()
+
+    @staticmethod
+    def _log_table_check(item: _TableCheckResult, logger: Any) -> None:
+        """输出单张表的源/目标对比日志."""
+        if not item.source_exists:
+            logger.info("  源表：不存在，目标：{}", item.target_table if item.target_exists else "不存在")
+            return
+        if item.target_exists:
+            logger.info("  源表：{}，目标：{}", item.source_table, item.target_table)
+        else:
+            logger.info("  源表：{}，目标：不存在", item.source_table)
+
     def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: SynCDETrialConfig = self.load_config_safe()
@@ -111,7 +160,70 @@ class SynCDETrialWorker(BaseWorker):
                 self.logger.error("  cde_trial 数据库不存在: {}", source_db)
                 return self.make_result(0, 0, 0, 1)
 
-        return run_sqlite_mysql_table_sync(self, cfg, source_db, self._TABLES)
+        with self.step(2, "检查目标表是否存在"):
+            check_results = self._check_table_mappings(cfg, source_db, self._TABLES)
+            for item in check_results:
+                self._log_table_check(item, self.logger)
+
+        total_all = 0
+        inserted_all = 0
+        updated_all = 0
+        skipped_all = 0
+        error_all = 0
+
+        for step_idx, item in enumerate(check_results, start=3):
+            step_desc = f"同步 {item.source_table} -> {item.target_table}"
+            with self.step(step_idx, step_desc):
+                if not item.target_exists:
+                    self.logger.warning("  目标表不存在，跳过同步")
+                    continue
+                if not item.source_exists:
+                    self.logger.warning("  源表不存在，跳过同步")
+                    continue
+
+                pending = count_source_rows(str(source_db), item.source_table, cfg, self.logger)
+                self.logger.info("  表 {} 源行总数: {}", item.source_table, pending)
+                total_all += pending
+                if pending <= 0:
+                    self.logger.info("  无需处理，跳过执行")
+                    continue
+
+                stats = sync_one_table_upsert(
+                    cfg,
+                    str(source_db),
+                    item.source_table,
+                    item.target_table,
+                    self.logger,
+                    f"{item.source_table} -> {item.target_table}",
+                )
+                inserted = stats.get("inserted", 0) or 0
+                updated = stats.get("updated", 0) or 0
+                skipped = stats.get("skipped", 0) or 0
+                inserted_all += inserted
+                updated_all += updated
+                skipped_all += skipped
+                error_all += stats.get("error", 0) or 0
+
+                self.logger.info(
+                    "  源表总数: {}, 新增: {}, 更新: {}, 跳过: {}",
+                    pending,
+                    inserted,
+                    updated,
+                    skipped,
+                )
+
+        summary_step = len(self._TABLES) + 3
+        with self.step(summary_step, "汇总结果", end_division=False):
+            self.logger.info(
+                "  总待处理: {}, 新增: {}, 更新: {}, 跳过: {}, 失败: {}",
+                total_all,
+                inserted_all,
+                updated_all,
+                skipped_all,
+                error_all,
+            )
+
+        return self.make_result(total_all, inserted_all + updated_all, skipped_all, error_all)
 
 
 if __name__ == "__main__":

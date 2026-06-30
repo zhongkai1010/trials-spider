@@ -232,6 +232,35 @@ def insert_rows_ignore(
     return int(getattr(cursor, "rowcount", 0) or 0)
 
 
+def update_rows_by_uid(
+    cursor: Any,
+    table_name: str,
+    update_cols: list[str],
+    rows: list[dict[str, Any]],
+) -> int:
+    """按 uid 批量更新 MySQL 已有行。
+
+    Args:
+        cursor: MySQL cursor。
+        table_name: 目标表名。
+        update_cols: 待更新列（不含 uid）。
+        rows: 待更新行（dict，须含 uid 与 update_cols 对应字段）。
+
+    Returns:
+        成功提交的行数（与 rows 长度一致时表示整批成功）。
+    """
+    if not rows or not update_cols:
+        return 0
+
+    safe_table = _safe_identifier(table_name, "表名")
+    safe_uid = _safe_identifier(UID_COLUMN, "列名")
+    safe_set = ", ".join(f"{_safe_identifier(col, '列名')}=%s" for col in update_cols)
+    sql = f"UPDATE {safe_table} SET {safe_set} WHERE {safe_uid}=%s"
+    params = [tuple(row.get(col) for col in update_cols) + (row.get(UID_COLUMN),) for row in rows]
+    cursor.executemany(sql, params)
+    return len(rows)
+
+
 def insert_rows(
     cursor: Any,
     table_name: str,

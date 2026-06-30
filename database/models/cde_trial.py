@@ -17,6 +17,7 @@ class CDETrial(BaseModel):
     __tablename__ = "cde_trial"
     __table_args__ = (
         Index("idx_cde_trial_delete_status", "delete_status"),
+        Index("idx_cde_trial_first_public_info_date", "first_public_info_date"),
         Index("idx_cde_trial_is_parsed", "is_parsed"),
         Index("idx_cde_trial_registration_number", "registration_number"),
     )
