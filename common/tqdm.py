@@ -27,8 +27,8 @@ def create_tqdm(
     total: int,
     desc: str,
     unit: str,
-    ncols: int = 200,
-    leave: bool = False,
+    ncols: int = 140,
+    leave: bool = True,
     position: int = 0,
     **kwargs: Any,
 ) -> tqdm:
