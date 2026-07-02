@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from sqlalchemy import func
@@ -100,12 +101,22 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
         province: str | None = None,
         city: str | None = None,
         is_principal_investigator: int = 0,
+        first_public_info_date: date | None = None,
+        trial_classification: str | None = None,
+        trial_phase: str | None = None,
+        trial_phase_clean: str | None = None,
+        design_type: str | None = None,
+        trial_scope: str | None = None,
+        trial_status: str | None = None,
         *,
         commit: bool = True,
     ) -> None:
         """按 ``(registration_number, institution_name, name)`` upsert.
 
-        更新时有值优先is_principal_investigator 曾为 1 则保持 1
+        更新时有值优先；``is_principal_investigator`` 曾为 1 则保持 1；
+        ``trial_phase_clean`` 仅在现有值为空时补写，避免覆盖人工修正结果。
+
+        Args:
             registration_number: 登记号
             institution_name: 所属机构名称
             name: 研究者姓名
@@ -119,6 +130,13 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
             province: 省州
             city: 市
             is_principal_investigator: 是否主要研究者0/1默认 0
+            first_public_info_date: 首次公示信息日期
+            trial_classification: 试验分类
+            trial_phase: 试验分期原始值
+            trial_phase_clean: 试验分期清洗值
+            design_type: 设计类型
+            trial_scope: 试验范围
+            trial_status: 试验状态
             commit: 是否自动提交默认 ``True``
         """
         rn = (registration_number or "").strip()
@@ -156,6 +174,22 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
 
             if city:
                 setattr(existing, "city", city)
+
+            update_fields = {
+                "first_public_info_date": first_public_info_date,
+                "trial_classification": trial_classification,
+                "trial_phase": trial_phase,
+                "design_type": design_type,
+                "trial_scope": trial_scope,
+                "trial_status": trial_status,
+            }
+            for field_name, value in update_fields.items():
+                if value is not None and value != "":
+                    setattr(existing, field_name, value)
+
+            if trial_phase_clean and not (getattr(existing, "trial_phase_clean", None) or "").strip():
+                setattr(existing, "trial_phase_clean", trial_phase_clean)
+
             new_pi = 1 if (int(getattr(existing, "is_principal_investigator") or 0) == 1 or is_principal_investigator == 1) else 0
             setattr(existing, "is_principal_investigator", new_pi)
             if commit:
@@ -175,6 +209,13 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
                 province=province or None,
                 city=city or None,
                 is_principal_investigator=1 if is_principal_investigator == 1 else 0,
+                first_public_info_date=first_public_info_date,
+                trial_classification=trial_classification,
+                trial_phase=trial_phase,
+                trial_phase_clean=trial_phase_clean,
+                design_type=design_type,
+                trial_scope=trial_scope,
+                trial_status=trial_status,
             )
             self.session.add(self.model(**data))
             if commit:

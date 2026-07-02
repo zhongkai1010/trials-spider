@@ -138,7 +138,23 @@ class SponsorWorker(BaseWorker):
         with get_session_local()() as session:
             trials_repo = CDETrialRepository(session)
             spn_repo = CDETrialSponsorRepository(session)
-            rows = trials_repo.fetch_parsed_range(start_index, total)
+            sponsor_columns = [
+                "registration_number",
+                "applicant_name",
+                "contact_name",
+                "contact_landline",
+                "contact_mobile",
+                "contact_email",
+                "contact_address",
+                "contact_zip_code",
+                "first_public_info_date",
+                "trial_classification",
+                "trial_phase",
+                "design_type",
+                "trial_scope",
+                "trial_status",
+            ]
+            rows = trials_repo.fetch_parsed_range(start_index, total, columns=sponsor_columns)
             for r in rows:
                 reg = val(r.get("registration_number"))
                 if not reg:

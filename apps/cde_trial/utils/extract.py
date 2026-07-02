@@ -16,11 +16,21 @@ def extract_institutions(row: dict[str, Any]) -> list[dict[str, Any]]:
     从 principal_investigator_info（组长单位，is_lead_unit=1）、participating_institutions_info
     （参与机构，is_lead_unit=0）提取并去重，同一机构只保留一条，组长优先；参与机构可补充
     country_or_region、province、city。每条含 registration_number、institution_name、is_lead_unit、
-    country_or_region、province、city、postal_address，可直接传给 upsert_cde_trial_institution(db, **d)。
+    country_or_region、province、city、postal_address 及试验维度字段，可直接传给 upsert_record。
     """
     reg = val(row.get("registration_number"))
     if not reg:
         return []
+
+    trial_dimensions = {
+        "first_public_info_date": row.get("first_public_info_date"),
+        "trial_classification": val(row.get("trial_classification")) or None,
+        "trial_phase": val(row.get("trial_phase")) or None,
+        "trial_phase_clean": val(row.get("trial_phase")) or None,
+        "design_type": val(row.get("design_type")) or None,
+        "trial_scope": val(row.get("trial_scope")) or None,
+        "trial_status": val(row.get("trial_status")) or None,
+    }
 
     collected: dict[str, dict[str, Any]] = {}
 
@@ -82,11 +92,12 @@ def extract_institutions(row: dict[str, Any]) -> list[dict[str, Any]]:
             "postal_address": None,
         }
 
-    # 为每条附加 registration_number，便于 upsert(db, **d)
+    # 为每条附加 registration_number 与试验维度字段，便于 upsert_record(**d)
     out: list[dict[str, Any]] = []
     for v in collected.values():
         d = dict(v)
         d["registration_number"] = reg
+        d.update(trial_dimensions)
         out.append(d)
     return out
 
@@ -103,6 +114,16 @@ def extract_investigators(row: dict[str, Any]) -> list[dict[str, Any]]:
     reg = val(row.get("registration_number"))
     if not reg:
         return []
+
+    trial_dimensions = {
+        "first_public_info_date": row.get("first_public_info_date"),
+        "trial_classification": val(row.get("trial_classification")) or None,
+        "trial_phase": val(row.get("trial_phase")) or None,
+        "trial_phase_clean": val(row.get("trial_phase")) or None,
+        "design_type": val(row.get("design_type")) or None,
+        "trial_scope": val(row.get("trial_scope")) or None,
+        "trial_status": val(row.get("trial_status")) or None,
+    }
 
     out: list[dict[str, Any]] = []
 
@@ -202,6 +223,8 @@ def extract_investigators(row: dict[str, Any]) -> list[dict[str, Any]]:
         prev = deduped.get(key)
         if prev is None or int(item.get("is_principal_investigator") or 0) == 1:
             deduped[key] = item
+    for item in deduped.values():
+        item.update(trial_dimensions)
     return list(deduped.values())
 
 
@@ -279,6 +302,16 @@ def extract_sponsors(row: dict[str, Any]) -> list[dict[str, Any]]:
     contact_address = row.get("contact_address") or ""
     contact_zip_code = row.get("contact_zip_code") or ""
 
+    trial_dimensions = {
+        "first_public_info_date": row.get("first_public_info_date"),
+        "trial_classification": val(row.get("trial_classification")) or None,
+        "trial_phase": val(row.get("trial_phase")) or None,
+        "trial_phase_clean": val(row.get("trial_phase")) or None,
+        "design_type": val(row.get("design_type")) or None,
+        "trial_scope": val(row.get("trial_scope")) or None,
+        "trial_status": val(row.get("trial_status")) or None,
+    }
+
     out: list[dict[str, Any]] = []
     try:
         raw = orjson.loads(row.get("applicant_name") or "[]")
@@ -297,6 +330,7 @@ def extract_sponsors(row: dict[str, Any]) -> list[dict[str, Any]]:
                     "contact_email": val(contact_email) or None,
                     "contact_postal_address": val(contact_address) or None,
                     "contact_postal_code": val(contact_zip_code) or None,
+                    **trial_dimensions,
                 }
             )
     except (orjson.JSONDecodeError, TypeError):

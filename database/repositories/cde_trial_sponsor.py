@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import func
 
 from database.models import CDETrialSponsor
@@ -70,14 +72,37 @@ class CDETrialSponsorRepository(BaseRepository[CDETrialSponsor]):
         contact_email: str | None = None,
         contact_postal_address: str | None = None,
         contact_postal_code: str | None = None,
+        first_public_info_date: date | None = None,
+        trial_classification: str | None = None,
+        trial_phase: str | None = None,
+        trial_phase_clean: str | None = None,
+        design_type: str | None = None,
+        trial_scope: str | None = None,
+        trial_status: str | None = None,
         *,
         commit: bool = True,
     ) -> None:
         """按 ``(registration_number, name)`` upsert 申办方明细.
 
+        更新时联系人与试验维度字段有值则更新；
+        ``trial_phase_clean`` 仅在现有值为空时补写，避免覆盖人工修正结果。
+
         Args:
             registration_number: 登记号
             name: 申办方/机构名称
+            contact_name: 联系人姓名
+            contact_landline: 联系人座机
+            contact_mobile: 联系人手机
+            contact_email: 联系人邮箱
+            contact_postal_address: 联系人通讯地址
+            contact_postal_code: 联系人邮编
+            first_public_info_date: 首次公示信息日期
+            trial_classification: 试验分类
+            trial_phase: 试验分期原始值
+            trial_phase_clean: 试验分期清洗值
+            design_type: 设计类型
+            trial_scope: 试验范围
+            trial_status: 试验状态
             commit: 是否自动提交
         """
         rn = (registration_number or "").strip()
@@ -106,6 +131,21 @@ class CDETrialSponsorRepository(BaseRepository[CDETrialSponsor]):
             if contact_postal_code:
                 setattr(existing, "contact_postal_code", contact_postal_code)
 
+            update_fields = {
+                "first_public_info_date": first_public_info_date,
+                "trial_classification": trial_classification,
+                "trial_phase": trial_phase,
+                "design_type": design_type,
+                "trial_scope": trial_scope,
+                "trial_status": trial_status,
+            }
+            for field_name, value in update_fields.items():
+                if value is not None and value != "":
+                    setattr(existing, field_name, value)
+
+            if trial_phase_clean and not (getattr(existing, "trial_phase_clean", None) or "").strip():
+                setattr(existing, "trial_phase_clean", trial_phase_clean)
+
             if commit:
                 self._finalize(commit=True)
         else:
@@ -118,6 +158,13 @@ class CDETrialSponsorRepository(BaseRepository[CDETrialSponsor]):
                 contact_email=contact_email or None,
                 contact_postal_address=contact_postal_address or None,
                 contact_postal_code=contact_postal_code or None,
+                first_public_info_date=first_public_info_date,
+                trial_classification=trial_classification,
+                trial_phase=trial_phase,
+                trial_phase_clean=trial_phase_clean,
+                design_type=design_type,
+                trial_scope=trial_scope,
+                trial_status=trial_status,
             )
 
             self.session.add(self.model(**data))

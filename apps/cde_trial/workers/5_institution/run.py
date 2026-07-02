@@ -138,7 +138,18 @@ class InstitutionWorker(BaseWorker):
         with get_session_local()() as session:
             trials_repo = CDETrialRepository(session)
             inst_repo = CDETrialInstitutionRepository(session)
-            rows = trials_repo.fetch_parsed_range(start_index, total)
+            institution_columns = [
+                "registration_number",
+                "principal_investigator_info",
+                "participating_institutions_info",
+                "first_public_info_date",
+                "trial_classification",
+                "trial_phase",
+                "design_type",
+                "trial_scope",
+                "trial_status",
+            ]
+            rows = trials_repo.fetch_parsed_range(start_index, total, columns=institution_columns)
             for r in rows:
                 reg = val(r.get("registration_number"))
                 if not reg:
