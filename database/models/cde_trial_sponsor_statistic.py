@@ -19,6 +19,7 @@ class CDETrialSponsorStatistic(BaseModel):
         Index("idx_cde_trial_sponsor_statistic_sponsor_clean_name", "sponsor_clean_name"),
         Index("idx_cde_trial_sponsor_statistic_trial_count", "trial_count"),
         Index("idx_cde_trial_sponsor_statistic_first_public_info_date_min", "first_public_info_date_min"),
+        Index("idx_cde_trial_sponsor_statistic_region", "country", "province", "city", "district"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
@@ -29,6 +30,10 @@ class CDETrialSponsorStatistic(BaseModel):
     trial_count: Mapped[int | None] = mapped_column(Integer, default=0, comment="试验项目数量")
     first_public_info_date_min: Mapped[date | None] = mapped_column(FlexibleDate, comment="最早首次公示信息日期")
     first_public_info_date_max: Mapped[date | None] = mapped_column(FlexibleDate, comment="最近首次公示信息日期")
+    country: Mapped[str | None] = mapped_column(String, comment="国家")
+    province: Mapped[str | None] = mapped_column(String, comment="省")
+    city: Mapped[str | None] = mapped_column(String, comment="市")
+    district: Mapped[str | None] = mapped_column(String, comment="区")
     trial_classification_be_ba_count: Mapped[int] = mapped_column(Integer, default=0, comment="生物等效性试验/生物利用度试验数量")
     trial_classification_safety_effectiveness_count: Mapped[int] = mapped_column(Integer, default=0, comment="安全性和有效性数量")
     trial_classification_pk_pd_count: Mapped[int] = mapped_column(Integer, default=0, comment="药代动力学/药效动力学试验数量")
@@ -39,11 +44,12 @@ class CDETrialSponsorStatistic(BaseModel):
     trial_phase_2_count: Mapped[int] = mapped_column(Integer, default=0, comment="II期数量")
     trial_phase_3_count: Mapped[int] = mapped_column(Integer, default=0, comment="III期数量")
     trial_phase_4_count: Mapped[int] = mapped_column(Integer, default=0, comment="IV期数量")
-    trial_phase_other_bioequivalence_trial_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:生物等效性试验数量")
-    trial_phase_other_unspecified_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明为空数量")
-    trial_phase_other_bioequivalence_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:生物等效性数量")
-    trial_phase_other_be_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:BE数量")
-    trial_phase_other_be_trial_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:BE试验数量")
+    trial_phase_other_bioequivalence_count: Mapped[int] = mapped_column(
+        Integer, default=0, comment="其它说明:生物等效性/生物等效性试验数量"
+    )
+    trial_phase_other_be_count: Mapped[int] = mapped_column(
+        Integer, default=0, comment="其它说明:BE/BE试验数量"
+    )
     trial_phase_other_1_2_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:I/II期数量")
     trial_phase_other_count: Mapped[int] = mapped_column(Integer, default=0, comment="其他试验分期数量")
     design_type_crossover_count: Mapped[int] = mapped_column(Integer, default=0, comment="交叉设计数量")

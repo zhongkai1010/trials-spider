@@ -1,17 +1,14 @@
-"""申办方维度试验统计 run 模块。
+"""申办方维度试验统计聚合逻辑。
 
-步骤1: 加载配置和初始化
-步骤2: 读取申办方明细
-步骤3: 聚合统计
-步骤4: 写入统计表
+供 ``company/workers/13_cde_trial_sponsor_statistics`` Worker 复用：按清洗名称分组、登记号去重并累计维度计数。
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, ClassVar
+from typing import Any
 
 from apps.cde_trial.utils.entity_dimension_statistic import (
     CALC_VERSION,
@@ -21,73 +18,6 @@ from apps.cde_trial.utils.entity_dimension_statistic import (
     parse_date_value,
     resolve_entity_group_key,
 )
-from common.base_worker import BaseWorker
-from database import get_session_local, init_db
-from database.repositories.cde_trial_sponsor import CDETrialSponsorRepository
-from database.repositories.cde_trial_sponsor_statistic import CDETrialSponsorStatisticRepository
-from database.types import DatabaseConfig
-from database.utils import load_database_config
-
-
-@dataclass
-class SponsorStatisticsConfig(DatabaseConfig):
-    """[sponsor_statistics] 申办方维度统计配置。"""
-
-    name: str = ""
-    log_filename: str = ""
-    enabled: bool = True
-    batch_size: int = 500
-
-
-class SponsorStatisticsWorker(BaseWorker):
-    """申办方维度试验统计 Worker。"""
-
-    SECTION: ClassVar[str] = "sponsor_statistics"
-
-    def load_config(self) -> Any:
-        """读取 [sponsor_statistics] 配置并合并数据库连接参数。"""
-        db_cfg = load_database_config(self.config, self.logger)
-        name = self.config.get(self.section, "name", fallback="申办方统计")
-        log_filename = self.config.get(self.section, "log_filename", fallback="cde_sponsor_statistics.log")
-        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        batch_size = self.config.getint(self.section, "batch_size", fallback=500)
-        return SponsorStatisticsConfig(
-            **asdict(db_cfg),
-            name=name,
-            log_filename=log_filename,
-            enabled=enabled,
-            batch_size=max(1, batch_size),
-        )
-
-    def _execute_steps(self) -> dict[str, Any]:
-        """按步骤读取明细、聚合统计并写入统计表。"""
-        with self.step(1, "加载配置和初始化"):
-            cfg: SponsorStatisticsConfig = self.load_config_safe()
-
-        with self.step(2, "读取申办方明细"):
-            init_db(cfg)
-            with get_session_local()() as session:
-                rows = CDETrialSponsorRepository(session).list_all_for_entity_statistics()
-            if not rows:
-                self.logger.warning("  无申办方明细，跳过")
-                return self.empty_result(ok=True)
-            self.logger.info("  申办方明细条数: {}", len(rows))
-
-        with self.step(3, "聚合统计"):
-            stats = _aggregate_sponsor_statistics(rows)
-            self.logger.info("  统计主体数: {}", len(stats))
-
-        with self.step(4, "写入统计表", end_division=False):
-            init_db(cfg)
-            with get_session_local()() as session:
-                inserted, errors = CDETrialSponsorStatisticRepository(session).replace_all(
-                    stats,
-                    batch_size=cfg.batch_size,
-                )
-            if errors:
-                self.logger.warning("  写入失败条数: {}", errors)
-
-        return self.make_result(len(stats), inserted, 0, errors)
 
 
 @dataclass
@@ -152,7 +82,7 @@ class _SponsorGroupAccumulator:
         }
 
 
-def _aggregate_sponsor_statistics(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def aggregate_sponsor_statistics(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """按申办方清洗名称聚合明细并生成统计行。
 
     处理流程：
@@ -183,5 +113,43 @@ def _aggregate_sponsor_statistics(rows: list[dict[str, Any]]) -> list[dict[str, 
     return [acc.to_stat_row() for acc in groups.values()]
 
 
-if __name__ == "__main__":
-    SponsorStatisticsWorker.main()
+_REGION_FIELD_NAMES: tuple[str, ...] = ("country", "province", "city", "district")
+
+
+def _region_completeness_score(region: dict[str, str | None]) -> int:
+    """地区字段非空数量，用于同一 clean_name 多行时择优。"""
+    return sum(1 for name in _REGION_FIELD_NAMES if (region.get(name) or "").strip())
+
+
+def build_company_region_by_clean_name(rows: list[dict[str, Any]]) -> dict[str, dict[str, str | None]]:
+    """将标准企业地区行列表转为 clean_name -> 地区字段映射。"""
+    result: dict[str, dict[str, str | None]] = {}
+    for row in rows:
+        clean_name = (row.get("clean_name") or "").strip()
+        if not clean_name:
+            continue
+        region = {
+            "country": row.get("country"),
+            "province": row.get("province"),
+            "city": row.get("city"),
+            "district": row.get("district"),
+        }
+        existing = result.get(clean_name)
+        if existing is None or _region_completeness_score(region) > _region_completeness_score(existing):
+            result[clean_name] = region
+    return result
+
+
+def enrich_sponsor_statistics_with_company_regions(
+    stats: list[dict[str, Any]],
+    region_by_clean_name: dict[str, dict[str, str | None]],
+) -> list[dict[str, Any]]:
+    """按 sponsor_clean_name 匹配标准企业 clean_name，回填地区字段。"""
+    for row in stats:
+        region = region_by_clean_name.get((row.get("sponsor_clean_name") or "").strip())
+        if region:
+            row.update(region)
+        else:
+            for name in _REGION_FIELD_NAMES:
+                row.setdefault(name, None)
+    return stats

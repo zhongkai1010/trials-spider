@@ -1,17 +1,14 @@
-"""机构维度试验统计 run 模块。
+"""机构维度试验统计聚合逻辑。
 
-步骤1: 加载配置和初始化
-步骤2: 读取机构明细
-步骤3: 聚合统计
-步骤4: 写入统计表
+供 ``institution/workers/15_cde_trial_institution_statistics`` Worker 复用：按清洗名称分组、登记号去重并累计维度计数。
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, ClassVar
+from typing import Any
 
 from apps.cde_trial.utils.entity_dimension_statistic import (
     CALC_VERSION,
@@ -21,73 +18,6 @@ from apps.cde_trial.utils.entity_dimension_statistic import (
     parse_date_value,
     resolve_entity_group_key,
 )
-from common.base_worker import BaseWorker
-from database import get_session_local, init_db
-from database.repositories.cde_trial_institution import CDETrialInstitutionRepository
-from database.repositories.cde_trial_institution_statistic import CDETrialInstitutionStatisticRepository
-from database.types import DatabaseConfig
-from database.utils import load_database_config
-
-
-@dataclass
-class InstitutionStatisticsConfig(DatabaseConfig):
-    """[institution_statistics] 机构维度统计配置。"""
-
-    name: str = ""
-    log_filename: str = ""
-    enabled: bool = True
-    batch_size: int = 500
-
-
-class InstitutionStatisticsWorker(BaseWorker):
-    """机构维度试验统计 Worker。"""
-
-    SECTION: ClassVar[str] = "institution_statistics"
-
-    def load_config(self) -> Any:
-        """读取 [institution_statistics] 配置并合并数据库连接参数。"""
-        db_cfg = load_database_config(self.config, self.logger)
-        name = self.config.get(self.section, "name", fallback="机构统计")
-        log_filename = self.config.get(self.section, "log_filename", fallback="cde_institution_statistics.log")
-        enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        batch_size = self.config.getint(self.section, "batch_size", fallback=500)
-        return InstitutionStatisticsConfig(
-            **asdict(db_cfg),
-            name=name,
-            log_filename=log_filename,
-            enabled=enabled,
-            batch_size=max(1, batch_size),
-        )
-
-    def _execute_steps(self) -> dict[str, Any]:
-        """按步骤读取明细、聚合统计并写入统计表。"""
-        with self.step(1, "加载配置和初始化"):
-            cfg: InstitutionStatisticsConfig = self.load_config_safe()
-
-        with self.step(2, "读取机构明细"):
-            init_db(cfg)
-            with get_session_local()() as session:
-                rows = CDETrialInstitutionRepository(session).list_all_for_entity_statistics()
-            if not rows:
-                self.logger.warning("  无机构明细，跳过")
-                return self.empty_result(ok=True)
-            self.logger.info("  机构明细条数: {}", len(rows))
-
-        with self.step(3, "聚合统计"):
-            stats = _aggregate_institution_statistics(rows)
-            self.logger.info("  统计主体数: {}", len(stats))
-
-        with self.step(4, "写入统计表", end_division=False):
-            init_db(cfg)
-            with get_session_local()() as session:
-                inserted, errors = CDETrialInstitutionStatisticRepository(session).replace_all(
-                    stats,
-                    batch_size=cfg.batch_size,
-                )
-            if errors:
-                self.logger.warning("  写入失败条数: {}", errors)
-
-        return self.make_result(len(stats), inserted, 0, errors)
 
 
 @dataclass
@@ -160,7 +90,7 @@ class _InstitutionGroupAccumulator:
         }
 
 
-def _aggregate_institution_statistics(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def aggregate_institution_statistics(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """按机构清洗名称聚合明细并生成统计行。
 
     处理流程：
@@ -193,7 +123,3 @@ def _aggregate_institution_statistics(rows: list[dict[str, Any]]) -> list[dict[s
             row=row,
         )
     return [acc.to_stat_row() for acc in groups.values()]
-
-
-if __name__ == "__main__":
-    InstitutionStatisticsWorker.main()

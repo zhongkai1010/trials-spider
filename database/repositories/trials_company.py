@@ -528,3 +528,27 @@ class TrialCompanyRepository(BaseRepository[TrialCompany]):
                     }
                 )
         return result
+
+    def list_clean_name_region_rows(self) -> list[dict[str, Any]]:
+        """查询全部标准企业的 clean_name 与地区字段，供申办方统计回填。"""
+        rows = (
+            self.session.query(
+                self.model.clean_name,
+                self.model.country,
+                self.model.province,
+                self.model.city,
+                self.model.district,
+            )
+            .all()
+        )
+        return [
+            {
+                "clean_name": str(row[0] or "").strip(),
+                "country": row[1],
+                "province": row[2],
+                "city": row[3],
+                "district": row[4],
+            }
+            for row in rows
+            if str(row[0] or "").strip()
+        ]

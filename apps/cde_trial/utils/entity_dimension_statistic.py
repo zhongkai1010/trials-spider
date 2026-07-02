@@ -23,11 +23,8 @@ DIMENSION_COUNT_FIELDS: tuple[str, ...] = (
     "trial_phase_2_count",
     "trial_phase_3_count",
     "trial_phase_4_count",
-    "trial_phase_other_bioequivalence_trial_count",
-    "trial_phase_other_unspecified_count",
     "trial_phase_other_bioequivalence_count",
     "trial_phase_other_be_count",
-    "trial_phase_other_be_trial_count",
     "trial_phase_other_1_2_count",
     "trial_phase_other_count",
     "design_type_crossover_count",
@@ -58,11 +55,10 @@ _TRIAL_PHASE_FIELD_MAP: dict[str, str] = {
     "II期": "trial_phase_2_count",
     "III期": "trial_phase_3_count",
     "IV期": "trial_phase_4_count",
-    "其它说明:生物等效性试验": "trial_phase_other_bioequivalence_trial_count",
-    "其它说明为空": "trial_phase_other_unspecified_count",
+    "其它说明:生物等效性试验": "trial_phase_other_bioequivalence_count",
     "其它说明:生物等效性": "trial_phase_other_bioequivalence_count",
     "其它说明:BE": "trial_phase_other_be_count",
-    "其它说明:BE试验": "trial_phase_other_be_trial_count",
+    "其它说明:BE试验": "trial_phase_other_be_count",
     "其它说明:I/II期": "trial_phase_other_1_2_count",
 }
 
@@ -169,9 +165,9 @@ def resolve_phase_value(trial_phase_clean: Any, trial_phase: Any) -> str:
     for prefix in ("其他说明:", "其它说明:"):
         if prefix in raw:
             desc = raw.split(prefix, 1)[1].strip()
-            return "其它说明为空" if not desc else f"其它说明:{desc}"
+            return "其它说明" if not desc else f"其它说明:{desc}"
     if raw.startswith("其它") or raw.startswith("其他"):
-        return "其它说明为空"
+        return "其它说明"
     return raw
 
 

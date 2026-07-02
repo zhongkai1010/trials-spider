@@ -143,6 +143,82 @@ def create_missing_columns(engine: Engine, tables: Sequence[Table]) -> list[str]
     return applied
 
 
+def merge_trial_phase_bioequivalence_trial_count(engine: Engine) -> list[str]:
+    """将 ``trial_phase_other_bioequivalence_trial_count`` 合并到 ``trial_phase_other_bioequivalence_count``。
+
+    Returns:
+        已完成合并的表名列表。
+    """
+    statistic_tables = (
+        "cde_trial_sponsor_statistic",
+        "cde_trial_institution_statistic",
+        "cde_trial_investigator_statistic",
+    )
+    inspector = inspect(engine)
+    merged: list[str] = []
+
+    for table_name in statistic_tables:
+        if not inspector.has_table(table_name):
+            continue
+        columns = {col["name"] for col in inspector.get_columns(table_name)}
+        if "trial_phase_other_bioequivalence_trial_count" not in columns:
+            continue
+        if "trial_phase_other_bioequivalence_count" in columns:
+            with engine.begin() as conn:
+                conn.execute(
+                    text(
+                        f"""
+                        UPDATE "{table_name}"
+                        SET trial_phase_other_bioequivalence_count =
+                            COALESCE(trial_phase_other_bioequivalence_count, 0)
+                            + COALESCE(trial_phase_other_bioequivalence_trial_count, 0)
+                        """
+                    )
+                )
+        merged.append(table_name)
+        logger.debug("  合并列: {}.trial_phase_other_bioequivalence_trial_count", table_name)
+
+    return merged
+
+
+def merge_trial_phase_other_be_trial_count(engine: Engine) -> list[str]:
+    """将 ``trial_phase_other_be_trial_count`` 合并到 ``trial_phase_other_be_count``。
+
+    Returns:
+        已完成合并的表名列表。
+    """
+    statistic_tables = (
+        "cde_trial_sponsor_statistic",
+        "cde_trial_institution_statistic",
+        "cde_trial_investigator_statistic",
+    )
+    inspector = inspect(engine)
+    merged: list[str] = []
+
+    for table_name in statistic_tables:
+        if not inspector.has_table(table_name):
+            continue
+        columns = {col["name"] for col in inspector.get_columns(table_name)}
+        if "trial_phase_other_be_trial_count" not in columns:
+            continue
+        if "trial_phase_other_be_count" in columns:
+            with engine.begin() as conn:
+                conn.execute(
+                    text(
+                        f"""
+                        UPDATE "{table_name}"
+                        SET trial_phase_other_be_count =
+                            COALESCE(trial_phase_other_be_count, 0)
+                            + COALESCE(trial_phase_other_be_trial_count, 0)
+                        """
+                    )
+                )
+        merged.append(table_name)
+        logger.debug("  合并列: {}.trial_phase_other_be_trial_count", table_name)
+
+    return merged
+
+
 def drop_extra_columns(engine: Engine, tables: Sequence[Table]) -> list[str]:
     """删除库中存在但 ORM 未定义的列（SQLite 3.35+ ``DROP COLUMN``）。
 

@@ -1,6 +1,6 @@
 """研究者信息清理与映射 Workers 包.
 
-目录按执行顺序命名（``1_standard`` ~ ``13_clean_ctr``），
+目录按执行顺序命名（``1_standard`` ~ ``14_clean_ctr``），
 通过此文件保持统一导入路径。
 """
 
@@ -19,7 +19,8 @@ _WORKER_DIRS = {
     "classify": "10_classify",
     "cn_match": "11_cn_match",
     "clean_cde_trial": "12_clean_cde_trial",
-    "clean_ctr": "13_clean_ctr",
+    "cde_trial_investigator_statistics": "13_cde_trial_investigator_statistics",
+    "clean_ctr": "14_clean_ctr",
 }
 
 _WORKER_CLASSES = {
@@ -35,6 +36,7 @@ _WORKER_CLASSES = {
     "classify": "ClassifyWorker",
     "cn_match": "CnMatchWorker",
     "clean_cde_trial": "CleanCdeTrialWorker",
+    "cde_trial_investigator_statistics": "CdeTrialInvestigatorStatisticsWorker",
     "clean_ctr": "CleanCtrWorker",
 }
 
@@ -50,6 +52,12 @@ NoneLangCleansingWorker = register_worker("none_lang_cleansing", _WORKER_DIRS, _
 ClassifyWorker = register_worker("classify", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CnMatchWorker = register_worker("cn_match", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CleanCdeTrialWorker = register_worker("clean_cde_trial", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CdeTrialInvestigatorStatisticsWorker = register_worker(
+    "cde_trial_investigator_statistics",
+    _WORKER_DIRS,
+    _WORKER_CLASSES,
+    __name__,
+)
 CleanCtrWorker = register_worker("clean_ctr", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 
 __all__ = [
@@ -65,5 +73,6 @@ __all__ = [
     "ClassifyWorker",
     "CnMatchWorker",
     "CleanCdeTrialWorker",
+    "CdeTrialInvestigatorStatisticsWorker",
     "CleanCtrWorker",
 ]

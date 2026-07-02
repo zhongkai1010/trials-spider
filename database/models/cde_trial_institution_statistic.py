@@ -40,12 +40,14 @@ class CDETrialInstitutionStatistic(BaseModel):
     trial_phase_2_count: Mapped[int] = mapped_column(Integer, default=0, comment="II期数量")
     trial_phase_3_count: Mapped[int] = mapped_column(Integer, default=0, comment="III期数量")
     trial_phase_4_count: Mapped[int] = mapped_column(Integer, default=0, comment="IV期数量")
-    trial_phase_other_bioequivalence_trial_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:生物等效性试验数量")
-    trial_phase_other_unspecified_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明为空数量")
-    trial_phase_other_bioequivalence_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:生物等效性数量")
-    trial_phase_other_be_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:BE数量")
-    trial_phase_other_be_trial_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:BE试验数量")
+    trial_phase_other_bioequivalence_count: Mapped[int] = mapped_column(
+        Integer, default=0, comment="其它说明:生物等效性/生物等效性试验数量"
+    )
+    trial_phase_other_be_count: Mapped[int] = mapped_column(
+        Integer, default=0, comment="其它说明:BE/BE试验数量"
+    )
     trial_phase_other_1_2_count: Mapped[int] = mapped_column(Integer, default=0, comment="其它说明:I/II期数量")
+
     trial_phase_other_count: Mapped[int] = mapped_column(Integer, default=0, comment="其他试验分期数量")
     design_type_crossover_count: Mapped[int] = mapped_column(Integer, default=0, comment="交叉设计数量")
     design_type_parallel_count: Mapped[int] = mapped_column(Integer, default=0, comment="平行分组数量")

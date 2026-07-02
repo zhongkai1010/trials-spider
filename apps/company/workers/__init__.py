@@ -1,6 +1,6 @@
 """申办方名称清理与标准化 Workers 包。
 
-目录按执行顺序命名（``1_cde`` ~ ``12_clean_cde_trial``），
+目录按执行顺序命名（``1_cde`` ~ ``13_cde_trial_sponsor_statistics``），
 通过此文件保持统一导入路径。
 """
 
@@ -19,6 +19,7 @@ _WORKER_DIRS = {
     "cn_match": "10_cn_match",
     "clean_cde": "11_clean_cde",
     "clean_cde_trial": "12_clean_cde_trial",
+    "cde_trial_sponsor_statistics": "13_cde_trial_sponsor_statistics",
 }
 
 _WORKER_CLASSES = {
@@ -34,6 +35,7 @@ _WORKER_CLASSES = {
     "cn_match": "CnMatchWorker",
     "clean_cde": "CleanCdeWorker",
     "clean_cde_trial": "CleanCdeTrialWorker",
+    "cde_trial_sponsor_statistics": "CdeTrialSponsorStatisticsWorker",
 }
 
 
@@ -49,6 +51,12 @@ CnMatchNmpaWorker = register_worker("cn_match_nmpa", _WORKER_DIRS, _WORKER_CLASS
 CnMatchWorker = register_worker("cn_match", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CleanCdeWorker = register_worker("clean_cde", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CleanCdeTrialWorker = register_worker("clean_cde_trial", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+CdeTrialSponsorStatisticsWorker = register_worker(
+    "cde_trial_sponsor_statistics",
+    _WORKER_DIRS,
+    _WORKER_CLASSES,
+    __name__,
+)
 
 __all__ = [
     "CdeCompanyWorker",
@@ -63,4 +71,5 @@ __all__ = [
     "CnMatchWorker",
     "CleanCdeWorker",
     "CleanCdeTrialWorker",
+    "CdeTrialSponsorStatisticsWorker",
 ]

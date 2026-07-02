@@ -1,7 +1,8 @@
 """CDE 临床试验数据同步 Worker。
 
 从 spider-cde-trial SQLite 迁移到 Web MySQL，按 uid upsert（已存在则更新）。
-同步表与 ``database/models/cde_trial.py`` 中 ORM 定义一致。
+同步表与 ``database/models/cde_trial*.py`` 中 ORM 定义一致；
+统计表在 Spider 侧为全量重算，同步前会先清空 MySQL 目标表再写入。
 """
 
 from __future__ import annotations
@@ -10,7 +11,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
-from apps.syn_mysql.utils.mysql import connect_web_mysql, table_exists as mysql_table_exists
+from apps.syn_mysql.utils.mysql import (
+    connect_web_mysql,
+    table_exists as mysql_table_exists,
+    truncate_table,
+)
 from apps.syn_mysql.utils.sqlite import open_sqlite, table_exists as sqlite_table_exists
 from apps.syn_mysql.utils.sync import count_source_rows, sync_one_table_upsert
 from apps.syn_mysql.utils.types import TABLE_MAPPING, build_same_name_mappings
@@ -20,12 +25,23 @@ _CDE_TRIAL_TABLE_NAMES: tuple[str, ...] = (
     "cde_trial",
     "cde_trial_change_log",
     "cde_trial_institution",
+    "cde_trial_institution_statistic",
     "cde_trial_investigator",
+    "cde_trial_investigator_statistic",
     "cde_trial_sponsor",
+    "cde_trial_sponsor_statistic",
     "cde_trial_drug",
     "cde_trial_ethic",
 )
 
+# Spider 统计 Worker 全量重算后会生成新 uid，MySQL 侧需先清空再同步
+_FULL_REPLACE_SOURCE_TABLES: frozenset[str] = frozenset(
+    {
+        "cde_trial_sponsor_statistic",
+        "cde_trial_institution_statistic",
+        "cde_trial_investigator_statistic",
+    }
+)
 
 @dataclass
 class _TableCheckResult:
@@ -95,6 +111,11 @@ class SynCDETrialWorker(BaseWorker):
             self.logger.info("  同步目标: Web MySQL ({}:{}/{})", web_db_host, web_db_port, web_db_database)
             self.logger.info("  同步表数量: {}", len(self._TABLES))
             self.logger.info("  同步策略: 按 uid upsert（已存在则更新）")
+            if _FULL_REPLACE_SOURCE_TABLES:
+                self.logger.info(
+                    "  全量重算表: {}（同步前清空 MySQL 目标表）",
+                    ", ".join(sorted(_FULL_REPLACE_SOURCE_TABLES)),
+                )
 
         return SynCDETrialConfig(
             section=sec,
@@ -148,6 +169,16 @@ class SynCDETrialWorker(BaseWorker):
         else:
             logger.info("  源表：{}，目标：不存在", item.source_table)
 
+    @staticmethod
+    def _truncate_target_table(cfg: SynCDETrialConfig, target_table: str, logger: Any) -> None:
+        """同步前清空 MySQL 目标表（用于 Spider 全量重算的统计表）。"""
+        mysql_conn = connect_web_mysql(cfg)
+        try:
+            deleted = truncate_table(mysql_conn, target_table)
+            logger.info("  已清空目标表 {}: {} 条", target_table, deleted)
+        finally:
+            mysql_conn.close()
+
     def _execute_steps(self) -> dict[str, Any]:
         with self.step(1, "加载配置和初始化"):
             cfg: SynCDETrialConfig = self.load_config_safe()
@@ -179,6 +210,9 @@ class SynCDETrialWorker(BaseWorker):
                 if not item.source_exists:
                     self.logger.warning("  源表不存在，跳过同步")
                     continue
+
+                if item.source_table in _FULL_REPLACE_SOURCE_TABLES:
+                    self._truncate_target_table(cfg, item.target_table, self.logger)
 
                 pending = count_source_rows(str(source_db), item.source_table, cfg, self.logger)
                 self.logger.info("  表 {} 源行总数: {}", item.source_table, pending)
