@@ -3,15 +3,14 @@
 用法::
 
     python scripts/cde_trial/extract_all.py
-    python scripts/cde_trial/extract_all.py institution drug statistic
+    python scripts/cde_trial/extract_all.py institution drug
 
-步骤顺序（与 worker 5–10 一致）：
+步骤顺序（与 worker 5–9 一致）：
 1. institution → cde_trial_institution
 2. investigator → cde_trial_investigator
 3. sponsor → cde_trial_sponsor
 4. drug → cde_trial_drug
 5. ethic → cde_trial_ethic
-6. statistic → cde_trial_statistic（依赖前几步子表）
 
 所有参数写死在下方配置区，不读 config.ini。
 异常写入 ``logs/extract_all_YYYYMMDD_HHMMSS.log``。
@@ -19,7 +18,6 @@
 
 from __future__ import annotations
 
-import importlib
 import logging
 import sys
 from collections.abc import Callable
@@ -69,11 +67,8 @@ from database.repositories.cde_trial_ethic import CDETrialEthicRepository
 from database.repositories.cde_trial_institution import CDETrialInstitutionRepository
 from database.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
 from database.repositories.cde_trial_sponsor import CDETrialSponsorRepository
-from database.repositories.cde_trial_statistic import CDETrialStatisticRepository
 from database.types import DatabaseConfig
 from database.utils import retry_on_database_lock
-
-_StatisticsWorker = importlib.import_module("apps.cde_trial.workers.10_statistics.run").StatisticsWorker
 
 _PROJECT_ROOT = _TRIALS_SPIDER_ROOT
 
@@ -95,46 +90,6 @@ _DRUG_COLUMNS = [
     "test_drug",
 ]
 _ETHICS_COLUMNS = ["registration_number", "ethics_committee_info"]
-_STATS_COLUMNS = [
-    "registration_number",
-    "test_drug",
-    "control_drug",
-    "drug_type",
-    "target_enrollment_domestic",
-    "target_enrollment_foreign",
-    "target_enrollment",
-    "current_enrollment_domestic",
-    "current_enrollment_foreign",
-    "current_enrollment",
-    "total_actual_enrollment_domestic",
-    "total_actual_enrollment_foreign",
-    "total_actual_enrollment",
-    "first_consent_date_domestic",
-    "first_consent_date_foreign",
-    "first_enrollment_date_domestic",
-    "first_enrollment_date_foreign",
-    "completion_date_domestic",
-    "completion_date_foreign",
-    "participating_institutions_info",
-    "principal_investigator_info",
-    "trial_phase",
-    "design_type",
-    "randomization",
-    "blinding",
-    "trial_scope",
-    "data_monitoring_committee",
-    "insurance_for_subjects",
-    "primary_endpoints",
-    "secondary_endpoints",
-    "inclusion_criteria",
-    "exclusion_criteria",
-    "gender",
-    "age",
-    "healthy_volunteers",
-    "combined_medication",
-    "trial_status",
-    "clinical_trial_results_summary",
-]
 
 ThreadResult = dict[str, int]
 ProcessRangeFn = Callable[[int, int, int, int], ThreadResult]
@@ -431,28 +386,12 @@ def run_ethic_step(ctx: ExtractContext, error_log: ScriptErrorLog) -> int:
     )
 
 
-def run_statistic_step(ctx: ExtractContext, error_log: ScriptErrorLog) -> int:
-    """步骤 6：计算统计指标写入 ``cde_trial_statistic``。"""
-    global _error_log
-    _error_log = error_log
-    bind_extract_context(ctx)
-    return run_extract_main(
-        title="cde_trial → cde_trial_statistic（统计指标）",
-        error_log=error_log,
-        db_config=ctx.db_config(with_retry=True),
-        thread_count=ctx.thread_count,
-        process_range=_process_statistic_range,
-        done_label="成功试验",
-    )
-
-
 ALL_STEPS: tuple[tuple[str, Any], ...] = (
     ("institution", run_institution_step),
     ("investigator", run_investigator_step),
     ("sponsor", run_sponsor_step),
     ("drug", run_drug_step),
     ("ethic", run_ethic_step),
-    ("statistic", run_statistic_step),
 )
 
 _STEP_BY_NAME = {name: fn for name, fn in ALL_STEPS}
@@ -716,82 +655,6 @@ def _process_ethic_range(start_index: int, end_index: int, process_id: int, posi
 
     pbar.close()
     return {"inserted": rows_upserted, "skipped": 0, "error": error_trials}
-
-
-def _process_statistic_range(start_index: int, end_index: int, process_id: int, position: int) -> dict[str, int]:
-    """处理索引区间内的 cde_trial 记录并写入统计子表。"""
-    ctx = _active_ctx
-    if ctx is None:
-        raise RuntimeError("未调用 bind_extract_context")
-
-    total = end_index - start_index + 1
-    pbar = create_tqdm(
-        total=total,
-        desc=f"统计[{start_index}-{end_index}]",
-        unit="条",
-        position=position,
-    )
-    success_trials = 0
-    error_trials = 0
-    trials_since_commit = 0
-    init_db(ctx.db_config(with_retry=True))
-
-    with get_session_local()() as session:
-        trials_repo = CDETrialRepository(session)
-        drug_repo = CDETrialDrugRepository(session)
-        inst_repo = CDETrialInstitutionRepository(session)
-        inv_repo = CDETrialInvestigatorRepository(session)
-        eth_repo = CDETrialEthicRepository(session)
-        stats_repo = CDETrialStatisticRepository(session)
-
-        rows = trials_repo.fetch_parsed_range(start_index, total, columns=_STATS_COLUMNS)
-        registration_numbers = [val(row.get("registration_number")) or "" for row in rows]
-        drug_count_map = drug_repo.count_by_registration_numbers(registration_numbers)
-        center_count_map = inst_repo.count_centers_by_registration_numbers(registration_numbers)
-        pi_count_map = inv_repo.count_principal_by_registration_numbers(registration_numbers)
-        approval_date_map = eth_repo.min_approval_date_by_registration_numbers(registration_numbers)
-
-        for r in rows:
-            reg = val(r.get("registration_number"))
-            if not reg:
-                error_trials += 1
-                pbar.update(1)
-                continue
-            try:
-                stats = _StatisticsWorker._compute_statistics(
-                    r,
-                    drug_count_map=drug_count_map,
-                    center_count_map=center_count_map,
-                    pi_count_map=pi_count_map,
-                    approval_date_map=approval_date_map,
-                )
-                stats_repo.upsert_row(stats, commit=False)
-                success_trials += 1
-                trials_since_commit += 1
-                if trials_since_commit >= ctx.batch_size:
-                    _StatisticsWorker._commit_statistics_session(
-                        session,
-                        max_retries=ctx.db_max_retries,
-                        retry_delay=ctx.db_retry_delay,
-                    )
-                    trials_since_commit = 0
-            except Exception as e:
-                error_trials += 1
-                session.rollback()
-                trials_since_commit = 0
-                if _error_log is not None:
-                    _error_log.write(f"[统计] 线程{process_id} registration_number={reg}", exc=e)
-            pbar.update(1)
-
-        if trials_since_commit > 0:
-            _StatisticsWorker._commit_statistics_session(
-                session,
-                max_retries=ctx.db_max_retries,
-                retry_delay=ctx.db_retry_delay,
-            )
-
-    pbar.close()
-    return {"inserted": success_trials, "skipped": 0, "error": error_trials}
 
 
 def main() -> int:

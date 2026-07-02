@@ -246,3 +246,23 @@ class CDETrialInstitutionRepository(BaseRepository[CDETrialInstitution]):
             }
             for r in rows
         ]
+
+    def list_all_for_entity_statistics(self) -> list[dict[str, Any]]:
+        """读取机构明细，供实体维度统计聚合使用。"""
+        rows = self.session.query(self.model).order_by(self.model.id).all()
+        return [
+            {
+                "registration_number": row.registration_number,
+                "institution_name": row.institution_name,
+                "institution_clean_name": row.institution_clean_name,
+                "is_lead_unit": row.is_lead_unit,
+                "first_public_info_date": row.first_public_info_date,
+                "trial_classification": row.trial_classification,
+                "trial_phase": row.trial_phase,
+                "trial_phase_clean": row.trial_phase_clean,
+                "design_type": row.design_type,
+                "trial_scope": row.trial_scope,
+                "trial_status": row.trial_status,
+            }
+            for row in rows
+        ]

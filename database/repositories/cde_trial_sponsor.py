@@ -171,3 +171,22 @@ class CDETrialSponsorRepository(BaseRepository[CDETrialSponsor]):
 
             if commit:
                 self._finalize(commit=True)
+
+    def list_all_for_entity_statistics(self) -> list[dict[str, date | str | None]]:
+        """读取申办方明细，供实体维度统计聚合使用。"""
+        rows = self.session.query(self.model).order_by(self.model.id).all()
+        return [
+            {
+                "registration_number": row.registration_number,
+                "name": row.name,
+                "clean_name": row.clean_name,
+                "first_public_info_date": row.first_public_info_date,
+                "trial_classification": row.trial_classification,
+                "trial_phase": row.trial_phase,
+                "trial_phase_clean": row.trial_phase_clean,
+                "design_type": row.design_type,
+                "trial_scope": row.trial_scope,
+                "trial_status": row.trial_status,
+            }
+            for row in rows
+        ]

@@ -24,7 +24,6 @@ _CDE_TRIAL_TABLE_NAMES: tuple[str, ...] = (
     "cde_trial_sponsor",
     "cde_trial_drug",
     "cde_trial_ethic",
-    "cde_trial_statistic",
 )
 
 

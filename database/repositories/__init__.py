@@ -40,7 +40,9 @@ from .cde_trial_ethic import CDETrialEthicRepository
 from .cde_trial_institution import CDETrialInstitutionRepository
 from .cde_trial_investigator import CDETrialInvestigatorRepository
 from .cde_trial_sponsor import CDETrialSponsorRepository
-from .cde_trial_statistic import CDETrialStatisticRepository
+from .cde_trial_sponsor_statistic import CDETrialSponsorStatisticRepository
+from .cde_trial_institution_statistic import CDETrialInstitutionStatisticRepository
+from .cde_trial_investigator_statistic import CDETrialInvestigatorStatisticRepository
 from .cfdi_inspection import CFDIInspectionRepository
 from .cfdi_institution import CFDIInstitutionRepository
 from .cfdi_institution_change import CFDIInstitutionChangeRepository
@@ -96,7 +98,9 @@ __all__ = [
     "CDETrialInstitutionRepository",
     "CDETrialInvestigatorRepository",
     "CDETrialSponsorRepository",
-    "CDETrialStatisticRepository",
+    "CDETrialSponsorStatisticRepository",
+    "CDETrialInstitutionStatisticRepository",
+    "CDETrialInvestigatorStatisticRepository",
     "CFDIInspectionRepository",
     "CFDIInstitutionChangeRepository",
     "CFDIInstitutionRepository",
