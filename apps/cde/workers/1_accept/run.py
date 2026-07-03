@@ -10,9 +10,14 @@
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page
 
-from apps.cde.utils.browser import close_browser, restart_browser
+from apps.cde.utils.browser import (
+    close_browser,
+    managed_sync_playwright,
+    playwright_step_guard,
+    restart_browser,
+)
 from apps.cde.utils.page_accept import (
     click_laypage_confirm,
     content_id_from_url,
@@ -132,16 +137,7 @@ class AcceptWorker(BaseWorker):
         target_url: str,
         task_ranges: list[tuple[int, int]],
     ) -> list[dict[str, int]]:
-        """在线程池中提交并收集各线程的分页抓取结果。
-
-        Args:
-            cfg: worker 配置。
-            target_url: 列表页 URL。
-            task_ranges: ``[(start, end), ...]`` 每个任务页码范围（闭区间）。
-
-        Returns:
-            各线程返回的 ``{"inserted":n, "skipped":n, "error":n}`` 列表。
-        """
+        """在线程池中提交并收集各线程的分页抓取结果。"""
 
         def _submit(executor, idx, rng):
             start, end = rng
@@ -158,6 +154,69 @@ class AcceptWorker(BaseWorker):
         return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
 
     @staticmethod
+    def _close_browser_session(
+        browser: Browser | None,
+        context: BrowserContext | None,
+        page: Page | None,
+    ) -> None:
+        """关闭线程内 browser 会话，避免导航未完成时阻塞。"""
+        close_browser(browser, context, page)
+
+    @staticmethod
+    def _init_browser_session(
+        playwright: Any,
+        cfg: AcceptConfig,
+        target_url: str,
+        content_id: str,
+        year_val: str,
+        thread_id: int,
+        this_page: int,
+        timeout_ms: int,
+        logger: Logger,
+    ) -> tuple[Browser, BrowserContext, Page]:
+        """启动浏览器并完成年份、分页条数初始化。"""
+        logger.info("  线程 {}: 正在启动浏览器，目标第 {} 页", thread_id, this_page)
+        browser, context, page = restart_browser(
+            playwright,
+            cfg,
+            target_url,
+            timeout_ms=timeout_ms,
+        )
+        content = page.locator(f"#{content_id}")
+        content.wait_for(state="attached", timeout=min(timeout_ms, 10_000))
+        ensure_year_dropdown_option(content, year_val, logger)
+        set_year_dropdown(content, year_val, logger)
+        set_laypage_limits_per_page(content, page, "50", timeout_ms=timeout_ms, logger=logger)
+        logger.info("  线程 {}: 浏览器就绪，开始拉取第 {} 页", thread_id, this_page)
+        return browser, context, page
+
+    @staticmethod
+    def _fetch_and_store_page(
+        page: Page,
+        content_id: str,
+        this_page: int,
+        cfg: AcceptConfig,
+        timeout_ms: int,
+        thread_id: int,
+        logger: Logger,
+    ) -> tuple[int, int]:
+        """填写页码、等待列表接口并写入数据库。"""
+        logger.info("  线程 {}: 正在请求第 {} 页", thread_id, this_page)
+        content = page.locator(f"#{content_id}")
+        fill_page_input(content, str(this_page), timeout_ms=timeout_ms, logger=logger)
+        data = click_laypage_confirm(content, page, logger=logger, timeout_ms=timeout_ms)
+        records = (data.get("data") or {}).get("records") or []
+        inc, skp = AcceptWorker._upsert_batch(cfg, records, logger)
+        logger.info(
+            "  线程 {}: 第 {} 页完成，新增 {} 跳过 {}",
+            thread_id,
+            this_page,
+            inc,
+            skp,
+        )
+        return inc, skp
+
+    @staticmethod
     def _process_page_range(
         start_page: int,
         end_page: int,
@@ -166,20 +225,9 @@ class AcceptWorker(BaseWorker):
         target_url: str,
         logger: Logger,
     ) -> dict[str, int]:
-        """处理指定页码范围 ``[start_page, end_page)`` 的受理品种数据。
-
-        Args:
-            start_page: 起始页码（含）。
-            end_page: 结束页码（不含）。
-            thread_id: 线程编号。
-            cfg: worker 配置。
-            target_url: 列表页 URL。
-            logger: 日志器。
-
-        Returns:
-            ``{"inserted": n, "skipped": n, "error": n}``。
-        """
-        timeout_ms = getattr(cfg, "page_timeout", 600000)
+        """处理指定页码范围 ``[start_page, end_page)`` 的受理品种数据。"""
+        timeout_ms = int(getattr(cfg, "page_timeout", 600_000) or 600_000)
+        step_timeout_sec = float(getattr(cfg, "step_timeout_sec", 300) or 300)
         year_val = cfg.year_range or "".strip() or "全部"
         max_restarts = max(1, cfg.max_browser_restarts)
         content_id = content_id_from_url(target_url)
@@ -202,44 +250,60 @@ class AcceptWorker(BaseWorker):
         inserted, skipped, err = 0, 0, 0
         current_page = start_page
         restart_count = 0
-        browser, context, page = None, None, None
+        browser: Browser | None = None
+        context: BrowserContext | None = None
+        page: Page | None = None
+
+        def _force_close_session() -> None:
+            nonlocal browser, context, page
+            AcceptWorker._close_browser_session(browser, context, page)
+            browser, context, page = None, None, None
 
         try:
-            with sync_playwright() as playwright:
+            with managed_sync_playwright() as playwright:
                 while current_page < end_page:
                     this_page = current_page
                     try:
                         if browser is None:
-                            browser, context, page = restart_browser(
-                                playwright,
-                                cfg,
-                                target_url,
-                                timeout_ms=timeout_ms,
-                            )
-                            content = page.locator(f"#{content_id}")
-                            content.wait_for(state="attached", timeout=10000)
-                            ensure_year_dropdown_option(content, year_val, logger)
-                            set_year_dropdown(content, year_val, logger)
-                            set_laypage_limits_per_page(content, page, "50", timeout_ms=timeout_ms, logger=logger)
-                            logger.info(
-                                "  浏览器已重启, 下一循环将拉取第 {} 页",
-                                this_page,
-                            )
+                            with playwright_step_guard(
+                                step_timeout_sec,
+                                _force_close_session,
+                                f"线程 {thread_id} 浏览器初始化",
+                            ):
+                                browser, context, page = AcceptWorker._init_browser_session(
+                                    playwright,
+                                    cfg,
+                                    target_url,
+                                    content_id,
+                                    year_val,
+                                    thread_id,
+                                    this_page,
+                                    timeout_ms,
+                                    logger,
+                                )
 
                         assert page is not None
-                        content = page.locator(f"#{content_id}")
-                        fill_page_input(content, str(this_page), logger=logger)
-                        data = click_laypage_confirm(content, page, logger=logger, timeout_ms=timeout_ms)
-                        records = (data.get("data") or {}).get("records") or []
-
-                        inc, skp = AcceptWorker._upsert_batch(cfg, records, logger)
+                        with playwright_step_guard(
+                            step_timeout_sec,
+                            _force_close_session,
+                            f"线程 {thread_id} 第 {this_page} 页",
+                        ):
+                            inc, skp = AcceptWorker._fetch_and_store_page(
+                                page,
+                                content_id,
+                                this_page,
+                                cfg,
+                                timeout_ms,
+                                thread_id,
+                                logger,
+                            )
                         inserted += inc
                         skipped += skp
                         pbar.update(1)
                         current_page = this_page + 1
 
                     except Exception as exc:
-                        current_page = this_page  # 保留页码，重启后重试当前页
+                        current_page = this_page
                         logger.exception(
                             "  线程 {} 第 {} 页异常: {} (重启 {}/{})",
                             thread_id,
@@ -248,19 +312,18 @@ class AcceptWorker(BaseWorker):
                             restart_count + 1,
                             max_restarts,
                         )
-                        close_browser(browser, context)
-                        browser, context, page = None, None, None
+                        _force_close_session()
                         restart_count += 1
                         if restart_count > max_restarts:
                             logger.error("  线程 {} 重启次数已达上限 {}，放弃", thread_id, max_restarts)
                             err = 1
                             break
                 else:
-                    close_browser(browser, context)
+                    AcceptWorker._close_browser_session(browser, context, page)
         except Exception as exc:
             logger.exception("  线程 {} 执行异常: {}", thread_id, exc)
             err = 1
-            close_browser(browser, context)
+            AcceptWorker._close_browser_session(browser, context, page)
         finally:
             pbar.close()
 
@@ -272,16 +335,7 @@ class AcceptWorker(BaseWorker):
         records: list[dict[str, Any]],
         logger: Logger,
     ) -> tuple[int, int]:
-        """将 API records 批量写入 cde_accept 表。
-
-        Args:
-            cfg: worker 配置（含 ``database_path``）。
-            records: API 返回的 record 列表。
-            logger: 日志器。
-
-        Returns:
-            ``(inserted, skipped)``。
-        """
+        """将 API records 批量写入 cde_accept 表。"""
         if not records:
             return 0, 0
         init_db(cfg)

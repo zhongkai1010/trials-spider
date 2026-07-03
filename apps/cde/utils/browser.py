@@ -10,6 +10,8 @@ from common.browser_sync import (
     create_browser,
     create_browser_context,
     create_browser_page,
+    managed_sync_playwright,
+    playwright_step_guard,
     restart_browser,
 )
 
@@ -18,5 +20,7 @@ __all__ = [
     "create_browser",
     "create_browser_context",
     "create_browser_page",
+    "managed_sync_playwright",
+    "playwright_step_guard",
     "restart_browser",
 ]

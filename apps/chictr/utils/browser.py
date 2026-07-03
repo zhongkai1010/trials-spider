@@ -4,12 +4,14 @@
 """
 
 import re
+import time
 from configparser import ConfigParser
 from pathlib import Path
 from typing import Optional
 
 from playwright.sync_api import (
     Page,
+    TimeoutError as PlaywrightTimeoutError,
     sync_playwright,
 )
 
@@ -170,24 +172,149 @@ def filter_script_tags(html: str) -> str:
     return re.sub(SCRIPT_TAG_PATTERN, "", html)
 
 
+_PAGE_NAVIGATING_CONTENT_MARKERS: tuple[str, ...] = (
+    "page is navigating",
+    "unable to retrieve content because the page is navigating",
+)
+
+
+def _is_page_navigating_content_error(exc: BaseException) -> bool:
+    """判断是否为 Playwright 在页面导航中读取 content 时的典型错误。"""
+    msg = str(exc).lower()
+    return any(marker in msg for marker in _PAGE_NAVIGATING_CONTENT_MARKERS)
+
+
+def wait_chictr_proj_page_ready(page: Page, timeout_ms: int) -> None:
+    """goto 后等待 ChiCTR 详情页停止导航，再读取 HTML。
+
+    处理流程：
+    1. 等待 load 事件，确保主文档加载完成。
+    2. 尽力等待 networkidle，长连接超时不阻断后续 content 重试。
+
+    Args:
+        page: 已打开详情页的 Playwright Page。
+        timeout_ms: 各 wait_for_load_state 的超时毫秒数。
+    """
+    try:
+        page.wait_for_load_state("load", timeout=timeout_ms)
+    except PlaywrightTimeoutError:
+        pass
+    try:
+        page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 30_000))
+    except PlaywrightTimeoutError:
+        pass
+
+
+def wait_chictr_history_page_ready(page: Page, timeout_ms: int) -> None:
+    """历史版本列表页 goto 后的等待策略，与 ``wait_chictr_proj_page_ready`` 一致。
+
+    ChiCTR 页面可能存在长连接，networkidle 使用 capped 超时，失败不阻断后续解析。
+    """
+    wait_chictr_proj_page_ready(page, timeout_ms)
+
+
+# 单条页面加载超过该秒数时写 INFO，便于从日志判断「进度条不动」是慢还是卡死
+SLOW_PAGE_LOG_THRESHOLD_SEC = 15.0
+
+# 每隔多少条写一次区间进度 INFO
+PAGE_PROGRESS_LOG_INTERVAL = 25
+
+
+def load_chictr_page_html(
+    page: Page,
+    url: str,
+    page_timeout_ms: int,
+    *,
+    logger: Logger | None = None,
+    log_context: str = "",
+) -> tuple[str, float]:
+    """打开 URL 并返回 HTML，同时返回耗时（秒）。
+
+    Args:
+        page: Playwright Page。
+        url: 目标地址。
+        page_timeout_ms: goto / wait 超时毫秒数。
+        logger: 可选；耗时超过 ``SLOW_PAGE_LOG_THRESHOLD_SEC`` 时写 INFO。
+        log_context: 慢加载日志附加上下文（如线程号、登记号）。
+
+    Returns:
+        ``(html, elapsed_sec)``。
+
+    Raises:
+        PlaywrightTimeoutError: goto 超时。
+        其他 ``page.content()`` 重试后仍失败的异常。
+    """
+    started = time.monotonic()
+    page.goto(url, wait_until="domcontentloaded", timeout=page_timeout_ms)
+    wait_chictr_history_page_ready(page, page_timeout_ms)
+    html = get_page_content_with_retry(page, timeout_ms=page_timeout_ms)
+    elapsed = time.monotonic() - started
+    if logger is not None and elapsed >= SLOW_PAGE_LOG_THRESHOLD_SEC:
+        logger.info("  {}页面加载耗时 {:.1f}s", log_context, elapsed)
+    return html, elapsed
+
+
+def get_page_content_with_retry(
+    page: Page,
+    *,
+    timeout_ms: int = 60_000,
+    max_retries: int = 3,
+) -> str:
+    """读取页面 HTML，导航未完成时短间隔重试。
+
+    Args:
+        page: 当前详情页。
+        timeout_ms: 每次重试前 wait_for_load_state 的超时。
+        max_retries: 最大尝试次数。
+
+    Returns:
+        页面 HTML 字符串。
+
+    Raises:
+        最后一次 page.content() 抛出的异常。
+    """
+    last_exc: BaseException | None = None
+    for attempt in range(max_retries):
+        try:
+            return page.content()
+        except Exception as exc:
+            if not _is_page_navigating_content_error(exc) or attempt >= max_retries - 1:
+                raise
+            last_exc = exc
+            wait_chictr_proj_page_ready(page, timeout_ms)
+            time.sleep(0.3 * (attempt + 1))
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("get_page_content_with_retry: 未获取到 content")
+
+
 def save_page_and_mark(
     page: Page,
     row: dict[str, object],
     download_dir: Path,
     logger: Logger,
     filter_script: bool = True,
+    page_timeout_ms: int = 60_000,
 ) -> None:
     """读取当前 tab 内容，保存到 download_dir。
 
     文件名格式由 utils.file.save_trial_detail_html 封装。出错或逻辑不符合时抛出异常，
     由调用方 try/except 处理、写日志与计数；页面关闭由调用方负责。
 
+    Args:
+        page: 已打开详情页的 Playwright Page。
+        row: 含 registration_number、registration_time 等字段的记录。
+        download_dir: HTML 保存目录。
+        logger: 日志器（保留以与调用方签名一致）。
+        filter_script: 是否在保存前移除 script 标签。
+        page_timeout_ms: 读取 content 重试时的页面等待超时。
+
     Raises:
         ValueError: 文件名为空或路径不安全（来自 save_trial_detail_html）。
         OSError: 写入文件失败。
     """
     registration_number = (str(row.get("registration_number") or "")).strip()
-    content = page.content()
+    content = get_page_content_with_retry(page, timeout_ms=page_timeout_ms)
     if filter_script:
         content = filter_script_tags(content)
     save_trial_detail_html(

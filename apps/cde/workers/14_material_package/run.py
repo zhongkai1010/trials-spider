@@ -25,6 +25,7 @@ from apps.cde.utils.response_parser import records_from_api_response
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.log import Logger
+from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_material_package import CDEMaterialPackageRepository
 from database.types import DatabaseConfig
@@ -184,6 +185,14 @@ class MaterialPackageWorker(BaseWorker):
         if page_count <= 0:
             return {"inserted": 0, "skipped": 0, "error": 0}
 
+        pbar = create_tqdm(
+            total=page_count,
+            desc=f"线程{thread_id} [页{start_page}-{end_page - 1}]",
+            unit="页",
+            position=thread_id - 1,
+            leave=False,
+        )
+
         inserted, skipped, err = 0, 0, 0
         current_page = start_page
         restart_count = 0
@@ -244,6 +253,7 @@ class MaterialPackageWorker(BaseWorker):
                         inserted += inc
                         skipped += skp
 
+                        pbar.update(1)
                         current_page = this_page + 1
 
                     except Exception as exc:
@@ -269,6 +279,8 @@ class MaterialPackageWorker(BaseWorker):
             logger.exception("  线程 {} 执行异常: {}", thread_id, exc)
             err = 1
             close_browser(browser, context)
+        finally:
+            pbar.close()
 
         return {"inserted": inserted, "skipped": skipped, "error": err}
 

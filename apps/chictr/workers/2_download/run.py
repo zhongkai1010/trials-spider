@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
-from apps.chictr.utils.browser import build_proj_url, save_page_and_mark
+from apps.chictr.utils.browser import build_proj_url, save_page_and_mark, wait_chictr_proj_page_ready
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
 from common.browser_sync import (
@@ -243,14 +243,20 @@ class DownloadWorker(BaseWorker):
                             page.set_default_timeout(page_timeout_ms)
                             last_error = ""
                             try:
-                                # domcontentloaded 足够保存详情 HTML，避免 networkidle 长时间阻塞
                                 page.goto(
                                     url,
                                     wait_until="domcontentloaded",
                                     timeout=page_timeout_ms,
                                 )
+                                wait_chictr_proj_page_ready(page, page_timeout_ms)
                                 try:
-                                    save_page_and_mark(page, row, download_dir, logger)
+                                    save_page_and_mark(
+                                        page,
+                                        row,
+                                        download_dir,
+                                        logger,
+                                        page_timeout_ms=page_timeout_ms,
+                                    )
                                     inserted += 1
                                     success_trial_ids.append(trial_id)
                                 except (ValueError, OSError) as exc:

@@ -45,6 +45,7 @@ BROWSER_SECTION = "browser"  # 浏览器配置节点
 BROWSER_HEADLESS = "headless"  # 是否无头模式
 BROWSER_SLOW_MO = "slow_mo"  # 浏览器慢速模式延迟（毫秒）
 BROWSER_PAGE_TIMEOUT = "page_timeout"  # 页面加载超时时间
+BROWSER_STEP_TIMEOUT = "step_timeout"  # Playwright 单步 watchdog 超时（秒）
 BROWSER_VIEWPORT_WIDTH = "viewport_width"  # 视口宽度
 BROWSER_VIEWPORT_HEIGHT = "viewport_height"  # 视口高度
 BROWSER_LOCALE = "locale"  # 语言环境

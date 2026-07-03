@@ -21,6 +21,7 @@ from common.constants import (
     BROWSER_PERMISSIONS,
     BROWSER_SECTION,
     BROWSER_SLOW_MO,
+    BROWSER_STEP_TIMEOUT,
     BROWSER_TIMEZONE,
     BROWSER_USER_AGENT,
     BROWSER_VERSION,
@@ -296,6 +297,9 @@ class BrowserConfig:
     """页面超时时间（毫秒）"""
     page_timeout: int = 60000
 
+    """Playwright 单步 watchdog 超时（秒），超时强制关浏览器并触发重启"""
+    step_timeout_sec: int = 300
+
     """视口宽度（像素）"""
     viewport_width: int = 1920
 
@@ -333,6 +337,24 @@ class BrowserConfig:
     ignore_https_errors: bool = False
 
 
+def capped_networkidle_timeout_ms(page_timeout: int, cap_ms: int = 30_000) -> int:
+    """将 ``networkidle`` 等待超时限制在 cap_ms 内。
+
+    部分站点（如 CDE 临床试验公示）存在长连接或轮询，``networkidle`` 可能长时间无法满足；
+    与 ``browser_sync.restart_browser`` 中 ``min(timeout_ms, 30_000)`` 策略一致，
+    供 ``browser_asyn``、``cde_trial`` 等异步路径复用，避免 worker 无声阻塞。
+
+    Args:
+        page_timeout: 配置中的页面超时（毫秒）。
+        cap_ms: ``networkidle`` 上限，默认 30 秒。
+
+    Returns:
+        ``min(page_timeout, cap_ms)``，至少 1 毫秒。
+    """
+    # 将业务超时和 networkidle 上限折中，避免长连接页面拖死 Worker
+    return min(max(1, page_timeout), cap_ms)
+
+
 # endregion
 
 
@@ -340,7 +362,7 @@ class BrowserConfig:
 def _effective_user_agent(cfg: BrowserConfig) -> str:
     """返回非空 UA: 优先 cfg.user_agent, 否则按 browser_version 拼 Chrome UA."""
     ua = (cfg.user_agent or "").strip()
-    if ua:
+    if ua:  # 调用方显式配置 UA 时优先尊重配置
         return ua
     bv = (cfg.browser_version or "120.0.0.0").strip()
     return f"Mozilla/5.0 ({cfg.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{bv} Safari/537.36"
@@ -355,10 +377,10 @@ def _chrome_major_from_user_agent(ua: str) -> str:
 def _chrome_major_from_config(cfg: BrowserConfig) -> str:
     """从有效 UA 或 browser_version 解析 Chrome 主版本号 (数字字符串)。"""
     m = _chrome_major_from_user_agent(_effective_user_agent(cfg))
-    if m:
+    if m:  # UA 中存在 Chrome 主版本时以 UA 为准
         return m
     parts = (cfg.browser_version or "120.0.0.0").strip().split(".")
-    if parts and parts[0].isdigit():
+    if parts and parts[0].isdigit():  # browser_version 首段可用时作为兜底主版本
         return parts[0]
     return "120"
 
@@ -366,11 +388,11 @@ def _chrome_major_from_config(cfg: BrowserConfig) -> str:
 def _chrome_full_version_from_config(cfg: BrowserConfig) -> str:
     """Chrome 四段完整版本, 优先 ``browser_version``, 次从 UA 的 ``Chrome/w.x.y.z`` 解析, 否则 ``major.0.0.0``."""
     bv = (cfg.browser_version or "").strip()
-    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", bv):
+    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", bv):  # browser_version 已是四段版本时直接复用
         return bv
     ua = _effective_user_agent(cfg)
     m = re.search(r"Chrome/(\d+\.\d+\.\d+\.\d+)", ua, re.IGNORECASE)
-    if m:
+    if m:  # UA 携带完整 Chrome 版本时作为次优来源
         return m.group(1)
     major = _chrome_major_from_config(cfg)
     return f"{major}.0.0.0"
@@ -391,17 +413,17 @@ def _coherent_device_memory_gb(cores: int, mem: int) -> int:
     """拉高 deviceMemory 下限, 避免高核数配过低内存 (如 20 核 + 8GB)."""
     cores = max(1, min(256, cores))
     mem = max(2, min(64, mem))
-    if cores >= 24:
+    if cores >= 24:  # 高核心数机器通常需要更高内存画像
         floor = 32
-    elif cores >= 20:
+    elif cores >= 20:  # 20 核同样按工作站级别内存处理
         floor = 32
-    elif cores >= 16:
+    elif cores >= 16:  # 16 核画像至少匹配 16GB 内存
         floor = 16
-    elif cores >= 12:
+    elif cores >= 12:  # 12 核画像避免落到 8GB 低配组合
         floor = 16
-    elif cores >= 8:
+    elif cores >= 8:  # 常见桌面 8 核对应 8GB 起步
         floor = 8
-    else:
+    else:  # 低核心数保留基础 4GB 画像
         floor = 4
     return max(mem, floor)
 
@@ -409,13 +431,13 @@ def _coherent_device_memory_gb(cores: int, mem: int) -> int:
 def _plausible_core_cap_for_memory_gb(mem_gb: int) -> int:
     """按常见整机配置限制逻辑核上限, 避免「多核 + 低内存」组合 (Cloudflare 等会直接判假)."""
     mem_gb = max(2, min(64, mem_gb))
-    if mem_gb <= 4:
+    if mem_gb <= 4:  # 低内存设备限制为低核心画像
         return 4
-    if mem_gb <= 8:
+    if mem_gb <= 8:  # 8GB 内存通常不超过 8 逻辑核
         return 8
-    if mem_gb <= 16:
+    if mem_gb <= 16:  # 16GB 内存对应主流中高配桌面
         return 16
-    if mem_gb <= 32:
+    if mem_gb <= 32:  # 32GB 内存允许更高核心数但仍收敛
         return 24
     return 32
 
@@ -437,16 +459,21 @@ def normalize_browser_hardware_fields(cfg: BrowserConfig) -> None:
         m = cfg.device_memory_gb
     except (TypeError, ValueError):
         m = 8
+    # 先把异常配置压回浏览器可接受范围
     c = max(1, min(256, c))
     m = max(2, min(64, m))
+    # 按内存限制核心数，避免低内存高核心的异常组合
     c = min(c, _plausible_core_cap_for_memory_gb(m))
+    # 按核心数抬高内存下限，使硬件画像更接近真实设备
     m = _coherent_device_memory_gb(c, m)
+    # 内存被抬高后再收紧一次核心数，保持双向一致
     c = min(c, _plausible_core_cap_for_memory_gb(m))
     cfg.hardware_concurrency = c
     cfg.device_memory_gb = m
 
 
 def _browser_type_name_is_chromium(browser: Any) -> bool:
+    """判断 Playwright Browser 是否为 Chromium 内核。"""
     return getattr(getattr(browser, "browser_type", None), "name", "") == "chromium"
 
 
@@ -462,6 +489,7 @@ def build_chromium_navigator_hardware_patch_evaluate_source(cfg: BrowserConfig) 
     Returns:
         无参数、立即执行的 IIFE 源码字符串.
     """
+    # 先归一硬件字段，确保生成脚本中的 CPU / 内存值自洽
     normalize_browser_hardware_fields(cfg)
     try:
         cores = cfg.hardware_concurrency
@@ -498,20 +526,24 @@ def wire_chromium_navigator_hardware_patch_listeners_sync(
         browser: 所属 ``Browser``; 非 chromium 时不注册.
         browser_config: 与上下文一致的 ``BrowserConfig``.
     """
-    if not _browser_type_name_is_chromium(browser):
+    if not _browser_type_name_is_chromium(browser):  # 非 Chromium 不支持该补丁路径
         return
-    if getattr(page, "_trials_spider_hw_patch_wired", False):
+    if getattr(page, "_trials_spider_hw_patch_wired", False):  # 同一页面只注册一次监听
         return
     setattr(page, "_trials_spider_hw_patch_wired", True)
+    # 生成与当前上下文配置一致的硬件补丁脚本
     js = build_chromium_navigator_hardware_patch_evaluate_source(browser_config)
 
     def _patch_hw(_: Any = None) -> None:
         try:
+            # 每次 DOM 可用后补写硬件字段，抵消 Chromium 生命周期内的默认值回写
             page.evaluate(js)
         except Exception:
             pass
 
+    # 导航后再次执行，覆盖 SPA / 重载页面场景
     page.on("domcontentloaded", _patch_hw)
+    # 当前文档立即执行一次，覆盖已打开页面
     _patch_hw()
 
 
@@ -521,20 +553,24 @@ async def wire_chromium_navigator_hardware_patch_listeners_async(
     browser_config: BrowserConfig,
 ) -> None:
     """Chromium 系: 异步 API 下与 ``wire_chromium_navigator_hardware_patch_listeners_sync`` 等价."""
-    if not _browser_type_name_is_chromium(browser):
+    if not _browser_type_name_is_chromium(browser):  # 非 Chromium 不支持该补丁路径
         return
-    if getattr(page, "_trials_spider_hw_patch_wired", False):
+    if getattr(page, "_trials_spider_hw_patch_wired", False):  # 同一页面只注册一次监听
         return
     setattr(page, "_trials_spider_hw_patch_wired", True)
+    # 生成与当前上下文配置一致的硬件补丁脚本
     js = build_chromium_navigator_hardware_patch_evaluate_source(browser_config)
 
     async def _patch_hw(_: Any = None) -> None:
         try:
+            # 每次 DOM 可用后补写硬件字段，抵消 Chromium 生命周期内的默认值回写
             await page.evaluate(js)
         except Exception:
             pass
 
+    # 导航后再次执行，覆盖 SPA / 重载页面场景
     page.on("domcontentloaded", _patch_hw)
+    # 当前文档立即执行一次，覆盖已打开页面
     await _patch_hw()
 
 
@@ -785,7 +821,9 @@ def inject_chromium_worker_fingerprint_sync(worker: Any, browser_config: Browser
         browser_config: 与主上下文一致的配置.
     """
     try:
+        # 生成 Worker 域脚本，保证 Worker 内 UA / UA-CH 与主页面一致
         src = build_chromium_worker_scope_antidetect_evaluate_source(browser_config)
+        # 同步 Worker 对象可直接 evaluate 注入
         worker.evaluate(src)
     except Exception:
         pass
@@ -794,7 +832,9 @@ def inject_chromium_worker_fingerprint_sync(worker: Any, browser_config: Browser
 async def inject_chromium_worker_fingerprint_async(worker: Any, browser_config: BrowserConfig) -> None:
     """异步 API 下与 ``inject_chromium_worker_fingerprint_sync`` 等价."""
     try:
+        # 生成 Worker 域脚本，保证 Worker 内 UA / UA-CH 与主页面一致
         src = build_chromium_worker_scope_antidetect_evaluate_source(browser_config)
+        # 异步 Worker 对象需要 await evaluate 完成注入
         await worker.evaluate(src)
     except Exception:
         pass
@@ -806,18 +846,20 @@ def register_chromium_context_serviceworker_fingerprint_sync(
     browser_config: BrowserConfig,
 ) -> None:
     """Chromium: 为 Service Worker 注册指纹注入, 并尝试处理已存在的 ``context.service_workers``."""
-    if not _browser_type_name_is_chromium(browser):
+    if not _browser_type_name_is_chromium(browser):  # 非 Chromium 无需注册 Service Worker 指纹补丁
         return
-    if getattr(context, "_trials_spider_sw_fingerprint_registered", False):
+    if getattr(context, "_trials_spider_sw_fingerprint_registered", False):  # 同一上下文只注册一次监听
         return
     setattr(context, "_trials_spider_sw_fingerprint_registered", True)
 
     def _on_sw(worker: Any) -> None:
+        # Service Worker 创建后立即补齐 Worker 域指纹
         inject_chromium_worker_fingerprint_sync(worker, browser_config)
 
+    # 监听后续 Service Worker 创建事件
     context.on("serviceworker", _on_sw)
     try:
-        for w in context.service_workers:
+        for w in context.service_workers:  # 对注册监听前已存在的 Service Worker 进行补注入
             _on_sw(w)
     except Exception:
         pass
@@ -825,13 +867,15 @@ def register_chromium_context_serviceworker_fingerprint_sync(
 
 def wire_chromium_page_dedicated_worker_fingerprint_sync(page: Any, browser_config: BrowserConfig) -> None:
     """Chromium: 为页面后续创建的 Dedicated Worker 注册指纹注入."""
-    if getattr(page, "_trials_spider_dedicated_worker_wired", False):
+    if getattr(page, "_trials_spider_dedicated_worker_wired", False):  # 同一页面只注册一次 Worker 监听
         return
     setattr(page, "_trials_spider_dedicated_worker_wired", True)
 
     def _on_worker(worker: Any) -> None:
+        # Dedicated Worker 创建后立即补齐 Worker 域指纹
         inject_chromium_worker_fingerprint_sync(worker, browser_config)
 
+    # 监听页面级 Dedicated Worker 创建事件
     page.on("worker", _on_worker)
 
 
@@ -841,21 +885,24 @@ async def register_chromium_context_serviceworker_fingerprint_async(
     browser_config: BrowserConfig,
 ) -> None:
     """异步 API 下注册 Service Worker 指纹注入."""
-    if not _browser_type_name_is_chromium(browser):
+    if not _browser_type_name_is_chromium(browser):  # 非 Chromium 无需注册 Service Worker 指纹补丁
         return
-    if getattr(context, "_trials_spider_sw_fingerprint_registered", False):
+    if getattr(context, "_trials_spider_sw_fingerprint_registered", False):  # 同一上下文只注册一次监听
         return
     setattr(context, "_trials_spider_sw_fingerprint_registered", True)
 
     async def _on_sw(worker: Any) -> None:
+        # Service Worker 创建后立即补齐 Worker 域指纹
         await inject_chromium_worker_fingerprint_async(worker, browser_config)
 
     def _schedule_sw(worker: Any) -> None:
+        # Playwright 事件回调是同步入口，这里转为后台异步任务执行
         asyncio.create_task(_on_sw(worker))
 
+    # 监听后续 Service Worker 创建事件
     context.on("serviceworker", _schedule_sw)
     try:
-        for w in context.service_workers:
+        for w in context.service_workers:  # 对注册监听前已存在的 Service Worker 进行补注入
             await _on_sw(w)
     except Exception:
         pass
@@ -863,16 +910,19 @@ async def register_chromium_context_serviceworker_fingerprint_async(
 
 async def wire_chromium_page_dedicated_worker_fingerprint_async(page: Any, browser_config: BrowserConfig) -> None:
     """异步 API 下为 Dedicated Worker 注册指纹注入."""
-    if getattr(page, "_trials_spider_dedicated_worker_wired", False):
+    if getattr(page, "_trials_spider_dedicated_worker_wired", False):  # 同一页面只注册一次 Worker 监听
         return
     setattr(page, "_trials_spider_dedicated_worker_wired", True)
 
     async def _on_worker(worker: Any) -> None:
+        # Dedicated Worker 创建后立即补齐 Worker 域指纹
         await inject_chromium_worker_fingerprint_async(worker, browser_config)
 
     def _schedule(worker: Any) -> None:
+        # Playwright 事件回调是同步入口，这里转为后台异步任务执行
         asyncio.create_task(_on_worker(worker))
 
+    # 监听页面级 Dedicated Worker 创建事件
     page.on("worker", _schedule)
 
 
@@ -887,25 +937,27 @@ def align_browser_config_to_chromium_engine(browser: Any, cfg: BrowserConfig) ->
     非 chromium (如 firefox) 不修改.
     """
     bt = getattr(getattr(browser, "browser_type", None), "name", "") or ""
-    if bt != "chromium":
+    if bt != "chromium":  # 非 Chromium 不需要对齐 Chrome UA
         return
     raw = (getattr(browser, "version", None) or "").strip()
-    if not raw:
+    if not raw:  # 取不到内核版本时保持调用方配置
         return
     m = re.match(r"^(\d+)", raw)
     pw_major = m.group(1) if m else ""
-    if not pw_major.isdigit():
+    if not pw_major.isdigit():  # 主版本无法解析时保持调用方配置
         return
     cur = _chrome_major_from_config(cfg)
     desired_bv = f"{pw_major}.0.0.0"
-    if cur == pw_major and (cfg.browser_version or "").strip() == desired_bv:
+    if cur == pw_major and (cfg.browser_version or "").strip() == desired_bv:  # 已经对齐时避免重复写入
         return
+    # 将 UA 与 browser_version 统一到 Playwright 当前 Chromium 主版本
     cfg.browser_version = desired_bv
     cfg.user_agent = f"Mozilla/5.0 ({cfg.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{cfg.browser_version} Safari/537.36"
 
 
 def chromium_network_user_agent_override_params(cfg: BrowserConfig) -> dict[str, Any]:
     """供 CDP ``Network.setUserAgentOverride`` 的参数 (camelCase 与 CDP JSON 一致)."""
+    # 组装 CDP 需要的 UA 与 userAgentMetadata，保持 Client Hints 一致
     ua = _effective_user_agent(cfg)
     major = _chrome_major_from_config(cfg)
     full_ver = _chrome_ua_ch_full_version_from_config(cfg)
@@ -939,6 +991,7 @@ def chromium_client_hint_headers(cfg: BrowserConfig) -> dict[str, str]:
 
     若上下文已通过 ``Network.setUserAgentOverride`` 注入元数据, 可不再传本字典, 以免与 CDP 双轨漂移.
     """
+    # 按当前配置生成与 CDP 元数据一致的 Sec-CH-UA 请求头
     major = _chrome_major_from_config(cfg)
     full_ver = _chrome_ua_ch_full_version_from_config(cfg)
     grease_full = UA_CH_GREASE_VERSION_FULL
@@ -962,9 +1015,9 @@ def chromium_client_hint_headers(cfg: BrowserConfig) -> dict[str, str]:
 def _ua_ch_platform_from_config(cfg: BrowserConfig) -> str:
     """userAgentData.platform 用简短平台名."""
     o = (cfg.os_platform or "").lower()
-    if "mac" in o:
+    if "mac" in o:  # macOS UA 映射为 Client Hints 平台名
         return "macOS"
-    if "linux" in o:
+    if "linux" in o:  # Linux UA 映射为 Client Hints 平台名
         return "Linux"
     return "Windows"
 
@@ -977,13 +1030,13 @@ def _ua_ch_platform_version_from_config(cfg: BrowserConfig) -> str:
     仅在 os_platform 显式含 Win11 线索时使用 15.x, 否则对 Windows 使用 10.x.
     """
     o = (cfg.os_platform or "").lower()
-    if "mac" in o or "darwin" in o:
+    if "mac" in o or "darwin" in o:  # macOS 使用稳定的 Darwin 版本画像
         return "14.5.0"
-    if "linux" in o:
+    if "linux" in o:  # Linux 使用内核版本画像
         return "6.5.0"
-    if "windows 11" in o or "win11" in o:
+    if "windows 11" in o or "win11" in o:  # 显式 Win11 才使用 15.x
         return "15.0.0"
-    if "windows" in o or "win64" in o or "win32" in o:
+    if "windows" in o or "win64" in o or "win32" in o:  # 默认 Windows NT 10.x 画像
         return "10.0.0"
     return "10.0.0"
 
@@ -994,16 +1047,16 @@ def _webgpu_mock_adapter_vendor_device_json(cfg: BrowserConfig) -> tuple[str, st
     缓解 CreepJS 等将 WebGL 实机渲染器与 WebGPU 桩里 SwiftShader 文案交叉比对判假的问题.
     """
     plat = _ua_ch_platform_from_config(cfg)
-    if plat == "Windows":
+    if plat == "Windows":  # Windows 画像使用 Intel ANGLE 文案
         vendor = "Google Inc. (Intel)"
-        if _cfg_implies_windows_11(cfg):
+        if _cfg_implies_windows_11(cfg):  # Win11 默认使用 Iris Xe 画像
             device = "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0)"
         else:
             device = "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0)"
-    elif plat == "macOS":
+    elif plat == "macOS":  # macOS 画像使用 Apple GPU / Metal
         vendor = "Google Inc. (Apple)"
         device = "ANGLE (Apple, Apple GPU, Metal 3)"
-    else:
+    else:  # Linux 画像保留 Chromium 常见 SwiftShader 文案
         vendor = "Google Inc. (Google)"
         device = "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)"
     return json.dumps(vendor), json.dumps(device)
@@ -1019,11 +1072,11 @@ def _webgl_unmasked_vendor_json(cfg: BrowserConfig) -> str:
         已 ``json.dumps`` 的字符串, 可直接嵌入 Worker / init 脚本占位符.
     """
     plat = _ua_ch_platform_from_config(cfg)
-    if plat == "Windows":
+    if plat == "Windows":  # Windows 画像使用 Intel 供应商文案
         s = "Google Inc. (Intel)"
-    elif plat == "macOS":
+    elif plat == "macOS":  # macOS 画像使用 Apple 供应商文案
         s = "Google Inc. (Apple)"
-    else:
+    else:  # Linux 画像使用 Google / SwiftShader 供应商文案
         s = "Google Inc. (Google)"
     return json.dumps(s)
 
@@ -1041,14 +1094,14 @@ def _webgl_unmasked_renderer_json(cfg: BrowserConfig) -> str:
         已 ``json.dumps`` 的渲染器名称, 供 init / Worker 脚本占位符替换.
     """
     plat = _ua_ch_platform_from_config(cfg)
-    if plat == "Windows":
-        if _cfg_implies_windows_11(cfg):
+    if plat == "Windows":  # Windows 画像使用 Intel ANGLE 渲染器
+        if _cfg_implies_windows_11(cfg):  # Win11 默认使用 Iris Xe 画像
             s = "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0)"
         else:
             s = "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0)"
-    elif plat == "macOS":
+    elif plat == "macOS":  # macOS 画像使用 Apple GPU / Metal
         s = "ANGLE (Apple, Apple GPU, Metal 3)"
-    else:
+    else:  # Linux 画像保留 Chromium 常见 SwiftShader 文案
         s = "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)"
     return json.dumps(s)
 
@@ -1627,16 +1680,22 @@ ANTIDETECT_INIT_SCRIPT = build_antidetect_init_script_from_config(BrowserConfig(
 # region config.ini 加载 BrowserConfig
 def load_browser_config(config: ConfigParser, logger: Logger | None = None) -> BrowserConfig:
     """从 ConfigParser 构建 BrowserConfig，用于兼容传入 ConfigParser 的调用方。"""
+    # 先使用默认配置，再按 config.ini 覆盖显式项
     browser_config = BrowserConfig()
     browser_config.headless = config.getboolean(BROWSER_SECTION, BROWSER_HEADLESS, fallback=True)
     browser_config.slow_mo = config.getint(BROWSER_SECTION, BROWSER_SLOW_MO, fallback=500)
     # config.ini 中 page_timeout 单位为秒，BrowserConfig 与 Playwright 使用毫秒
     browser_config.page_timeout = config.getint(BROWSER_SECTION, BROWSER_PAGE_TIMEOUT, fallback=60) * 1000
+    browser_config.step_timeout_sec = max(
+        1,
+        config.getint(BROWSER_SECTION, BROWSER_STEP_TIMEOUT, fallback=300),
+    )
     browser_config.viewport_width = config.getint(BROWSER_SECTION, BROWSER_VIEWPORT_WIDTH, fallback=1920)
     browser_config.viewport_height = config.getint(BROWSER_SECTION, BROWSER_VIEWPORT_HEIGHT, fallback=1080)
     browser_config.locale = config.get(BROWSER_SECTION, BROWSER_LOCALE, fallback="zh-CN")
     browser_config.timezone = config.get(BROWSER_SECTION, BROWSER_TIMEZONE, fallback="Asia/Shanghai")
     _perms = config.get(BROWSER_SECTION, BROWSER_PERMISSIONS, fallback="geolocation")
+    # 权限字段支持逗号分隔；为空时保留默认 geolocation
     browser_config.permissions = [s.strip() for s in _perms.split(",") if s.strip()] if _perms else ["geolocation"]
     # 指纹相关字段：os_platform / browser_version / 硬件档位，影响 UA 与 Client Hints 一致性
     browser_config.os_platform = config.get(
@@ -1664,14 +1723,15 @@ def load_browser_config(config: ConfigParser, logger: Logger | None = None) -> B
         logger,
     )
     browser_config.user_agent = config.get(BROWSER_SECTION, BROWSER_USER_AGENT, fallback="")
-    if not (browser_config.user_agent or "").strip():
+    if not (browser_config.user_agent or "").strip():  # 未配置 UA 时按平台和版本生成默认 Chrome UA
         bv = (browser_config.browser_version or "120.0.0.0").strip()
         browser_config.user_agent = f"Mozilla/5.0 ({browser_config.os_platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{bv} Safari/537.36"
     browser_config.ignore_https_errors = config.getboolean(BROWSER_SECTION, BROWSER_IGNORE_HTTPS_ERRORS, fallback=False)
-    if logger:
+    if logger:  # 调用方传入日志器时输出最终浏览器配置，便于排查采集环境
         logger.info("  无头模式: {}", browser_config.headless)
         logger.info("  慢速模式: {} ms", browser_config.slow_mo)
         logger.info("  页面超时: {} ms", browser_config.page_timeout)
+        logger.info("  单步 watchdog 超时: {} s", browser_config.step_timeout_sec)
         logger.info("  视口尺寸: {} x {}", browser_config.viewport_width, browser_config.viewport_height)
         logger.info("  语言区域: {}", browser_config.locale)
         logger.info("  时区: {}", browser_config.timezone)
@@ -1699,17 +1759,18 @@ def _parse_geolocation_config(
         含 latitude/longitude（及可选 accuracy）的 dict；无效或为空时返回 None。
     """
     text = (raw or "").strip()
-    if not text:
+    if not text:  # 未配置地理位置时不启用定位模拟
         return None
     try:
+        # geolocation 使用 JSON 配置，避免多字段散落在 config.ini
         data = json.loads(text)
     except (ValueError, TypeError):
-        if logger:
+        if logger:  # 配置错误只告警，不阻断浏览器启动
             logger.warning("  geolocation 配置解析失败，已忽略: {}", text)
         return None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict):  # 非对象 JSON 无法映射到 Playwright geolocation
         return None
-    if data.get("latitude") is None or data.get("longitude") is None:
+    if data.get("latitude") is None or data.get("longitude") is None:  # 经纬度必须同时存在
         return None
     return data
 

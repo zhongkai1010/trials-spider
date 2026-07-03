@@ -370,8 +370,19 @@ class UpdateWorker(BaseWorker):
         """为单个并发分片创建独立浏览器并打开列表页。"""
         browser: Browser | None = None
         try:
-            browser = await create_browser(playwright, config)
+            logger.info(
+                "任务 {}: 正在启动浏览器（launch 超时 {} ms）...",
+                range_id,
+                config.page_timeout,
+            )
+            browser = await create_browser(
+                playwright,
+                config,
+                launch_timeout_ms=config.page_timeout,
+            )
+            logger.info("任务 {}: 浏览器已启动，正在打开列表页 {}", range_id, url)
             context, page, _ = await create_context_and_goto(browser, config, url)
+            logger.info("任务 {}: 列表页已就绪，开始抓取", range_id)
             return browser, context, page
         except Exception as e:
             logger.exception("任务 {}: 创建浏览器/页面失败: {}", range_id, e)
@@ -437,6 +448,13 @@ class UpdateWorker(BaseWorker):
             # region 2. 逐页抓取并批量落盘
             for page_num in range(start_page, end_page + 1):  # 按进度坐标遍历本批
                 site_page = page_num + gotopage_offset  # 映射为网站 gotopage 序号
+                if page_num == start_page:
+                    logger.info(
+                        "任务 {}: 开始抓取首页 gotopage {}（进度坐标 {}）",
+                        range_id,
+                        site_page,
+                        page_num,
+                    )
                 try:
                     (
                         registration_number,

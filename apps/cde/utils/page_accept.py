@@ -88,6 +88,7 @@ def fill_page_input(
     value: str,
     page_id: str = PAGE_ID,
     *,
+    timeout_ms: int = 50_000,
     logger: Logger,
 ) -> None:
     """在 content 下分页区填写页码输入框。
@@ -96,11 +97,12 @@ def fill_page_input(
         content: 列表页 content 容器定位器。
         value: 目标页码字符串。
         page_id: 分页区域所在元素 id，默认 ``acceptVarietyInfoPage``。
+        timeout_ms: 等待输入框超时（毫秒）。
         logger: 日志器。
     """
     info_page = content.locator(f"#{page_id}")
     input_el = info_page.locator(".layui-input")
-    input_el.wait_for(state="attached", timeout=50000)
+    input_el.wait_for(state="attached", timeout=timeout_ms)
     input_el.fill(value)
     logger.debug("  已填写页码输入框: {}", value)
 

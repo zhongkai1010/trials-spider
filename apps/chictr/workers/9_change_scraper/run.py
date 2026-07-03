@@ -10,17 +10,30 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar, cast
 from urllib.parse import urljoin
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page, TimeoutError as PlaywrightTimeoutError
 from selectolax.parser import HTMLParser
 
 from apps.chictr.constants import NO_DATA_TEXT, VERSION_DATE_PATTERN
+from apps.chictr.utils.browser import (
+    PAGE_PROGRESS_LOG_INTERVAL,
+    load_chictr_page_html,
+)
 from common.base_worker import BaseWorker
 from common.browser import BrowserConfig, load_browser_config
-from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.browser_sync import (
+    close_browser,
+    close_page_safely,
+    create_browser,
+    create_browser_context,
+    create_browser_page,
+    managed_sync_playwright_with_retry,
+    playwright_step_guard,
+)
 from common.config import load_thread_count
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -50,6 +63,10 @@ class ChangeScraperWorker(BaseWorker):
     """历史版本列表解析 Worker：打开 history_url 写入 ctr_trial_change。"""
 
     SECTION: ClassVar[str] = "change_scraper"
+    # 单条页面 watchdog 超时后，同一条记录最多重启浏览器的次数
+    _MAX_BROWSER_RESTARTS: ClassVar[int] = 3
+    # 浏览器资源关闭超过该阈值时写日志，便于定位 close 卡住
+    _SLOW_CLOSE_LOG_THRESHOLD_SEC: ClassVar[float] = 5.0
 
     def load_config(self) -> Any:
         """加载 change_scraper、[chictr]、[browser]、[database] 配置。
@@ -177,6 +194,8 @@ class ChangeScraperWorker(BaseWorker):
     ) -> list[dict[str, int]]:
         """在线程池中提交各行索引区间的历史版本列表解析任务。
 
+        首轮失败后对「未处理任何记录」的区间单线程补跑，避免 WinError 32 导致整段丢失。
+
         Args:
             cfg: 含 database_path、browser 参数的配置。
             task_ranges: 各线程负责的 (start, end) 闭区间列表。
@@ -184,6 +203,36 @@ class ChangeScraperWorker(BaseWorker):
         Returns:
             各线程返回的统计字典列表。
         """
+        thread_count = self._effective_thread_count(cfg.thread_count)
+        results = self._invoke_thread_pool(cfg, task_ranges, thread_count)
+
+        failed_ranges: list[tuple[int, int]] = []
+        for i, res in enumerate(results):
+            if res.get("error", 0) > 0 and res.get("total_processed", 0) == 0:
+                failed_ranges.append(task_ranges[i])
+
+        if failed_ranges:
+            self.logger.warning(
+                "  首轮 {} 个区间未处理任何记录，将单线程补跑: {}",
+                len(failed_ranges),
+                failed_ranges,
+            )
+            retry_results = self._invoke_thread_pool(cfg, failed_ranges, thread_count=1)
+            retry_by_range = dict(zip(failed_ranges, retry_results, strict=True))
+            results = [
+                retry_by_range[task_ranges[i]] if task_ranges[i] in retry_by_range else results[i]
+                for i in range(len(results))
+            ]
+
+        return results
+
+    def _invoke_thread_pool(
+        self,
+        cfg: ChangeScraperConfig,
+        task_ranges: list[tuple[int, int]],
+        thread_count: int,
+    ) -> list[dict[str, int]]:
+        """向线程池提交分片任务并收集结果。"""
 
         def _submit(executor, idx, rng):
             """向线程池提交单个行索引区间的解析任务。"""
@@ -198,11 +247,7 @@ class ChangeScraperWorker(BaseWorker):
                 idx - 1,
             )
 
-        return self.run_thread_pool(
-            task_ranges,
-            _submit,
-            self._effective_thread_count(cfg.thread_count),
-        )
+        return self.run_thread_pool(task_ranges, _submit, thread_count)
 
     @staticmethod
     def _process_range(
@@ -234,6 +279,8 @@ class ChangeScraperWorker(BaseWorker):
         offset = start_index
 
         page_timeout_ms = getattr(cfg, "page_timeout", 60000) or 60000
+        step_timeout_sec = float(getattr(cfg, "step_timeout_sec", 300) or 300)
+        max_browser_restarts = ChangeScraperWorker._MAX_BROWSER_RESTARTS
 
         # region 1. 查询阶段：独立 session 拉取本区间 is_update=0 的试验记录
         try:
@@ -245,6 +292,14 @@ class ChangeScraperWorker(BaseWorker):
 
         if not rows:
             return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 0}
+
+        logger.info(
+            "  线程 {} 区间 [{}-{}] 开始，待处理 {} 条",
+            thread_id,
+            start_index,
+            end_index,
+            len(rows),
+        )
         # endregion
 
         # region 2. 浏览器阶段：逐条打开 history_url，解析表格收集 entries
@@ -255,99 +310,246 @@ class ChangeScraperWorker(BaseWorker):
             desc=f"{cfg.name}[{start_index}-{end_index}]",
             unit="条",
             position=position,
+            leave=False,
         )
+        browser: Browser | None = None
+        context: BrowserContext | None = None
+        page: Page | None = None
+
+        def _force_close_session() -> None:
+            nonlocal browser, context, page
+            started = time.monotonic()
+            close_page_safely(page)
+            close_browser(browser=browser, context=context)
+            elapsed = time.monotonic() - started
+            if elapsed >= ChangeScraperWorker._SLOW_CLOSE_LOG_THRESHOLD_SEC:
+                logger.warning("  线程 {} 浏览器会话关闭耗时 {:.1f}s", thread_id, elapsed)
+            browser, context, page = None, None, None
+
+        def _open_browser_session(playwright: Any) -> None:
+            nonlocal browser, context, page
+            with playwright_step_guard(
+                step_timeout_sec,
+                _force_close_session,
+                f"线程 {thread_id} 浏览器初始化",
+            ):
+                logger.info("  线程 {} 创建浏览器会话", thread_id)
+                browser = create_browser(playwright, cfg, launch_timeout_ms=page_timeout_ms)
+                context = create_browser_context(browser, cfg)
+                page = create_browser_page(context)
+                logger.info("  线程 {} 浏览器会话创建完成", thread_id)
+
         try:
-            with sync_playwright() as playwright:
-                browser = create_browser(playwright, cfg)
-                try:
-                    context = create_browser_context(browser, cfg)
-                    try:
-                        for row in rows:
-                            total_processed += 1
-                            _rid = row.get("id")
-                            row_id: int | None = cast(int, _rid) if _rid is not None else None
-                            reg_num = (str(row.get("registration_number") or "")).strip()
-                            history_url = (str(row.get("history_url") or "")).strip()
+            with managed_sync_playwright_with_retry() as playwright:
+                for item_idx, row in enumerate(rows, 1):
+                    total_processed += 1
+                    _rid = row.get("id")
+                    row_id: int | None = cast(int, _rid) if _rid is not None else None
+                    reg_num = (str(row.get("registration_number") or "")).strip()
+                    history_url = (str(row.get("history_url") or "")).strip()
 
-                            # history_url 为空直接跳过，待写入阶段标记 is_update=1
-                            if not history_url:
-                                skipped += 1
-                                collected.append((row_id, reg_num, []))
-                                pbar.update(1)
-                                continue
+                    # history_url 为空直接跳过，待写入阶段标记 is_update=1
+                    if not history_url:
+                        skipped += 1
+                        collected.append((row_id, reg_num, []))
+                        pbar.update(1)
+                        continue
 
-                            page = create_browser_page(context)
-                            try:
-                                page.goto(
-                                    history_url,
-                                    wait_until="domcontentloaded",
-                                    timeout=page_timeout_ms,
-                                )
-                                page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
-                                html = page.content()
-                            except PlaywrightTimeoutError as exc:
-                                logger.warning(
-                                    "  线程 {} 登记号={} 加载超时: {}",
-                                    thread_id,
-                                    reg_num,
-                                    exc,
-                                )
-                                error += 1
-                                pbar.update(1)
-                                continue
-                            except Exception as exc:
-                                logger.warning(
-                                    "  线程 {} 登记号={} 异常: {}",
-                                    thread_id,
-                                    reg_num,
-                                    exc,
-                                )
-                                error += 1
-                                pbar.update(1)
-                                continue
-                            finally:
-                                try:
-                                    page.close()
-                                except Exception:
-                                    pass
+                    log_ctx = f"线程 {thread_id} [{item_idx}/{len(rows)}] 登记号={reg_num} "
+                    html: str | None = None
+                    load_ok = False
+                    logger.info(
+                        "  线程 {} [{}/{}] 开始处理登记号={}，history_url={}",
+                        thread_id,
+                        item_idx,
+                        len(rows),
+                        reg_num,
+                        history_url,
+                    )
 
-                            # 历史版本无数据直接跳过
-                            if NO_DATA_TEXT in html:
-                                skipped += 1
-                                collected.append((row_id, reg_num, []))
-                                pbar.update(1)
-                                continue
+                    for load_attempt in range(max_browser_restarts + 1):
+                        def _on_page_step_timeout() -> None:
+                            _force_close_session()
 
-                            # 解析表格提取 entries
-                            base_url = history_url.split("?")[0]
-                            if not base_url.endswith("/"):
-                                base_url = base_url.rsplit("/", 1)[0] + "/"
-                            entries = ChangeScraperWorker._parse_history_table(html, base_url)
-                            if not entries:
-                                # 表格为空也跳过
-                                skipped += 1
-                                collected.append((row_id, reg_num, []))
-                                pbar.update(1)
-                                continue
-
-                            collected.append((row_id, reg_num, entries))
-                            pbar.set_postfix(
-                                regno=reg_num[:16] if reg_num else "",
-                                新增=len(entries),
-                            )
-                            pbar.update(1)
-                    finally:
                         try:
-                            context.close()
-                        except Exception:
-                            pass
-                finally:
-                    try:
-                        browser.close()
-                    except Exception:
-                        pass
-        finally:
+                            if browser is None or context is None or page is None:
+                                _open_browser_session(playwright)
+                            assert page is not None
+                            with playwright_step_guard(
+                                step_timeout_sec,
+                                _on_page_step_timeout,
+                                f"线程 {thread_id} [{item_idx}/{len(rows)}] 登记号={reg_num}",
+                            ):
+                                logger.info(
+                                    "  线程 {} [{}/{}] 登记号={} 第 {} 次尝试加载页面",
+                                    thread_id,
+                                    item_idx,
+                                    len(rows),
+                                    reg_num,
+                                    load_attempt + 1,
+                                )
+                                html, _elapsed = load_chictr_page_html(
+                                    page,
+                                    history_url,
+                                    page_timeout_ms,
+                                    logger=logger,
+                                    log_context=log_ctx,
+                                )
+                                logger.info(
+                                    "  线程 {} [{}/{}] 登记号={} 页面加载完成，耗时 {:.1f}s",
+                                    thread_id,
+                                    item_idx,
+                                    len(rows),
+                                    reg_num,
+                                    _elapsed,
+                                )
+                            load_ok = True
+                            break
+                        except PlaywrightTimeoutError as exc:
+                            logger.warning(
+                                "  线程 {} [{}/{}] 登记号={} 加载超时: {}",
+                                thread_id,
+                                item_idx,
+                                len(rows),
+                                reg_num,
+                                exc,
+                            )
+                        except TimeoutError as exc:
+                            logger.warning(
+                                "  线程 {} [{}/{}] 登记号={} 步骤 watchdog 超时: {}",
+                                thread_id,
+                                item_idx,
+                                len(rows),
+                                reg_num,
+                                exc,
+                            )
+                        except Exception as exc:
+                            logger.warning(
+                                "  线程 {} [{}/{}] 登记号={} 异常: {}",
+                                thread_id,
+                                item_idx,
+                                len(rows),
+                                reg_num,
+                                exc,
+                            )
+
+                        if load_attempt < max_browser_restarts:
+                            _force_close_session()
+                            logger.warning(
+                                "  线程 {} [{}/{}] 登记号={} 重启浏览器（{}/{}）",
+                                thread_id,
+                                item_idx,
+                                len(rows),
+                                reg_num,
+                                load_attempt + 1,
+                                max_browser_restarts,
+                            )
+                            continue
+                        _force_close_session()
+                        error += 1
+                        break
+
+                    if not load_ok or html is None:
+                        pbar.update(1)
+                        logger.info(
+                            "  线程 {} [{}/{}] 登记号={} 本条处理结束（加载失败）",
+                            thread_id,
+                            item_idx,
+                            len(rows),
+                            reg_num,
+                        )
+                        continue
+
+                    # 历史版本无数据直接跳过
+                    if NO_DATA_TEXT in html:
+                        skipped += 1
+                        collected.append((row_id, reg_num, []))
+                        pbar.update(1)
+                        logger.info(
+                            "  线程 {} [{}/{}] 登记号={} 本条处理结束（无历史版本）",
+                            thread_id,
+                            item_idx,
+                            len(rows),
+                            reg_num,
+                        )
+                        if item_idx % PAGE_PROGRESS_LOG_INTERVAL == 0:
+                            logger.info(
+                                "  线程 {} 进度 {}/{}（无历史版本）",
+                                thread_id,
+                                item_idx,
+                                len(rows),
+                            )
+                        continue
+
+                    # 解析表格提取 entries
+                    base_url = history_url.split("?")[0]
+                    if not base_url.endswith("/"):
+                        base_url = base_url.rsplit("/", 1)[0] + "/"
+                    entries = ChangeScraperWorker._parse_history_table(html, base_url)
+                    if not entries:
+                        skipped += 1
+                        collected.append((row_id, reg_num, []))
+                        pbar.update(1)
+                        logger.info(
+                            "  线程 {} [{}/{}] 登记号={} 本条处理结束（表格为空）",
+                            thread_id,
+                            item_idx,
+                            len(rows),
+                            reg_num,
+                        )
+                        if item_idx % PAGE_PROGRESS_LOG_INTERVAL == 0:
+                            logger.info(
+                                "  线程 {} 进度 {}/{}（表格为空）",
+                                thread_id,
+                                item_idx,
+                                len(rows),
+                            )
+                        continue
+
+                    collected.append((row_id, reg_num, entries))
+                    pbar.set_postfix(
+                        regno=reg_num[:16] if reg_num else "",
+                        新增=len(entries),
+                    )
+                    pbar.update(1)
+                    logger.info(
+                        "  线程 {} [{}/{}] 登记号={} 本条处理结束（历史版本 {} 条）",
+                        thread_id,
+                        item_idx,
+                        len(rows),
+                        reg_num,
+                        len(entries),
+                    )
+                    if item_idx % PAGE_PROGRESS_LOG_INTERVAL == 0:
+                        logger.info(
+                            "  线程 {} 进度 {}/{}，最近登记号={}，历史版本 {} 条",
+                            thread_id,
+                            item_idx,
+                            len(rows),
+                            reg_num,
+                            len(entries),
+                        )
+        except (PermissionError, OSError) as exc:
+            logger.warning(
+                "  线程 {} 区间 [{}-{}] Playwright 启动失败: {}",
+                thread_id,
+                start_index,
+                end_index,
+                exc,
+            )
             pbar.close()
+            return {"total_processed": 0, "inserted": 0, "skipped": 0, "error": 1}
+        finally:
+            _force_close_session()
+            pbar.close()
+
+        logger.info(
+            "  线程 {} 区间 [{}-{}] 浏览器阶段完成，处理 {} 条",
+            thread_id,
+            start_index,
+            end_index,
+            total_processed,
+        )
         # endregion
 
         # region 3. 写入阶段：独立 session 批量写入 ctr_trial_change 并标记 is_update=1
@@ -369,6 +571,16 @@ class ChangeScraperWorker(BaseWorker):
             logger.warning("  线程 {} 写入阶段失败: {}", thread_id, exc)
             error += 1
         # endregion
+
+        logger.info(
+            "  线程 {} 区间 [{}-{}] 结束：新增={} 跳过={} 失败={}",
+            thread_id,
+            start_index,
+            end_index,
+            inserted,
+            skipped,
+            error,
+        )
 
         return {
             "total_processed": total_processed,

@@ -9,7 +9,7 @@ import re
 from playwright.async_api import Page, async_playwright
 
 from apps.cde_trial.utils.check import is_html_complete
-from common.browser import BrowserConfig
+from common.browser import BrowserConfig, capped_networkidle_timeout_ms
 from common.browser_asyn import create_browser, create_context_and_goto
 from common.file import sanitize_filename
 from common.log import Logger
@@ -84,11 +84,11 @@ async def _fetch_single_page_content_once(
     page: Page,
     page_num: int,
     logger: Logger,
+    page_timeout: int,
 ) -> tuple[str, int, int, str]:
     """单次尝试抓取一页（无重试）。失败时抛出 RuntimeError。"""
     if page_num != 1:
-        await jump_to_page_async(page, page_num, logger)
-        await page.wait_for_load_state("networkidle")
+        await jump_to_page_async(page, page_num, logger, page_timeout)
 
     registration_number = await get_registration_number_by_locator(page)
     if not registration_number:
@@ -150,12 +150,12 @@ async def fetch_single_page_content(
                 raise RuntimeError("刷新页面失败") from e
 
         try:
-            return await _fetch_single_page_content_once(page, page_num, logger)
-        except RuntimeError as e:
-            last_error = e
+            return await _fetch_single_page_content_once(page, page_num, logger, page_timeout)
+        except Exception as e:
+            last_error = e if isinstance(e, RuntimeError) else RuntimeError(str(e))
             if attempt < max_retries:
                 continue
-            raise
+            raise last_error
     raise last_error
 
 
@@ -250,12 +250,27 @@ async def get_trial_total_items(
     return total_pages
 
 
-async def jump_to_page_async(page: Page, page_num: int, logger: Logger) -> None:
+async def jump_to_page_async(
+    page: Page,
+    page_num: int,
+    logger: Logger,
+    page_timeout: int,
+) -> None:
     """执行页面脚本跳转到指定页码（异步）。CDE 专用，依赖 gotopage。
 
+    ``networkidle`` 使用 ``capped_networkidle_timeout_ms`` 上限，与 ``browser_asyn.create_context_and_goto``
+    一致，避免 gotopage 跳转后长连接导致协程无声阻塞。
+
+    Args:
+        page: 页面实例。
+        page_num: 网站 gotopage 序号。
+        logger: 日志记录器。
+        page_timeout: 页面超时（毫秒），来自 BrowserConfig。
+
     Raises:
-        RuntimeError: 跳转失败时抛出
+        RuntimeError: 跳转失败时抛出。
     """
+    networkidle_cap = capped_networkidle_timeout_ms(page_timeout)
     # 在执行 evaluate 之前，确保页面已经完全加载且稳定
     # 这可以避免 "Execution context was destroyed" 错误
     try:
@@ -275,7 +290,7 @@ async def jump_to_page_async(page: Page, page_num: int, logger: Logger) -> None:
             logger.warning("gotopage({}) 执行时页面正在导航，等待页面稳定后重试", page_num)
             # 等待页面稳定后重试一次
             try:
-                await page.wait_for_load_state("networkidle", timeout=10000)
+                await page.wait_for_load_state("networkidle", timeout=networkidle_cap)
                 has_gotopage = await page.evaluate("typeof gotopage !== 'undefined'")
             except Exception as retry_error:
                 raise RuntimeError(f"重试检查 gotopage({page_num}) 函数失败") from retry_error
@@ -287,16 +302,16 @@ async def jump_to_page_async(page: Page, page_num: int, logger: Logger) -> None:
 
     try:
         await page.evaluate(f"gotopage({page_num})")
-        await page.wait_for_load_state("networkidle")
+        await page.wait_for_load_state("networkidle", timeout=networkidle_cap)
     except Exception as eval_error:
         error_msg = str(eval_error)
         if "Execution context was destroyed" in error_msg or "navigation" in error_msg.lower():
             logger.warning("执行 gotopage({}) 时页面正在导航，等待后重试", page_num)
             # 等待页面稳定后重试
             try:
-                await page.wait_for_load_state("networkidle", timeout=10000)
+                await page.wait_for_load_state("networkidle", timeout=networkidle_cap)
                 await page.evaluate(f"gotopage({page_num})")
-                await page.wait_for_load_state("networkidle")
+                await page.wait_for_load_state("networkidle", timeout=networkidle_cap)
             except Exception as retry_error:
                 raise RuntimeError(f"重试执行 gotopage({page_num}) 失败") from retry_error
         else:
