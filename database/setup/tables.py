@@ -6,8 +6,13 @@ import sys
 from collections.abc import Sequence
 
 from database.setup.migrate import (
+    create_missing_columns,
     create_missing_indexes,
     create_missing_tables,
+    drop_extra_columns,
+    drop_extra_indexes,
+    merge_trial_phase_bioequivalence_trial_count,
+    merge_trial_phase_other_be_trial_count,
     validate_schema_against_models,
 )
 
@@ -48,5 +53,10 @@ def create_tables(
 
     tables = get_tables_for_modules(module_names)
     create_missing_tables(_engine_mod.engine, tables)
+    create_missing_columns(_engine_mod.engine, tables)
+    merge_trial_phase_bioequivalence_trial_count(_engine_mod.engine)
+    merge_trial_phase_other_be_trial_count(_engine_mod.engine)
+    drop_extra_indexes(_engine_mod.engine, tables)
+    drop_extra_columns(_engine_mod.engine, tables)
     create_missing_indexes(_engine_mod.engine, tables)
     validate_schema_against_models(_engine_mod.engine, tables)

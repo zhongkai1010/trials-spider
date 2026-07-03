@@ -1,9 +1,6 @@
 """cde_trial_sponsor -- Repository
 
-申办方明细按 (registration_number, name) 唯一 upsert
-
-迁移自 ``apps/cde_trial/database/cde_trial_sponsor.py``
-
+申办方明细按 (registration_number, name) 定位并 upsert。
 """
 
 from __future__ import annotations

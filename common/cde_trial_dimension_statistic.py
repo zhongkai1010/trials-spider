@@ -1,4 +1,4 @@
-"""实体维度试验统计的公共常量与纯函数。
+"""CDE 试验实体维度统计的公共常量与纯函数。
 
 供申办方、机构、研究者等维度统计 Worker 复用维度字段映射、文本标准化与计数递增逻辑。
 """
@@ -10,7 +10,6 @@ from datetime import date
 from typing import Any
 
 CALC_VERSION = "1.0"
-STAT_KEY_MAX_LENGTH = 191
 
 DIMENSION_COUNT_FIELDS: tuple[str, ...] = (
     "trial_classification_be_ba_count",
@@ -89,23 +88,16 @@ def empty_dimension_counts() -> dict[str, int]:
 
 def normalize_dimension_text(value: Any) -> str:
     """标准化维度文本：合并空白，空值转为「未填写」。"""
-    if value is None:
+    if value is None:  # 空值统一视为未填写
         return "未填写"
     text = str(value).replace("\xa0", " ")
     text = re.sub(r"\s+", " ", text).strip()
     return text or "未填写"
 
 
-def truncate_stat_key(value: str) -> str:
-    """截断统计主体键至 191 字符，与 MySQL VARCHAR(191) 对齐。"""
-    if len(value) <= STAT_KEY_MAX_LENGTH:
-        return value
-    return value[:STAT_KEY_MAX_LENGTH]
-
-
 def parse_date_value(value: Any) -> date | None:
     """将明细中的日期字段解析为 ``date``。"""
-    if value is None or value == "":
+    if value is None or value == "":  # 空日期不参与 min/max 统计
         return None
     if isinstance(value, date):
         return value
@@ -130,23 +122,23 @@ def resolve_entity_group_key(clean_name: Any, raw_name: Any) -> tuple[str, int]:
     """
     clean = normalize_dimension_text(clean_name)
     raw = normalize_dimension_text(raw_name)
-    if clean != "未填写":
-        return truncate_stat_key(clean), 0
-    if raw != "未填写":
-        return truncate_stat_key(raw), 1
+    if clean != "未填写":  # 优先使用清洗名称作为统计主体
+        return clean, 0
+    if raw != "未填写":  # 清洗名为空时兜底原始名称
+        return raw, 1
     return "", 1
 
 
 def increment_dimension_counts(counts: dict[str, int], row: dict[str, Any]) -> None:
     """根据单条明细递增各维度计数字段。"""
-    counts[map_trial_classification_field(row.get("trial_classification"))] += 1
-    counts[map_trial_phase_field(row.get("trial_phase_clean"), row.get("trial_phase"))] += 1
-    counts[map_design_type_field(row.get("design_type"))] += 1
-    counts[map_trial_scope_field(row.get("trial_scope"))] += 1
-    counts[map_trial_status_field(row.get("trial_status"))] += 1
+    counts[_map_trial_classification_field(row.get("trial_classification"))] += 1
+    counts[_map_trial_phase_field(row.get("trial_phase_clean"), row.get("trial_phase"))] += 1
+    counts[_map_design_type_field(row.get("design_type"))] += 1
+    counts[_map_trial_scope_field(row.get("trial_scope"))] += 1
+    counts[_map_trial_status_field(row.get("trial_status"))] += 1
 
 
-def map_trial_classification_field(value: Any) -> str:
+def _map_trial_classification_field(value: Any) -> str:
     """将试验分类映射到固定统计字段名。"""
     normalized = normalize_dimension_text(value)
     mapped = _TRIAL_CLASSIFICATION_FIELD_MAP.get(normalized)
@@ -155,14 +147,14 @@ def map_trial_classification_field(value: Any) -> str:
     return "trial_classification_other_count"
 
 
-def resolve_phase_value(trial_phase_clean: Any, trial_phase: Any) -> str:
+def _resolve_phase_value(trial_phase_clean: Any, trial_phase: Any) -> str:
     """解析试验分期统计值，优先清洗值并处理「其它说明」。"""
     raw = normalize_dimension_text(trial_phase_clean)
     if raw == "未填写":
         raw = normalize_dimension_text(trial_phase)
     if raw == "未填写":
         return raw
-    for prefix in ("其他说明:", "其它说明:"):
+    for prefix in ("其他说明:", "其它说明:"):  # 统一其它说明前缀格式
         if prefix in raw:
             desc = raw.split(prefix, 1)[1].strip()
             return "其它说明" if not desc else f"其它说明:{desc}"
@@ -171,25 +163,25 @@ def resolve_phase_value(trial_phase_clean: Any, trial_phase: Any) -> str:
     return raw
 
 
-def map_trial_phase_field(trial_phase_clean: Any, trial_phase: Any) -> str:
+def _map_trial_phase_field(trial_phase_clean: Any, trial_phase: Any) -> str:
     """将试验分期映射到固定统计字段名。"""
-    phase_value = resolve_phase_value(trial_phase_clean, trial_phase)
+    phase_value = _resolve_phase_value(trial_phase_clean, trial_phase)
     return _TRIAL_PHASE_FIELD_MAP.get(phase_value, "trial_phase_other_count")
 
 
-def map_design_type_field(value: Any) -> str:
+def _map_design_type_field(value: Any) -> str:
     """将设计类型映射到固定统计字段名。"""
     normalized = normalize_dimension_text(value)
     return _DESIGN_TYPE_FIELD_MAP.get(normalized, "design_type_other_count")
 
 
-def map_trial_scope_field(value: Any) -> str:
+def _map_trial_scope_field(value: Any) -> str:
     """将试验范围映射到固定统计字段名。"""
     normalized = normalize_dimension_text(value)
     return _TRIAL_SCOPE_FIELD_MAP.get(normalized, "trial_scope_other_count")
 
 
-def map_trial_status_field(value: Any) -> str:
+def _map_trial_status_field(value: Any) -> str:
     """将试验状态映射到固定统计字段名。"""
     normalized = normalize_dimension_text(value)
     return _TRIAL_STATUS_FIELD_MAP.get(normalized, "trial_status_other_count")

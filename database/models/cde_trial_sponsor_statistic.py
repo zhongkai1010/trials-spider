@@ -24,9 +24,6 @@ class CDETrialSponsorStatistic(BaseModel):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     sponsor_clean_name: Mapped[str] = mapped_column(String, nullable=False, comment="申办方统计主体")
-    sponsor_name: Mapped[str | None] = mapped_column(String, comment="申办方展示名称")
-    raw_sponsor_name_count: Mapped[int | None] = mapped_column(Integer, default=0, comment="原始申办方名称数量")
-    fallback_name_used: Mapped[int | None] = mapped_column(Integer, default=0, comment="是否使用原始名称兜底(0/1)")
     trial_count: Mapped[int | None] = mapped_column(Integer, default=0, comment="试验项目数量")
     first_public_info_date_min: Mapped[date | None] = mapped_column(FlexibleDate, comment="最早首次公示信息日期")
     first_public_info_date_max: Mapped[date | None] = mapped_column(FlexibleDate, comment="最近首次公示信息日期")

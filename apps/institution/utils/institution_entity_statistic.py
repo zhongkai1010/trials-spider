@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from apps.cde_trial.utils.entity_dimension_statistic import (
+from common.cde_trial_dimension_statistic import (
     CALC_VERSION,
     empty_dimension_counts,
     increment_dimension_counts,
