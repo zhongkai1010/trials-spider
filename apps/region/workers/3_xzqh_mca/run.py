@@ -9,7 +9,7 @@ from typing import Any, ClassVar
 
 from apps.region.utils.parser_xzqh import parse_html_to_list
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_manager import BrowserManager
 from common.exceptions import BrowserError, DatabaseError, ScrapeError
 from database import get_session_local, init_db

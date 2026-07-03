@@ -20,7 +20,7 @@ from apps.chictr.constants import (
     SEARCH_PROJ_BASE_URL,
 )
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.config import load_thread_count
 from common.exceptions import DatabaseError

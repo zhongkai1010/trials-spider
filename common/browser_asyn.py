@@ -1,9 +1,9 @@
 """浏览器操作工具模块（异步）
 
-基于 common.browser 的异步版本，使用 Playwright async_api。
+基于 common.browser_fingerprint 的异步版本，使用 Playwright async_api。
 与 **rebrowser-patches** 配合时不使用 ``playwright-stealth`` (见 ``tests/common/browser/rebrowser-patches.md``).
 指纹与 CreepJS 回归说明见 ``tests/common/browser/creepjs.md``
-(含 WebGL vendor/renderer 与 WebGPU 对齐、``getParameter`` ``toString`` 等，均由 ``common.browser`` 生成).
+(含 WebGL vendor/renderer 与 WebGPU 对齐、``getParameter`` ``toString`` 等，均由 ``common.browser_fingerprint`` 生成).
 """
 
 # region 导入与依赖
@@ -13,22 +13,28 @@ from typing import Any
 
 from playwright.async_api import Browser, BrowserContext, Page, Playwright, Response
 
-from common.browser import (
+from common.browser_config import (
+    BrowserConfig,
+    browser_context_headers,
+    capped_networkidle_timeout_ms,
+    normalized_geolocation_options,
+)
+from common.browser_constants import (
     CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT,
     CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS,
-    DEFAULT_PAGE_HEADERS,
-    BrowserConfig,
+)
+from common.browser_fingerprint import (
     align_browser_config_to_chromium_engine,
     build_antidetect_cdp_evaluate_script,
     build_antidetect_init_script_from_config,
     build_chromium_worker_scope_antidetect_evaluate_source,
-    capped_networkidle_timeout_ms,
     chromium_network_user_agent_override_params,
     normalize_browser_hardware_fields,
     register_chromium_context_serviceworker_fingerprint_async,
     wire_chromium_navigator_hardware_patch_listeners_async,
     wire_chromium_page_dedicated_worker_fingerprint_async,
 )
+from common.browser_tasks import create_tracked_background_task
 
 # Windows 上多 asyncio 协程同时 chromium.launch 时，偶发某一进程永久挂起且不打日志
 # （cde_trial update 10 路并发已复现）。串行化 launch 仅略增启动耗时，换取可观测超时/异常。
@@ -107,18 +113,9 @@ async def create_browser_context(
     }
     if getattr(getattr(browser, "browser_type", None), "name", "") == "chromium":  # Chromium 支持 Service Worker 指纹注入
         context_options["service_workers"] = "allow"
-    geo = browser_config.geolocation
-    if isinstance(geo, dict):  # geolocation 仅接受 dict，避免无效配置传给 Playwright
-        lat, lon = geo.get("latitude"), geo.get("longitude")
-        if lat is not None and lon is not None:  # 经纬度齐全时才启用定位模拟
-            try:
-                opts: dict[str, Any] = {"latitude": float(lat), "longitude": float(lon)}
-                acc = geo.get("accuracy")
-                if acc is not None:  # accuracy 为可选精度字段，存在时一并传入
-                    opts["accuracy"] = float(acc)
-                context_options["geolocation"] = opts
-            except (TypeError, ValueError):
-                pass
+    geo_options = normalized_geolocation_options(browser_config.geolocation)
+    if geo_options is not None:  # 坐标配置有效时才启用定位模拟
+        context_options["geolocation"] = geo_options
 
     # 创建隔离上下文，承载本次异步采集任务的页面与 Worker
     context = await browser.new_context(**context_options)
@@ -156,7 +153,7 @@ async def create_browser_page(context: BrowserContext) -> Page:
     if cfg is not None:  # 使用配置超时覆盖 Playwright 默认 30 秒
         page.set_default_timeout(cfg.page_timeout)
     # 文档请求头（Accept / Sec-Fetch-* 等），与自动化默认略有差异
-    await page.set_extra_http_headers(DEFAULT_PAGE_HEADERS)
+    await page.set_extra_http_headers(browser_context_headers(cfg if cfg is not None else BrowserConfig()))
     return page
 
 
@@ -188,8 +185,11 @@ async def create_context_and_goto(
 async def close_browser(
     browser: Browser | None = None,
     context: BrowserContext | None = None,
+    page: Page | None = None,
+    *,
+    close_timeout_sec: float = 10.0,
 ) -> None:
-    """安全关闭 context 和 browser（异步），忽略异常。
+    """安全关闭 page、context 和 browser（异步），忽略异常。
 
     与 ``browser_sync.close_browser`` 对应，供 cde_trial 等异步 worker 复用，
     避免在各 worker 内重复实现 ``_close_browser``。
@@ -197,15 +197,22 @@ async def close_browser(
     Args:
         browser: 待关闭的 Browser，可为 None。
         context: 待关闭的 BrowserContext，可为 None。
+        page: 待关闭的 Page，可为 None。
+        close_timeout_sec: 单项关闭最长等待秒数。
     """
     try:
+        if page:  # page 存在时优先关闭，打断可能仍在进行的导航
+            await asyncio.wait_for(page.close(run_before_unload=False), timeout=close_timeout_sec)
+    except Exception:
+        pass
+    try:
         if context:  # context 存在时释放隔离会话
-            await context.close()
+            await asyncio.wait_for(context.close(), timeout=close_timeout_sec)
     except Exception:
         pass
     try:
         if browser:  # browser 存在时释放浏览器进程
-            await browser.close()
+            await asyncio.wait_for(browser.close(), timeout=close_timeout_sec)
     except Exception:
         pass
 
@@ -274,7 +281,7 @@ def _register_chromium_cdp_on_each_page_async(
 
     def _schedule(page: Page) -> None:
         # Playwright 事件回调是同步入口，这里转为后台异步任务执行
-        asyncio.create_task(_on_page(page))
+        create_tracked_background_task(_on_page(page), "browser_asyn.context.page")
 
     # 监听 context 级页面创建，覆盖调用方自行 new_page 的路径
     context.on("page", _schedule)

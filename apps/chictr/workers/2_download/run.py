@@ -10,7 +10,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_pla
 
 from apps.chictr.utils.browser import build_proj_url, save_page_and_mark, wait_chictr_proj_page_ready
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_sync import (
     close_page_safely,
     create_browser,

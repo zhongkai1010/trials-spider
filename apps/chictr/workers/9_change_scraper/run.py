@@ -24,7 +24,7 @@ from apps.chictr.utils.browser import (
     load_chictr_page_html,
 )
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_sync import (
     close_browser,
     close_page_safely,

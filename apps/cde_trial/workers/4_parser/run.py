@@ -16,7 +16,7 @@ from typing import Any, ClassVar
 from apps.cde_trial.constants import APP_NAME, FILE_ENCODING, LAST_UPDATED_COUNT_KEY
 from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.file import get_html_files, read_files_batch, read_status_value
 from common.log import Logger
 from common.tqdm import create_tqdm

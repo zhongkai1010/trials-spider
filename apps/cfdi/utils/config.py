@@ -1,7 +1,7 @@
 """CFDI 配置加载：仅加载 config.ini 各节点自身参数，返回对应配置类；返回前可打印配置。
 
 复用本模块 load_cfdi_config、load_api_config；[database] 复用 common.config.load_database_config；
-若需浏览器配置则复用 common.browser.load_browser_config。
+若需浏览器配置则复用 common.browser_config.load_browser_config。
 """
 
 from configparser import ConfigParser

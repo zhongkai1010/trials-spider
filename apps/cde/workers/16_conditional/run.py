@@ -21,7 +21,7 @@ from apps.cde.utils.page_conditional import (
 )
 from apps.cde.utils.page_consultation import communication_list_records
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.log import Logger
 from database import get_session_local, init_db
 from database.repositories.cde_conditional import CDEConditionalRepository

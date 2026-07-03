@@ -8,9 +8,9 @@
 - 浏览器资源管理（创建、验证、清理）
 - 浏览器错误处理
 
-指纹与 Client Hints 由 ``common.browser`` 经 CDP ``Network.setUserAgentOverride`` 与 init 脚本注入;
+指纹与 Client Hints 由 ``common.browser_fingerprint`` 经 CDP ``Network.setUserAgentOverride`` 与 init 脚本注入;
 与 **rebrowser-patches** 配合时勿再叠 ``playwright-stealth`` (见 ``tests/common/browser/rebrowser-patches.md``).
-调优与 CreepJS 测试报告见 ``tests/common/browser/creepjs.md`` (与 ``common.browser`` 中 WebGL/WebGPU/UA-CH 实现同步).
+调优与 CreepJS 测试报告见 ``tests/common/browser/creepjs.md`` (与 ``common.browser_fingerprint`` 中 WebGL/WebGPU/UA-CH 实现同步).
 """
 
 # region 导入与依赖
@@ -23,11 +23,16 @@ from typing import Any, Optional
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_playwright
 
-from common.browser import (
+from common.browser_config import (
+    BrowserConfig,
+    browser_context_headers,
+    normalized_geolocation_options,
+)
+from common.browser_constants import (
     CHROMIUM_EXTRA_LAUNCH_ARGS_FOR_FINGERPRINT,
     CHROMIUM_IGNORE_DEFAULT_LAUNCH_ARGS,
-    DEFAULT_PAGE_HEADERS,
-    BrowserConfig,
+)
+from common.browser_fingerprint import (
     align_browser_config_to_chromium_engine,
     build_antidetect_cdp_evaluate_script,
     build_antidetect_init_script_from_config,
@@ -40,6 +45,48 @@ from common.browser import (
 )
 
 _PLAYWRIGHT_START_LOCK = threading.Lock()
+
+
+def _log_debug(logger: Any | None, message: str, *args: Any) -> None:
+    """兼容项目 Logger 与标准 logger 的 debug 输出。"""
+    if logger is None:  # 未传日志器时保持公共函数安静
+        return
+    debug = getattr(logger, "debug", None)
+    if debug is not None:  # 优先使用调用方日志器记录低噪声诊断信息
+        debug(_format_log_message(message, *args))
+
+
+def _log_warning(logger: Any | None, message: str, *args: Any) -> None:
+    """兼容项目 Logger 与标准 logger 的 warning 输出。"""
+    if logger is None:  # 未传日志器时保持旧行为
+        return
+    warning = getattr(logger, "warning", None)
+    if warning is not None:  # 关闭耗时或异常只在调用方要求时输出
+        warning(_format_log_message(message, *args))
+
+
+def _log_exception(logger: Any | None, message: str, *args: Any) -> None:
+    """兼容项目 Logger 与标准 logger 的异常输出。"""
+    if logger is None:  # 未传日志器时保持忽略异常的旧行为
+        return
+    text = _format_log_message(message, *args)
+    exception = getattr(logger, "exception", None)
+    if exception is not None:  # 标准 logging 支持 exception 时保留堆栈
+        exception(text)
+        return
+    warning = getattr(logger, "warning", None)
+    if warning is not None:  # 项目 Logger 无 exception 时降级为 warning
+        warning(text)
+
+
+def _format_log_message(message: str, *args: Any) -> str:
+    """按项目日志占位符格式生成最终文本。"""
+    if not args:  # 无参数时直接返回原文本
+        return message
+    try:
+        return message.format(*args)
+    except Exception:
+        return message
 
 
 @contextmanager
@@ -99,39 +146,82 @@ def managed_sync_playwright_with_retry(
         raise last_exc
 
 
-def close_page_safely(page: Page | None) -> None:
+def close_page_safely(
+    page: Page | None,
+    *,
+    logger: Any | None = None,
+    label: str = "page",
+    slow_close_threshold_sec: float = 5.0,
+) -> None:
     """安全关闭页面，避免导航未完成时 ``close`` 阻塞线程。
 
     ``page.goto`` 超时后 Playwright 可能仍在后台导航，此时普通 ``close()``
     会等待导航结束，导致多线程下载 worker 卡死。
+
+    Args:
+        page: 待关闭的页面对象，可为 None。
+        logger: 可选日志器；不传时保持旧行为，不输出关闭诊断。
+        label: 日志中标识当前资源来源。
+        slow_close_threshold_sec: 关闭耗时超过该阈值时输出 warning。
     """
     if page is None:  # 没有页面对象时无需释放
         return
+    started = time.monotonic()
     try:
         # 跳过 beforeunload，避免页面脚本阻塞关闭
         page.close(run_before_unload=False)
-    except Exception:
-        pass
+    except Exception as exc:
+        _log_exception(logger, "{} 关闭页面失败，已忽略: {}", label, exc)
+    finally:
+        elapsed = time.monotonic() - started
+        if elapsed >= slow_close_threshold_sec:  # 关闭异常变慢时留下线索，便于定位线程卡点
+            _log_warning(logger, "{} 关闭页面耗时 {:.1f}s", label, elapsed)
 
 
 def close_browser(
     browser: Optional[Browser] = None,
     context: Optional[BrowserContext] = None,
     page: Optional[Page] = None,
+    *,
+    logger: Any | None = None,
+    label: str = "browser",
+    slow_close_threshold_sec: float = 5.0,
 ) -> None:
-    """安全关闭 page、context 和 browser，忽略异常。"""
+    """安全关闭 page、context 和 browser，忽略异常。
+
+    Args:
+        browser: 待关闭的浏览器进程，可为 None。
+        context: 待关闭的浏览器上下文，可为 None。
+        page: 待关闭的页面，可为 None。
+        logger: 可选日志器；不传时保持旧行为，不输出关闭诊断。
+        label: 日志中标识当前资源来源。
+        slow_close_threshold_sec: 单项关闭超过该阈值时输出 warning。
+    """
     # 先关闭 page，优先打断可能仍在进行的导航
-    close_page_safely(page)
+    close_page_safely(
+        page,
+        logger=logger,
+        label=label,
+        slow_close_threshold_sec=slow_close_threshold_sec,
+    )
     try:
         if context:  # context 存在时释放隔离会话
+            started = time.monotonic()
             context.close()
-    except Exception:
-        pass
+            elapsed = time.monotonic() - started
+            if elapsed >= slow_close_threshold_sec:  # context 关闭过慢通常说明浏览器管道已不稳定
+                _log_warning(logger, "{} 关闭 context 耗时 {:.1f}s", label, elapsed)
+    except Exception as exc:
+        _log_exception(logger, "{} 关闭 context 失败，已忽略: {}", label, exc)
     try:
         if browser:  # browser 存在时释放浏览器进程
+            started = time.monotonic()
             browser.close()
-    except Exception:
-        pass
+            elapsed = time.monotonic() - started
+            if elapsed >= slow_close_threshold_sec:  # browser 关闭过慢时提示调用方关注进程残留
+                _log_warning(logger, "{} 关闭 browser 耗时 {:.1f}s", label, elapsed)
+    except Exception as exc:
+        _log_exception(logger, "{} 关闭 browser 失败，已忽略: {}", label, exc)
 
 
 @contextmanager
@@ -139,6 +229,8 @@ def playwright_step_guard(
     timeout_sec: float,
     on_timeout: Callable[[], None],
     label: str,
+    *,
+    logger: Any | None = None,
 ) -> Generator[None, None, None]:
     """Playwright 同步步骤 watchdog：超时后强制关闭资源以打断假死。
 
@@ -150,6 +242,7 @@ def playwright_step_guard(
         timeout_sec: 步骤最长允许秒数。
         on_timeout: 超时回调，应关闭当前 browser/context/page。
         label: 步骤描述，用于 ``TimeoutError`` 文案。
+        logger: 可选日志器；不传时保持旧行为。
 
     Raises:
         TimeoutError: 步骤执行超过 ``timeout_sec``。
@@ -158,11 +251,12 @@ def playwright_step_guard(
 
     def _fire() -> None:
         fired["value"] = True
+        _log_warning(logger, "{} 超过 {:.0f}s，开始触发超时清理", label, timeout_sec)
         try:
             # 超时后主动关闭当前资源，促使阻塞中的同步 API 返回
             on_timeout()
-        except Exception:
-            pass
+        except Exception as exc:
+            _log_exception(logger, "{} 超时清理失败，已忽略: {}", label, exc)
 
     # 独立计时器负责超时打断，不包裹业务线程本身
     timer = threading.Timer(timeout_sec, _fire)
@@ -182,27 +276,50 @@ def restart_browser(
     browser_config: BrowserConfig,
     target_url: str,
     timeout_ms: int = 60000,
+    *,
+    logger: Any | None = None,
+    label: str = "restart_browser",
 ) -> tuple[Browser, BrowserContext, Page]:
     """创建新浏览器并打开 target_url，等待加载完成。
+
+    Args:
+        playwright: 已启动的同步 Playwright 实例。
+        browser_config: 浏览器配置。
+        target_url: 浏览器启动后打开的目标地址。
+        timeout_ms: 启动、导航和页面默认超时（毫秒）。
+        logger: 可选日志器；不传时保持旧行为。
+        label: 日志中标识本次重启来源。
 
     Returns:
         (browser, context, page) 三元组
     """
-    # 创建浏览器进程，并使用本次重启传入的启动超时
-    browser = create_browser(playwright, browser_config, launch_timeout_ms=timeout_ms)
-    # 创建隔离上下文，注入指纹脚本与权限配置
-    context = create_browser_context(browser, browser_config)
-    # 创建首页并补齐 CDP / Worker 监听
-    page = create_browser_page(context)
-    page.set_default_timeout(timeout_ms)
-    # 首屏只等待 DOM 可用，避免长连接页面卡死在 networkidle
-    page.goto(target_url, timeout=timeout_ms, wait_until="domcontentloaded")
-    # networkidle 易受长连接影响导致长时间阻塞，失败时不阻断后续操作
+    browser: Browser | None = None
+    context: BrowserContext | None = None
+    page: Page | None = None
     try:
-        page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 30_000))
+        _log_debug(logger, "{} 开始创建浏览器", label)
+        # 创建浏览器进程，并使用本次重启传入的启动超时
+        browser = create_browser(playwright, browser_config, launch_timeout_ms=timeout_ms)
+        _log_debug(logger, "{} 浏览器创建完成，开始创建上下文", label)
+        # 创建隔离上下文，注入指纹脚本与权限配置
+        context = create_browser_context(browser, browser_config)
+        _log_debug(logger, "{} 上下文创建完成，开始创建页面", label)
+        # 创建首页并补齐 CDP / Worker 监听
+        page = create_browser_page(context)
+        page.set_default_timeout(timeout_ms)
+        _log_debug(logger, "{} 页面创建完成，开始打开目标地址", label)
+        # 首屏只等待 DOM 可用，避免长连接页面卡死在 networkidle
+        page.goto(target_url, timeout=timeout_ms, wait_until="domcontentloaded")
+        # networkidle 易受长连接影响导致长时间阻塞，失败时不阻断后续操作
+        try:
+            page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 30_000))
+        except Exception as exc:
+            _log_debug(logger, "{} 等待 networkidle 失败，继续后续流程: {}", label, exc)
+        return browser, context, page
     except Exception:
-        pass
-    return browser, context, page
+        # 初始化任一步失败都释放已创建资源，避免半开浏览器进程残留
+        close_browser(browser=browser, context=context, page=page, logger=logger, label=label)
+        raise
 
 
 # endregion
@@ -337,8 +454,9 @@ def create_browser_context(
         "accept_downloads": True,
         "ignore_https_errors": browser_config.ignore_https_errors,
     }
-    if browser_config.geolocation is not None:  # 配置坐标时开启浏览器定位模拟
-        context_options["geolocation"] = browser_config.geolocation
+    geo_options = normalized_geolocation_options(browser_config.geolocation)
+    if geo_options is not None:  # 配置坐标有效时开启浏览器定位模拟
+        context_options["geolocation"] = geo_options
     if getattr(getattr(browser, "browser_type", None), "name", "") == "chromium":  # Chromium 支持 Service Worker 指纹注入
         # Sec-CH-UA* 由 CDP userAgentMetadata 提供, 避免与 ``extra_http_headers`` 双轨不一致
         context_options["service_workers"] = "allow"
@@ -378,7 +496,7 @@ def create_browser_page(context: BrowserContext) -> Page:
     if cfg is not None:  # 使用配置超时覆盖 Playwright 默认 30 秒
         page.set_default_timeout(cfg.page_timeout)
     # 文档请求头（Accept / Sec-Fetch-* 等），与自动化默认略有差异
-    page.set_extra_http_headers(DEFAULT_PAGE_HEADERS)
+    page.set_extra_http_headers(browser_context_headers(cfg if cfg is not None else BrowserConfig()))
     return page
 
 

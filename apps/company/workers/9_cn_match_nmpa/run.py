@@ -26,7 +26,7 @@ from typing import Any, ClassVar
 from apps.company.utils.nmpa_datasearch import process_nmpa_company_match_rows
 from common.address import RegionJson, load_region_json
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.paths import data_dir

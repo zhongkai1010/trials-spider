@@ -24,7 +24,7 @@ from apps.cde.utils.page_market import (
 )
 from apps.cde.utils.response_parser import records_from_api_response
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.log import Logger
 from common.tqdm import create_tqdm

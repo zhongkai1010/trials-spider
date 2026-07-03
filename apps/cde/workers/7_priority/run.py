@@ -23,7 +23,7 @@ from apps.cde.utils.page_priority import (
     set_priority_laypage_limits_per_page,
 )
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db

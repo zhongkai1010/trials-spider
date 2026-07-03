@@ -10,7 +10,7 @@
 |------|------|
 | 测试页 | [CreepJS](https://abrahamjuliot.github.io/creepjs/) |
 | 协议层 | 若使用 **rebrowser-patches**，勿再叠 `playwright-stealth`（见 `tests/common/browser/rebrowser-patches.md`） |
-| 应用层 | UA / Client Hints / 硬件 / WebGL / WebGPU / Worker 一致性与请求头由 `common.browser` 与各 `create_browser*` 模块注入 |
+| 应用层 | UA / Client Hints / 硬件 / WebGL / WebGPU / Worker 一致性与请求头由 `common.browser_fingerprint` 与各 `create_browser*` 模块注入 |
 
 ---
 

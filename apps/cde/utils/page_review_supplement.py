@@ -9,7 +9,7 @@ from playwright.sync_api import Locator, Page, TimeoutError as PlaywrightTimeout
 
 from apps.cde.utils.page_accept import content_id_from_url
 from apps.cde.utils.page_review_new import open_url_and_wait_new_task_list
-from common.browser import BrowserConfig
+from common.browser_config import BrowserConfig
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.log import Logger
 

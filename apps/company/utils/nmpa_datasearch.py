@@ -32,7 +32,7 @@ from playwright.sync_api import (
 
 from common.address import RegionJson
 from common.address_region import parse_address_with_region_json
-from common.browser import BrowserConfig
+from common.browser_config import BrowserConfig
 from common.browser_sync import close_browser, create_browser, create_browser_context, create_browser_page
 from common.log import Logger
 from database import session_scope

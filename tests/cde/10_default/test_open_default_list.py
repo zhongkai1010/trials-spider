@@ -15,7 +15,7 @@ _project_root = Path(__file__).resolve().parent.parent.parent.parent
 if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
-from common.browser import BrowserConfig, load_browser_config  # noqa: E402
+from common.browser_config import BrowserConfig, load_browser_config  # noqa: E402
 from common.browser_sync import create_browser, create_browser_context, create_browser_page  # noqa: E402
 from common.config import load_config  # noqa: E402
 

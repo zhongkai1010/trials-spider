@@ -17,7 +17,7 @@ _project_root = Path(__file__).resolve().parent.parent.parent.parent
 if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
-from common.browser import BrowserConfig  # noqa: E402
+from common.browser_config import BrowserConfig  # noqa: E402
 from common.browser_sync import create_browser, create_browser_context, create_browser_page  # noqa: E402
 
 TARGET_URL = "https://www.cde.org.cn/main/xxgk/listpage/369ac7cfeb67c6000c33f85e6f374044"

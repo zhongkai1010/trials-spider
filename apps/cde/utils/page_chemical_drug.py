@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from playwright.sync_api import BrowserContext, Page, sync_playwright
 
-from common.browser import BrowserConfig
+from common.browser_config import BrowserConfig
 from common.browser_sync import close_page_safely, create_browser, create_browser_context, create_browser_page
 from common.log import Logger
 

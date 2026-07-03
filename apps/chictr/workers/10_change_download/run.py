@@ -18,7 +18,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_pla
 from apps.chictr.utils.browser import filter_script_tags
 from apps.chictr.utils.file import save_change_detail_html
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.config import load_thread_count
 from common.exceptions import DatabaseError

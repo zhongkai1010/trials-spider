@@ -9,7 +9,7 @@ from playwright.async_api import Browser, BrowserContext, Page, async_playwright
 
 from apps.cde_trial.constants import get_target_url
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_browser_context
 from common.log import Logger
 from common.tqdm import create_tqdm

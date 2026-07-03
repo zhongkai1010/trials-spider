@@ -33,7 +33,7 @@ from apps.cde.utils.page_chemical_drug import (
     records_from_getlist_json,
 )
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_sync import managed_sync_playwright
 from common.exceptions import DatabaseError
 from common.log import Logger

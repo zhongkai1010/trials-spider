@@ -3,7 +3,7 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
-from common.browser import load_browser_config
+from common.browser_config import load_browser_config
 from common.browser_asyn import create_browser, create_browser_context, create_browser_page
 from common.config import load_config
 

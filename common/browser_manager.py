@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright
 
-from common.browser import BrowserConfig
+from common.browser_config import BrowserConfig
 from common.browser_sync import close_browser, create_browser, create_browser_context, create_browser_page
 
 

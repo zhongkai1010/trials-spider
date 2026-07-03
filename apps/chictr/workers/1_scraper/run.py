@@ -12,7 +12,7 @@ from tqdm import tqdm
 from apps.chictr.constants import SEARCH_PROJ_BASE_URL
 from apps.chictr.utils.browser import fetch_chictr_total_pages, get_table_rows_from_page
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_sync import create_browser, create_browser_context, create_browser_page
 from common.log import Logger
 from common.tqdm import create_tqdm

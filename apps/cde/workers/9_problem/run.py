@@ -25,7 +25,7 @@ from apps.cde.utils.page_problem import (
     records_from_common_question_response,
 )
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.log import Logger
 from database import get_session_local, init_db
 from database.repositories.cde_problem import CDEProblemRepository

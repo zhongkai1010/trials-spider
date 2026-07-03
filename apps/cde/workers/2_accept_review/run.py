@@ -24,7 +24,7 @@ from apps.cde.utils.page_accept_review import (
     switch_to_review,
 )
 from common.base_worker import BaseWorker
-from common.browser import BrowserConfig, load_browser_config
+from common.browser_config import BrowserConfig, load_browser_config
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
