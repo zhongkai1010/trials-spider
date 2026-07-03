@@ -62,9 +62,9 @@ _WORKER_CLASSES = [
 
     EthicsWorker,
 
-    ArchiveWorker,
-
     UnregisterWorker,
+
+    ArchiveWorker,
 
     CompareWorker,
 

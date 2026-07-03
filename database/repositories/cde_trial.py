@@ -11,7 +11,7 @@ from typing import Any, Optional
 from sqlalchemy import update
 
 from database.models import CDETrial
-from database.repositories.base import BaseRepository
+from database.repositories.base import BaseRepository, _IN_QUERY_CHUNK, _chunked
 
 # cde_trial 表:插入/更新使用的字段名列表(不含 registration_number)
 _CDE_TRIALS_DATA_FIELDS: list[str] = [
@@ -135,6 +135,11 @@ class CDETrialRepository(BaseRepository[CDETrial]):
         rows = self.session.query(self.model.registration_number).filter(self.model.delete_status == 0).order_by(self.model.registration_number).all()
         return [(r[0] or "").strip() for r in rows if (r[0] or "").strip()]
 
+    def list_all_registration_numbers(self) -> list[str]:
+        """按登记号排序返回 cde_trial 表全部登记号."""
+        rows = self.session.query(self.model.registration_number).order_by(self.model.registration_number).all()
+        return [(r[0] or "").strip() for r in rows if (r[0] or "").strip()]
+
     def fetch_for_compare(
         self,
         registration_number: str,
@@ -187,13 +192,49 @@ class CDETrialRepository(BaseRepository[CDETrial]):
         """分页查询临床试验数据, 按 registration_number 排序."""
         return self.fetch_parsed_range(offset, limit)
 
-    def update_delete_status(self, reg: str, status: int) -> None:
-        """更新删除状态."""
+    def update_delete_status(self, reg: str, status: int, *, commit: bool = True) -> None:
+        """更新删除状态.
+
+        Args:
+            reg: 登记号。
+            status: 1=存在，2=已删除/不存在。
+            commit: 是否立即提交；批量写入时传 ``False`` 由外层统一 commit。
+        """
         rn = (reg or "").strip()
         if not rn:
             return
         self.session.execute(update(self.model).where(self.model.registration_number == rn).values(delete_status=status))
-        self._finalize(commit=True)
+        if commit:
+            self._finalize(commit=True)
+
+    def bulk_update_delete_status(
+        self,
+        registration_numbers: list[str],
+        status: int,
+        *,
+        commit: bool = True,
+    ) -> int:
+        """按登记号列表批量更新 delete_status（IN 分片，避免 SQLite 变量上限）。
+
+        Args:
+            registration_numbers: 待更新的登记号列表。
+            status: 1=存在，2=已删除/不存在。
+            commit: 是否立即提交。
+
+        Returns:
+            实际纳入更新的登记号个数（去重后）。
+        """
+        regs = sorted({(r or "").strip() for r in registration_numbers if (r or "").strip()})
+        if not regs:
+            return 0
+        for chunk in _chunked(regs, _IN_QUERY_CHUNK):
+            self.session.execute(
+                update(self.model)
+                .where(self.model.registration_number.in_(chunk))
+                .values(delete_status=status),
+            )
+        self._finalize(commit=commit)
+        return len(regs)
 
     def upsert_detail(self, data: dict[str, Any]) -> CDETrial:
         """插入或更新一条临床试验详情.

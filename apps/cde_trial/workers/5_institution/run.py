@@ -10,10 +10,10 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from threading import Lock
 from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME
+from apps.cde_trial.utils.db_write import CDE_TRIAL_DB_WRITE_LOCK, retry_commit_session
 from apps.cde_trial.utils.extract import extract_institutions
 from common.base_worker import BaseWorker
 from common.log import Logger
@@ -41,7 +41,6 @@ class InstitutionWorker(BaseWorker):
     """机构提取 Worker：多线程从 cde_trial 提取机构信息到 cde_trial_institution。"""
 
     SECTION: ClassVar[str] = "institution"
-    _commit_lock: ClassVar[Lock] = Lock()
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
@@ -157,14 +156,15 @@ class InstitutionWorker(BaseWorker):
                     pbar.update(1)
                     continue
                 try:
-                    for inst in extract_institutions(r):
-                        inst_repo.upsert_record(**inst, commit=False)
-                    success_count += 1
-                    trials_since_commit += 1
-                    if trials_since_commit >= batch_size:
-                        with InstitutionWorker._commit_lock:
-                            session.commit()
-                        trials_since_commit = 0
+                    institutions = list(extract_institutions(r))
+                    with CDE_TRIAL_DB_WRITE_LOCK:
+                        for inst in institutions:
+                            inst_repo.upsert_record(**inst, commit=False)
+                        success_count += 1
+                        trials_since_commit += 1
+                        if trials_since_commit >= batch_size:
+                            retry_commit_session(session, institution_config, desc="cde_trial_institution batch")
+                            trials_since_commit = 0
                 except Exception as e:
                     # 当前试验提取失败时回滚本批事务，避免脏数据进入后续提交
                     session.rollback()
@@ -175,8 +175,8 @@ class InstitutionWorker(BaseWorker):
                 pbar.update(1)
 
             if trials_since_commit > 0:
-                with InstitutionWorker._commit_lock:
-                    session.commit()
+                with CDE_TRIAL_DB_WRITE_LOCK:
+                    retry_commit_session(session, institution_config, desc="cde_trial_institution final")
             logger.info(
                 "线程 {}: 范围 [{}-{}] 完成，成功={}，失败={}",
                 process_id,

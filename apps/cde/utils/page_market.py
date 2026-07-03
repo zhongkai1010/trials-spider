@@ -174,12 +174,13 @@ def click_market_laypage_confirm(
     """点击分页确定并监听 getPostMarketList，返回 JSON。"""
     btn_el = content.locator(".layui-laypage-skip .layui-laypage-btn")
     btn_el.wait_for(state="attached", timeout=50000)
+    logger.info("  上市后变更分页确认按钮已就绪，开始点击并等待 getPostMarketList")
     with page.expect_response(GET_POST_MARKET_LIST_API, timeout=timeout_ms) as response_info:
         btn_el.click(force=True)
-    logger.debug("  已点击上市后变更分页确认按钮")
+        logger.info("  已点击上市后变更分页确认按钮，等待 getPostMarketList 响应")
     response = response_info.value
     data = response.json()
-    logger.debug("  getPostMarketList 完成 HTTP={}", response.status)
+    logger.info("  getPostMarketList 完成 HTTP={}", response.status)
     return data if isinstance(data, dict) else {}
 
 

@@ -10,10 +10,10 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from threading import Lock
 from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME
+from apps.cde_trial.utils.db_write import CDE_TRIAL_DB_WRITE_LOCK, retry_commit_session
 from apps.cde_trial.utils.extract import extract_sponsors
 from common.base_worker import BaseWorker
 from common.log import Logger
@@ -41,7 +41,6 @@ class SponsorWorker(BaseWorker):
     """申办方提取 Worker：多线程从 cde_trial 提取申办方信息到 cde_trial_sponsor。"""
 
     SECTION: ClassVar[str] = "sponsor"
-    _commit_lock: ClassVar[Lock] = Lock()
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
@@ -162,14 +161,15 @@ class SponsorWorker(BaseWorker):
                     pbar.update(1)
                     continue
                 try:
-                    for spon in extract_sponsors(r):
-                        spn_repo.upsert_record(**spon, commit=False)
-                    success_count += 1
-                    trials_since_commit += 1
-                    if trials_since_commit >= batch_size:
-                        with SponsorWorker._commit_lock:
-                            session.commit()
-                        trials_since_commit = 0
+                    sponsors = list(extract_sponsors(r))
+                    with CDE_TRIAL_DB_WRITE_LOCK:
+                        for spon in sponsors:
+                            spn_repo.upsert_record(**spon, commit=False)
+                        success_count += 1
+                        trials_since_commit += 1
+                        if trials_since_commit >= batch_size:
+                            retry_commit_session(session, cfg, desc="cde_trial_sponsor batch")
+                            trials_since_commit = 0
                 except Exception as e:
                     # 当前试验提取失败时回滚本批事务，避免脏数据进入后续提交
                     session.rollback()
@@ -180,8 +180,8 @@ class SponsorWorker(BaseWorker):
                 pbar.update(1)
 
             if trials_since_commit > 0:
-                with SponsorWorker._commit_lock:
-                    session.commit()
+                with CDE_TRIAL_DB_WRITE_LOCK:
+                    retry_commit_session(session, cfg, desc="cde_trial_sponsor final")
             logger.info(
                 "线程 {}: 范围 [{}-{}] 完成，成功={}，失败={}",
                 process_id,

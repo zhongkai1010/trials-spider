@@ -15,8 +15,8 @@ _WORKER_DIRS = {
     "sponsor": "7_sponsor",
     "drug": "8_drug",
     "ethics": "9_ethics",
-    "archive": "11_archive",
-    "unregister": "12_unregister",
+    "archive": "12_archive",
+    "unregister": "11_unregister",
     "compare": "13_compare",
 }
 

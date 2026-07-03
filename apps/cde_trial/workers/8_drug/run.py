@@ -10,10 +10,10 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from threading import Lock
 from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME
+from apps.cde_trial.utils.db_write import CDE_TRIAL_DB_WRITE_LOCK, retry_commit_session
 from apps.cde_trial.utils.test_drug_parse import load_test_drug_items, parse_test_drug_name, parse_test_drug_usage
 from common.base_worker import BaseWorker
 from common.log import Logger
@@ -41,7 +41,6 @@ class DrugWorker(BaseWorker):
     """试验药物提取 Worker：多线程从 cde_trial 提取试验药物信息到 cde_trial_drug。"""
 
     SECTION: ClassVar[str] = "drug"
-    _commit_lock: ClassVar[Lock] = Lock()
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
@@ -158,30 +157,30 @@ class DrugWorker(BaseWorker):
                     drug_type = val(r.get("drug_type"))
                     indication = val(r.get("indication"))
                     items = load_test_drug_items(r.get("test_drug"))
-                    for item in items:
-                        name_parts = parse_test_drug_name(item.get("name"))
-                        usage_parts = parse_test_drug_usage(item.get("usage"))
-                        drug_repo.upsert_record(
-                            registration_number=reg,
-                            drug_name=drug_name,
-                            drug_type=drug_type,
-                            indication=indication,
-                            generic_name_cn=name_parts["generic_name_cn"],
-                            generic_name_en=name_parts["generic_name_en"],
-                            product_name=name_parts["product_name"],
-                            dosage_form=usage_parts["dosage_form"],
-                            specification=usage_parts["specification"],
-                            dosage_usage=usage_parts["dosage_usage"],
-                            treatment_duration=usage_parts["treatment_duration"],
-                            commit=False,
-                        )
-                        rows_upserted += 1
-                    success_trials += 1
-                    trials_since_commit += 1
-                    if trials_since_commit >= batch_size:
-                        with DrugWorker._commit_lock:
-                            session.commit()
-                        trials_since_commit = 0
+                    with CDE_TRIAL_DB_WRITE_LOCK:
+                        for item in items:
+                            name_parts = parse_test_drug_name(item.get("name"))
+                            usage_parts = parse_test_drug_usage(item.get("usage"))
+                            drug_repo.upsert_record(
+                                registration_number=reg,
+                                drug_name=drug_name,
+                                drug_type=drug_type,
+                                indication=indication,
+                                generic_name_cn=name_parts["generic_name_cn"],
+                                generic_name_en=name_parts["generic_name_en"],
+                                product_name=name_parts["product_name"],
+                                dosage_form=usage_parts["dosage_form"],
+                                specification=usage_parts["specification"],
+                                dosage_usage=usage_parts["dosage_usage"],
+                                treatment_duration=usage_parts["treatment_duration"],
+                                commit=False,
+                            )
+                            rows_upserted += 1
+                        success_trials += 1
+                        trials_since_commit += 1
+                        if trials_since_commit >= batch_size:
+                            retry_commit_session(session, cfg, desc="cde_trial_drug batch")
+                            trials_since_commit = 0
                 except Exception as e:
                     error_trials += 1
                     session.rollback()
@@ -191,8 +190,8 @@ class DrugWorker(BaseWorker):
                 pbar.update(1)
 
             if trials_since_commit > 0:
-                with DrugWorker._commit_lock:
-                    session.commit()
+                with CDE_TRIAL_DB_WRITE_LOCK:
+                    retry_commit_session(session, cfg, desc="cde_trial_drug final")
             logger.info(
                 "线程 {}: 范围 [{}-{}] 完成，成功试验={}，失败试验={}，写入药物明细行={}",
                 process_id,

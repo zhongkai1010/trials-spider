@@ -8,10 +8,10 @@
 """
 
 from dataclasses import asdict, dataclass
-from threading import Lock
 from typing import Any, ClassVar
 
 from apps.cde_trial.constants import APP_NAME
+from apps.cde_trial.utils.db_write import CDE_TRIAL_DB_WRITE_LOCK, retry_commit_session
 from common.base_worker import BaseWorker
 from common.json_utils import loads_json_array_dict_items
 from common.log import Logger
@@ -39,7 +39,6 @@ class EthicsWorker(BaseWorker):
     """伦理委员会提取 Worker：多线程从 cde_trial 提取伦理信息到 cde_trial_ethic。"""
 
     SECTION: ClassVar[str] = "ethics"
-    _commit_lock: ClassVar[Lock] = Lock()
 
     def load_config(self) -> Any:
         db_cfg = load_database_config(self.config, self.logger)
@@ -146,26 +145,26 @@ class EthicsWorker(BaseWorker):
                     continue
                 try:
                     items = loads_json_array_dict_items(r.get("ethics_committee_info"))
-                    for item in items:
-                        name = EthicsWorker._item_str(item, "name")
-                        if not name:
-                            continue
-                        conclusion = EthicsWorker._item_str(item, "review_conclusion")
-                        approval = EthicsWorker._item_str(item, "approval_date")
-                        ethics_repo.upsert_record(
-                            registration_number=reg,
-                            name=name,
-                            review_conclusion=conclusion,
-                            approval_date=approval,
-                            commit=False,
-                        )
-                        rows_upserted += 1
-                    success_trials += 1
-                    trials_since_commit += 1
-                    if trials_since_commit >= batch_size:
-                        with EthicsWorker._commit_lock:
-                            session.commit()
-                        trials_since_commit = 0
+                    with CDE_TRIAL_DB_WRITE_LOCK:
+                        for item in items:
+                            name = EthicsWorker._item_str(item, "name")
+                            if not name:
+                                continue
+                            conclusion = EthicsWorker._item_str(item, "review_conclusion")
+                            approval = EthicsWorker._item_str(item, "approval_date")
+                            ethics_repo.upsert_record(
+                                registration_number=reg,
+                                name=name,
+                                review_conclusion=conclusion,
+                                approval_date=approval,
+                                commit=False,
+                            )
+                            rows_upserted += 1
+                        success_trials += 1
+                        trials_since_commit += 1
+                        if trials_since_commit >= batch_size:
+                            retry_commit_session(session, cfg, desc="cde_trial_ethics batch")
+                            trials_since_commit = 0
                 except Exception as e:
                     # 当前试验提取失败时回滚本批事务，避免脏数据进入后续提交
                     session.rollback()
@@ -176,8 +175,8 @@ class EthicsWorker(BaseWorker):
                 pbar.update(1)
 
             if trials_since_commit > 0:
-                with EthicsWorker._commit_lock:
-                    session.commit()
+                with CDE_TRIAL_DB_WRITE_LOCK:
+                    retry_commit_session(session, cfg, desc="cde_trial_ethics final")
             logger.info(
                 "线程 {}: 范围 [{}-{}] 完成，成功试验={}，失败试验={}，写入伦理明细行={}",
                 process_id,

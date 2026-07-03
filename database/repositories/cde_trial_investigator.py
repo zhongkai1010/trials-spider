@@ -220,8 +220,6 @@ class CDETrialInvestigatorRepository(BaseRepository[CDETrialInvestigator]):
             self.session.add(self.model(**data))
             if commit:
                 self._finalize(commit=True)
-            else:
-                self.session.flush()
 
     def _processable_filter(self):
         """可写入研究者汇总表的有效记录过滤条件."""

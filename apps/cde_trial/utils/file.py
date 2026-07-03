@@ -29,6 +29,29 @@ def stem_to_reg_no(stem: str) -> str:
     return stem.rsplit("-", 1)[-1] if "-" in stem else stem
 
 
+def collect_registration_numbers_from_download_dir(download_dir: Path) -> set[str]:
+    """扫描 download_dir 顶层 ``*.html`` 文件名，提取登记号集合（不读文件内容）。
+
+    文件名示例 ``35619-1-CTR20262592.html`` -> ``CTR20262592``。
+
+    Args:
+        download_dir: CDE 试验 HTML 下载目录（仅扫描该层，不递归子目录）。
+
+    Returns:
+        登记号集合；目录不存在时返回空集合。
+    """
+    if not download_dir.is_dir():
+        return set()
+    regs: set[str] = set()
+    for path in download_dir.glob("*.html"):
+        if not path.is_file():
+            continue
+        reg = stem_to_reg_no(path.stem)
+        if reg:
+            regs.add(reg)
+    return regs
+
+
 def build_reg_no_html_path_index(root: Path) -> dict[str, Path]:
     """扫描目录下所有 .html（含子目录），建立「注册号 -> 文件路径」索引。
 
