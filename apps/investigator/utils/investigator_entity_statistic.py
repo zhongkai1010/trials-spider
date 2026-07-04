@@ -90,16 +90,8 @@ class _InvestigatorGroupAccumulator:
             if bucket.is_principal_investigator == 1:
                 principal_trial_count += 1
             increment_dimension_counts(counts, bucket.dimension_row)
-        investigator_name = (
-            self.investigator_name_counter.most_common(1)[0][0]
-            if self.investigator_name_counter
-            else self.investigator_clean_name
-        )
-        institution_name = (
-            self.institution_name_counter.most_common(1)[0][0]
-            if self.institution_name_counter
-            else self.institution_clean_name
-        )
+        investigator_name = self.investigator_name_counter.most_common(1)[0][0] if self.investigator_name_counter else self.investigator_clean_name
+        institution_name = self.institution_name_counter.most_common(1)[0][0] if self.institution_name_counter else self.institution_clean_name
         return {
             "investigator_clean_name": self.investigator_clean_name,
             "investigator_name": investigator_name,

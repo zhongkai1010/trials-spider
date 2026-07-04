@@ -11,7 +11,7 @@ from typing import Any, Optional
 from sqlalchemy import update
 
 from database.models import CDETrial
-from database.repositories.base import BaseRepository, _IN_QUERY_CHUNK, _chunked
+from database.repositories.base import _IN_QUERY_CHUNK, BaseRepository, _chunked
 
 # cde_trial 表:插入/更新使用的字段名列表(不含 registration_number)
 _CDE_TRIALS_DATA_FIELDS: list[str] = [
@@ -229,9 +229,7 @@ class CDETrialRepository(BaseRepository[CDETrial]):
             return 0
         for chunk in _chunked(regs, _IN_QUERY_CHUNK):
             self.session.execute(
-                update(self.model)
-                .where(self.model.registration_number.in_(chunk))
-                .values(delete_status=status),
+                update(self.model).where(self.model.registration_number.in_(chunk)).values(delete_status=status),
             )
         self._finalize(commit=commit)
         return len(regs)

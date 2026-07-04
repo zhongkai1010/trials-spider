@@ -12,8 +12,8 @@ from apps.cde_trial.constants import TOTAL_ITEMS_KEY, get_target_url
 from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_total_items
 from apps.cde_trial.utils.file import collect_existing_old_page_numbers
 from common.base_worker import BaseWorker
-from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
+from common.browser_config import BrowserConfig, load_browser_config
 from common.file import read_status_value, write_status_value
 from common.log import Logger
 from common.tqdm import create_tqdm

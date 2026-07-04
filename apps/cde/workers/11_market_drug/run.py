@@ -261,9 +261,7 @@ class MarketDrugWorker(BaseWorker):
                         exc,
                     )
                     if consecutive_failures >= max_consecutive_failures:  # 连续失败通常说明当前浏览器会话已异常
-                        raise RuntimeError(
-                            f"线程 {thread_id} 第 {page_num} 页连续 {consecutive_failures} 条详情失败，触发浏览器重启"
-                        ) from exc
+                        raise RuntimeError(f"线程 {thread_id} 第 {page_num} 页连续 {consecutive_failures} 条详情失败，触发浏览器重启") from exc
                 finally:
                     close_page_safely(
                         detail_page,
@@ -347,6 +345,7 @@ class MarketDrugWorker(BaseWorker):
                     # this_page：本轮尝试的页码快照，失败时下轮仍用同一个值重试
                     this_page = current_page
                     try:
+
                         def _force_close_session() -> None:
                             nonlocal browser, context, page
                             close_browser(

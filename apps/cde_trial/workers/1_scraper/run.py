@@ -19,8 +19,8 @@ from apps.cde_trial.constants import APP_NAME, get_target_url
 from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_total_items
 from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
-from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
+from common.browser_config import BrowserConfig, load_browser_config
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db

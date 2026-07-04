@@ -6,6 +6,7 @@ from configparser import ConfigParser
 from dataclasses import dataclass, field
 from typing import Any
 
+from common.browser_constants import DEFAULT_PAGE_HEADERS
 from common.constants import (
     BROWSER_DEVICE_MEMORY_GB,
     BROWSER_GEOLOCATION,
@@ -26,7 +27,6 @@ from common.constants import (
     BROWSER_VIEWPORT_WIDTH,
 )
 from common.log import Logger
-from common.browser_constants import DEFAULT_PAGE_HEADERS
 
 
 # region 通用上下文参数与异步任务辅助

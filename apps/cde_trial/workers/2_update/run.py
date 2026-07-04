@@ -24,8 +24,8 @@ from apps.cde_trial.constants import CDE_CONFIG_SECTION, LAST_UPDATED_COUNT_KEY,
 from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_total_items
 from apps.cde_trial.utils.status import compute_total_items_delta, resolve_gotopage_offset
 from common.base_worker import BaseWorker
-from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_asyn import create_browser, create_context_and_goto
+from common.browser_config import BrowserConfig, load_browser_config
 from common.exceptions import ScrapeError
 from common.file import flush_file_buffer, read_status_value, write_status_value
 from common.log import Logger

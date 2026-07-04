@@ -9,8 +9,8 @@ import re
 from playwright.async_api import Page, async_playwright
 
 from apps.cde_trial.utils.check import is_html_complete
-from common.browser_config import BrowserConfig, capped_networkidle_timeout_ms
 from common.browser_asyn import create_browser, create_context_and_goto
+from common.browser_config import BrowserConfig, capped_networkidle_timeout_ms
 from common.file import sanitize_filename
 from common.log import Logger
 

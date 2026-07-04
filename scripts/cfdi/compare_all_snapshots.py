@@ -466,10 +466,7 @@ def main() -> int:
             total_written += int(res.get("written", 0))
             total_errors += int(res.get("errors", 0))
             total_unmatched += int(res.get("unmatched", 0))
-            print(
-                f"  本对完成: 写入={res.get('written', 0)}，"
-                f"失败={res.get('errors', 0)}，较旧侧缺失={res.get('unmatched', 0)}"
-            )
+            print(f"  本对完成: 写入={res.get('written', 0)}，失败={res.get('errors', 0)}，较旧侧缺失={res.get('unmatched', 0)}")
 
     print(f"\n完成: 写入={total_written}，单文件失败={total_errors}，较旧侧缺失={total_unmatched}，日期对异常={pair_failures}")
     if (total_errors > 0 or pair_failures > 0) and log_path is not None:

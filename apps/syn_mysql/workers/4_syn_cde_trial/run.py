@@ -43,6 +43,7 @@ _FULL_REPLACE_SOURCE_TABLES: frozenset[str] = frozenset(
     }
 )
 
+
 @dataclass
 class _TableCheckResult:
     """单张表的源/目标存在性检查结果."""

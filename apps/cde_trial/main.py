@@ -6,85 +6,44 @@
 
 """
 
-
-
 import database.models  # noqa: F401 — 注册 ORM 表元数据
-
 from common.runner import run_standard_pipeline
-
 from workers import (
-
     ArchiveWorker,  # pyrefly: ignore
-
     CompareWorker,  # pyrefly: ignore
-
     DrugWorker,  # pyrefly: ignore
-
     ErratumWorker,  # pyrefly: ignore
-
     EthicsWorker,  # pyrefly: ignore
-
     InstitutionWorker,  # pyrefly: ignore
-
     InvestigatorWorker,  # pyrefly: ignore
-
     ParserWorker,  # pyrefly: ignore
-
     ScraperWorker,  # pyrefly: ignore
-
     SponsorWorker,  # pyrefly: ignore
-
     UnregisterWorker,  # pyrefly: ignore
-
     UpdateWorker,  # pyrefly: ignore
-
 )
 
-
-
 _WORKER_CLASSES = [
-
     ScraperWorker,
-
     UpdateWorker,
-
     ErratumWorker,
-
     ParserWorker,
-
     InstitutionWorker,
-
     InvestigatorWorker,
-
     SponsorWorker,
-
     DrugWorker,
-
     EthicsWorker,
-
     UnregisterWorker,
-
     ArchiveWorker,
-
     CompareWorker,
-
 ]
 
 
-
-
-
 def main() -> None:
-
     """CDE 临床试验数据采集入口函数。"""
 
     run_standard_pipeline(_WORKER_CLASSES, __file__)
 
 
-
-
-
 if __name__ == "__main__":
-
     main()
-

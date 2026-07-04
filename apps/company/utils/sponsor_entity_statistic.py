@@ -134,11 +134,7 @@ class _SponsorGroupAccumulator:
             return
         parsed_date = parse_date_value(row.get("first_public_info_date"))
         if parsed_date is not None:
-            bucket.first_public_info_date = (
-                parsed_date
-                if bucket.first_public_info_date is None
-                else min(bucket.first_public_info_date, parsed_date)
-            )
+            bucket.first_public_info_date = parsed_date if bucket.first_public_info_date is None else min(bucket.first_public_info_date, parsed_date)
 
     def to_stat_row(self) -> dict[str, Any]:
         """将聚合状态转换为统计表写入行。

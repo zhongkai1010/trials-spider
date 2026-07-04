@@ -49,5 +49,3 @@ def create_tracked_background_task(coro: Coroutine[Any, Any, Any], label: str) -
     # Playwright 事件回调中没有 await 入口，只能转为后台任务并登记异常回收
     task = asyncio.create_task(coro)
     return track_background_task(task, label)
-
-

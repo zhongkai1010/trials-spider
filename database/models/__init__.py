@@ -40,11 +40,11 @@ from .cde_trial_change_log import CDETrialChangeLog
 from .cde_trial_drug import CDETrialDrug
 from .cde_trial_ethic import CDETrialEthic
 from .cde_trial_institution import CDETrialInstitution
+from .cde_trial_institution_statistic import CDETrialInstitutionStatistic
 from .cde_trial_investigator import CDETrialInvestigator
+from .cde_trial_investigator_statistic import CDETrialInvestigatorStatistic
 from .cde_trial_sponsor import CDETrialSponsor
 from .cde_trial_sponsor_statistic import CDETrialSponsorStatistic
-from .cde_trial_institution_statistic import CDETrialInstitutionStatistic
-from .cde_trial_investigator_statistic import CDETrialInvestigatorStatistic
 from .cfdi_inspection import CFDIInspection
 from .cfdi_institution import CFDIInstitution
 from .cfdi_institution_change import CFDIInstitutionChange

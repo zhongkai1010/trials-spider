@@ -258,10 +258,7 @@ def update_rows_by_column(
     safe_match = _safe_identifier(match_column, "列名")
     safe_set = ", ".join(f"{_safe_identifier(col, '列名')}=%s" for col in update_cols)
     sql = f"UPDATE {safe_table} SET {safe_set} WHERE {safe_match}=%s"
-    params = [
-        tuple(row.get(col) for col in update_cols) + (row.get(match_column),)
-        for row in rows
-    ]
+    params = [tuple(row.get(col) for col in update_cols) + (row.get(match_column),) for row in rows]
     cursor.executemany(sql, params)
     return len(rows)
 

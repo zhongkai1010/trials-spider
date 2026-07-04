@@ -219,10 +219,7 @@ class ChangeScraperWorker(BaseWorker):
             )
             retry_results = self._invoke_thread_pool(cfg, failed_ranges, thread_count=1)
             retry_by_range = dict(zip(failed_ranges, retry_results, strict=True))
-            results = [
-                retry_by_range[task_ranges[i]] if task_ranges[i] in retry_by_range else results[i]
-                for i in range(len(results))
-            ]
+            results = [retry_by_range[task_ranges[i]] if task_ranges[i] in retry_by_range else results[i] for i in range(len(results))]
 
         return results
 
@@ -368,6 +365,7 @@ class ChangeScraperWorker(BaseWorker):
                     )
 
                     for load_attempt in range(max_browser_restarts + 1):
+
                         def _on_page_step_timeout() -> None:
                             _force_close_session()
 
