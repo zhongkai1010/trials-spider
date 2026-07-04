@@ -68,6 +68,24 @@ def _institution_from_api_record(
     )
 
 
+def _apply_api_auto_fields(existing: CFDIInstitution, source: CFDIInstitution) -> None:
+    """将 API 列表字段回写到已有行（scraper 自动维护字段）。
+
+    Args:
+        existing: 数据库中已有机构记录。
+        source: 由 API 记录构造的待写入对象。
+    """
+    existing.institution_name = source.institution_name
+    existing.address = source.address
+    existing.province = source.province
+    existing.city = source.city
+    existing.district = source.district
+    existing.contact_person = source.contact_person
+    existing.contact_info = source.contact_info
+    existing.registration_status = source.registration_status
+    existing.companyId = source.companyId
+
+
 class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
     model = CFDIInstitution
 
@@ -201,10 +219,15 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         batch_size: int = _API_INSERT_BATCH_SIZE,
         logger: Logger | None = None,
         region_data: RegionJson | None = None,
-    ) -> tuple[int, int, int]:
-        """从 API 响应批量插入机构记录（registration_number 已存在则跳过）.
+    ) -> tuple[int, int, int, int]:
+        """从 API 响应批量写入机构记录。
 
-        先按批提交；单批失败时回退逐条写入，避免整页数据丢失。
+        处理流程：
+        1. 备案号不存在时插入新记录。
+        2. 备案号已存在且 ``is_manual=0`` 时更新列表接口字段（含 ``companyId``）。
+        3. 备案号已存在且 ``is_manual=1`` 时跳过，不覆盖人工维护数据。
+
+        先按批提交新记录；单批失败时回退逐条写入，避免整页数据丢失。
         提供 ``region_data`` 时，会据 ``address`` 字段推算 ``province``/``city``/``district``。
 
         Args:
@@ -214,24 +237,41 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             region_data: 区域 address.json 数据，可选。
 
         Returns:
-            ``(insert_count, skip_count, failed_count)``。
+            ``(insert_count, update_count, skip_count, failed_count)``。
         """
         if not data_list:
-            return 0, 0, 0
+            return 0, 0, 0, 0
 
         pending: list[CFDIInstitution] = []
+        update_count = 0
         skip_count = 0
+        failed_count = 0
         for data in data_list:
             institution = _institution_from_api_record(data, region_data)
             if institution is None:
                 continue
-            if self.get_or_none(registration_number=institution.registration_number):
-                skip_count += 1
+            existing = self.get_or_none(registration_number=institution.registration_number)
+            if existing is not None:
+                # 人工维护记录不参与 API 列表字段覆盖
+                if int(getattr(existing, "is_manual") or 0):
+                    skip_count += 1
+                    continue
+                _apply_api_auto_fields(existing, institution)
+                try:
+                    self._finalize(commit=True)
+                    update_count += 1
+                except Exception:
+                    self.session.rollback()
+                    failed_count += 1
+                    if logger is not None:
+                        logger.warning(
+                            "  单条更新失败 registration_number={}",
+                            institution.registration_number,
+                        )
                 continue
             pending.append(institution)
 
         insert_count = 0
-        failed_count = 0
         effective_batch_size = max(1, batch_size)
         for start in range(0, len(pending), effective_batch_size):
             batch = pending[start : start + effective_batch_size]
@@ -261,7 +301,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
                                 "  单条写入失败 registration_number={}",
                                 institution.registration_number,
                             )
-        return insert_count, skip_count, failed_count
+        return insert_count, update_count, skip_count, failed_count
 
     def get_undownloaded_count_drug(self) -> int:
         """查询药物机构未下载记录数."""

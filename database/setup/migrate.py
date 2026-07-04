@@ -292,27 +292,18 @@ def create_missing_indexes(engine: Engine, tables: Sequence[Table]) -> None:
 
 
 def validate_schema_against_models(engine: Engine, tables: Sequence[Table]) -> None:
-    """校验库结构与 ORM 完全一致；不一致时抛出 ``SchemaMismatchError``。
+    """校验 ORM 所涉表结构与模型一致；不一致时抛出 ``SchemaMismatchError``。
 
     不做列补齐、索引删除或旧表重命名；缺失的普通索引由 ``create_missing_indexes`` 补齐。
-    列不一致或存在多余索引/表时，需由人工执行数据库同步后再运行任务。
+    库中存在 ORM 未定义的额外表（如手工备份表）时不报错；列不一致或 ORM 表存在多余索引时仍须人工同步。
     """
     inspector = inspect(engine)
-    expected_table_names = {table.name for table in tables}
-    actual_table_names = {name for name in inspector.get_table_names() if not name.startswith("sqlite_")}
 
     errors: list[str] = []
 
-    missing_tables = expected_table_names - actual_table_names
-    if missing_tables:
-        errors.append(f"缺少表: {', '.join(sorted(missing_tables))}")
-
-    extra_tables = actual_table_names - expected_table_names
-    if extra_tables:
-        errors.append(f"存在 ORM 未定义的表（请执行数据库同步）: {', '.join(sorted(extra_tables))}")
-
     for table in tables:
         if not inspector.has_table(table.name):
+            errors.append(f"缺少表: {table.name}")
             continue
 
         model_columns = {column.name for column in table.columns}

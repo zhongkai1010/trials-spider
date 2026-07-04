@@ -173,14 +173,16 @@ class ScraperWorker(BaseWorker):
             self.logger.info("  区域 address.json 路径: {}", json_path)
 
         drug_insert = 0
+        drug_update = 0
         drug_skip = 0
         medical_insert = 0
+        medical_update = 0
         medical_skip = 0
         errors = 0
 
         with self.step(3, "执行药物数据抓取"):
             try:
-                drug_insert, drug_skip, drug_failed = ScraperWorker._fetch_and_insert(
+                drug_insert, drug_update, drug_skip, drug_failed = ScraperWorker._fetch_and_insert(
                     cfg,
                     method="handle06",
                     page_size=cfg.drug_page_size,
@@ -195,7 +197,7 @@ class ScraperWorker(BaseWorker):
 
         with self.step(4, "执行医疗器械数据抓取"):
             try:
-                medical_insert, medical_skip, medical_failed = ScraperWorker._fetch_and_insert(
+                medical_insert, medical_update, medical_skip, medical_failed = ScraperWorker._fetch_and_insert(
                     cfg,
                     method="handle05",
                     page_size=cfg.medical_page_size,
@@ -210,14 +212,16 @@ class ScraperWorker(BaseWorker):
 
         with self.step(5, "汇总结果", end_division=False):
             inserted = drug_insert + medical_insert
+            updated = drug_update + medical_update
             skipped = drug_skip + medical_skip
-            total = inserted + skipped + errors
+            total = inserted + updated + skipped + errors
             self.logger.info("  总插入数: {}", inserted)
+            self.logger.info("  总更新数: {}", updated)
             self.logger.info("  总跳过数: {}", skipped)
             self.logger.info("  总失败数: {}", errors)
             self.logger.info("  总处理数: {}", total)
 
-        return self.make_result(total, inserted, skipped, errors)
+        return self.make_result(total, inserted + updated, skipped, errors)
 
     @staticmethod
     def _api_headers(cfg: ScraperConfig) -> dict[str, str]:
@@ -243,7 +247,7 @@ class ScraperWorker(BaseWorker):
         label: str,
         logger: Logger,
         region_data: RegionJson,
-    ) -> tuple[int, int, int]:
+    ) -> tuple[int, int, int, int]:
         """请求 API 并将返回列表写入 cfdi_institution。
 
         Args:
@@ -256,12 +260,13 @@ class ScraperWorker(BaseWorker):
             region_data: 区域 address.json，用于插入时推算省市区。
 
         Returns:
-            ``(insert_count, skip_count, failed_count)``。
+            ``(insert_count, update_count, skip_count, failed_count)``。
 
         Raises:
             DatabaseError: 数据库会话级操作失败。
         """
         total_insert_count = 0
+        total_update_count = 0
         total_skip_count = 0
         total_failed_count = 0
         current_page = max(1, start_page)  # 页码从 1 起算
@@ -289,7 +294,7 @@ class ScraperWorker(BaseWorker):
             try:
                 with get_session_local()() as session:  # 每页独立会话，缩短事务持有时间
                     repo = CFDIInstitutionRepository(session)
-                    insert_count, skip_count, failed_count = repo.batch_insert_from_api(
+                    insert_count, update_count, skip_count, failed_count = repo.batch_insert_from_api(
                         data_list,
                         logger=logger,
                         region_data=region_data,
@@ -301,15 +306,17 @@ class ScraperWorker(BaseWorker):
                 ) from exc
 
             total_insert_count += insert_count
+            total_update_count += update_count
             total_skip_count += skip_count
             total_failed_count += failed_count
             logger.info(
-                "  {}数据第 {} 页完成，每页数量={}，返回={}，插入={}，跳过={}，失败={}",
+                "  {}数据第 {} 页完成，每页数量={}，返回={}，插入={}，更新={}，跳过={}，失败={}",
                 label,
                 current_page,
                 effective_page_size,
                 len(data_list),
                 insert_count,
+                update_count,
                 skip_count,
                 failed_count,
             )
@@ -319,15 +326,16 @@ class ScraperWorker(BaseWorker):
             current_page += 1  # 继续请求下一页
 
         logger.info(
-            "  {}数据分页采集完成，起始页={}，结束页={}，插入={}，跳过={}，失败={}",
+            "  {}数据分页采集完成，起始页={}，结束页={}，插入={}，更新={}，跳过={}，失败={}",
             label,
             start_page,
             current_page,
             total_insert_count,
+            total_update_count,
             total_skip_count,
             total_failed_count,
         )
-        return total_insert_count, total_skip_count, total_failed_count
+        return total_insert_count, total_update_count, total_skip_count, total_failed_count
 
 
 if __name__ == "__main__":
