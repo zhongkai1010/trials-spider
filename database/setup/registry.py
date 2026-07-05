@@ -39,6 +39,7 @@ DB_BASENAME_TO_MODULES: dict[str, tuple[str, ...]] = {
         "cfdi_institution",
         "cfdi_institution_change",
         "cfdi_investigator",
+        "cfdi_specialty",
     ),
     "spider-cde.db": (
         "cde_accept",

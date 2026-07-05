@@ -34,6 +34,7 @@ class CFDIInstitution(BaseModel):
     contact_info: Mapped[str | None] = mapped_column(String, comment="联系方式")
     first_registration_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="首次注册时间")
     registration_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="注册时间")
+    cancellation_registration_time: Mapped[date | None] = mapped_column(FlexibleDate, comment="取消备案时间")
     registration_status: Mapped[str | None] = mapped_column(String, comment="注册状态")
     registered_specialty_and_principal_investigator: Mapped[str | None] = mapped_column(Text, comment="注册专业和主要研究者")
     supervision_inspection_info: Mapped[str | None] = mapped_column(Text, comment="监督检查信息")
@@ -42,3 +43,5 @@ class CFDIInstitution(BaseModel):
     is_manual: Mapped[int | None] = mapped_column(Integer, default=0, comment="是否手动录入")
     is_update: Mapped[int | None] = mapped_column(Integer, default=0, comment="是否已更新")
     is_parsed: Mapped[int | None] = mapped_column(Integer, default=0, comment="是否已解析")
+    specialty_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="专业总数")
+    investigator_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="研究者总数")

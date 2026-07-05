@@ -9,13 +9,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy import update
 
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
 from common.log import Logger
-from database.models import CFDIInstitution
+from database.models import CFDIInstitution, CFDIInvestigator
 from database.repositories.base import BaseRepository
+from database.utils import parse_sqlite_date
 
 _API_INSERT_BATCH_SIZE = 500
 
@@ -50,6 +52,10 @@ def _institution_from_api_record(
         city = parsed_city or None
         district = parsed_district or None
 
+    cancellation_registration_time = None
+    if "cancelRecordTime" in data:
+        cancellation_registration_time = parse_sqlite_date(data.get("cancelRecordTime"))
+
     return CFDIInstitution(
         registration_number=registration_number,
         institution_name=(data.get("compName") or "").strip(),
@@ -60,20 +66,29 @@ def _institution_from_api_record(
         contact_person=(data.get("linkMan") or "").strip(),
         contact_info=(data.get("linkTel") or "").strip(),
         registration_status=str(data.get("recordStatus") or "").strip(),
+        cancellation_registration_time=cancellation_registration_time,
         companyId=str(data.get("companyId") or "").strip(),
         is_download=0,
+        is_parsed=0,
         is_manual=0,
         is_deleted=0,
         is_update=0,
     )
 
 
-def _apply_api_auto_fields(existing: CFDIInstitution, source: CFDIInstitution) -> None:
+def _apply_api_auto_fields(
+    existing: CFDIInstitution,
+    source: CFDIInstitution,
+    api_data: dict[str, Any],
+) -> None:
     """将 API 列表字段回写到已有行（scraper 自动维护字段）。
+
+    不修改 ``is_download``、``is_parsed``，保留详情下载与 HTML 解析流程写入的状态。
 
     Args:
         existing: 数据库中已有机构记录。
         source: 由 API 记录构造的待写入对象。
+        api_data: API 原始单条记录，用于判断可选字段是否下发。
     """
     existing.institution_name = source.institution_name
     existing.address = source.address
@@ -84,6 +99,8 @@ def _apply_api_auto_fields(existing: CFDIInstitution, source: CFDIInstitution) -
     existing.contact_info = source.contact_info
     existing.registration_status = source.registration_status
     existing.companyId = source.companyId
+    if "cancelRecordTime" in api_data:
+        existing.cancellation_registration_time = parse_sqlite_date(api_data.get("cancelRecordTime"))
 
 
 class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
@@ -147,6 +164,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             "contact_info": inst.contact_info,
             "first_registration_time": inst.first_registration_time,
             "registration_time": inst.registration_time,
+            "cancellation_registration_time": inst.cancellation_registration_time,
             "registration_status": inst.registration_status,
             "registered_specialty_and_principal_investigator": (inst.registered_specialty_and_principal_investigator),
             "supervision_inspection_info": inst.supervision_inspection_info,
@@ -190,9 +208,11 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             "contact_info",
             "first_registration_time",
             "registration_time",
+            "cancellation_registration_time",
             "registration_status",
             "registered_specialty_and_principal_investigator",
             "supervision_inspection_info",
+            "is_download",
             "is_parsed",
         ]
         changed = False
@@ -223,8 +243,8 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         """从 API 响应批量写入机构记录。
 
         处理流程：
-        1. 备案号不存在时插入新记录。
-        2. 备案号已存在且 ``is_manual=0`` 时更新列表接口字段（含 ``companyId``）。
+        1. 备案号不存在时插入新记录（``is_download=0``、``is_parsed=0``）。
+        2. 备案号已存在且 ``is_manual=0`` 时更新列表接口字段（含 ``companyId``、``cancelRecordTime``），不改 ``is_download``/``is_parsed``。
         3. 备案号已存在且 ``is_manual=1`` 时跳过，不覆盖人工维护数据。
 
         先按批提交新记录；单批失败时回退逐条写入，避免整页数据丢失。
@@ -256,7 +276,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
                 if int(getattr(existing, "is_manual") or 0):
                     skip_count += 1
                     continue
-                _apply_api_auto_fields(existing, institution)
+                _apply_api_auto_fields(existing, institution, data)
                 try:
                     self._finalize(commit=True)
                     update_count += 1
@@ -487,6 +507,84 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
         self.session.execute(update(self.model).where(self.model.registration_number == reg).values(is_parsed=is_parsed))
         self._finalize(commit=True)
 
+    def update_institution_extract_counts(
+        self,
+        reg: str,
+        *,
+        specialty_count: int,
+        investigator_count: int,
+    ) -> None:
+        """更新机构解析后的专业总数与研究者总数。"""
+        self.session.execute(
+            update(self.model)
+            .where(self.model.registration_number == reg)
+            .values(
+                specialty_count=specialty_count,
+                investigator_count=investigator_count,
+            )
+        )
+        self._finalize(commit=True)
+
+    def count_institutions_for_statistics(self) -> int:
+        """统计需要刷新专业/研究者数量的机构总数。
+
+        Returns:
+            机构总数。
+        """
+        return (
+            self.session.query(self.model)
+            .filter(
+                self.model.registration_number.isnot(None),
+                self.model.registration_number != "",
+            )
+            .count()
+        )
+
+    def refresh_all_institution_extract_counts(self) -> int:
+        """按 cfdi_investigator 明细重算机构专业数与研究者数。
+
+        Returns:
+            更新的机构行数。
+        """
+        stats_rows = (
+            self.session.query(
+                CFDIInvestigator.registration_number,
+                func.count(func.distinct(CFDIInvestigator.specialty_name)).label("specialty_count"),
+                func.count(CFDIInvestigator.id).label("investigator_count"),
+            )
+            .filter(
+                CFDIInvestigator.registration_number.isnot(None),
+                CFDIInvestigator.registration_number != "",
+            )
+            .group_by(CFDIInvestigator.registration_number)
+            .all()
+        )
+        stats_by_reg = {
+            row.registration_number: (
+                row.specialty_count or 0,
+                row.investigator_count or 0,
+            )
+            for row in stats_rows
+        }
+        institutions = (
+            self.session.query(self.model)
+            .filter(
+                self.model.registration_number.isnot(None),
+                self.model.registration_number != "",
+            )
+            .all()
+        )
+        updated_count = 0
+        # 按备案号将明细统计结果回写到机构主表
+        for institution in institutions:
+            reg = institution.registration_number or ""
+            specialty_count, investigator_count = stats_by_reg.get(reg, (0, 0))
+            institution.specialty_count = specialty_count
+            institution.investigator_count = investigator_count
+            updated_count += 1
+        self._finalize(commit=True)
+        return updated_count
+
     def reset_all_institutions_is_update(self) -> int:
         """重置所有未删除机构的 is_update、is_parsed 为 0."""
         result = self.session.execute(update(self.model).where((self.model.is_deleted.is_(None)) | (self.model.is_deleted != 1)).values(is_update=0, is_parsed=0))
@@ -583,6 +681,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             "contact_info": inst.contact_info,
             "first_registration_time": inst.first_registration_time,
             "registration_time": inst.registration_time,
+            "cancellation_registration_time": inst.cancellation_registration_time,
             "registration_status": inst.registration_status,
             "registered_specialty_and_principal_investigator": inst.registered_specialty_and_principal_investigator,
             "supervision_inspection_info": inst.supervision_inspection_info,
@@ -610,6 +709,7 @@ class CFDIInstitutionRepository(BaseRepository[CFDIInstitution]):
             "contact_info",
             "first_registration_time",
             "registration_time",
+            "cancellation_registration_time",
             "registration_status",
             "registered_specialty_and_principal_investigator",
             "supervision_inspection_info",

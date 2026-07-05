@@ -42,6 +42,11 @@ _INSTITUTION_UPDATE_COLUMNS: tuple[str, ...] = (
     "contact_person",
     "contact_info",
     "registration_status",
+    "address",
+    "province",
+    "city",
+    "district",
+    "is_deleted",
 )
 
 

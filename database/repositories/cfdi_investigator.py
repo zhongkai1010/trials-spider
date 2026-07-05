@@ -37,9 +37,8 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
         Returns:
             插入/更新的记录数
         """
-        if not investigators_data:
-            return 0
         count = 0
+        current_keys: set[tuple[str, str]] = set()
 
         for item in investigators_data:
             specialty_name = (item.get("专业名称") or "").strip()
@@ -47,6 +46,7 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
 
             if not specialty_name or not principal_investigator:
                 continue
+            current_keys.add((specialty_name, principal_investigator))
             data = dict(
                 registration_number=registration_number,
                 institution_name=institution_name,
@@ -54,6 +54,7 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
                 principal_investigator=principal_investigator,
                 title=(item.get("职称") or "").strip(),
                 registration_time=(item.get("专业备案时间") or "").strip(),
+                is_cancelled=0,
             )
             w, _ = self.batch_upsert(
                 [data],
@@ -61,7 +62,36 @@ class CFDIInvestigatorRepository(BaseRepository[CFDIInvestigator]):
             )
             count += w
 
+        self._mark_missing_investigators_cancelled(registration_number, current_keys)
         return count
+
+    def _mark_missing_investigators_cancelled(
+        self,
+        registration_number: str,
+        current_keys: set[tuple[str, str]],
+    ) -> int:
+        """将当前 JSON 中已不存在的历史研究者明细标记为注销。
+
+        Args:
+            registration_number: 当前机构备案号。
+            current_keys: 本次 JSON 有效的 ``(专业名称, 主要研究者)`` 集合。
+
+        Returns:
+            本次标记为注销的旧记录数量。
+        """
+        cancelled_count = 0
+        rows = self.list_by_registration_number(registration_number)
+        for row in rows:
+            key = (row.specialty_name, row.principal_investigator)
+            if key in current_keys:
+                continue
+            if row.is_cancelled == 1:
+                continue
+            row.is_cancelled = 1
+            cancelled_count += 1
+        if cancelled_count:
+            self.session.commit()
+        return cancelled_count
 
     def list_institutions_with_investigators(self) -> list[tuple[str, str, str]]:
         """查询含研究者 JSON 且已解析的机构记录."""

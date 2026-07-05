@@ -250,6 +250,8 @@ class ScraperWorker(BaseWorker):
     ) -> tuple[int, int, int, int]:
         """请求 API 并将返回列表写入 cfdi_institution。
 
+        新备案号插入时 ``is_download=0``、``is_parsed=0``；已存在记录仅更新列表字段，不改上述状态。
+
         Args:
             cfg: scraper 配置。
             method: API method 参数（药物 handle06 / 医疗器械 handle05）。

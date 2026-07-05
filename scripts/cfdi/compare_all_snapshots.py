@@ -70,6 +70,7 @@ _COMPARE_FIELDS = [
     "contact_info",
     "first_registration_time",
     "registration_time",
+    "cancellation_registration_time",
     "registration_status",
     "registered_specialty_and_principal_investigator",
     "supervision_inspection_info",

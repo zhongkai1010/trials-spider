@@ -12,12 +12,14 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
+from apps.cfdi.utils.institution_extract import count_investigator_json_stats
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
+from database.repositories.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -154,11 +156,24 @@ class InvestigatorWorker(BaseWorker):
         )
         try:
             with session_scope(cfg) as session:
-                repo = CFDIInvestigatorRepository(session)
+                investigator_repo = CFDIInvestigatorRepository(session)
+                institution_repo = CFDIInstitutionRepository(session)
                 for registration_number, institution_name, json_data in slice_rows:
                     institution_name = (institution_name or "").strip()
                     try:
-                        repo.sync_from_json(registration_number, institution_name, json_data)
+                        investigator_repo.sync_from_json(
+                            registration_number,
+                            institution_name,
+                            json_data,
+                        )
+                        specialty_count, investigator_count = count_investigator_json_stats(
+                            json_data
+                        )
+                        institution_repo.update_institution_extract_counts(
+                            registration_number,
+                            specialty_count=specialty_count,
+                            investigator_count=investigator_count,
+                        )
                         logger.debug(
                             "  研究者数据同步成功: registration_number={}",
                             registration_number,

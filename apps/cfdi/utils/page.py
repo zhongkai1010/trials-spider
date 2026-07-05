@@ -55,6 +55,52 @@ def _get_field_value_by_label(tree: Union[HTMLParser, Node], label_text: str) ->
     return ""
 
 
+_CANCELLED_WITH_DATE_RE = re.compile(r"取消备案[（(]([^）)]+)[）)]")
+
+
+def _normalize_cancel_date_text(text: str) -> str:
+    """将括号内日期文本规范为 ``YYYY-MM-DD`` 形式。"""
+    normalized = (text or "").strip()
+    for sep in ("/", "."):
+        normalized = normalized.replace(sep, "-")
+    return normalized
+
+
+def _normalize_registration_status_fields(
+    raw_status: str,
+    cancellation_registration_time: str = "",
+) -> tuple[str, str]:
+    """将页面备案状态文本映射为库内编码，并提取嵌入的取消备案日期。
+
+    - 含「已备案」→ ``registration_status`` 为 ``8``
+    - 含「取消备案」→ ``registration_status`` 为 ``9``
+    - 「取消备案（2024-09-24）」类格式 → 状态为 ``9``，日期写入 ``cancellation_registration_time``
+
+    Args:
+        raw_status: 页面「备案状态」原始文本。
+        cancellation_registration_time: 页面「取消备案时间」原始文本。
+
+    Returns:
+        规范化后的 ``(registration_status, cancellation_registration_time)``。
+    """
+    status = (raw_status or "").strip()
+    cancel_time = (cancellation_registration_time or "").strip()
+
+    if status in ("8", "9"):
+        return status, cancel_time
+    if not status:
+        return "", cancel_time
+
+    match = _CANCELLED_WITH_DATE_RE.search(status)
+    if match and not cancel_time:
+        cancel_time = _normalize_cancel_date_text(match.group(1))
+    if "取消备案" in status:
+        return "9", cancel_time
+    if "已备案" in status:
+        return "8", cancel_time
+    return status, cancel_time
+
+
 def parse_drug_from_html(html_content: str) -> dict[str, str]:
     """从 HTML 内容中解析药物临床试验机构备案数据
 
@@ -82,7 +128,14 @@ def parse_drug_from_html(html_content: str) -> dict[str, str]:
     parsed_data["contact_info"] = _get_field_value_by_label(tab_content1, "联系方式：")
     parsed_data["first_registration_time"] = _get_field_value_by_label(tab_content1, "备案时间（首次）：")
     parsed_data["registration_time"] = _get_field_value_by_label(tab_content1, "备案时间：")
-    parsed_data["registration_status"] = _get_field_value_by_label(tab_content1, "备案状态：")
+    raw_registration_status = _get_field_value_by_label(tab_content1, "备案状态：")
+    raw_cancellation_registration_time = _get_field_value_by_label(tab_content1, "取消备案时间：")
+    registration_status, cancellation_registration_time = _normalize_registration_status_fields(
+        raw_registration_status,
+        raw_cancellation_registration_time,
+    )
+    parsed_data["registration_status"] = registration_status
+    parsed_data["cancellation_registration_time"] = cancellation_registration_time
 
     # 解析备案专业和主要研究者信息（在 tabContent2 中）
     tab_content2 = tree.css_first("#tabContent2")
@@ -181,7 +234,14 @@ def parse_medical_device_from_html(html_content: str) -> dict[str, str]:
     # 医疗器械没有"备案时间（首次）"字段，只有"备案时间"
     parsed_data["first_registration_time"] = ""  # 医疗器械没有此字段
     parsed_data["registration_time"] = _get_field_value_by_label(item_content, "备案时间：")
-    parsed_data["registration_status"] = _get_field_value_by_label(item_content, "备案状态：")
+    raw_registration_status = _get_field_value_by_label(item_content, "备案状态：")
+    raw_cancellation_registration_time = _get_field_value_by_label(item_content, "取消备案时间：")
+    registration_status, cancellation_registration_time = _normalize_registration_status_fields(
+        raw_registration_status,
+        raw_cancellation_registration_time,
+    )
+    parsed_data["registration_status"] = registration_status
+    parsed_data["cancellation_registration_time"] = cancellation_registration_time
 
     # 解析备案专业和主要研究者信息（在第二个 item 中，如果有的话）
     specialty_list: list[dict[str, str]] = []

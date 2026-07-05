@@ -49,6 +49,7 @@ from .cfdi_inspection import CFDIInspection
 from .cfdi_institution import CFDIInstitution
 from .cfdi_institution_change import CFDIInstitutionChange
 from .cfdi_investigator import CFDIInvestigator
+from .cfdi_specialty import CFDISpecialty
 from .ctr_trial import CTRTrial
 from .ctr_trial_change import CTRTrialChange
 from .ctr_trial_change_detail import CTRTrialChangeDetail
@@ -106,6 +107,7 @@ __all__ = [
     "CFDIInstitution",
     "CFDIInstitutionChange",
     "CFDIInvestigator",
+    "CFDISpecialty",
     "CTRTrial",
     "CTRTrialChange",
     "CTRTrialChangeDetail",

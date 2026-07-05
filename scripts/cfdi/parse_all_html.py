@@ -6,6 +6,7 @@
 
 所有参数写死在下方配置区，不读 config.ini。
 解析逻辑同 worker ``7_parser``；若库中无对应备案号则新增记录，否则更新字段。
+库中已有记录且 ``is_download=1`` 时跳过，不根据本地 HTML 覆盖。
 异常写入 ``logs/parse_all_html_YYYYMMDD_HHMMSS.log``。
 """
 
@@ -58,6 +59,7 @@ _ALLOWED_FIELDS = [
     "contact_info",
     "first_registration_time",
     "registration_time",
+    "cancellation_registration_time",
     "registration_status",
     "registered_specialty_and_principal_investigator",
     "supervision_inspection_info",
@@ -297,6 +299,9 @@ def _process_single_institution(
 ) -> str:
     """解析单个 HTML 并 upsert 机构记录。
 
+    库中已有记录且 ``is_download=1`` 时跳过，不根据本地 HTML 覆盖；
+    其余情况解析文件写库，并设置 ``is_download=1``、``is_parsed=1``。
+
     Returns:
         ``inserted`` / ``updated`` / ``skipped`` / ``error``。
     """
@@ -304,15 +309,31 @@ def _process_single_institution(
     if not html_file.is_file():
         return "error"
 
+    skip_holder: list[bool] = [False]
+
+    def _check_skip() -> None:
+        existing = repo.get_or_none(registration_number=registration_number)
+        skip_holder[0] = existing is not None and int(getattr(existing, "is_download") or 0) == 1
+
+    run_locked_db_write(
+        _COMMIT_LOCK,
+        _check_skip,
+        max_retries=DB_MAX_RETRIES,
+        retry_delay=DB_RETRY_DELAY,
+        desc="cfdi institution skip check",
+    )
+    if skip_holder[0]:
+        return "skipped"
+
     html_content = get_file_content(str(html_file), encoding=FILE_ENCODING)
     parsed_data = parse_from_html(html_content, registration_number)
     if not parsed_data:
-        return "updated"
+        return "skipped"
 
     update_data: dict[str, Any] = {
         **{field: parsed_data[field] for field in _ALLOWED_FIELDS if field in parsed_data},
-        "is_parsed": 1,
         "is_download": 1,
+        "is_parsed": 1,
     }
 
     result_holder: list[str] = ["error"]
@@ -325,8 +346,8 @@ def _process_single_institution(
             return
         kwargs: dict[str, Any] = {
             "registration_number": registration_number,
-            "is_parsed": 1,
             "is_download": 1,
+            "is_parsed": 1,
             "is_manual": 0,
             "is_deleted": 0,
             "is_update": 0,

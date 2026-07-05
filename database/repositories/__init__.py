@@ -47,6 +47,7 @@ from .cfdi_inspection import CFDIInspectionRepository
 from .cfdi_institution import CFDIInstitutionRepository
 from .cfdi_institution_change import CFDIInstitutionChangeRepository
 from .cfdi_investigator import CFDIInvestigatorRepository
+from .cfdi_specialty import CFDISpecialtyRepository
 from .ctr_trial import CTRTrialRepository
 from .ctr_trial_change import CTRTrialChangeRepository
 from .ctr_trial_change_detail import CTRTrialChangeDetailRepository
@@ -105,6 +106,7 @@ __all__ = [
     "CFDIInstitutionChangeRepository",
     "CFDIInstitutionRepository",
     "CFDIInvestigatorRepository",
+    "CFDISpecialtyRepository",
     "CTRTrialRepository",
     "CTRTrialChangeDetailRepository",
     "CTRTrialChangeRepository",
