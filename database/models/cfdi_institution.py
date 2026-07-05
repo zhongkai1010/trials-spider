@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import Index, Integer, String, Text
+from sqlalchemy import Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import BaseModel
@@ -24,6 +24,20 @@ class CFDIInstitution(BaseModel):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="自增主键")
     registration_number: Mapped[str | None] = mapped_column(String, unique=True, comment="登记号")
     institution_name: Mapped[str | None] = mapped_column(String, comment="机构名称")
+    specialty_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+        default=0,
+        comment="专业总数",
+    )
+    investigator_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+        default=0,
+        comment="研究者总数",
+    )
     institution_level: Mapped[str | None] = mapped_column(String, comment="机构级别")
     address: Mapped[str | None] = mapped_column(String, comment="地址")
     province: Mapped[str | None] = mapped_column(String, comment="省")
@@ -43,5 +57,3 @@ class CFDIInstitution(BaseModel):
     is_manual: Mapped[int | None] = mapped_column(Integer, default=0, comment="是否手动录入")
     is_update: Mapped[int | None] = mapped_column(Integer, default=0, comment="是否已更新")
     is_parsed: Mapped[int | None] = mapped_column(Integer, default=0, comment="是否已解析")
-    specialty_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="专业总数")
-    investigator_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, comment="研究者总数")

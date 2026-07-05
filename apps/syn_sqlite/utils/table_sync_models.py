@@ -1,0 +1,89 @@
+"""syn_sqlite 表同步策略模型。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from common.mysql import UID_COLUMN
+
+SYNC_CHUNK_SIZE = 1000
+SyncMode = Literal["insert_missing"]
+
+
+@dataclass(frozen=True)
+class TableSyncSpec:
+    """单张表的 MySQL 到 SQLite 同步策略声明。
+
+    示例：
+    - ``TableSyncSpec("cde_accept", "cde_accept")``：
+      默认按 ``uid`` 判断 SQLite 目标表是否已有数据，存在则跳过，不存在则插入。
+    - ``TableSyncSpec("web_table", "local_table", match_columns=("uid",))``：
+      源表与目标表不同名时，显式声明源表和目标表。
+    - ``TableSyncSpec("trial_site", "trial_site", match_columns=("trial_id", "site_id"))``：
+      按多个字段组合判断目标表是否已存在。
+    - ``TableSyncSpec("stat_table", "stat_table", clear_before_sync=True)``：
+      同步前先清空目标表全部数据，再写入源表数据。
+    """
+
+    source_table: str = field(metadata={"comment": "源 MySQL 表名，例如 cde_accept。"})
+    target_table: str = field(metadata={"comment": "目标 SQLite 表名，例如 cde_accept。"})
+    mode: SyncMode = field(
+        default="insert_missing",
+        metadata={"comment": "同步模式；当前仅支持 insert_missing，即目标已存在则跳过。"},
+    )
+    match_columns: tuple[str, ...] = field(
+        default=(UID_COLUMN,),
+        metadata={"comment": "判断目标表是否已有数据的字段，默认 ('uid',)，也可配置多个字段组合匹配。"},
+    )
+    clear_before_sync: bool = field(
+        default=False,
+        metadata={"comment": "同步前是否清空目标表全部数据，例如本地快照表可设置为 True。"},
+    )
+    required_columns: tuple[str, ...] = field(
+        default=(),
+        metadata={"comment": "同步前必须存在的字段，例如 ('uid',)，缺失时当前表直接报错。"},
+    )
+
+
+@dataclass(frozen=True)
+class TableCheckResult:
+    """单张表的源/目标存在性检查结果。"""
+
+    source_table: str
+    target_table: str
+    source_exists: bool
+    target_exists: bool
+
+
+@dataclass(frozen=True)
+class ColumnPlan:
+    """单张表同步时的字段执行计划。"""
+
+    common_cols: list[str]
+    read_col_list: str
+
+
+def same_name_specs(table_names: tuple[str, ...] | list[str], **kwargs: Any) -> list[TableSyncSpec]:
+    """将同名表列表转换为同步策略列表。
+
+    Args:
+        table_names: 源表与目标表同名的表名列表。
+        **kwargs: 传给 ``TableSyncSpec`` 的额外策略参数，例如 ``clear_before_sync=True``。
+
+    Returns:
+        表同步策略列表。
+    """
+    return [TableSyncSpec(source_table=name, target_table=name, **kwargs) for name in table_names]
+
+
+def empty_sync_result(error: int = 0) -> dict[str, int]:
+    """构造标准同步统计结果。
+
+    Args:
+        error: 初始错误数。
+
+    Returns:
+        含 processed/inserted/skipped/error 的统计字典。
+    """
+    return {"processed": 0, "inserted": 0, "skipped": 0, "error": error}

@@ -1,31 +1,9 @@
-"""syn_sqlite Workers 包。
-
-目录按执行顺序命名，通过此文件保持统一导入路径：
-1. syn_region — 区域数据
-2. syn_cfdi — CFDI
-3. syn_cde — CDE 受理
-4. syn_cde_trial — CDE 临床试验
-5. syn_chictr — ChiCTR
-6. syn_institution — 机构数据
-7. syn_investigator — 研究者数据
-8. syn_ethic — 伦理委员会数据
-9. syn_company — 企业标准数据
-10. syn_drug — 药品标准数据
-"""
+"""syn_sqlite Workers 包。"""
 
 from __future__ import annotations
 
-import sys
 from importlib import import_module
-from pathlib import Path
-
-_workers_dir = Path(__file__).resolve().parent
-_sync_app = _workers_dir.parent
-_repo_root = _sync_app.parents[1]
-for _p in (_sync_app, _repo_root):
-    _s = str(_p)
-    if _s not in sys.path:
-        sys.path.insert(0, _s)
+from typing import Any
 
 _WORKER_DIRS = {
     "syn_region": "1_syn_region",
@@ -54,11 +32,28 @@ _WORKER_CLASSES = {
 }
 
 
-def _get_worker(name: str):
+def _get_worker(name: str) -> Any:
+    """按 worker 名称加载对应 Worker 类。"""
     worker_dir = _WORKER_DIRS[name]
     class_name = _WORKER_CLASSES[name]
-    module = import_module(f"workers.{worker_dir}.run")
+    module = import_module(f".{worker_dir}.run", package=__name__)
     return getattr(module, class_name)
+
+
+def get_worker_classes() -> list[tuple[Any, str]]:
+    """按执行顺序返回 Worker 类与配置节名。"""
+    return [
+        (_get_worker("syn_region"), "syn_region"),
+        (_get_worker("syn_cfdi"), "syn_cfdi"),
+        (_get_worker("syn_cde"), "syn_cde"),
+        (_get_worker("syn_cde_trial"), "syn_cde_trial"),
+        (_get_worker("syn_chictr"), "syn_chictr"),
+        (_get_worker("syn_institution"), "syn_institution"),
+        (_get_worker("syn_investigator"), "syn_investigator"),
+        (_get_worker("syn_ethic"), "syn_ethic"),
+        (_get_worker("syn_company"), "syn_company"),
+        (_get_worker("syn_drug"), "syn_drug"),
+    ]
 
 
 SynRegionWorker = _get_worker("syn_region")
@@ -73,6 +68,7 @@ SynCompanyWorker = _get_worker("syn_company")
 SynDrugWorker = _get_worker("syn_drug")
 
 __all__ = [
+    "get_worker_classes",
     "SynRegionWorker",
     "SynCFDIWorker",
     "SynCDEWorker",

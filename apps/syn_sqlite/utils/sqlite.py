@@ -50,36 +50,6 @@ def load_columns(conn: sqlite3.Connection, table_name: str) -> list[str]:
     return [str(row[1]) for row in rows]
 
 
-def fetch_existing_column_values(
-    conn: sqlite3.Connection,
-    table_name: str,
-    column: str,
-    values: list[str],
-    *,
-    chunk_size: int = 900,
-) -> set[str]:
-    """批量查询 SQLite 目标表中指定列已存在的值。"""
-    vals = [v.strip() for v in values if v or "".strip()]
-    if not vals:
-        return set()
-
-    existing: set[str] = set()
-    safe_col = _safe_identifier(column, "列名")
-    safe_table = _safe_identifier(table_name, "表名")
-    for i in range(0, len(vals), chunk_size):
-        chunk = vals[i : i + chunk_size]
-        placeholders = ", ".join(["?"] * len(chunk))
-        rows = conn.execute(
-            f"SELECT {safe_col} FROM {safe_table} WHERE {safe_col} IN ({placeholders})",
-            tuple(chunk),
-        ).fetchall()
-        for row in rows:
-            val = row[column]
-            if val:
-                existing.add(str(val))
-    return existing
-
-
 def table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
     """判断 SQLite 表是否存在。
 
@@ -95,6 +65,23 @@ def table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
         (table_name,),
     ).fetchone()
     return row is not None
+
+
+def clear_table(conn: sqlite3.Connection, table_name: str) -> int:
+    """清空 SQLite 目标表全部数据。
+
+    Args:
+        conn: SQLite 连接。
+        table_name: 目标表名。
+
+    Returns:
+        删除的行数。
+    """
+    safe_table = _safe_identifier(table_name, "表名")
+    before_changes = conn.total_changes
+    conn.execute(f"DELETE FROM {safe_table}")
+    conn.commit()
+    return conn.total_changes - before_changes
 
 
 def insert_rows_ignore(

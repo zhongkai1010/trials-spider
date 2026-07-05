@@ -1,7 +1,6 @@
 """CDE 药品审评数据同步 Worker。
 
-从 MySQL cde_* 表同步到 CDE SQLite，按 uid 去重。
-同步表与 ``database/models/cde.py`` 中 ORM 定义一致。
+从 MySQL cde_* 表同步到 CDE SQLite，默认按 uid 判断目标表是否已存在。
 """
 
 from __future__ import annotations
@@ -10,30 +9,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
-from apps.syn_sqlite.utils.sync_worker import TABLE_MAPPING, run_mysql_sqlite_table_sync
-from common.base_worker import BaseWorker
-
-# 与 database/models/cde.py 中 __tablename__ 一致，源表与目标表同名
-_CDE_TABLE_NAMES: tuple[str, ...] = (
-    "cde_accept",
-    "cde_accept_review",
-    "cde_review_new",
-    "cde_review_supplement",
-    "cde_review_direct",
-    "cde_communication",
-    "cde_priority",
-    "cde_breakthrough",
-    "cde_problem",
-    "cde_default",
-    "cde_market_drug",
-    "cde_conditional",
-    "cde_material_api",
-    "cde_material_certificate",
-    "cde_material_package",
-    "cde_chemical_drug",
-    "cde_timeline_accept",
-    "cde_timeline_company",
+from apps.syn_sqlite.utils.table_sync import (
+    TableSyncSpec,
+    check_table_specs,
+    count_source_rows,
+    execute_table_sync,
+    log_table_check,
+    same_name_specs,
 )
+from common.base_worker import BaseWorker
 
 
 @dataclass
@@ -45,15 +29,12 @@ class SynCDEConfig:
     log_filename: str = ""
     enabled: bool = True
     thread_count: int = 1
-
     cde_database_path: str = ""
-
     web_db_host: str = "127.0.0.1"
     web_db_port: int = 33061
     web_db_user: str = "root"
     web_db_password: str = ""
     web_db_database: str = "trials-web-api"
-
     busy_timeout_ms: int = 60000
     use_wal_mode: bool = True
 
@@ -62,37 +43,53 @@ class SynCDEWorker(BaseWorker):
     """CDE 药品审评数据同步 Worker。"""
 
     SECTION: ClassVar[str] = "syn_cde"
+    TARGET_DB_LABEL: ClassVar[str] = "cde"
 
-    _TABLES: ClassVar[list[TABLE_MAPPING]] = [(name, name) for name in _CDE_TABLE_NAMES]
+    _TABLE_SPECS: ClassVar[list[TableSyncSpec]] = same_name_specs(
+        (
+            "cde_accept",
+            "cde_accept_review",
+            "cde_review_new",
+            "cde_review_supplement",
+            "cde_review_direct",
+            "cde_communication",
+            "cde_priority",
+            "cde_breakthrough",
+            "cde_problem",
+            "cde_default",
+            "cde_market_drug",
+            "cde_conditional",
+            "cde_material_api",
+            "cde_material_certificate",
+            "cde_material_package",
+            "cde_chemical_drug",
+            "cde_timeline_accept",
+            "cde_timeline_company",
+        )
+    )
 
-    def load_config(self) -> Any:
+    def load_config(self) -> SynCDEConfig:
+        """加载 syn_cde 与 database 节点配置。"""
         sec = self.SECTION
         db_sec = "database"
-
-        def _g(key: str, fallback: str = "") -> str:
-            return self.config.get(db_sec, key, fallback=fallback).strip()
-
         name = self.config.get(sec, "name", fallback="同步 CDE 数据").strip() or "同步 CDE 数据"
         log_filename = self.config.get(sec, "log_filename", fallback="").strip() or ""
         enabled = self.config.getboolean(sec, "enabled", fallback=True)
         thread_count = max(1, self.config.getint(sec, "thread_count", fallback=1))
-
-        cde_database_path = _g("cde_database_path", "")
-
-        web_db_host = _g("web_db_host", "127.0.0.1") or "127.0.0.1"
+        cde_database_path = self.config.get(db_sec, "cde_database_path", fallback="").strip()
+        web_db_host = self.config.get(db_sec, "web_db_host", fallback="127.0.0.1").strip() or "127.0.0.1"
         web_db_port = self.config.getint(db_sec, "web_db_port", fallback=33061)
-        web_db_user = _g("web_db_user", "root") or "root"
-        web_db_password = _g("web_db_password", "")
-        web_db_database = _g("web_db_database", "trials-web-api") or "trials-web-api"
-
+        web_db_user = self.config.get(db_sec, "web_db_user", fallback="root").strip() or "root"
+        web_db_password = self.config.get(db_sec, "web_db_password", fallback="").strip()
+        web_db_database = self.config.get(db_sec, "web_db_database", fallback="trials-web-api").strip() or "trials-web-api"
         busy_timeout_ms = self.config.getint(db_sec, "busy_timeout_ms", fallback=60000)
         use_wal_mode = self.config.getboolean(db_sec, "use_wal_mode", fallback=True)
 
-        if self.logger:
+        if self.logger:  # 输出当前 Worker 的关键配置，便于核对同步目标
             self.logger.info("  任务名称: {}", name)
-            self.logger.info("  cde 数据库: {}", cde_database_path)
+            self.logger.info("  {} 数据库: {}", self.TARGET_DB_LABEL, cde_database_path)
             self.logger.info("  同步源: Web MySQL ({}:{}/{})", web_db_host, web_db_port, web_db_database)
-            self.logger.info("  同步表数量: {}", len(self._TABLES))
+            self.logger.info("  同步表数量: {}", len(self._TABLE_SPECS))
 
         return SynCDEConfig(
             section=sec,
@@ -111,16 +108,57 @@ class SynCDEWorker(BaseWorker):
         )
 
     def _execute_steps(self) -> dict[str, Any]:
+        """执行 CDE 药品审评数据同步步骤。"""
         with self.step(1, "加载配置和初始化"):
-            cfg: SynCDEConfig = self.load_config_safe()
-            if not cfg.enabled:
+            cfg: SynCDEConfig = self.load_config_safe()  # 读取并校验当前 Worker 配置
+            if not cfg.enabled:  # 任务禁用时直接返回空结果
                 self.logger.info("  任务已禁用")
                 return self.make_result(0, 0, 0, 0)
-            target_db = Path(cfg.cde_database_path)
-            if not target_db.parent.exists():
+            target_db = Path(cfg.cde_database_path)  # 解析目标 SQLite 路径
+            if not target_db.parent.exists():  # 目标目录不存在时先创建
                 target_db.parent.mkdir(parents=True, exist_ok=True)
 
-        return run_mysql_sqlite_table_sync(self, cfg, target_db, self._TABLES)
+        return self._sync_tables(cfg, target_db)
+
+    def _sync_tables(self, cfg: SynCDEConfig, target_db: Path) -> dict[str, Any]:
+        """按表策略同步当前 Worker 的全部表。"""
+        with self.step(2, "检查源目标表是否存在"):
+            check_results = check_table_specs(cfg, target_db, self._TABLE_SPECS)  # 逐表检查源/目标表是否存在
+            for item in check_results:  # 输出每张表的检查结果
+                log_table_check(item, self.logger)
+
+        total_all = inserted_all = skipped_all = error_all = 0
+        for step_idx, item in enumerate(check_results, start=3):  # 每张表单独作为一个同步步骤
+            with self.step(step_idx, f"同步 {item.source_table} -> {item.target_table}"):
+                if not item.target_exists:  # 目标表不存在时跳过当前表
+                    self.logger.warning("  目标表不存在，跳过同步")
+                    continue
+                if not item.source_exists:  # 源表不存在时跳过当前表
+                    self.logger.warning("  源表不存在，跳过同步")
+                    continue
+                pending = count_source_rows(cfg, item.source_table, self.logger)  # 统计当前源表待处理数量
+                total_all += pending
+                if pending <= 0:  # 空表无需继续执行同步
+                    self.logger.info("  无需处理，跳过执行")
+                    continue
+                spec = self._get_table_spec(item.source_table)  # 获取当前表的同步策略
+                stats = execute_table_sync(cfg, target_db, spec, self.logger, f"{item.source_table} -> {item.target_table}")  # 执行当前表同步
+                inserted_all += stats.get("inserted", 0) or 0
+                skipped_all += stats.get("skipped", 0) or 0
+                error_all += stats.get("error", 0) or 0
+                self.logger.info("  源表总数: {}, 新增: {}, 跳过: {}", pending, stats.get("inserted", 0) or 0, stats.get("skipped", 0) or 0)
+
+        with self.step(len(self._TABLE_SPECS) + 3, "汇总结果", end_division=False):
+            self.logger.info("  总待处理: {}, 插入: {}, 跳过: {}, 失败: {}", total_all, inserted_all, skipped_all, error_all)
+        return self.make_result(total_all, inserted_all, skipped_all, error_all)
+
+    @staticmethod
+    def _get_table_spec(source_table: str) -> TableSyncSpec:
+        """按源表名获取同步策略。"""
+        for spec in SynCDEWorker._TABLE_SPECS:  # 按源表名定位当前同步策略
+            if spec.source_table == source_table:
+                return spec
+        raise ValueError(f"未找到同步策略: {source_table}")
 
 
 if __name__ == "__main__":

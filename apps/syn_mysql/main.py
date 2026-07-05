@@ -17,25 +17,22 @@
 """
 
 import sys
+from importlib import import_module
 from pathlib import Path
+from typing import Any
 
 from common.config import load_config
 from common.constants import CONFIG_MAIN_NAME, CONFIG_MAIN_SECTION
 from common.log import setup_app_logger
-from workers import (
-    SynCDETrialWorker,  # pyrefly: ignore
-    SynCDEWorker,  # pyrefly: ignore
-    SynCFDIWorker,  # pyrefly: ignore
-    SynChictrWorker,  # pyrefly: ignore
-    SynCompanyWorker,  # pyrefly: ignore
-    SynDrugWorker,  # pyrefly: ignore
-    SynEthicWorker,  # pyrefly: ignore
-    SynInstitutionWorker,  # pyrefly: ignore
-    SynInvestigatorWorker,  # pyrefly: ignore
-    SynRegionWorker,  # pyrefly: ignore
-)
 
 APP_NAME = "数据同步至 Web"
+
+
+def _get_worker_classes() -> list[tuple[Any, str]]:
+    """加载本应用注册的 Worker 类。"""
+    workers_module = import_module("workers")
+    get_worker_classes = getattr(workers_module, "get_worker_classes")
+    return get_worker_classes()
 
 
 def main() -> None:
@@ -50,18 +47,7 @@ def main() -> None:
     logger.info("{} 任务开始执行", app_name)
     logger.info("=" * 60)
 
-    workers = [
-        (SynRegionWorker, "syn_region"),
-        (SynCFDIWorker, "syn_cfdi"),
-        (SynCDEWorker, "syn_cde"),
-        (SynCDETrialWorker, "syn_cde_trial"),
-        (SynChictrWorker, "syn_chictr"),
-        (SynInstitutionWorker, "syn_institution"),
-        (SynInvestigatorWorker, "syn_investigator"),
-        (SynEthicWorker, "syn_ethic"),
-        (SynCompanyWorker, "syn_company"),
-        (SynDrugWorker, "syn_drug"),
-    ]
+    workers = _get_worker_classes()
 
     for worker_cls, section in workers:
         enabled = config.getboolean(section, "enabled", fallback=True)

@@ -1,0 +1,49 @@
+"""syn_sqlite 表级策略同步工具导出入口。"""
+
+from __future__ import annotations
+
+from apps.syn_sqlite.utils.table_sync_check import check_table_specs, count_source_rows, log_table_check
+from apps.syn_sqlite.utils.table_sync_execute import (
+    build_column_plan,
+    clear_target_table,
+    execute_table_sync,
+    split_batch_rows,
+)
+from apps.syn_sqlite.utils.table_sync_keys import (
+    build_key,
+    fetch_existing_keys,
+    format_key,
+    normalize_key_value,
+)
+from apps.syn_sqlite.utils.table_sync_models import (
+    SYNC_CHUNK_SIZE,
+    ColumnPlan,
+    SyncMode,
+    TableCheckResult,
+    TableSyncSpec,
+    empty_sync_result,
+    same_name_specs,
+)
+from apps.syn_sqlite.utils.table_sync_write import insert_rows_with_fallback
+
+__all__ = [
+    "SYNC_CHUNK_SIZE",
+    "ColumnPlan",
+    "SyncMode",
+    "TableCheckResult",
+    "TableSyncSpec",
+    "build_column_plan",
+    "build_key",
+    "check_table_specs",
+    "clear_target_table",
+    "count_source_rows",
+    "empty_sync_result",
+    "execute_table_sync",
+    "fetch_existing_keys",
+    "format_key",
+    "insert_rows_with_fallback",
+    "log_table_check",
+    "normalize_key_value",
+    "same_name_specs",
+    "split_batch_rows",
+]
