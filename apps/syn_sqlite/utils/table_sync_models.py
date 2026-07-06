@@ -8,7 +8,8 @@ from typing import Any, Literal
 from common.mysql import UID_COLUMN
 
 SYNC_CHUNK_SIZE = 1000
-SyncMode = Literal["insert_missing"]
+SYNC_UPDATE_EXCLUDE_COLUMNS: frozenset[str] = frozenset({"id", UID_COLUMN, "created_at"})
+SyncMode = Literal["insert_missing", "upsert"]
 
 
 @dataclass(frozen=True)
@@ -18,8 +19,9 @@ class TableSyncSpec:
     示例：
     - ``TableSyncSpec("cde_accept", "cde_accept")``：
       默认按 ``uid`` 判断 SQLite 目标表是否已有数据，存在则跳过，不存在则插入。
-    - ``TableSyncSpec("web_table", "local_table", match_columns=("uid",))``：
-      源表与目标表不同名时，显式声明源表和目标表。
+    - ``TableSyncSpec("cfdi_institution", "cfdi_institution", mode="upsert",
+      match_columns=("registration_number",))``：
+      按备案号判断是否存在，存在则更新公共业务字段（不含 id、uid、created_at），不存在则插入。
     - ``TableSyncSpec("trial_site", "trial_site", match_columns=("trial_id", "site_id"))``：
       按多个字段组合判断目标表是否已存在。
     - ``TableSyncSpec("stat_table", "stat_table", clear_before_sync=True)``：
@@ -30,11 +32,17 @@ class TableSyncSpec:
     target_table: str = field(metadata={"comment": "目标 SQLite 表名，例如 cde_accept。"})
     mode: SyncMode = field(
         default="insert_missing",
-        metadata={"comment": "同步模式；当前仅支持 insert_missing，即目标已存在则跳过。"},
+        metadata={
+            "comment": "同步模式：insert_missing 表示目标存在则跳过；upsert 表示目标存在则更新、不存在则插入。"
+        },
     )
     match_columns: tuple[str, ...] = field(
         default=(UID_COLUMN,),
         metadata={"comment": "判断目标表是否已有数据的字段，默认 ('uid',)，也可配置多个字段组合匹配。"},
+    )
+    update_columns: tuple[str, ...] = field(
+        default=(),
+        metadata={"comment": "upsert 模式下目标已存在时更新的字段；为空则更新公共业务字段（不含 id、uid、created_at）。"},
     )
     clear_before_sync: bool = field(
         default=False,
@@ -42,7 +50,7 @@ class TableSyncSpec:
     )
     required_columns: tuple[str, ...] = field(
         default=(),
-        metadata={"comment": "同步前必须存在的字段，例如 ('uid',)，缺失时当前表直接报错。"},
+        metadata={"comment": "同步前必须存在的字段，例如 ('registration_number',)，缺失时当前表直接报错。"},
     )
 
 
@@ -62,6 +70,7 @@ class ColumnPlan:
 
     common_cols: list[str]
     read_col_list: str
+    update_cols: list[str]
 
 
 def same_name_specs(table_names: tuple[str, ...] | list[str], **kwargs: Any) -> list[TableSyncSpec]:
@@ -69,7 +78,7 @@ def same_name_specs(table_names: tuple[str, ...] | list[str], **kwargs: Any) -> 
 
     Args:
         table_names: 源表与目标表同名的表名列表。
-        **kwargs: 传给 ``TableSyncSpec`` 的额外策略参数，例如 ``clear_before_sync=True``。
+        **kwargs: 传给 ``TableSyncSpec`` 的额外策略参数，例如 ``mode="upsert"``。
 
     Returns:
         表同步策略列表。
@@ -84,6 +93,6 @@ def empty_sync_result(error: int = 0) -> dict[str, int]:
         error: 初始错误数。
 
     Returns:
-        含 processed/inserted/skipped/error 的统计字典。
+        含 processed/inserted/updated/skipped/error 的统计字典。
     """
-    return {"processed": 0, "inserted": 0, "skipped": 0, "error": error}
+    return {"processed": 0, "inserted": 0, "updated": 0, "skipped": 0, "error": error}

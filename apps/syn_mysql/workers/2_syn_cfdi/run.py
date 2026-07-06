@@ -1,6 +1,6 @@
 """CFDI 数据同步 Worker。
 
-从 CFDI SQLite 同步到 Web MySQL，其中机构表按 registration_number 执行 upsert。
+从 CFDI SQLite 同步到 Web MySQL，各表按业务键 upsert 或仅补缺失。
 """
 
 from __future__ import annotations
@@ -56,21 +56,48 @@ class SynCFDIWorker(BaseWorker):
             match_columns=("registration_number",),
             update_columns=(
                 "institution_name",
-                "companyId",
-                "contact_person",
-                "contact_info",
-                "registration_status",
                 "address",
                 "province",
                 "city",
                 "district",
+                "contact_person",
+                "contact_info",
+                "registration_status",
+                "specialty_count",
+                "investigator_count",
                 "is_deleted",
             ),
             required_columns=("registration_number",),
         ),
-        TableSyncSpec(source_table="cfdi_investigator", target_table="cfdi_investigator"),
-        TableSyncSpec(source_table="cfdi_inspection", target_table="cfdi_inspection"),
-        TableSyncSpec(source_table="cfdi_institution_change", target_table="cfdi_institution_change"),
+        TableSyncSpec(
+            source_table="cfdi_investigator",
+            target_table="cfdi_investigator",
+            mode="upsert",
+            match_columns=("registration_number", "specialty_name", "principal_investigator"),
+            update_columns=("is_cancelled",),
+            required_columns=("registration_number", "specialty_name", "principal_investigator"),
+        ),
+        TableSyncSpec(
+            source_table="cfdi_inspection",
+            target_table="cfdi_inspection",
+            mode="insert_missing",
+            match_columns=("registration_number", "institution_name", "inspection_date", "inspection_category"),
+            required_columns=("registration_number", "institution_name", "inspection_date", "inspection_category"),
+        ),
+        TableSyncSpec(
+            source_table="cfdi_institution_change",
+            target_table="cfdi_institution_change",
+            mode="insert_missing",
+            match_columns=("registration_number", "source_time", "compare_time"),
+            required_columns=("registration_number", "source_time", "compare_time"),
+        ),
+        TableSyncSpec(
+            source_table="cfdi_specialty",
+            target_table="cfdi_specialty",
+            mode="upsert",
+            match_columns=("specialty_name", "full_name"),
+            required_columns=("specialty_name", "full_name"),
+        ),
     ]
 
     def load_config(self) -> SynCFDIConfig:

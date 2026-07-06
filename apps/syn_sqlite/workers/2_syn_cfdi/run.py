@@ -1,6 +1,6 @@
 """CFDI 数据同步 Worker。
 
-从 MySQL cfdi_* 表同步到 CFDI SQLite，默认按 uid 判断目标表是否已存在。
+从 MySQL cfdi_* 表同步到 CFDI SQLite；机构/研究者/监督检查按业务键 upsert 并全字段覆盖更新。
 """
 
 from __future__ import annotations
@@ -42,9 +42,27 @@ class SynCFDIWorker(BaseWorker):
     TARGET_DB_LABEL: ClassVar[str] = "cfdi"
 
     _TABLE_SPECS: ClassVar[list[TableSyncSpec]] = [
-        TableSyncSpec("cfdi_institution", "cfdi_institution"),
-        TableSyncSpec("cfdi_investigator", "cfdi_investigator"),
-        TableSyncSpec("cfdi_inspection", "cfdi_inspection"),
+        TableSyncSpec(
+            source_table="cfdi_institution",
+            target_table="cfdi_institution",
+            mode="upsert",
+            match_columns=("registration_number",),
+            required_columns=("registration_number",),
+        ),
+        TableSyncSpec(
+            source_table="cfdi_investigator",
+            target_table="cfdi_investigator",
+            mode="upsert",
+            match_columns=("registration_number", "specialty_name", "principal_investigator"),
+            required_columns=("registration_number", "specialty_name", "principal_investigator"),
+        ),
+        TableSyncSpec(
+            source_table="cfdi_inspection",
+            target_table="cfdi_inspection",
+            mode="upsert",
+            match_columns=("registration_number", "institution_name", "inspection_date", "inspection_category"),
+            required_columns=("registration_number", "institution_name", "inspection_date", "inspection_category"),
+        ),
         TableSyncSpec("cfdi_institution_change", "cfdi_institution_change"),
     ]
 
@@ -103,7 +121,7 @@ class SynCFDIWorker(BaseWorker):
             for item in check_results:  # 输出每张表的检查结果
                 log_table_check(item, self.logger)
 
-        total_all = inserted_all = skipped_all = error_all = 0
+        total_all = inserted_all = updated_all = skipped_all = error_all = 0
         for step_idx, item in enumerate(check_results, start=3):  # 每张表单独作为一个同步步骤
             with self.step(step_idx, f"同步 {item.source_table} -> {item.target_table}"):
                 if not item.target_exists:  # 目标表不存在时跳过当前表
@@ -120,13 +138,27 @@ class SynCFDIWorker(BaseWorker):
                 spec = self._get_table_spec(item.source_table)  # 获取当前表的同步策略
                 stats = execute_table_sync(cfg, target_db, spec, self.logger, f"{item.source_table} -> {item.target_table}")  # 执行当前表同步
                 inserted_all += stats.get("inserted", 0) or 0
+                updated_all += stats.get("updated", 0) or 0
                 skipped_all += stats.get("skipped", 0) or 0
                 error_all += stats.get("error", 0) or 0
-                self.logger.info("  源表总数: {}, 新增: {}, 跳过: {}", pending, stats.get("inserted", 0) or 0, stats.get("skipped", 0) or 0)
+                self.logger.info(
+                    "  源表总数: {}, 新增: {}, 更新: {}, 跳过: {}",
+                    pending,
+                    stats.get("inserted", 0) or 0,
+                    stats.get("updated", 0) or 0,
+                    stats.get("skipped", 0) or 0,
+                )
 
         with self.step(len(self._TABLE_SPECS) + 3, "汇总结果", end_division=False):
-            self.logger.info("  总待处理: {}, 插入: {}, 跳过: {}, 失败: {}", total_all, inserted_all, skipped_all, error_all)
-        return self.make_result(total_all, inserted_all, skipped_all, error_all)
+            self.logger.info(
+                "  总待处理: {}, 新增: {}, 更新: {}, 跳过: {}, 失败: {}",
+                total_all,
+                inserted_all,
+                updated_all,
+                skipped_all,
+                error_all,
+            )
+        return self.make_result(total_all, inserted_all + updated_all, skipped_all, error_all)
 
     @staticmethod
     def _get_table_spec(source_table: str) -> TableSyncSpec:

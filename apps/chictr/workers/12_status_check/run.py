@@ -11,7 +11,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page, Playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import sync_playwright
 
 from apps.chictr.constants import (
     DELETE_STATUS_EXISTS,
@@ -21,7 +23,7 @@ from apps.chictr.constants import (
 )
 from common.base_worker import BaseWorker
 from common.browser_config import BrowserConfig, load_browser_config
-from common.browser_sync import create_browser, create_browser_context, create_browser_page
+from common.browser_sync import close_browser, create_browser, create_browser_context, create_browser_page
 from common.config import load_thread_count
 from common.exceptions import DatabaseError
 from common.log import Logger
@@ -49,6 +51,9 @@ class StatusCheckWorker(BaseWorker):
     """试验状态检查 Worker：检查 delete_status 并更新存在/不存在标记。"""
 
     SECTION: ClassVar[str] = "status_check"
+    BROWSER_RESTART_EVERY: ClassVar[int] = 100
+    MAX_CONSECUTIVE_TIMEOUT: ClassVar[int] = 3
+    NETWORKIDLE_TIMEOUT_MS: ClassVar[int] = 8_000
 
     def load_config(self) -> Any:
         """加载 status_check、[chictr]、[browser]、[database] 配置。
@@ -180,6 +185,124 @@ class StatusCheckWorker(BaseWorker):
         return NOT_FOUND_MARKER in html.strip()
 
     @staticmethod
+    def _open_status_browser(
+        playwright: Playwright,
+        cfg: StatusCheckConfig,
+        page_timeout_ms: int,
+    ) -> tuple[Browser, BrowserContext, Page]:
+        """为单个线程创建独立 browser/context/page。
+
+        Args:
+            playwright: 当前线程的 Playwright 实例。
+            cfg: 浏览器配置。
+            page_timeout_ms: 页面默认超时时间。
+
+        Returns:
+            当前线程独占的 browser、context、page。
+        """
+        browser = create_browser(playwright, cfg)  # 每个线程独立浏览器，避免跨线程共享指纹状态
+        context = create_browser_context(browser, cfg)  # 每个线程独立上下文，隔离 cookie/storage
+        page = create_browser_page(context)  # 线程内复用同一个页面，降低反复开关 page 的开销
+        page.set_default_timeout(page_timeout_ms)
+        return browser, context, page
+
+    @staticmethod
+    def _close_status_browser(
+        browser: Browser | None,
+        context: BrowserContext | None,
+        page: Page | None,
+        logger: Logger,
+        thread_id: int,
+    ) -> None:
+        """安全关闭单线程浏览器资源。
+
+        Args:
+            browser: 待关闭的浏览器。
+            context: 待关闭的上下文。
+            page: 待关闭的页面。
+            logger: Worker 日志对象。
+            thread_id: 线程编号。
+        """
+        close_browser(  # 统一使用安全关闭，避免页面仍在导航时 close 阻塞
+            browser=browser,
+            context=context,
+            page=page,
+            logger=logger,
+            label=f"status_check 线程 {thread_id}",
+        )
+
+    @staticmethod
+    def _restart_status_browser(
+        playwright: Playwright,
+        cfg: StatusCheckConfig,
+        page_timeout_ms: int,
+        browser: Browser | None,
+        context: BrowserContext | None,
+        page: Page | None,
+        logger: Logger,
+        thread_id: int,
+        reason: str,
+    ) -> tuple[Browser, BrowserContext, Page]:
+        """重启当前线程的浏览器资源。
+
+        Args:
+            playwright: 当前线程的 Playwright 实例。
+            cfg: 浏览器配置。
+            page_timeout_ms: 页面默认超时时间。
+            browser: 旧浏览器。
+            context: 旧上下文。
+            page: 旧页面。
+            logger: Worker 日志对象。
+            thread_id: 线程编号。
+            reason: 重启原因。
+
+        Returns:
+            新创建的 browser、context、page。
+        """
+        logger.info("  线程 {} 重启浏览器: {}", thread_id, reason)
+        StatusCheckWorker._close_status_browser(browser, context, page, logger, thread_id)  # 释放旧资源后再创建新浏览器
+        return StatusCheckWorker._open_status_browser(playwright, cfg, page_timeout_ms)
+
+    @staticmethod
+    def _should_restart_browser(processed_since_restart: int, consecutive_timeout: int) -> str | None:
+        """判断当前线程是否需要重启浏览器。
+
+        Args:
+            processed_since_restart: 本轮浏览器已处理的记录数。
+            consecutive_timeout: 当前连续超时次数。
+
+        Returns:
+            需要重启时返回原因文本，否则返回 None。
+        """
+        if processed_since_restart >= StatusCheckWorker.BROWSER_RESTART_EVERY:  # 长时间复用后主动换浏览器，降低被稳定识别的概率
+            return f"已处理 {processed_since_restart} 条"
+        if consecutive_timeout >= StatusCheckWorker.MAX_CONSECUTIVE_TIMEOUT:  # 连续超时通常表示当前浏览器连接状态已不稳定
+            return f"连续超时 {consecutive_timeout} 次"
+        return None
+
+    @staticmethod
+    def _load_status_html(page: Page, url: str, page_timeout_ms: int) -> str:
+        """打开 ChiCTR 搜索页并读取 HTML。
+
+        Args:
+            page: 当前线程复用的页面。
+            url: searchproj 查询 URL。
+            page_timeout_ms: goto 最大等待时间。
+
+        Returns:
+            当前页面 HTML。
+        """
+        page.goto(url, wait_until="domcontentloaded", timeout=page_timeout_ms)  # 搜索页首屏 DOM 足够判断存在性
+        try:
+            page.wait_for_load_state(  # networkidle 只短等，避免慢资源把线程拖到长超时
+                "networkidle",
+                timeout=min(page_timeout_ms, StatusCheckWorker.NETWORKIDLE_TIMEOUT_MS),
+            )
+        except PlaywrightTimeoutError:
+            pass
+        return page.content()
+
+    @staticmethod
     def _process_range(
         start_index: int,
         end_index: int,
@@ -236,81 +359,82 @@ class StatusCheckWorker(BaseWorker):
         )
         try:
             with sync_playwright() as playwright:
-                browser = create_browser(playwright, cfg)
+                browser: Browser | None = None
+                context: BrowserContext | None = None
+                page: Page | None = None
                 try:
-                    context = create_browser_context(browser, cfg)
-                    try:
-                        for row in rows:
-                            total_processed += 1
-                            row_id = row.get("id")
-                            reg_num = (row.get("registration_number") or "").strip()
-                            # 登记号为空直接记为错误
-                            if not reg_num:
-                                error_count += 1
-                                logger.warning(
-                                    "  线程 {} id={} registration_number 为空",
-                                    thread_id,
-                                    row_id,
-                                )
-                                pbar.update(1)
-                                continue
+                    browser, context, page = StatusCheckWorker._open_status_browser(playwright, cfg, page_timeout_ms)  # 当前线程启动独立浏览器
+                    processed_since_restart = 0
+                    consecutive_timeout = 0
+                    for row in rows:  # 当前线程按分片顺序逐条检查试验状态
+                        total_processed += 1
+                        row_id = row.get("id")
+                        reg_num = (row.get("registration_number") or "").strip()
+                        if not reg_num:  # 登记号为空无法请求搜索页
+                            error_count += 1
+                            logger.warning(
+                                "  线程 {} id={} registration_number 为空",
+                                thread_id,
+                                row_id,
+                            )
+                            pbar.update(1)
+                            continue
 
-                            url = f"{SEARCH_PROJ_BASE_URL}?regno={reg_num}"
-                            page = create_browser_page(context)
-                            try:
-                                page.goto(
-                                    url,
-                                    wait_until="domcontentloaded",
-                                    timeout=page_timeout_ms,
-                                )
-                                page.wait_for_load_state("networkidle", timeout=page_timeout_ms)
-                                html = page.content()
-                                # 根据页面标记判断试验是否存在
-                                if StatusCheckWorker._is_proj_not_found(html):
-                                    status = DELETE_STATUS_NOT_FOUND
-                                    not_found_count += 1
-                                    pbar.set_postfix(状态="不存在")
-                                else:
-                                    status = DELETE_STATUS_EXISTS
-                                    exists_count += 1
-                                    pbar.set_postfix(状态="存在")
-                                # 收集结果，待写入阶段统一更新
-                                if row_id is not None:
-                                    results.append((row_id, status))
-                            except PlaywrightTimeoutError as exc:
-                                logger.warning(
-                                    "  线程 {} registration_number={} 超时: {}",
-                                    thread_id,
-                                    reg_num,
-                                    exc,
-                                )
-                                error_count += 1
-                                pbar.set_postfix(异常="超时")
-                            except Exception as exc:
-                                logger.warning(
-                                    "  线程 {} registration_number={} 异常: {}",
-                                    thread_id,
-                                    reg_num,
-                                    exc,
-                                )
-                                error_count += 1
-                                pbar.set_postfix(异常=(str(exc))[:20])
-                            finally:
-                                try:
-                                    page.close()
-                                except Exception:
-                                    pass
-                                pbar.update(1)
-                    finally:
+                        restart_reason = StatusCheckWorker._should_restart_browser(processed_since_restart, consecutive_timeout)
+                        if restart_reason:  # 达到周期或连续超时阈值时更换本线程浏览器
+                            browser, context, page = StatusCheckWorker._restart_status_browser(
+                                playwright,
+                                cfg,
+                                page_timeout_ms,
+                                browser,
+                                context,
+                                page,
+                                logger,
+                                thread_id,
+                                restart_reason,
+                            )
+                            processed_since_restart = 0
+                            consecutive_timeout = 0
+
+                        url = f"{SEARCH_PROJ_BASE_URL}?regno={reg_num}"
                         try:
-                            context.close()
-                        except Exception:
-                            pass
+                            html = StatusCheckWorker._load_status_html(page, url, page_timeout_ms)  # 复用当前线程页面读取搜索结果
+                            if StatusCheckWorker._is_proj_not_found(html):  # 根据页面标记判断试验是否不存在
+                                status = DELETE_STATUS_NOT_FOUND
+                                not_found_count += 1
+                                pbar.set_postfix(状态="不存在")
+                            else:
+                                status = DELETE_STATUS_EXISTS
+                                exists_count += 1
+                                pbar.set_postfix(状态="存在")
+                            if row_id is not None:  # 收集结果，待写入阶段统一更新
+                                results.append((row_id, status))
+                            consecutive_timeout = 0
+                        except PlaywrightTimeoutError as exc:
+                            logger.warning(
+                                "  线程 {} registration_number={} 超时: {}",
+                                thread_id,
+                                reg_num,
+                                exc,
+                            )
+                            consecutive_timeout += 1
+                            error_count += 1
+                            pbar.set_postfix(异常="超时")
+                        except Exception as exc:
+                            logger.warning(
+                                "  线程 {} registration_number={} 异常: {}",
+                                thread_id,
+                                reg_num,
+                                exc,
+                            )
+                            consecutive_timeout = 0
+                            error_count += 1
+                            pbar.set_postfix(异常=(str(exc))[:20])
+                        finally:
+                            processed_since_restart += 1
+                            pbar.update(1)
                 finally:
-                    try:
-                        browser.close()
-                    except Exception:
-                        pass
+                    StatusCheckWorker._close_status_browser(browser, context, page, logger, thread_id)  # 线程结束时释放独占浏览器资源
         finally:
             pbar.close()
         # endregion

@@ -29,12 +29,12 @@ __all__ = [
 ]
 
 
-def load_config(config_path: Path, encoding: str = "utf-8") -> configparser.ConfigParser:
+def load_config(config_path: Path, encoding: str = "utf-8-sig") -> configparser.ConfigParser:
     """从配置文件路径加载并解析为 ``ConfigParser`` 对象。
 
     Args:
         config_path: 配置文件路径（相对路径或绝对路径）。
-        encoding: 文件编码，默认 ``utf-8``。
+        encoding: 文件编码，默认 ``utf-8-sig``（兼容带 BOM 的 UTF-8 文件）。
 
     Returns:
         已读取配置内容的 ``configparser.ConfigParser`` 实例，

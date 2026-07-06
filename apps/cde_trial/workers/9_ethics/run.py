@@ -2,8 +2,8 @@
 
 步骤1: 加载配置和初始化
 步骤2: 统计所有记录
-步骤3: 任务分配
-步骤4: 多线程提取伦理委员会数据
+步骤3: 确定处理范围
+步骤4: 单线程提取伦理委员会数据
 步骤5: 结果汇总和统计
 """
 
@@ -31,12 +31,11 @@ class EthicsConfig(DatabaseConfig):
     name: str = ""
     log_filename: str = ""
     enabled: bool = True
-    thread_count: int = 5
     batch_size: int = 100
 
 
 class EthicsWorker(BaseWorker):
-    """伦理委员会提取 Worker：多线程从 cde_trial 提取伦理信息到 cde_trial_ethic。"""
+    """伦理委员会提取 Worker：从 cde_trial 提取伦理信息到 cde_trial_ethic。"""
 
     SECTION: ClassVar[str] = "ethics"
 
@@ -45,18 +44,16 @@ class EthicsWorker(BaseWorker):
         name = self.config.get(self.section, "name", fallback="伦理委员会信息提取")
         log_filename = self.config.get(self.section, "log_filename", fallback="cde_ethics.log")
         enabled = self.config.getboolean(self.section, "enabled", fallback=True)
-        thread_count = self.config.getint(self.section, "thread_count", fallback=1)
         batch_size = self.config.getint(self.section, "batch_size", fallback=100)
         if self.logger:
             self.logger.info("  任务名称: {}", name)
-            self.logger.info("  并发线程数: {}", thread_count)
+            self.logger.info("  执行模式: 单线程")
             self.logger.info("  批量提交条数: {}", batch_size)
         return EthicsConfig(
             **asdict(db_cfg),
             name=name,
             log_filename=log_filename,
             enabled=enabled,
-            thread_count=max(1, thread_count),
             batch_size=max(1, batch_size),
         )
 
@@ -73,43 +70,18 @@ class EthicsWorker(BaseWorker):
                 return self.empty_result(ok=True)
             self.logger.info("  记录总数: {}", total_count)
 
-        with self.step(3, "任务分配"):
-            task_ranges: list[tuple[int, int]] = self.split_task_ranges(total_count, cfg.thread_count, start_index=0)
-            self.logger.info("  线程数: {}，任务数: {}", cfg.thread_count, len(task_ranges))
+        with self.step(3, "确定处理范围"):
+            start_index = 0
+            end_index = total_count - 1
+            self.logger.info("  单线程处理范围: [{}-{}]", start_index, end_index)
 
-        with self.step(4, "多线程提取伦理委员会数据"):
-            results = self._run_thread_fetch(cfg, task_ranges)
+        with self.step(4, "单线程提取伦理委员会数据"):
+            result = EthicsWorker._process_range(start_index, end_index, 1, cfg, self.logger, position=1)
 
         with self.step(5, "汇总结果", end_division=False):
-            agg = self.aggregate_thread_results(results)
-            total = agg["inserted"] + agg["error"]
+            total = result["inserted"] + result["error"]
 
-        return self.make_result(total, agg["inserted"], 0, agg["error"])
-
-    def _run_thread_fetch(self, cfg: EthicsConfig, task_ranges: list[tuple[int, int]]) -> list[dict[str, int]]:
-        """在线程池中提交并收集各线程的提取结果。
-
-        Args:
-            cfg: worker 配置。
-            task_ranges: ``[(start, end), ...]`` 每个任务范围（闭区间）。
-
-        Returns:
-            各线程返回的 ``{"inserted":n, "skipped":n, "error":n}`` 列表。
-        """
-
-        def _submit(executor, idx, rng):
-            start, end = rng
-            return executor.submit(
-                EthicsWorker._process_range,
-                start,
-                end,
-                idx,
-                cfg,
-                self.logger,
-                position=idx,
-            )
-
-        return self.run_thread_pool(task_ranges, _submit, cfg.thread_count)
+        return self.make_result(total, result["inserted"], 0, result["error"])
 
     @staticmethod
     def _process_range(

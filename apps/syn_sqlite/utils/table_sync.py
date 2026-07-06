@@ -24,7 +24,7 @@ from apps.syn_sqlite.utils.table_sync_models import (
     empty_sync_result,
     same_name_specs,
 )
-from apps.syn_sqlite.utils.table_sync_write import insert_rows_with_fallback
+from apps.syn_sqlite.utils.table_sync_write import insert_rows_with_fallback, update_rows_with_fallback
 
 __all__ = [
     "SYNC_CHUNK_SIZE",
@@ -46,4 +46,5 @@ __all__ = [
     "normalize_key_value",
     "same_name_specs",
     "split_batch_rows",
+    "update_rows_with_fallback",
 ]

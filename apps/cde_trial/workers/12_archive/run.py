@@ -5,7 +5,7 @@
 步骤3: 检查更新状态
 步骤4: 将 HTML 复制到 save_dir/all
 步骤5: 确定归档日期并确保 save_dir 存在
-步骤6: 打包为 zip 并清空下载目录
+步骤6: 调用第三方工具打包 zip 并清空下载目录
 步骤7: 结果汇总和统计
 """
 
@@ -174,7 +174,7 @@ class ArchiveWorker(BaseWorker):
                 self.logger.exception("  创建归档目录失败: {}", e)
                 return self.make_result(0, 0, 0, 1)
 
-        with self.step(6, "将下载目录下所有文件打包为 zip 放到 save_dir"):
+        with self.step(6, "调用第三方工具打包下载目录为 zip"):
             zip_name = f"{date_str}.zip"
             zip_path = save_dir_path / zip_name
             archived_count = 0
@@ -184,33 +184,43 @@ class ArchiveWorker(BaseWorker):
                 if not file_list:
                     self.logger.info("  下载目录下无文件，跳过打包")
                 else:
-                    success_paths: list[Path] = []
-                    with self.tqdm_console_guard():
-                        pbar = create_tqdm(
-                            total=len(file_list),
-                            desc="步骤6 打包zip",
-                            unit="个",
-                            leave=False,
-                            position=0,
+                    seven_zip_exe = find_7z_executable(cfg.seven_zip_path)
+                    backend_desc = describe_zip_backend(cfg.zip_backend, seven_zip_exe)
+                    self.logger.info("  待打包文件数: {}", len(file_list))
+                    self.logger.info("  打包目标: {}", zip_path)
+                    self.logger.info(
+                        "  打包方式: {}，压缩模式: {}，线程数: {}",
+                        backend_desc,
+                        cfg.zip_compression,
+                        cfg.zip_threads,
+                    )
+                    if seven_zip_exe is not None and cfg.zip_backend != "zipfile":
+                        self.logger.info(
+                            "  已调用 7-Zip 外部进程批量打包，请等待完成（无逐文件进度）"
                         )
-                        try:
-                            archived_count, error_count, success_paths = pack_files_to_zip(
-                                zip_path,
-                                file_list,
-                                zip_compression=cfg.zip_compression,
-                                zip_backend=cfg.zip_backend,
-                                seven_zip_path=cfg.seven_zip_path,
-                                zip_threads=cfg.zip_threads,
-                                progress_cb=lambda _n: (pbar.update(1), None)[1],
-                                on_pack_error=lambda path, err: self.logger.exception(
-                                    "  打包失败: {}, 错误: {}",
-                                    path.name,
-                                    err,
-                                ),
-                            )
-                        finally:
-                            pbar.close()
-                    self.logger.info("  打包完成: {}，成功={}，失败={}", zip_path, archived_count, error_count)
+                    else:
+                        self.logger.info(
+                            "  使用标准库 zipfile 逐文件写入（无逐文件进度条）"
+                        )
+                    archived_count, error_count, success_paths = pack_files_to_zip(
+                        zip_path,
+                        file_list,
+                        zip_compression=cfg.zip_compression,
+                        zip_backend=cfg.zip_backend,
+                        seven_zip_path=cfg.seven_zip_path,
+                        zip_threads=cfg.zip_threads,
+                        on_pack_error=lambda path, err: self.logger.exception(
+                            "  打包失败: {}, 错误: {}",
+                            path.name,
+                            err,
+                        ),
+                    )
+                    self.logger.info(
+                        "  外部打包结束: {}，成功={}，失败={}",
+                        zip_path.name,
+                        archived_count,
+                        error_count,
+                    )
                     deleted = remove_files_parallel(
                         success_paths,
                         cfg.zip_delete_workers,

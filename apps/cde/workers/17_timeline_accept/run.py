@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, ClassVar
 
 from common.base_worker import BaseWorker
+from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.repositories.cde_accept import CDEAcceptRepository
 from database.repositories.cde_accept_review import CDEAcceptReviewRepository
@@ -86,7 +87,12 @@ class TimelineAcceptWorker(BaseWorker):
         errors = 0
 
         with self.step(3, "从 cde_accept 写入时间线"):
-            count, err = self._process_table(cfg, CDEAcceptRepository, TimelineAcceptWorker._process_accept)
+            count, err = self._process_table(
+                cfg,
+                CDEAcceptRepository,
+                TimelineAcceptWorker._process_accept,
+                progress_desc="cde_accept",
+            )
             total += count
             errors += err
 
@@ -167,6 +173,7 @@ class TimelineAcceptWorker(BaseWorker):
         repo_cls: type,
         process_func: Callable[..., list[dict[str, Any]]],
         process_kwargs: dict[str, Any] | None = None,
+        progress_desc: str | None = None,
     ) -> tuple[int, int]:
         """分页读取源表并批量写入 cde_timeline_accept。
 
@@ -178,6 +185,7 @@ class TimelineAcceptWorker(BaseWorker):
             repo_cls: 源表 Repository 类。
             process_func: 将源表行转换为目标记录列表的静态方法。
             process_kwargs: 传给 process_func 的额外关键字参数。
+            progress_desc: 非空时在终端展示读取进度条描述。
 
         Returns:
             ``(写入条数, 失败标记)``；失败标记为 0 表示成功，1 表示异常或存在失败条。
@@ -191,25 +199,40 @@ class TimelineAcceptWorker(BaseWorker):
                 total_written = 0
                 total_failed = 0
                 kwargs = process_kwargs or {}
-                for offset in range(0, total_rows, _READ_BATCH_SIZE):
-                    # 分页读取源表，避免一次性把大表和目标记录全部放入内存
-                    rows = source_repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
-                    batch_records: list[dict[str, Any]] = []
-                    for row in rows:
-                        records = process_func(row, **kwargs)
-                        if records:
-                            batch_records.extend(records)
-
-                    if not batch_records:
-                        continue
-
-                    written, failed = timeline_repo.batch_insert_records(
-                        batch_records,
-                        batch_size=_INSERT_BATCH_SIZE,
-                        logger=self.logger,
+                pbar = (
+                    create_tqdm(
+                        total=total_rows,
+                        desc=progress_desc,
+                        unit="条",
+                        leave=False,
                     )
-                    total_written += written
-                    total_failed += failed
+                    if progress_desc and total_rows > 0
+                    else None
+                )
+                try:
+                    for offset in range(0, total_rows, _READ_BATCH_SIZE):
+                        # 分页读取源表，避免一次性把大表和目标记录全部放入内存
+                        rows = source_repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
+                        batch_records: list[dict[str, Any]] = []
+                        for row in rows:
+                            records = process_func(row, **kwargs)
+                            if records:
+                                batch_records.extend(records)
+
+                        if batch_records:
+                            written, failed = timeline_repo.batch_insert_records(
+                                batch_records,
+                                batch_size=_INSERT_BATCH_SIZE,
+                                logger=self.logger,
+                            )
+                            total_written += written
+                            total_failed += failed
+
+                        if pbar is not None:
+                            pbar.update(len(rows))
+                finally:
+                    if pbar is not None:
+                        pbar.close()
 
                 self.logger.info("  写入 {} 条", total_written)
                 if total_failed:

@@ -76,7 +76,7 @@ class SpecialtyStatisticsWorker(BaseWorker):
             return self.empty_result(ok=True)
 
         with self.step(3, "重算专业机构与研究者数量"):
-            # 根据研究者明细表精确重算专业统计字段
+            # 根据研究者明细表按 full_name 前缀重算专业统计字段
             updated_count = self._refresh_specialty_counts(cfg)
             self.logger.info("  专业统计字段更新完成: {}", updated_count)
 
@@ -124,19 +124,12 @@ class SpecialtyStatisticsWorker(BaseWorker):
             with session_scope(cfg) as session:
                 repo = CFDISpecialtyRepository(session)
                 attached_rows = repo.list_all_specialties()
-                row_by_code = {row.specialty_code: row for row in attached_rows}
-                children_by_parent = self._group_children(attached_rows)
                 updated_count = 0
-                # 每个节点按其叶子完整专业名集合重新统计，父级不做子级累加
+                # 每个节点按自身 full_name 前缀匹配统计，父级不做子级累加
                 for specialty in attached_rows:
-                    # 收集当前专业节点下全部叶子 full_name
-                    full_names = self._collect_leaf_full_names(
-                        specialty.specialty_code,
-                        row_by_code,
-                        children_by_parent,
-                    )
-                    # 使用 cfdi_investigator.specialty_name 精确匹配统计
-                    counts = repo.calculate_counts_by_full_names(full_names)
+                    full_name = (specialty.full_name or "").strip()
+                    # 使用 cfdi_investigator.specialty_name 前缀匹配统计
+                    counts = repo.calculate_counts_by_full_names([full_name] if full_name else [])
                     repo.update_specialty_counts(specialty, counts, commit=False)
                     updated_count += 1
                 session.commit()
@@ -147,56 +140,6 @@ class SpecialtyStatisticsWorker(BaseWorker):
                 context={"database_path": cfg.database_path},
                 cause=exc,
             ) from exc
-
-    @staticmethod
-    def _group_children(rows: list[CFDISpecialty]) -> dict[str, list[CFDISpecialty]]:
-        """按父级专业编码分组专业目录。
-
-        Args:
-            rows: 全量专业目录。
-
-        Returns:
-            父级编码到子节点列表的映射。
-        """
-        grouped: dict[str, list[CFDISpecialty]] = {}
-        # 建立父级编码到子节点列表的索引
-        for row in rows:
-            grouped.setdefault(row.parent_specialty_code, []).append(row)
-        return grouped
-
-    @staticmethod
-    def _collect_leaf_full_names(
-        specialty_code: str,
-        row_by_code: dict[str, CFDISpecialty],
-        children_by_parent: dict[str, list[CFDISpecialty]],
-    ) -> list[str]:
-        """收集指定专业节点下全部叶子完整名称。
-
-        Args:
-            specialty_code: 起始专业编码。
-            row_by_code: 专业编码到专业记录的映射。
-            children_by_parent: 父级编码到子节点列表的映射。
-
-        Returns:
-            去重后的叶子完整名称列表。
-        """
-        leaf_full_names: list[str] = []
-        stack = [specialty_code]
-        # 深度遍历专业树，直到叶子节点
-        while stack:
-            current_code = stack.pop()
-            children = children_by_parent.get(current_code, [])
-            # 非叶子节点继续向下收集子节点
-            if children:
-                for child in children:
-                    stack.append(child.specialty_code)
-                continue
-            row = row_by_code.get(current_code)
-            # 专业目录异常缺失时跳过该编码
-            if row is None:
-                continue
-            leaf_full_names.append(row.full_name)
-        return sorted(set(leaf_full_names))
 
 
 if __name__ == "__main__":

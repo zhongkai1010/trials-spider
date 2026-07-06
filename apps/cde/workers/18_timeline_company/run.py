@@ -23,6 +23,7 @@ import sqlalchemy as sa
 
 from common.base_worker import BaseWorker
 from common.company_split import split_company_names
+from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.models import CDETimelineCompany
 from database.repositories.cde_accept import CDEAcceptRepository
@@ -106,7 +107,12 @@ class CompanyTimelineWorker(BaseWorker):
         errors = 0
 
         with self.step(3, "从 cde_accept 写入时间线"):
-            count, err = self._process_table(cfg, CDEAcceptRepository, self._process_accept)
+            count, err = self._process_table(
+                cfg,
+                CDEAcceptRepository,
+                self._process_accept,
+                progress_desc="cde_accept",
+            )
             total += count
             errors += err
 
@@ -167,6 +173,7 @@ class CompanyTimelineWorker(BaseWorker):
         repo_cls,
         process_func,
         process_kwargs: dict | None = None,
+        progress_desc: str | None = None,
     ) -> tuple[int, int]:
         """分页读取源表并批量写入 cde_timeline_company。
 
@@ -178,6 +185,7 @@ class CompanyTimelineWorker(BaseWorker):
             repo_cls: 源表 Repository 类。
             process_func: 将源表行转换为目标记录列表的函数。
             process_kwargs: 传给 process_func 的额外关键字参数。
+            progress_desc: 非空时在终端展示读取进度条描述。
 
         Returns:
             ``(写入条数, 失败标记)``；失败标记为 0 表示成功，1 表示异常。
@@ -189,22 +197,39 @@ class CompanyTimelineWorker(BaseWorker):
                 total_rows = repo.count_all()
                 total_written = 0
                 kwargs = process_kwargs or {}
-                for offset in range(0, total_rows, _READ_BATCH_SIZE):
-                    # 分页读取源表，避免企业拆分后目标记录在内存中持续累积
-                    rows = repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
-                    batch_records: list = []
-                    for row in rows:
-                        records = process_func(row, **kwargs)
-                        if records:
-                            batch_records.extend(records)
+                pbar = (
+                    create_tqdm(
+                        total=total_rows,
+                        desc=progress_desc,
+                        unit="条",
+                        leave=False,
+                    )
+                    if progress_desc and total_rows > 0
+                    else None
+                )
+                try:
+                    for offset in range(0, total_rows, _READ_BATCH_SIZE):
+                        # 分页读取源表，避免企业拆分后目标记录在内存中持续累积
+                        rows = repo.list_all(offset=offset, limit=_READ_BATCH_SIZE)
+                        batch_records: list = []
+                        for row in rows:
+                            records = process_func(row, **kwargs)
+                            if records:
+                                batch_records.extend(records)
 
-                    for start in range(0, len(batch_records), _INSERT_BATCH_SIZE):
-                        # 分片插入并及时提交，减少大事务对 SQLite 写锁的占用
-                        insert_batch = batch_records[start : start + _INSERT_BATCH_SIZE]
-                        session.execute(sa.insert(CDETimelineCompany), insert_batch)
-                        with CompanyTimelineWorker._commit_lock:
-                            session.commit()
-                        total_written += len(insert_batch)
+                        for start in range(0, len(batch_records), _INSERT_BATCH_SIZE):
+                            # 分片插入并及时提交，减少大事务对 SQLite 写锁的占用
+                            insert_batch = batch_records[start : start + _INSERT_BATCH_SIZE]
+                            session.execute(sa.insert(CDETimelineCompany), insert_batch)
+                            with CompanyTimelineWorker._commit_lock:
+                                session.commit()
+                            total_written += len(insert_batch)
+
+                        if pbar is not None:
+                            pbar.update(len(rows))
+                finally:
+                    if pbar is not None:
+                        pbar.close()
 
                 self.logger.info("  写入 {} 条", total_written)
                 return total_written, 0
