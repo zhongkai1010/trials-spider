@@ -64,6 +64,13 @@ class SynCFDIWorker(BaseWorker):
             required_columns=("registration_number", "institution_name", "inspection_date", "inspection_category"),
         ),
         TableSyncSpec("cfdi_institution_change", "cfdi_institution_change"),
+        TableSyncSpec(
+            source_table="cfdi_institution_fetch_log",
+            target_table="cfdi_institution_fetch_log",
+            mode="insert_missing",
+            match_columns=("uid",),
+            required_columns=("uid",),
+        ),
     ]
 
     def load_config(self) -> SynCFDIConfig:

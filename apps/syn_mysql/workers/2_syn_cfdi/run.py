@@ -98,6 +98,13 @@ class SynCFDIWorker(BaseWorker):
             match_columns=("specialty_name", "full_name"),
             required_columns=("specialty_name", "full_name"),
         ),
+        TableSyncSpec(
+            source_table="cfdi_institution_fetch_log",
+            target_table="cfdi_institution_fetch_log",
+            mode="insert_missing",
+            match_columns=("uid",),
+            required_columns=("uid",),
+        ),
     ]
 
     def load_config(self) -> SynCFDIConfig:

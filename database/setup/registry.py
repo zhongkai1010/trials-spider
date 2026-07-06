@@ -38,6 +38,7 @@ DB_BASENAME_TO_MODULES: dict[str, tuple[str, ...]] = {
         "cfdi_inspection",
         "cfdi_institution",
         "cfdi_institution_change",
+        "cfdi_institution_fetch_log",
         "cfdi_investigator",
         "cfdi_specialty",
     ),
