@@ -32,9 +32,7 @@ class TableSyncSpec:
     target_table: str = field(metadata={"comment": "目标 MySQL 表名，例如 cfdi_institution。"})
     mode: SyncMode = field(
         default="insert_missing",
-        metadata={
-            "comment": "同步模式：insert_missing 表示目标存在则跳过；upsert 表示目标存在则更新、不存在则插入。"
-        },
+        metadata={"comment": "同步模式：insert_missing 表示目标存在则跳过；upsert 表示目标存在则更新、不存在则插入。"},
     )
     match_columns: tuple[str, ...] = field(
         default=(UID_COLUMN,),

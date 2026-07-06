@@ -5,11 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from apps.syn_sqlite.utils.mysql import connect_web_mysql, count_table_rows
-from apps.syn_sqlite.utils.mysql import fetch_rows as fetch_mysql_rows
-from apps.syn_sqlite.utils.mysql import load_columns as load_mysql_columns
-from apps.syn_sqlite.utils.sqlite import clear_table, open_sqlite
-from apps.syn_sqlite.utils.sqlite import load_columns as load_sqlite_columns
+from apps.syn_sqlite.utils.mysql import connect_web_mysql, count_table_rows, fetch_rows as fetch_mysql_rows, load_columns as load_mysql_columns
+from apps.syn_sqlite.utils.sqlite import clear_table, load_columns as load_sqlite_columns, open_sqlite
 from apps.syn_sqlite.utils.table_sync_keys import build_key, fetch_existing_keys
 from apps.syn_sqlite.utils.table_sync_models import (
     SYNC_CHUNK_SIZE,
@@ -182,9 +179,7 @@ def resolve_update_columns(spec: TableSyncSpec, common_cols: list[str], logger: 
         return []
 
     if spec.update_columns:  # 策略显式指定更新字段时按指定顺序过滤
-        update_cols = [
-            col for col in spec.update_columns if col in common_cols and col not in SYNC_UPDATE_EXCLUDE_COLUMNS
-        ]
+        update_cols = [col for col in spec.update_columns if col in common_cols and col not in SYNC_UPDATE_EXCLUDE_COLUMNS]
         missing_update_cols = [col for col in spec.update_columns if col not in common_cols]
         if missing_update_cols:  # 部分更新字段不存在时仅忽略并提示
             logger.warning("  以下更新列不在公共列中，将忽略: {}", missing_update_cols)

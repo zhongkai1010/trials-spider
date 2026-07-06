@@ -74,7 +74,21 @@ class SynChictrWorker(BaseWorker):
             self.logger.info("  同步源: Web MySQL ({}:{}/{})", web_db_host, web_db_port, web_db_database)
             self.logger.info("  同步表数量: {}", len(self._TABLE_SPECS))
 
-        return SynChictrConfig(sec, name, log_filename, enabled, thread_count, ctr_database_path, web_db_host, web_db_port, web_db_user, web_db_password, web_db_database, busy_timeout_ms, use_wal_mode)
+        return SynChictrConfig(
+            sec,
+            name,
+            log_filename,
+            enabled,
+            thread_count,
+            ctr_database_path,
+            web_db_host,
+            web_db_port,
+            web_db_user,
+            web_db_password,
+            web_db_database,
+            busy_timeout_ms,
+            use_wal_mode,
+        )
 
     def _execute_steps(self) -> dict[str, Any]:
         """执行 ChiCTR 数据同步步骤。"""

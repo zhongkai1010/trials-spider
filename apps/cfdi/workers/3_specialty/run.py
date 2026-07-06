@@ -27,9 +27,7 @@ from database.repositories.cfdi_specialty import CFDISpecialtyRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
-_DEFAULT_SPECIALTY_API_URL = (
-    "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do?_=1783304242138"
-)
+_DEFAULT_SPECIALTY_API_URL = "https://beian.cfdi.org.cn/CTMDS/pub/PUB010100.do?_=1783304242138"
 
 
 @dataclass
@@ -131,9 +129,7 @@ class SpecialtyWorker(BaseWorker):
 
         with self.step(4, "写入 cfdi_specialty 表"):
             try:
-                inserted, updated, error = SpecialtyWorker._upsert_records(
-                    cfg, records, self.logger
-                )  # 按 specialty_code upsert 写入专业目录
+                inserted, updated, error = SpecialtyWorker._upsert_records(cfg, records, self.logger)  # 按 specialty_code upsert 写入专业目录
             except DatabaseError as exc:
                 return self.on_step_error(exc)
 

@@ -128,11 +128,7 @@ class CFDISpecialtyRepository(BaseRepository[CFDISpecialty]):
         Returns:
             按排序号和主键排序的专业记录列表。
         """
-        return (
-            self.session.query(self.model)
-            .order_by(self.model.sort_order, self.model.id)
-            .all()
-        )
+        return self.session.query(self.model).order_by(self.model.sort_order, self.model.id).all()
 
     @staticmethod
     def _build_specialty_name_prefix_filter(specialty_full_names: list[str]):
@@ -176,42 +172,16 @@ class CFDISpecialtyRepository(BaseRepository[CFDISpecialty]):
 
         registration_col = CFDIInvestigator.registration_number
         base_conds = [prefix_filter]
-        institution_count = (
-            self.session.query(func.count(func.distinct(registration_col)))
-            .filter(*base_conds)
-            .scalar()
-            or 0
-        )
+        institution_count = self.session.query(func.count(func.distinct(registration_col))).filter(*base_conds).scalar() or 0
         drug_institution_count = (
-            self.session.query(func.count(func.distinct(registration_col)))
-            .filter(*base_conds, registration_col.startswith(_DRUG_REGISTRATION_MARKER))
-            .scalar()
-            or 0
+            self.session.query(func.count(func.distinct(registration_col))).filter(*base_conds, registration_col.startswith(_DRUG_REGISTRATION_MARKER)).scalar() or 0
         )
         device_institution_count = (
-            self.session.query(func.count(func.distinct(registration_col)))
-            .filter(*base_conds, registration_col.startswith(_DEVICE_REGISTRATION_MARKER))
-            .scalar()
-            or 0
+            self.session.query(func.count(func.distinct(registration_col))).filter(*base_conds, registration_col.startswith(_DEVICE_REGISTRATION_MARKER)).scalar() or 0
         )
-        investigator_count = (
-            self.session.query(func.count(CFDIInvestigator.id))
-            .filter(*base_conds)
-            .scalar()
-            or 0
-        )
-        drug_investigator_count = (
-            self.session.query(func.count(CFDIInvestigator.id))
-            .filter(*base_conds, registration_col.startswith(_DRUG_REGISTRATION_MARKER))
-            .scalar()
-            or 0
-        )
-        device_investigator_count = (
-            self.session.query(func.count(CFDIInvestigator.id))
-            .filter(*base_conds, registration_col.startswith(_DEVICE_REGISTRATION_MARKER))
-            .scalar()
-            or 0
-        )
+        investigator_count = self.session.query(func.count(CFDIInvestigator.id)).filter(*base_conds).scalar() or 0
+        drug_investigator_count = self.session.query(func.count(CFDIInvestigator.id)).filter(*base_conds, registration_col.startswith(_DRUG_REGISTRATION_MARKER)).scalar() or 0
+        device_investigator_count = self.session.query(func.count(CFDIInvestigator.id)).filter(*base_conds, registration_col.startswith(_DEVICE_REGISTRATION_MARKER)).scalar() or 0
         return {
             "institution_count": institution_count,
             "drug_institution_count": drug_institution_count,

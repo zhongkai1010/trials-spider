@@ -5,10 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from apps.syn_mysql.utils.mysql import connect_web_mysql
-from apps.syn_mysql.utils.mysql import table_exists as mysql_table_exists
-from apps.syn_mysql.utils.sqlite import count_table_rows, open_sqlite
-from apps.syn_mysql.utils.sqlite import table_exists as sqlite_table_exists
+from apps.syn_mysql.utils.mysql import connect_web_mysql, table_exists as mysql_table_exists
+from apps.syn_mysql.utils.sqlite import count_table_rows, open_sqlite, table_exists as sqlite_table_exists
 from apps.syn_mysql.utils.table_sync_models import TableCheckResult, TableSyncSpec
 from common.log import Logger
 

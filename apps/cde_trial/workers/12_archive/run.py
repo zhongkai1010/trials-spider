@@ -195,13 +195,9 @@ class ArchiveWorker(BaseWorker):
                         cfg.zip_threads,
                     )
                     if seven_zip_exe is not None and cfg.zip_backend != "zipfile":
-                        self.logger.info(
-                            "  已调用 7-Zip 外部进程批量打包，请等待完成（无逐文件进度）"
-                        )
+                        self.logger.info("  已调用 7-Zip 外部进程批量打包，请等待完成（无逐文件进度）")
                     else:
-                        self.logger.info(
-                            "  使用标准库 zipfile 逐文件写入（无逐文件进度条）"
-                        )
+                        self.logger.info("  使用标准库 zipfile 逐文件写入（无逐文件进度条）")
                     archived_count, error_count, success_paths = pack_files_to_zip(
                         zip_path,
                         file_list,

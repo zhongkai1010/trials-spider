@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 
 def count_investigator_json_stats(json_data: str | None) -> tuple[int, int]:

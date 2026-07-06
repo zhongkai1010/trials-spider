@@ -9,8 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func
-from sqlalchemy import update
+from sqlalchemy import func, update
 
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson

@@ -18,8 +18,8 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -166,9 +166,7 @@ class InvestigatorWorker(BaseWorker):
                             institution_name,
                             json_data,
                         )
-                        specialty_count, investigator_count = count_investigator_json_stats(
-                            json_data
-                        )
+                        specialty_count, investigator_count = count_investigator_json_stats(json_data)
                         institution_repo.update_institution_extract_counts(
                             registration_number,
                             specialty_count=specialty_count,

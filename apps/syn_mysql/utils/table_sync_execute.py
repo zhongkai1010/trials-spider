@@ -5,10 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from apps.syn_mysql.utils.mysql import connect_web_mysql, truncate_table
-from apps.syn_mysql.utils.mysql import load_columns as load_mysql_columns
-from apps.syn_mysql.utils.sqlite import count_table_rows, fetch_rows, open_sqlite
-from apps.syn_mysql.utils.sqlite import load_columns as load_sqlite_columns
+from apps.syn_mysql.utils.mysql import connect_web_mysql, load_columns as load_mysql_columns, truncate_table
+from apps.syn_mysql.utils.sqlite import count_table_rows, fetch_rows, load_columns as load_sqlite_columns, open_sqlite
 from apps.syn_mysql.utils.table_sync_keys import build_key, fetch_existing_keys
 from apps.syn_mysql.utils.table_sync_models import (
     SYNC_CHUNK_SIZE,
