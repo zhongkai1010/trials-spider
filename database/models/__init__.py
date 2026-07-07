@@ -46,9 +46,9 @@ from .cde_trial_investigator_statistic import CDETrialInvestigatorStatistic
 from .cde_trial_sponsor import CDETrialSponsor
 from .cde_trial_sponsor_statistic import CDETrialSponsorStatistic
 from .cfdi_inspection import CFDIInspection
-from .cfdi_institution_fetch_log import CFDIInstitutionFetchLog
 from .cfdi_institution import CFDIInstitution
 from .cfdi_institution_change import CFDIInstitutionChange
+from .cfdi_institution_fetch_log import CFDIInstitutionFetchLog
 from .cfdi_investigator import CFDIInvestigator
 from .cfdi_specialty import CFDISpecialty
 from .ctr_trial import CTRTrial
