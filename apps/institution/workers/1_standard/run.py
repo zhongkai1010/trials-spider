@@ -13,8 +13,8 @@ from common.base_worker import BaseWorker
 from common.json_utils import normalize_string_list
 from common.log import Logger
 from database import session_scope
+from database.models import TrialInstitution
 from database.repositories.cfdi_institution import CFDIInstitutionRepository
-from database.repositories.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 
@@ -86,11 +86,33 @@ class StandardWorker(BaseWorker):
                 )
         # endregion
 
-        # region 步骤3: upsert 写入 trials_institution
-        with self.step(3, "写入 trials_institution（upsert + aliases 合并）", end_division=False):
+        # region 步骤3: 构建 trials_institution 名称/别名索引，用于判断是否存在
+        with self.step(3, "构建 trials_institution 名称/别名索引"):
+            name_alias_index: dict[str, int] = {}  # name 或 alias -> standard_id
+            with session_scope(cfg) as session:
+                rows = session.query(TrialInstitution).all()
+                for r in rows:
+                    name = (r.name or "").strip()
+                    if name and name not in name_alias_index:
+                        name_alias_index[name] = r.id
+                    aliases_raw = (r.aliases or "").strip()
+                    if aliases_raw:
+                        try:
+                            for alias in json.loads(aliases_raw):
+                                a = str(alias).strip()
+                                if a and a not in name_alias_index:
+                                    name_alias_index[a] = r.id
+                        except Exception:
+                            pass
+            self.logger.info("  索引条目数: {}", len(name_alias_index))
+        # endregion
+
+        # region 步骤4: 比对索引并写入 trials_institution
+        with self.step(4, "写入 trials_institution（比对 name/alias 索引）", end_division=False):
             inserted, updated, skipped, error, total_processed = StandardWorker._task_write_db(
                 cfg,
                 standard_rows,
+                name_alias_index,
                 self.logger,
             )
             write_inserted = inserted + updated  # 新增+更新均计入成功数
@@ -192,13 +214,15 @@ class StandardWorker(BaseWorker):
     def _task_write_db(
         standard_config: StandardConfig,
         standard_rows: list[dict],
+        name_alias_index: dict[str, int],
         logger: Logger,
     ) -> tuple[int, int, int, int, int]:
-        """按 standard_rows 聚合后写入 trials_institution。
+        """按 standard_rows 聚合后，比对 name/alias 索引写入 trials_institution。
 
         Args:
             standard_config: 含 database_path 的配置。
             standard_rows: 待写入的扩展条目列表。
+            name_alias_index: name 或 alias 到 standard_id 的索引映射。
             logger: 用于记录写入失败与统计的日志器。
 
         Returns:
@@ -211,7 +235,6 @@ class StandardWorker(BaseWorker):
 
         grouped_by_clean: dict[str, dict] = {}  # 按 clean_name 分组聚合
         with session_scope(standard_config) as session:
-            standard_repo = TrialInstitutionRepository(session)
             # region 1. 按 clean_name 聚合 aliases 与地址字段
             for it in standard_rows:  # 遍历扩展条目，按清洗名称聚合
                 if not isinstance(it, dict):  # 非字典条目跳过
@@ -278,7 +301,7 @@ class StandardWorker(BaseWorker):
                     aliases.append(clean_name_val)
             # endregion
 
-            # region 2. 逐组 upsert 写入标准机构表
+            # region 2. 逐组比对索引写入标准机构表
             for item in grouped_by_clean.values():  # 逐组写入，单组失败不影响其余
                 try:
                     name_val = str(item.get("name") or "").strip()
@@ -292,30 +315,40 @@ class StandardWorker(BaseWorker):
                     aliases_sorted = sorted(aliases_norm, key=lambda x: (len(str(x)), str(x)))  # 短名称优先排列
                     aliases_json = json.dumps(aliases_sorted, ensure_ascii=False) if aliases_sorted else None  # 无别名时存 NULL
 
-                    # 单条写入使用 savepoint 隔离，批量提交时脏数据不影响其他记录
+                    existing_id = name_alias_index.get(name_val)  # 用 cfdi 原始名称匹配 name 或 alias
                     with session.begin_nested():
-                        result = standard_repo.upsert_record(
-                            name=name_val,
-                            clean_name=clean_name_val,
-                            aliases=aliases_json,
-                            is_manual=1,  # 标记为自动采集数据（非人工录入）
-                            country=item.get("country"),
-                            province=item.get("province"),
-                            city=item.get("city"),
-                            district=item.get("district"),
-                            address=item.get("address"),
-                            registration_time=item.get("registration_time"),
-                            registration_status=item.get("registration_status"),
-                            source=item.get("source") or CFDI_INSTITUTION_SOURCE,
-                            commit=False,  # 不逐条提交，由 session_scope 统一提交
-                        )
-
-                    if result == "inserted":  # 新增记录
-                        inserted += 1
-                    elif result == "updated":  # 更新已有记录
-                        updated += 1
-                    else:  # upsert 返回其他状态视为跳过
-                        skipped += 1
+                        if existing_id:
+                            # 修改：按 id 查询后更新 6 个地址字段，不改 is_manual 和 aliases
+                            existing = session.get(TrialInstitution, existing_id)
+                            if existing:
+                                existing.province = item.get("province")
+                                existing.city = item.get("city")
+                                existing.district = item.get("district")
+                                existing.address = item.get("address")
+                                existing.registration_time = item.get("registration_time")
+                                existing.registration_status = item.get("registration_status")
+                                updated += 1
+                            else:
+                                skipped += 1
+                        else:
+                            # 新增：is_manual=0，写入全部字段
+                            session.add(
+                                TrialInstitution(
+                                    name=name_val,
+                                    clean_name=clean_name_val,
+                                    aliases=aliases_json,
+                                    is_manual=0,
+                                    country=item.get("country"),
+                                    province=item.get("province"),
+                                    city=item.get("city"),
+                                    district=item.get("district"),
+                                    address=item.get("address"),
+                                    registration_time=item.get("registration_time"),
+                                    registration_status=item.get("registration_status"),
+                                    source=item.get("source") or CFDI_INSTITUTION_SOURCE,
+                                )
+                            )
+                            inserted += 1
                 except Exception as exc:  # 单组写入失败仅记录，继续处理下一组
                     error += 1
                     logger.exception("  写入失败 (clean_name={}): {}", item.get("clean_name"), exc)
