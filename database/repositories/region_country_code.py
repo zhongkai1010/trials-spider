@@ -8,6 +8,8 @@
 
 from typing import Any, Optional
 
+from sqlalchemy import func, or_
+
 from database.models import RegionCountryCode
 from database.repositories.base import BaseRepository
 
@@ -74,7 +76,10 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
                     if existing is not None:
                         for field in _update_fields:
                             if field in r:
-                                setattr(existing, field, r[field] or "")
+                                new_value = r[field] or ""
+                                if field == "icon" and new_value != (existing.icon or ""):
+                                    existing.icon_base64 = ""
+                                setattr(existing, field, new_value)
                         upd += 1
                 else:
                     self.session.add(
@@ -155,8 +160,13 @@ class RegionCountryCodeRepository(BaseRepository[RegionCountryCode]):
         return (
             self.session.query(self.model)
             .filter(self.model.icon.isnot(None))
-            .filter(self.model.icon != "")
-            .filter((self.model.icon_base64.is_(None)) | (self.model.icon_base64 == ""))
+            .filter(func.trim(self.model.icon) != "")
+            .filter(
+                or_(
+                    self.model.icon_base64.is_(None),
+                    func.trim(self.model.icon_base64) == "",
+                )
+            )
             .all()
         )
 

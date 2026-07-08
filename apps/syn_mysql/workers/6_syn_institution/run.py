@@ -1,6 +1,9 @@
 """机构数据同步 Worker。
 
-从机构 SQLite 同步到 Web MySQL，机构相似度表同步前会清空目标表。
+从机构 SQLite 同步到 Web MySQL：
+- trials_institution：按 clean_name 匹配目标 aliases 平铺索引；
+- trials_institution_project：按 source + third_party_id + name upsert；
+- trials_institution_similarity：清空目标表后全量同步。
 """
 
 from __future__ import annotations
@@ -15,6 +18,10 @@ from apps.syn_mysql.utils.table_sync import (
     count_source_rows,
     execute_table_sync,
     log_table_check,
+)
+from apps.syn_mysql.utils.trials_institution_sync import (
+    TRIALS_INSTITUTION_TABLE,
+    execute_trials_institution_sync,
 )
 from common.base_worker import BaseWorker
 
@@ -48,9 +55,33 @@ class SynInstitutionWorker(BaseWorker):
     SOURCE_DB_LABEL: ClassVar[str] = "trials_institution"
 
     _TABLE_SPECS: ClassVar[list[TableSyncSpec]] = [
-        TableSyncSpec("trials_institution", "trials_institution"),
-        TableSyncSpec("trials_institution_project", "trials_institution_project"),
-        TableSyncSpec("trials_institution_similarity", "trials_institution_similarity", clear_before_sync=True),
+        TableSyncSpec(
+            source_table="trials_institution_project",
+            target_table="trials_institution_project",
+            mode="upsert",
+            match_columns=("source", "third_party_id", "name"),
+            update_columns=(
+                "clean_name",
+                "category",
+                "country",
+                "province",
+                "city",
+                "district",
+                "address",
+                "is_deleted",
+                "is_manual",
+            ),
+            required_columns=("source", "third_party_id", "name"),
+        ),
+        TableSyncSpec(
+            source_table="trials_institution_similarity",
+            target_table="trials_institution_similarity",
+            clear_before_sync=True,
+        ),
+    ]
+    _CHECK_TABLE_SPECS: ClassVar[list[TableSyncSpec]] = [
+        TableSyncSpec(TRIALS_INSTITUTION_TABLE, TRIALS_INSTITUTION_TABLE),
+        *_TABLE_SPECS,
     ]
 
     def load_config(self) -> SynInstitutionConfig:
@@ -76,7 +107,7 @@ class SynInstitutionWorker(BaseWorker):
             self.logger.info("  任务名称: {}", name)
             self.logger.info("  {} 数据库: {}", self.SOURCE_DB_LABEL, trials_database_path)
             self.logger.info("  同步目标: Web MySQL ({}:{}/{})", web_db_host, web_db_port, web_db_database)
-            self.logger.info("  同步表数量: {}", len(self._TABLE_SPECS))
+            self.logger.info("  同步表数量: {}", len(self._CHECK_TABLE_SPECS))
 
         return SynInstitutionConfig(
             section=sec,
@@ -107,7 +138,7 @@ class SynInstitutionWorker(BaseWorker):
                 return self.make_result(0, 0, 0, 1)
 
         with self.step(2, "检查目标表是否存在"):
-            check_results = check_table_specs(cfg, source_db, self._TABLE_SPECS)  # 逐表检查源/目标表是否存在
+            check_results = check_table_specs(cfg, source_db, self._CHECK_TABLE_SPECS)  # 逐表检查源/目标表是否存在
             for item in check_results:  # 输出每张表的检查结果
                 log_table_check(item, self.logger)
 
@@ -133,8 +164,11 @@ class SynInstitutionWorker(BaseWorker):
                     self.logger.info("  无需处理，跳过执行")
                     continue
 
-                spec = self._get_table_spec(item.source_table)  # 获取当前表的同步策略
-                stats = execute_table_sync(cfg, source_db, spec, self.logger, f"{item.source_table} -> {item.target_table}")  # 执行当前表同步
+                if item.source_table == TRIALS_INSTITUTION_TABLE:  # 标准机构表走 clean_name/aliases 专用同步
+                    stats = execute_trials_institution_sync(cfg, source_db, self.logger)
+                else:
+                    spec = self._get_table_spec(item.source_table)  # 获取当前表的通用同步策略
+                    stats = execute_table_sync(cfg, source_db, spec, self.logger, f"{item.source_table} -> {item.target_table}")
                 inserted_all += stats.get("inserted", 0) or 0
                 updated_all += stats.get("updated", 0) or 0
                 skipped_all += stats.get("skipped", 0) or 0
@@ -147,7 +181,7 @@ class SynInstitutionWorker(BaseWorker):
                     stats.get("skipped", 0) or 0,
                 )
 
-        summary_step = len(self._TABLE_SPECS) + 3
+        summary_step = len(self._CHECK_TABLE_SPECS) + 3
         with self.step(summary_step, "汇总结果", end_division=False):
             self.logger.info(
                 "  总待处理: {}, 新增: {}, 更新: {}, 跳过: {}, 失败: {}",

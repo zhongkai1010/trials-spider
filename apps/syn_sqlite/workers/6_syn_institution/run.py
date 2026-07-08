@@ -1,6 +1,6 @@
 """机构数据同步 Worker。
 
-从 MySQL trials_institution* 表同步到 institution SQLite，默认按 uid 判断目标表是否已存在。
+从 Web MySQL 同步到 institution SQLite；三张表均先清空 SQLite 目标表，再全量写入 MySQL 源数据。
 """
 
 from __future__ import annotations
@@ -39,9 +39,9 @@ class SynInstitutionWorker(BaseWorker):
     TARGET_DB_LABEL: ClassVar[str] = "trials_institution"
 
     _TABLE_SPECS: ClassVar[list[TableSyncSpec]] = [
-        TableSyncSpec("trials_institution", "trials_institution"),
-        TableSyncSpec("trials_institution_project", "trials_institution_project"),
-        TableSyncSpec("trials_institution_similarity", "trials_institution_similarity"),
+        TableSyncSpec("trials_institution", "trials_institution", clear_before_sync=True),
+        TableSyncSpec("trials_institution_project", "trials_institution_project", clear_before_sync=True),
+        TableSyncSpec("trials_institution_similarity", "trials_institution_similarity", clear_before_sync=True),
     ]
 
     def load_config(self) -> SynInstitutionConfig:
@@ -102,10 +102,12 @@ class SynInstitutionWorker(BaseWorker):
                     continue
                 pending = count_source_rows(cfg, item.source_table, self.logger)  # 统计当前源表待处理数量
                 total_all += pending
-                if pending <= 0:  # 空表无需继续执行同步
+                spec = self._get_table_spec(item.source_table)  # 获取当前表的同步策略
+                if pending <= 0 and not spec.clear_before_sync:  # 非全量表且源表为空时跳过
                     self.logger.info("  无需处理，跳过执行")
                     continue
-                spec = self._get_table_spec(item.source_table)  # 获取当前表的同步策略
+                if pending <= 0:  # 全量表源为空时仍清空 SQLite 目标表
+                    self.logger.info("  源表为空，仍将清空目标表")
                 stats = execute_table_sync(cfg, target_db, spec, self.logger, f"{item.source_table} -> {item.target_table}")  # 执行当前表同步
                 inserted_all += stats.get("inserted", 0) or 0
                 skipped_all += stats.get("skipped", 0) or 0
