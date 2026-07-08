@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
-from apps.cde_trial.constants import APP_NAME, CDE_CONFIG_SECTION, LAST_UPDATED_COUNT_KEY
+from apps.cde_trial.constants import CDE_CONFIG_SECTION, LAST_UPDATED_COUNT_KEY
 from apps.cde_trial.utils.db_write import CDE_TRIAL_DB_WRITE_LOCK, retry_commit_session
 from apps.cde_trial.utils.file import collect_registration_numbers_from_download_dir
 from common.base_worker import BaseWorker
@@ -209,7 +209,7 @@ class UnregisterWorker(BaseWorker):
 
         pbar = create_tqdm(
             total=len(slice_reg),
-            desc=f"{APP_NAME}-注销[{start_index}-{end_index}]",
+            desc=f"{cfg.name}[{start_index}-{end_index}]",
             unit="条",
             position=position,
             leave=False,

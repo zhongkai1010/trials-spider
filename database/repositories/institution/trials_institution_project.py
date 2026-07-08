@@ -151,6 +151,79 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         )
         return [{"clean_name": str(r[0] or "").strip(), "count": int(r[1] or 0)} for r in rows if r[0]]
 
+    def count_candidate_region_groups(self, *, category: str, is_manual: int = 0) -> int:
+        """按 clean_name + province + source 统计候选分组数。"""
+        subquery = (
+            self.session.query(
+                self.model.clean_name.label("clean_name"),
+                self.model.province.label("province"),
+                self.model.source.label("source"),
+            )
+            .filter(
+                self.model.category == category,
+                self.model.is_manual == is_manual,
+                func.trim(func.coalesce(self.model.clean_name, "")) != "",
+            )
+            .group_by(self.model.clean_name, self.model.province, self.model.source)
+            .subquery()
+        )
+        return int(self.session.query(func.count()).select_from(subquery).scalar() or 0)
+
+    def fetch_candidate_region_groups(
+        self,
+        offset: int,
+        limit: int,
+        *,
+        category: str,
+        is_manual: int = 0,
+    ) -> list[dict[str, Any]]:
+        """按 clean_name + province + source 分组读取相似度候选。
+
+        Args:
+            offset: 分组分页偏移量。
+            limit: 分组分页条数。
+            category: 名称分类。
+            is_manual: 是否人工维护。
+
+        Returns:
+            分组代表记录列表，每项含 clean_name/province/source/样本字段/project_count。
+        """
+        rows = (
+            self.session.query(
+                self.model.clean_name,
+                self.model.province,
+                self.model.source,
+                func.min(self.model.city).label("sample_city"),
+                func.min(self.model.district).label("sample_district"),
+                func.min(self.model.name).label("sample_name"),
+                func.min(self.model.third_party_id).label("sample_third_party_id"),
+                func.count(self.model.id).label("project_count"),
+            )
+            .filter(
+                self.model.category == category,
+                self.model.is_manual == is_manual,
+                func.trim(func.coalesce(self.model.clean_name, "")) != "",
+            )
+            .group_by(self.model.clean_name, self.model.province, self.model.source)
+            .order_by(self.model.clean_name, self.model.province, self.model.source)
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "clean_name": str(row[0] or "").strip(),
+                "province": str(row[1] or "").strip(),
+                "source": str(row[2] or "").strip(),
+                "city": str(row[3] or "").strip(),
+                "district": str(row[4] or "").strip(),
+                "name": str(row[5] or "").strip(),
+                "third_party_id": str(row[6] or "").strip(),
+                "project_count": int(row[7] or 0),
+            }
+            for row in rows
+        ]
+
     def fetch_candidates_after_id(
         self,
         *,
@@ -558,6 +631,78 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
         )
         if updated:
             self._commit_with_retry("trials_institution_project.bulk_update_cn_match_by_clean_name")
+        return updated or 0
+
+    def bulk_update_cn_match_by_clean_region(
+        self,
+        *,
+        old_clean_name: str,
+        source_province: str,
+        new_clean_name: str | None,
+        country: str | None,
+        province: str | None,
+        city: str | None,
+        district: str | None,
+        address: str | None,
+        category: str = "cn_pure",
+        mark_manual: bool = True,
+        source_city: str | None = None,
+        strict_city: bool = False,
+    ) -> int:
+        """按 clean_name + source_province 批量写回中文标准匹配结果。
+
+        Args:
+            old_clean_name: 待替换的项目机构 clean_name。
+            source_province: 来源项目机构省份，自动落库必须非空。
+            new_clean_name: 标准机构 clean_name。
+            country: 标准国家。
+            province: 标准省份。
+            city: 标准城市。
+            district: 标准区县。
+            address: 标准地址。
+            category: 项目机构分类。
+            mark_manual: 是否置 is_manual=1。
+            source_city: 来源项目机构城市。
+            strict_city: 是否额外按来源城市过滤。
+
+        Returns:
+            实际更新行数。
+        """
+        old_value = (old_clean_name or "").strip()
+        src_province = (source_province or "").strip()
+        if not old_value or not src_province:
+            return 0
+
+        values: dict[str, Any] = {}
+        if mark_manual:
+            values["is_manual"] = 1
+        if new_clean_name is not None:
+            values["clean_name"] = new_clean_name
+        if country is not None:
+            values["country"] = country
+        if province is not None:
+            values["province"] = province
+        if city is not None:
+            values["city"] = city
+        if district is not None:
+            values["district"] = district
+        if address is not None:
+            values["address"] = address
+        if not values:
+            return 0
+
+        query = self.session.query(self.model).filter(
+            self.model.clean_name == old_value,
+            self.model.category == category,
+            self.model.is_manual == 0,
+            self.model.province == src_province,
+        )
+        src_city = (source_city or "").strip()
+        if strict_city and src_city:
+            query = query.filter(self.model.city == src_city)
+        updated = query.update(values, synchronize_session=False)  # pyrefly: ignore
+        if updated:
+            self._commit_with_retry("trials_institution_project.bulk_update_cn_match_by_clean_region")
         return updated or 0
 
     def batch_update_location_fields(

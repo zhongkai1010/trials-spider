@@ -265,7 +265,7 @@ def migrate_trials_institution_similarity_target_fields(engine: Engine) -> list[
                     """
                 )
             )
-            rowcount = int(result.rowcount or 0)
+            rowcount = result.rowcount or 0
             if rowcount > 0:
                 applied.append(f"{table_name}.target_id uid→name 回填 {rowcount} 行")
 

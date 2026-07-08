@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
-from apps.cde_trial.constants import APP_NAME, FILE_ENCODING, LAST_UPDATED_COUNT_KEY
+from apps.cde_trial.constants import FILE_ENCODING, LAST_UPDATED_COUNT_KEY
 from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
 from common.browser_config import BrowserConfig, load_browser_config
@@ -156,7 +156,7 @@ class ParserWorker(BaseWorker):
         total_files = end_index - start_index + 1
         pbar = create_tqdm(
             total=total_files,
-            desc=f"{APP_NAME}[{start_index}-{end_index}]",
+            desc=f"{config.name}[{start_index}-{end_index}]",
             unit="文件",
             position=position,
         )

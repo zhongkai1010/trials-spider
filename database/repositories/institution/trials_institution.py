@@ -307,6 +307,14 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
             for r in rows
         ]
 
+    def fetch_all_similarity_candidates(self) -> list[dict[str, Any]]:
+        """拉取相似度候选所需的标准机构完整字段。
+
+        Returns:
+            字典列表，每项含 uid/name/clean_name/aliases/地区/address/is_manual。
+        """
+        return self.fetch_all()
+
     def fetch_all_clean_names(self) -> list[str]:
         """拉取去重后的 clean_name 列表。
 

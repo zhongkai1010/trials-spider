@@ -15,7 +15,7 @@ from typing import Any, ClassVar
 
 from playwright.async_api import async_playwright
 
-from apps.cde_trial.constants import APP_NAME, get_target_url
+from apps.cde_trial.constants import get_target_url
 from apps.cde_trial.utils.browser import fetch_single_page_content, get_trial_total_items
 from apps.cde_trial.utils.page import parse_from_html
 from common.base_worker import BaseWorker
@@ -213,7 +213,7 @@ class ScraperWorker(BaseWorker):
         context = None
         pbar = create_tqdm(
             total=total_count,
-            desc=f"{APP_NAME}[{start_page}-{end_page}]",
+            desc=f"{config.name}[{start_page}-{end_page}]",
             unit="页",
             position=position,
         )

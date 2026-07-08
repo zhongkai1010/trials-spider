@@ -10,7 +10,6 @@
 from dataclasses import asdict, dataclass
 from typing import Any, ClassVar
 
-from apps.cde_trial.constants import APP_NAME
 from apps.cde_trial.utils.db_write import CDE_TRIAL_DB_WRITE_LOCK, retry_commit_session
 from common.base_worker import BaseWorker
 from common.json_utils import loads_json_array_dict_items
@@ -95,7 +94,7 @@ class EthicsWorker(BaseWorker):
         total = end_index - start_index + 1
         pbar = create_tqdm(
             total=total,
-            desc=f"{APP_NAME}-伦理委员会[{start_index}-{end_index}]",
+            desc=f"{cfg.name}[{start_index}-{end_index}]",
             unit="条",
             position=position,
         )
