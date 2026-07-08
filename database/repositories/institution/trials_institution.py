@@ -316,26 +316,29 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
         pairs = self.fetch_all_names_with_region_and_uid()
         seen: set[str] = set()
         result: list[str] = []
-        for _, _, _, _, name in pairs:
+        for _, _, _, _, name, _ in pairs:
             if name in seen:
                 continue
             seen.add(name)
             result.append(name)
         return result
 
-    def fetch_all_names_with_region_and_uid(self) -> list[tuple[str, str, str, str, str]]:
-        """拉取所有名称（含别名展开）并附带地区与 uid。
+    def fetch_all_names_with_region_and_uid(self) -> list[tuple[str, str, str, str, str, str]]:
+        """拉取所有名称（含别名展开）并附带地区、uid 与标准机构 name。
 
         Returns:
-            (uid, province, city, district, name) 元组列表。
+            (uid, province, city, district, match_name, institution_name) 元组列表。
         """
         rows = self.session.query(self.model).all()
-        seen: set[tuple[str, str, str, str, str]] = set()
-        result: list[tuple[str, str, str, str, str]] = []
+        seen: set[tuple[str, str, str, str, str, str]] = set()
+        result: list[tuple[str, str, str, str, str, str]] = []
 
         for r in rows:
             uid = str(getattr(r, "uid") or "").strip()
             if not uid:
+                continue
+            institution_name = str(getattr(r, "name") or "").strip()
+            if not institution_name:
                 continue
             province = str(getattr(r, "province") or "").strip()
             city = str(getattr(r, "city") or "").strip()
@@ -343,7 +346,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
 
             s = str(getattr(r, "clean_name") or "").strip()
             if s:
-                key = (uid, province, city, district, s)
+                key = (uid, province, city, district, s, institution_name)
                 if key not in seen:
                     seen.add(key)
                     result.append(key)
@@ -363,7 +366,7 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                 aa = a.strip()
                 if not aa:
                     continue
-                key = (uid, province, city, district, aa)
+                key = (uid, province, city, district, aa, institution_name)
                 if key in seen:
                     continue
                 seen.add(key)
@@ -415,6 +418,20 @@ class TrialInstitutionRepository(BaseRepository[TrialInstitution]):
                         "is_manual": int(getattr(r, "is_manual") or 0),
                     }
                 )
+        return result
+
+    def fetch_by_name_map(self) -> dict[str, dict[str, Any]]:
+        """拉取全部记录并以 ``trials_institution.name`` 为键构建映射。
+
+        Returns:
+            {name: 记录字典} 映射。
+        """
+        rows = self.fetch_all()
+        result: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            name = str(r.get("name") or "").strip()
+            if name:
+                result[name] = r
         return result
 
     def fetch_by_uid_map(self) -> dict[str, dict[str, Any]]:

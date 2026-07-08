@@ -219,6 +219,72 @@ def merge_trial_phase_other_be_trial_count(engine: Engine) -> list[str]:
     return merged
 
 
+def migrate_trials_institution_similarity_target_fields(engine: Engine) -> list[str]:
+    """将 ``trials_institution_similarity`` 旧 target 列重命名并回填 ``target_id(uid)`` → ``target_name``。
+
+    旧结构：``target_name`` / ``target_name_len`` / ``target_id``
+    新结构：``target_aliase_name`` / ``target_aliase_name_len`` / ``target_name``（institution.name）
+
+    Returns:
+        已执行步骤描述列表。
+    """
+    table_name = "trials_institution_similarity"
+    inspector = inspect(engine)
+    if not inspector.has_table(table_name):
+        return []
+
+    columns = {col["name"] for col in inspector.get_columns(table_name)}
+    if "target_aliase_name" in columns:
+        return []
+
+    if "target_name" not in columns or "target_id" not in columns:
+        return []
+
+    applied: list[str] = []
+
+    # 历史 target_id 存 uid 时，按 trials_institution 回填为 name
+    if inspector.has_table("trials_institution"):
+        with engine.begin() as conn:
+            result = conn.execute(
+                text(
+                    """
+                    UPDATE trials_institution_similarity AS s
+                    SET target_id = (
+                        SELECT i.name
+                        FROM trials_institution AS i
+                        WHERE TRIM(i.uid) = TRIM(s.target_id)
+                        LIMIT 1
+                    )
+                    WHERE s.target_id IS NOT NULL
+                      AND TRIM(s.target_id) != ''
+                      AND EXISTS (
+                          SELECT 1
+                          FROM trials_institution AS i
+                          WHERE TRIM(i.uid) = TRIM(s.target_id)
+                      )
+                    """
+                )
+            )
+            rowcount = int(result.rowcount or 0)
+            if rowcount > 0:
+                applied.append(f"{table_name}.target_id uid→name 回填 {rowcount} 行")
+
+    rename_pairs = (
+        ("target_name", "target_aliase_name"),
+        ("target_name_len", "target_aliase_name_len"),
+        ("target_id", "target_name"),
+    )
+    for old_name, new_name in rename_pairs:
+        current_cols = {col["name"] for col in inspect(engine).get_columns(table_name)}
+        if old_name not in current_cols or new_name in current_cols:
+            continue
+        with engine.begin() as conn:
+            conn.execute(text(f'ALTER TABLE "{table_name}" RENAME COLUMN "{old_name}" TO "{new_name}"'))
+        applied.append(f"{table_name}.{old_name}→{new_name}")
+
+    return applied
+
+
 def drop_extra_columns(engine: Engine, tables: Sequence[Table]) -> list[str]:
     """删除库中存在但 ORM 未定义的列（SQLite 3.35+ ``DROP COLUMN``）。
 

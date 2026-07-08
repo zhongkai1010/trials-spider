@@ -13,6 +13,7 @@ from database.setup.migrate import (
     drop_extra_indexes,
     merge_trial_phase_bioequivalence_trial_count,
     merge_trial_phase_other_be_trial_count,
+    migrate_trials_institution_similarity_target_fields,
     validate_schema_against_models,
 )
 
@@ -53,6 +54,7 @@ def create_tables(
 
     tables = get_tables_for_modules(module_names)
     create_missing_tables(_engine_mod.engine, tables)
+    migrate_trials_institution_similarity_target_fields(_engine_mod.engine)
     create_missing_columns(_engine_mod.engine, tables)
     merge_trial_phase_bioequivalence_trial_count(_engine_mod.engine)
     merge_trial_phase_other_be_trial_count(_engine_mod.engine)
