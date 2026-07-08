@@ -36,7 +36,7 @@ from common.browser_config import BrowserConfig
 from common.browser_sync import close_browser, create_browser, create_browser_context, create_browser_page
 from common.log import Logger
 from database import session_scope
-from database.repositories.trials_company import TrialCompanyRepository
+from database.repositories.company.trials_company import TrialCompanyRepository
 from database.types import DatabaseConfig
 
 # region 页面常量（坐标与 test_company_browser.py 一致）

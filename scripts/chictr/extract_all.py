@@ -50,11 +50,11 @@ from common.address_types import RegionJson
 from common.thread import split_tasks
 from common.tqdm import create_tqdm
 from database import create_tables, get_session_local, init_db
-from database.repositories.ctr_trial_change_detail import CTRTrialChangeDetailRepository
-from database.repositories.ctr_trial_disease import CTRTrialDiseaseRepository
-from database.repositories.ctr_trial_ethic import CTRTrialEthicRepository
-from database.repositories.ctr_trial_institution import CTRTrialInstitutionRepository
-from database.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
+from database.repositories.chictr.ctr_trial_change_detail import CTRTrialChangeDetailRepository
+from database.repositories.chictr.ctr_trial_disease import CTRTrialDiseaseRepository
+from database.repositories.chictr.ctr_trial_ethic import CTRTrialEthicRepository
+from database.repositories.chictr.ctr_trial_institution import CTRTrialInstitutionRepository
+from database.repositories.chictr.ctr_trial_investigator import CTRTrialInvestigatorRepository
 from database.types import DatabaseConfig
 from database.utils import retry_on_database_lock
 

@@ -23,7 +23,7 @@ from common.base_worker import BaseWorker
 from common.file import append_status_pair_to_list_key
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
-from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
+from database.repositories.cde_trial.cde_trial_change_log import CDETrialChangeLogRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

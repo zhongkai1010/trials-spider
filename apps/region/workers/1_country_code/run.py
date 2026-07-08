@@ -15,7 +15,7 @@ from common.browser_sync import close_browser, create_browser, create_browser_co
 from common.exceptions import BrowserError, DatabaseError, ScrapeError
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
-from database.repositories.region_country_code import RegionCountryCodeRepository
+from database.repositories.region.region_country_code import RegionCountryCodeRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

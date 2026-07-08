@@ -24,9 +24,9 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import CDETrialInstitution, CDETrialInvestigator
-from database.repositories.cde_trial_institution import CDETrialInstitutionRepository
-from database.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
-from database.repositories.trials_institution import TrialInstitutionRepository
+from database.repositories.cde_trial.cde_trial_institution import CDETrialInstitutionRepository
+from database.repositories.cde_trial.cde_trial_investigator import CDETrialInvestigatorRepository
+from database.repositories.institution.trials_institution import TrialInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

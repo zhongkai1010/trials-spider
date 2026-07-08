@@ -10,7 +10,7 @@ from common.exceptions import DatabaseError
 from common.http import post_request
 from common.log import Logger
 from database import get_session_local, init_db
-from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.repositories.cfdi.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

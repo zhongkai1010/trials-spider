@@ -45,7 +45,7 @@ from common.thread import split_tasks
 from common.tqdm import create_tqdm
 from database import create_tables, get_session_local, init_db
 from database.models import CFDIInstitution
-from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.repositories.cfdi.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import retry_on_database_lock
 

@@ -24,7 +24,7 @@ from common.file import get_html_files
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.ctr_trial_change_detail import CTRTrialChangeDetailRepository
+from database.repositories.chictr.ctr_trial_change_detail import CTRTrialChangeDetailRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

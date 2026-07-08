@@ -13,7 +13,7 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ScrapeError
 from common.paths import data_dir
 from database import get_session_local, init_db
-from database.repositories.region_standard_flat import RegionStandardFlatRepository
+from database.repositories.region.region_standard_flat import RegionStandardFlatRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

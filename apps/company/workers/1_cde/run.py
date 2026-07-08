@@ -50,8 +50,8 @@ from database.models import (
     CDEReviewNew,
     CDEReviewSupplement,
 )
-from database.repositories.cde_accept import CDEAcceptRepository
-from database.repositories.trials_company_event import TrialsCompanyEventRepository
+from database.repositories.cde.cde_accept import CDEAcceptRepository
+from database.repositories.company.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

@@ -23,9 +23,9 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import CDETimelineAccept, CDETimelineCompany
-from database.repositories.cde_timeline_accept import CDETimelineAcceptRepository
-from database.repositories.cde_timeline_company import CDETimelineCompanyRepository
-from database.repositories.trials_drug import TrialDrugRepository
+from database.repositories.cde.cde_timeline_accept import CDETimelineAcceptRepository
+from database.repositories.cde.cde_timeline_company import CDETimelineCompanyRepository
+from database.repositories.drug.trials_drug import TrialDrugRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

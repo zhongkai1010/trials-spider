@@ -23,8 +23,8 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import CDETrialEthic
-from database.repositories.cde_trial_ethic import CDETrialEthicRepository
-from database.repositories.trials_ethic_committee import TrialEthicCommitteeRepository
+from database.repositories.cde_trial.cde_trial_ethic import CDETrialEthicRepository
+from database.repositories.ethic.trials_ethic_committee import TrialEthicCommitteeRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

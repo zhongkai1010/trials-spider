@@ -42,7 +42,7 @@ from apps.cfdi.utils.page import parse_from_html
 from common.file import get_file_content
 from common.tqdm import create_tqdm
 from database import create_tables, get_session_local, init_db
-from database.repositories.cfdi_institution_change import CFDIInstitutionChangeRepository
+from database.repositories.cfdi.cfdi_institution_change import CFDIInstitutionChangeRepository
 from database.types import DatabaseConfig
 from database.utils import parse_sqlite_date
 

@@ -19,7 +19,7 @@ from common.name_normalize import normalize_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import TrialCompanyEvent
-from database.repositories.trials_company_event import TrialsCompanyEventRepository
+from database.repositories.company.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

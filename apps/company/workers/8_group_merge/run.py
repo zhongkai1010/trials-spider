@@ -17,8 +17,8 @@ from common.json_utils import loads_json_string_list, merge_aliases_cn_json
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_company import TrialCompanyRepository
-from database.repositories.trials_company_event import TrialsCompanyEventRepository
+from database.repositories.company.trials_company import TrialCompanyRepository
+from database.repositories.company.trials_company_event import TrialsCompanyEventRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

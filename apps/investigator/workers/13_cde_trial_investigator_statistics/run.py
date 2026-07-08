@@ -16,8 +16,8 @@ from apps.cde_trial.utils.statistic_insert import replace_statistic_rows
 from apps.investigator.utils.investigator_entity_statistic import aggregate_investigator_statistics
 from common.base_worker import BaseWorker
 from database import get_session_local, init_db
-from database.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
-from database.repositories.cde_trial_investigator_statistic import CDETrialInvestigatorStatisticRepository
+from database.repositories.cde_trial.cde_trial_investigator import CDETrialInvestigatorRepository
+from database.repositories.cde_trial.cde_trial_investigator_statistic import CDETrialInvestigatorStatisticRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

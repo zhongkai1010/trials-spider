@@ -61,12 +61,12 @@ from common.str_utils import val
 from common.thread import split_tasks
 from common.tqdm import create_tqdm
 from database import create_tables, get_session_local, init_db
-from database.repositories.cde_trial import CDETrialRepository
-from database.repositories.cde_trial_drug import CDETrialDrugRepository
-from database.repositories.cde_trial_ethic import CDETrialEthicRepository
-from database.repositories.cde_trial_institution import CDETrialInstitutionRepository
-from database.repositories.cde_trial_investigator import CDETrialInvestigatorRepository
-from database.repositories.cde_trial_sponsor import CDETrialSponsorRepository
+from database.repositories.cde.cde_trial import CDETrialRepository
+from database.repositories.cde_trial.cde_trial_drug import CDETrialDrugRepository
+from database.repositories.cde_trial.cde_trial_ethic import CDETrialEthicRepository
+from database.repositories.cde_trial.cde_trial_institution import CDETrialInstitutionRepository
+from database.repositories.cde_trial.cde_trial_investigator import CDETrialInvestigatorRepository
+from database.repositories.cde_trial.cde_trial_sponsor import CDETrialSponsorRepository
 from database.types import DatabaseConfig
 from database.utils import retry_on_database_lock
 

@@ -34,4 +34,4 @@ class TrialInstitutionSimilarity(BaseModel):
     similarity: Mapped[float | None] = mapped_column(Float, comment="相似度")
     source: Mapped[str | None] = mapped_column(String, comment="来源")
     third_party_id: Mapped[str | None] = mapped_column(String, comment="第三方ID")
-    target_id: Mapped[str | None] = mapped_column(String(36), comment="目标唯一标识")
+    target_id: Mapped[str | None] = mapped_column(String(512), comment="目标唯一标识")

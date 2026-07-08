@@ -34,7 +34,7 @@ from common.base_worker import BaseWorker
 from common.file import read_status_value
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
-from database.repositories.cde_trial import CDETrialRepository
+from database.repositories.cde.cde_trial import CDETrialRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

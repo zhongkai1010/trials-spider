@@ -12,10 +12,10 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
-from database.repositories.region_country_code import RegionCountryCodeRepository
-from database.repositories.region_dmfw_mca import RegionDmfwMcaRepository
-from database.repositories.region_standard_flat import RegionStandardFlatRepository
-from database.repositories.region_xzqh_mca import RegionXzqhMcaRepository
+from database.repositories.region.region_country_code import RegionCountryCodeRepository
+from database.repositories.region.region_dmfw_mca import RegionDmfwMcaRepository
+from database.repositories.region.region_standard_flat import RegionStandardFlatRepository
+from database.repositories.region.region_xzqh_mca import RegionXzqhMcaRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

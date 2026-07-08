@@ -10,8 +10,8 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.ctr_trial_investigator import CTRTrialInvestigatorRepository
-from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
+from database.repositories.chictr.ctr_trial_investigator import CTRTrialInvestigatorRepository
+from database.repositories.investigator.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

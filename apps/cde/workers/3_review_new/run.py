@@ -13,7 +13,7 @@ from common.base_worker import BaseWorker
 from common.browser_config import BrowserConfig, load_browser_config
 from common.exceptions import ScrapeError
 from database import get_session_local, init_db
-from database.repositories.cde_review_new import CDEReviewNewRepository
+from database.repositories.cde.cde_review_new import CDEReviewNewRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

@@ -32,7 +32,7 @@ from common.log import Logger
 from common.paths import data_dir
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_company import (
+from database.repositories.company.trials_company import (
     CN_MATCH_CATEGORIES,
     TrialCompanyRepository,
 )

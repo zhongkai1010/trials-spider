@@ -39,8 +39,8 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.ctr_trial import CTRTrialRepository
-from database.repositories.ctr_trial_change import CTRTrialChangeRepository
+from database.repositories.chictr.ctr_trial import CTRTrialRepository
+from database.repositories.chictr.ctr_trial_change import CTRTrialChangeRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

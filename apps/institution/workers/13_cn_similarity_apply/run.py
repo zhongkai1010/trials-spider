@@ -24,9 +24,9 @@ from common.json_utils import loads_json_string_list, merge_aliases_cn_batch
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
-from database.repositories.trials_institution import TrialInstitutionRepository
-from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
-from database.repositories.trials_institution_similarity import TrialsInstitutionSimilarityRepository
+from database.repositories.institution.trials_institution import TrialInstitutionRepository
+from database.repositories.institution.trials_institution_project import TrialsInstitutionProjectRepository
+from database.repositories.institution.trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

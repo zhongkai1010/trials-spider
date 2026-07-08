@@ -15,7 +15,7 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from database import session_scope
 from database.models import CFDISpecialty
-from database.repositories.cfdi_specialty import CFDISpecialtyRepository
+from database.repositories.cfdi.cfdi_specialty import CFDISpecialtyRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

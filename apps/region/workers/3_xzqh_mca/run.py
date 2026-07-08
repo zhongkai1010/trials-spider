@@ -13,7 +13,7 @@ from common.browser_config import BrowserConfig, load_browser_config
 from common.browser_manager import BrowserManager
 from common.exceptions import BrowserError, DatabaseError, ScrapeError
 from database import get_session_local, init_db
-from database.repositories.region_xzqh_mca import RegionXzqhMcaRepository
+from database.repositories.region.region_xzqh_mca import RegionXzqhMcaRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

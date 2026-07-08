@@ -43,7 +43,7 @@ from common.file import get_html_files, read_files_batch
 from common.thread import split_tasks
 from common.tqdm import create_tqdm
 from database import create_tables, get_session_local, init_db
-from database.repositories.cde_trial import CDETrialRepository
+from database.repositories.cde.cde_trial import CDETrialRepository
 from database.types import DatabaseConfig
 
 # ============================================================================

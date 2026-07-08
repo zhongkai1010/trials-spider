@@ -5,7 +5,7 @@ from typing import Literal
 
 from common.address_region import parse_address_with_region_json
 from common.address_types import RegionJson
-from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
+from database.repositories.institution.trials_institution_project import TrialsInstitutionProjectRepository
 
 
 def apply_standard_match(

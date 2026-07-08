@@ -11,8 +11,8 @@ from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.cde_trial_ethic import CDETrialEthicRepository
-from database.repositories.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
+from database.repositories.cde_trial.cde_trial_ethic import CDETrialEthicRepository
+from database.repositories.ethic.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

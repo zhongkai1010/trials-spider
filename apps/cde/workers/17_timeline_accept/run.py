@@ -21,16 +21,16 @@ from typing import Any, Callable, ClassVar
 from common.base_worker import BaseWorker
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
-from database.repositories.cde_accept import CDEAcceptRepository
-from database.repositories.cde_accept_review import CDEAcceptReviewRepository
-from database.repositories.cde_breakthrough import CDEBreakthroughRepository
-from database.repositories.cde_default import CDEDefaultRepository
-from database.repositories.cde_market_drug import CDEMarketDrugRepository
-from database.repositories.cde_priority import CDEPriorityRepository
-from database.repositories.cde_review_direct import CDEReviewDirectRepository
-from database.repositories.cde_review_new import CDEReviewNewRepository
-from database.repositories.cde_review_supplement import CDEReviewSupplementRepository
-from database.repositories.cde_timeline_accept import CDETimelineAcceptRepository
+from database.repositories.cde.cde_accept import CDEAcceptRepository
+from database.repositories.cde.cde_accept_review import CDEAcceptReviewRepository
+from database.repositories.cde.cde_breakthrough import CDEBreakthroughRepository
+from database.repositories.cde.cde_default import CDEDefaultRepository
+from database.repositories.cde.cde_market_drug import CDEMarketDrugRepository
+from database.repositories.cde.cde_priority import CDEPriorityRepository
+from database.repositories.cde.cde_review_direct import CDEReviewDirectRepository
+from database.repositories.cde.cde_review_new import CDEReviewNewRepository
+from database.repositories.cde.cde_review_supplement import CDEReviewSupplementRepository
+from database.repositories.cde.cde_timeline_accept import CDETimelineAcceptRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

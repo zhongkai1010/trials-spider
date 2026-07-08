@@ -18,8 +18,8 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.cfdi_institution import CFDIInstitutionRepository
-from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
+from database.repositories.cfdi.cfdi_institution import CFDIInstitutionRepository
+from database.repositories.cfdi.cfdi_investigator import CFDIInvestigatorRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

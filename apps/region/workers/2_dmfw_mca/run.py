@@ -17,7 +17,7 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError, ScrapeError
 from common.http import get_request
 from database import get_session_local, init_db
-from database.repositories.region_dmfw_mca import RegionDmfwMcaRepository
+from database.repositories.region.region_dmfw_mca import RegionDmfwMcaRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

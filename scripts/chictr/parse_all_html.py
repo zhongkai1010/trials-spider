@@ -51,10 +51,10 @@ from apps.chictr.utils.parser_history import parse_history_detail_html
 from common.thread import split_tasks
 from common.tqdm import create_tqdm
 from database import create_tables, get_session_local, init_db
-from database.repositories.ctr_trial import CTRTrialRepository
-from database.repositories.ctr_trial_change import CTRTrialChangeRepository
-from database.repositories.ctr_trial_change_detail import CTRTrialChangeDetailRepository
-from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
+from database.repositories.chictr.ctr_trial import CTRTrialRepository
+from database.repositories.chictr.ctr_trial_change import CTRTrialChangeRepository
+from database.repositories.chictr.ctr_trial_change_detail import CTRTrialChangeDetailRepository
+from database.repositories.chictr.ctr_trial_detail import CTRTrialDetailRepository
 from database.types import DatabaseConfig
 from database.utils import retry_on_database_lock
 

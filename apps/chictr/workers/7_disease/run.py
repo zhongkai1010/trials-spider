@@ -11,8 +11,8 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
-from database.repositories.ctr_trial_detail import CTRTrialDetailRepository
-from database.repositories.ctr_trial_disease import CTRTrialDiseaseRepository
+from database.repositories.chictr.ctr_trial_detail import CTRTrialDetailRepository
+from database.repositories.chictr.ctr_trial_disease import CTRTrialDiseaseRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

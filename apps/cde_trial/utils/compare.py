@@ -16,7 +16,7 @@ from apps.cde_trial.utils.file import list_html_paths_recursive_sorted, parse_di
 from common.file import append_status_pair_to_list_key, read_status_pairs
 from common.log import Logger
 from database import get_session_local, init_db
-from database.repositories.cde_trial_change_log import CDETrialChangeLogRepository
+from database.repositories.cde_trial.cde_trial_change_log import CDETrialChangeLogRepository
 from database.types import DatabaseConfig
 
 # 按日期命名的 zip 文件名 stem（YYYYMMDD）

@@ -26,15 +26,15 @@ from common.company_split import split_company_names
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
 from database.models import CDETimelineCompany
-from database.repositories.cde_accept import CDEAcceptRepository
-from database.repositories.cde_accept_review import CDEAcceptReviewRepository
-from database.repositories.cde_breakthrough import CDEBreakthroughRepository
-from database.repositories.cde_chemical_drug import CDEChemicalDrugRepository
-from database.repositories.cde_communication import CDECommunicationRepository
-from database.repositories.cde_conditional import CDEConditionalRepository
-from database.repositories.cde_default import CDEDefaultRepository
-from database.repositories.cde_market_drug import CDEMarketDrugRepository
-from database.repositories.cde_priority import CDEPriorityRepository
+from database.repositories.cde.cde_accept import CDEAcceptRepository
+from database.repositories.cde.cde_accept_review import CDEAcceptReviewRepository
+from database.repositories.cde.cde_breakthrough import CDEBreakthroughRepository
+from database.repositories.cde.cde_chemical_drug import CDEChemicalDrugRepository
+from database.repositories.cde.cde_communication import CDECommunicationRepository
+from database.repositories.cde.cde_conditional import CDEConditionalRepository
+from database.repositories.cde.cde_default import CDEDefaultRepository
+from database.repositories.cde.cde_market_drug import CDEMarketDrugRepository
+from database.repositories.cde.cde_priority import CDEPriorityRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

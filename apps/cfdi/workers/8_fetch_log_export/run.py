@@ -17,7 +17,7 @@ from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.cfdi_institution_fetch_log import CFDIInstitutionFetchLogRepository
+from database.repositories.cfdi.cfdi_institution_fetch_log import CFDIInstitutionFetchLogRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

@@ -25,8 +25,8 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import CDETrialDrug
-from database.repositories.cde_trial_drug import CDETrialDrugRepository
-from database.repositories.trials_drug import TrialDrugRepository
+from database.repositories.cde_trial.cde_trial_drug import CDETrialDrugRepository
+from database.repositories.drug.trials_drug import TrialDrugRepository
 from database.setup.migrate import create_missing_columns
 from database.setup.registry import get_tables_for_modules
 from database.types import DatabaseConfig

@@ -27,7 +27,7 @@ from common.browser_config import BrowserConfig, load_browser_config
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
-from database.repositories.cde_material_package import CDEMaterialPackageRepository
+from database.repositories.cde.cde_material_package import CDEMaterialPackageRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

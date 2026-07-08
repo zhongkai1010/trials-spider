@@ -23,8 +23,8 @@ from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db, session_scope
 from database.models import CDETrialSponsor
-from database.repositories.cde_trial_sponsor import CDETrialSponsorRepository
-from database.repositories.trials_company import TrialCompanyRepository
+from database.repositories.cde_trial.cde_trial_sponsor import CDETrialSponsorRepository
+from database.repositories.company.trials_company import TrialCompanyRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

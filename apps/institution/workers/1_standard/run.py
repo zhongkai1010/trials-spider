@@ -14,7 +14,7 @@ from common.json_utils import normalize_string_list
 from common.log import Logger
 from database import session_scope
 from database.models import TrialInstitution
-from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.repositories.cfdi.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

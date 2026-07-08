@@ -12,7 +12,7 @@ from common.log import Logger
 from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
+from database.repositories.investigator.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

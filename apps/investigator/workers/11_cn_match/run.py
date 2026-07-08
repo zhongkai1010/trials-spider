@@ -8,8 +8,8 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from database import session_scope
-from database.repositories.trials_investigator import TrialInvestigatorRepository
-from database.repositories.trials_investigator_project import TrialsInvestigatorProjectRepository
+from database.repositories.investigator.trials_investigator import TrialInvestigatorRepository
+from database.repositories.investigator.trials_investigator_project import TrialsInvestigatorProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

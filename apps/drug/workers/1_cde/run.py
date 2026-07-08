@@ -48,8 +48,8 @@ from database.models import (
     CDEReviewNew,
     CDEReviewSupplement,
 )
-from database.repositories.cde_accept import CDEAcceptRepository
-from database.repositories.trials_drug_name import TrialsDrugNameRepository
+from database.repositories.cde.cde_accept import CDEAcceptRepository
+from database.repositories.drug.trials_drug_name import TrialsDrugNameRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

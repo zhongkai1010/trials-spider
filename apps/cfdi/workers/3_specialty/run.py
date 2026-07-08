@@ -23,7 +23,7 @@ from common.exceptions import DatabaseError, ValidationError
 from common.http import get_request_text
 from common.log import Logger
 from database import get_session_local, init_db
-from database.repositories.cfdi_specialty import CFDISpecialtyRepository
+from database.repositories.cfdi.cfdi_specialty import CFDISpecialtyRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

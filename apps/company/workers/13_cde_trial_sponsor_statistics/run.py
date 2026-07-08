@@ -30,9 +30,9 @@ from apps.company.utils.sponsor_entity_statistic import (
 )
 from common.base_worker import BaseWorker
 from database import get_session_local, init_db, session_scope
-from database.repositories.cde_trial_sponsor import CDETrialSponsorRepository
-from database.repositories.cde_trial_sponsor_statistic import CDETrialSponsorStatisticRepository
-from database.repositories.trials_company import TrialCompanyRepository
+from database.repositories.cde_trial.cde_trial_sponsor import CDETrialSponsorRepository
+from database.repositories.cde_trial.cde_trial_sponsor_statistic import CDETrialSponsorStatisticRepository
+from database.repositories.company.trials_company import TrialCompanyRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

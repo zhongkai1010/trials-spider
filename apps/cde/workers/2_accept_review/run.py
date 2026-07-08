@@ -28,7 +28,7 @@ from common.browser_config import BrowserConfig, load_browser_config
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.cde_accept_review import CDEAcceptReviewRepository
+from database.repositories.cde.cde_accept_review import CDEAcceptReviewRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

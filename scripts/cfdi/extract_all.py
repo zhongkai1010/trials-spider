@@ -45,8 +45,8 @@ except ImportError:
 from common.thread import split_tasks
 from common.tqdm import create_tqdm
 from database import create_tables, get_session_local, init_db
-from database.repositories.cfdi_inspection import CFDIInspectionRepository
-from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
+from database.repositories.cfdi.cfdi_inspection import CFDIInspectionRepository
+from database.repositories.cfdi.cfdi_investigator import CFDIInvestigatorRepository
 from database.types import DatabaseConfig
 from database.utils import retry_on_database_lock
 

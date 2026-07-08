@@ -22,8 +22,8 @@ from common.name_classify import classify_name
 from common.tqdm import create_tqdm
 from database import session_scope
 from database.models import CTRTrialInstitution
-from database.repositories.ctr_trial_institution import CTRTrialInstitutionRepository
-from database.repositories.trials_institution_project import TrialsInstitutionProjectRepository
+from database.repositories.chictr.ctr_trial_institution import CTRTrialInstitutionRepository
+from database.repositories.institution.trials_institution_project import TrialsInstitutionProjectRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

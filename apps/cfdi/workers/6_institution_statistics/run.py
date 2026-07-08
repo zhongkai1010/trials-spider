@@ -14,7 +14,7 @@ from typing import Any, ClassVar
 from common.base_worker import BaseWorker
 from common.exceptions import DatabaseError
 from database import session_scope
-from database.repositories.cfdi_institution import CFDIInstitutionRepository
+from database.repositories.cfdi.cfdi_institution import CFDIInstitutionRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

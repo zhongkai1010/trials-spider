@@ -13,9 +13,9 @@ from common.exceptions import DatabaseError
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import session_scope
-from database.repositories.cfdi_investigator import CFDIInvestigatorRepository
-from database.repositories.trials_institution import TrialInstitutionRepository
-from database.repositories.trials_investigator import TrialInvestigatorRepository
+from database.repositories.cfdi.cfdi_investigator import CFDIInvestigatorRepository
+from database.repositories.institution.trials_institution import TrialInstitutionRepository
+from database.repositories.investigator.trials_investigator import TrialInvestigatorRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

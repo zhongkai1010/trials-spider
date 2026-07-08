@@ -21,7 +21,7 @@ from common.file import get_html_files, read_files_batch, read_status_value
 from common.log import Logger
 from common.tqdm import create_tqdm
 from database import get_session_local, init_db
-from database.repositories.cde_trial import CDETrialRepository
+from database.repositories.cde.cde_trial import CDETrialRepository
 from database.types import DatabaseConfig
 from database.utils import load_database_config
 

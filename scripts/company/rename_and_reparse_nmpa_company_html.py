@@ -280,7 +280,7 @@ def update_company_from_detail(
 
     try:
         from database import session_scope
-        from database.repositories.trials_company import TrialCompanyRepository
+        from database.repositories.company.trials_company import TrialCompanyRepository
         from database.types import DatabaseConfig
     except ModuleNotFoundError:
         return update_company_from_detail_sqlite(

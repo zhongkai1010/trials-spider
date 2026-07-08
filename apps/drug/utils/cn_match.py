@@ -8,7 +8,7 @@ from typing import Any
 
 from openai import OpenAI
 
-from database.repositories.trials_drug_name import TrialsDrugNameRepository
+from database.repositories.drug.trials_drug_name import TrialsDrugNameRepository
 
 
 def create_cn_match_api_client(*, api_key: str, api_url: str) -> OpenAI:
