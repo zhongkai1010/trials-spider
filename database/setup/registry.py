@@ -77,6 +77,7 @@ DB_BASENAME_TO_MODULES: dict[str, tuple[str, ...]] = {
     "trials-spider-institution.db": (
         "institution.trials_institution",
         "institution.trials_institution_project",
+        "institution.trials_institution_project_pending_statistic",
         "institution.trials_institution_similarity",
     ),
     "trials-spider-drug.db": (

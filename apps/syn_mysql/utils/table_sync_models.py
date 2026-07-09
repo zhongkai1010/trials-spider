@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from pathlib import Path
+from typing import Any, Callable, Literal, Self
 
+from common.log import Logger
 from common.mysql import UID_COLUMN
 
 SYNC_CHUNK_SIZE = 1000
 SYNC_UPDATE_EXCLUDE_COLUMNS: frozenset[str] = frozenset({"id", UID_COLUMN, "created_at"})
 SyncMode = Literal["insert_missing", "upsert"]
+SyncTableExecutor = Literal["generic", "custom"]
+SyncTableHandler = Callable[[Any, str | Path, Logger], dict[str, int]]
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,68 @@ class TableSyncSpec:
 
 
 @dataclass(frozen=True)
+class SyncTableTask:
+    """可选择执行的单表同步任务。"""
+
+    name: str
+    spec: TableSyncSpec
+    executor: SyncTableExecutor = "generic"
+    handler: SyncTableHandler | None = None
+    updated_log_label: str = ""
+
+    @classmethod
+    def generic(cls, spec: TableSyncSpec, *, name: str | None = None, updated_log_label: str = "") -> Self:
+        """创建通用表同步任务。
+
+        Args:
+            spec: 通用表同步策略。
+            name: 表任务名称；为空时使用源表名。
+            updated_log_label: 需要额外强调 updated 数量时的日志标签。
+
+        Returns:
+            通用表同步任务。
+        """
+        task_name = name or spec.source_table
+        return cls(name=task_name, spec=spec, executor="generic", updated_log_label=updated_log_label)
+
+    @classmethod
+    def custom(
+        cls,
+        source_table: str,
+        target_table: str,
+        handler: SyncTableHandler,
+        *,
+        name: str | None = None,
+        spec: TableSyncSpec | None = None,
+    ) -> Self:
+        """创建自定义执行器表任务。
+
+        Args:
+            source_table: 源 SQLite 表名。
+            target_table: 目标 MySQL 表名。
+            handler: 自定义同步函数。
+            name: 表任务名称；为空时使用源表名。
+            spec: 可选检查策略；为空时按源/目标表名构造默认策略。
+
+        Returns:
+            自定义表同步任务。
+        """
+        check_spec = spec or TableSyncSpec(source_table=source_table, target_table=target_table)
+        task_name = name or source_table
+        return cls(name=task_name, spec=check_spec, executor="custom", handler=handler)
+
+    @property
+    def source_table(self) -> str:
+        """返回源表名。"""
+        return self.spec.source_table
+
+    @property
+    def target_table(self) -> str:
+        """返回目标表名。"""
+        return self.spec.target_table
+
+
+@dataclass(frozen=True)
 class TableCheckResult:
     """单张表的源/目标存在性检查结果。"""
 
@@ -83,6 +149,19 @@ def same_name_specs(table_names: tuple[str, ...] | list[str], **kwargs: Any) -> 
         表同步策略列表。
     """
     return [TableSyncSpec(source_table=name, target_table=name, **kwargs) for name in table_names]
+
+
+def same_name_tasks(table_names: tuple[str, ...] | list[str], **kwargs: Any) -> list[SyncTableTask]:
+    """将同名表列表转换为通用表任务列表。
+
+    Args:
+        table_names: 源表与目标表同名的表名列表。
+        **kwargs: 传给 ``TableSyncSpec`` 的额外策略参数。
+
+    Returns:
+        通用表同步任务列表。
+    """
+    return [SyncTableTask.generic(spec) for spec in same_name_specs(table_names, **kwargs)]
 
 
 def empty_sync_result(error: int = 0) -> dict[str, int]:

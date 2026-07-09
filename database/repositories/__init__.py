@@ -64,6 +64,7 @@ from .ethic.trials_ethic_committee import TrialEthicCommitteeRepository
 from .ethic.trials_ethic_committee_approval import TrialsEthicCommitteeApprovalRepository
 from .institution.trials_institution import TrialInstitutionRepository
 from .institution.trials_institution_project import TrialsInstitutionProjectRepository
+from .institution.trials_institution_project_pending_statistic import TrialInstitutionProjectPendingStatisticRepository
 from .institution.trials_institution_similarity import TrialsInstitutionSimilarityRepository
 from .investigator.trials_investigator import TrialInvestigatorRepository
 from .investigator.trials_investigator_project import TrialsInvestigatorProjectRepository
@@ -123,6 +124,7 @@ __all__ = [
     "TrialsDrugNameRepository",
     "TrialsEthicCommitteeApprovalRepository",
     "TrialsInstitutionProjectRepository",
+    "TrialInstitutionProjectPendingStatisticRepository",
     "TrialsInstitutionSimilarityRepository",
     "TrialsInvestigatorProjectRepository",
     "TrialCompanyRepository",

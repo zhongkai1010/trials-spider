@@ -20,6 +20,7 @@ _WORKER_DIRS = {
     "cn_baidu_baike": "11_cn_baidu_baike",
     "cn_similarity": "12_cn_similarity",
     "cn_similarity_apply": "13_cn_similarity_apply",
+    "project_pending_statistics": "17_project_pending_statistics",
     "clean_cde_trial": "14_clean_cde_trial",
     "cde_trial_institution_statistics": "15_cde_trial_institution_statistics",
     "clean_ctr": "16_clean_ctr",
@@ -39,6 +40,7 @@ _WORKER_CLASSES = {
     "cn_baidu_baike": "CnBaiduBaikeWorker",
     "cn_similarity": "CnSimilarityWorker",
     "cn_similarity_apply": "CnSimilarityApplyWorker",
+    "project_pending_statistics": "InstitutionProjectPendingStatisticsWorker",
     "clean_cde_trial": "CleanCdeTrialWorker",
     "cde_trial_institution_statistics": "CdeTrialInstitutionStatisticsWorker",
     "clean_ctr": "CleanCtrWorker",
@@ -58,6 +60,7 @@ CnMatchWorker = register_worker("cn_match", _WORKER_DIRS, _WORKER_CLASSES, __nam
 CnBaiduBaikeWorker = register_worker("cn_baidu_baike", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CnSimilarityWorker = register_worker("cn_similarity", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CnSimilarityApplyWorker = register_worker("cn_similarity_apply", _WORKER_DIRS, _WORKER_CLASSES, __name__)
+InstitutionProjectPendingStatisticsWorker = register_worker("project_pending_statistics", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CleanCdeTrialWorker = register_worker("clean_cde_trial", _WORKER_DIRS, _WORKER_CLASSES, __name__)
 CdeTrialInstitutionStatisticsWorker = register_worker(
     "cde_trial_institution_statistics",
@@ -81,6 +84,7 @@ __all__ = [
     "CnBaiduBaikeWorker",
     "CnSimilarityWorker",
     "CnSimilarityApplyWorker",
+    "InstitutionProjectPendingStatisticsWorker",
     "CleanCdeTrialWorker",
     "CdeTrialInstitutionStatisticsWorker",
     "CleanCtrWorker",

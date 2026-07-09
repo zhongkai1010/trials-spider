@@ -19,6 +19,7 @@ from workers import (
     CnSimilarityWorker,  # pyrefly: ignore
     CtrWorker,  # pyrefly: ignore
     EngPureCleansingWorker,  # pyrefly: ignore
+    InstitutionProjectPendingStatisticsWorker,  # pyrefly: ignore
     NoneLangCleansingWorker,  # pyrefly: ignore
     NormalizeNameWorker,  # pyrefly: ignore
     StandardWorker,  # pyrefly: ignore
@@ -38,6 +39,7 @@ _WORKER_CLASSES = [
     CnBaiduBaikeWorker,
     CnSimilarityWorker,
     CnSimilarityApplyWorker,
+    InstitutionProjectPendingStatisticsWorker,
     CleanCdeTrialWorker,
     CdeTrialInstitutionStatisticsWorker,
     CleanCtrWorker,

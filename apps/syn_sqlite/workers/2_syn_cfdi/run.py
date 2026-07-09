@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
-from apps.syn_sqlite.utils.table_sync import TableSyncSpec, check_table_specs, count_source_rows, execute_table_sync, log_table_check
+from apps.syn_sqlite.utils.table_sync import TableSyncSpec, execute_sync_task_pipeline
 from common.base_worker import BaseWorker
 
 
@@ -123,57 +123,13 @@ class SynCFDIWorker(BaseWorker):
             if not target_db.parent.exists():  # 目标目录不存在时先创建
                 target_db.parent.mkdir(parents=True, exist_ok=True)
 
-        with self.step(2, "检查源目标表是否存在"):
-            check_results = check_table_specs(cfg, target_db, self._TABLE_SPECS)  # 逐表检查源/目标表是否存在
-            for item in check_results:  # 输出每张表的检查结果
-                log_table_check(item, self.logger)
-
-        total_all = inserted_all = updated_all = skipped_all = error_all = 0
-        for step_idx, item in enumerate(check_results, start=3):  # 每张表单独作为一个同步步骤
-            with self.step(step_idx, f"同步 {item.source_table} -> {item.target_table}"):
-                if not item.target_exists:  # 目标表不存在时跳过当前表
-                    self.logger.warning("  目标表不存在，跳过同步")
-                    continue
-                if not item.source_exists:  # 源表不存在时跳过当前表
-                    self.logger.warning("  源表不存在，跳过同步")
-                    continue
-                pending = count_source_rows(cfg, item.source_table, self.logger)  # 统计当前源表待处理数量
-                total_all += pending
-                if pending <= 0:  # 空表无需继续执行同步
-                    self.logger.info("  无需处理，跳过执行")
-                    continue
-                spec = self._get_table_spec(item.source_table)  # 获取当前表的同步策略
-                stats = execute_table_sync(cfg, target_db, spec, self.logger, f"{item.source_table} -> {item.target_table}")  # 执行当前表同步
-                inserted_all += stats.get("inserted", 0) or 0
-                updated_all += stats.get("updated", 0) or 0
-                skipped_all += stats.get("skipped", 0) or 0
-                error_all += stats.get("error", 0) or 0
-                self.logger.info(
-                    "  源表总数: {}, 新增: {}, 更新: {}, 跳过: {}",
-                    pending,
-                    stats.get("inserted", 0) or 0,
-                    stats.get("updated", 0) or 0,
-                    stats.get("skipped", 0) or 0,
-                )
-
-        with self.step(len(self._TABLE_SPECS) + 3, "汇总结果", end_division=False):
-            self.logger.info(
-                "  总待处理: {}, 新增: {}, 更新: {}, 跳过: {}, 失败: {}",
-                total_all,
-                inserted_all,
-                updated_all,
-                skipped_all,
-                error_all,
-            )
-        return self.make_result(total_all, inserted_all + updated_all, skipped_all, error_all)
-
-    @staticmethod
-    def _get_table_spec(source_table: str) -> TableSyncSpec:
-        """按源表名获取同步策略。"""
-        for spec in SynCFDIWorker._TABLE_SPECS:  # 按源表名定位当前同步策略
-            if spec.source_table == source_table:
-                return spec
-        raise ValueError(f"未找到同步策略: {source_table}")
+        stats = execute_sync_task_pipeline(self, cfg, target_db, self._TABLE_SPECS, self.logger)  # 按配置筛选并执行表任务
+        return self.make_result(
+            stats["processed"],
+            stats["inserted"] + stats["updated"],
+            stats["skipped"],
+            stats["error"],
+        )
 
 
 if __name__ == "__main__":

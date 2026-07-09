@@ -67,6 +67,7 @@ from .ethic.trials_ethic_committee import TrialEthicCommittee
 from .ethic.trials_ethic_committee_approval import TrialEthicCommitteeApproval
 from .institution.trials_institution import TrialInstitution
 from .institution.trials_institution_project import TrialInstitutionProject
+from .institution.trials_institution_project_pending_statistic import TrialInstitutionProjectPendingStatistic
 from .institution.trials_institution_similarity import TrialInstitutionSimilarity
 from .investigator.trials_investigator import TrialInvestigator
 from .investigator.trials_investigator_project import TrialInvestigatorProject
@@ -126,6 +127,7 @@ __all__ = [
     "TrialEthicCommitteeApproval",
     "TrialInstitution",
     "TrialInstitutionProject",
+    "TrialInstitutionProjectPendingStatistic",
     "TrialInstitutionSimilarity",
     "TrialInvestigator",
     "TrialInvestigatorProject",

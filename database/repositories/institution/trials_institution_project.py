@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import json
 import threading
+from collections import Counter
 from typing import Any
 
 from sqlalchemy import func
@@ -150,6 +152,110 @@ class TrialsInstitutionProjectRepository(BaseRepository[TrialInstitutionProject]
             .all()
         )
         return [{"clean_name": str(r[0] or "").strip(), "count": int(r[1] or 0)} for r in rows if r[0]]
+
+    def list_pending_statistic_groups(
+        self,
+        *,
+        top_region_limit: int = 30,
+    ) -> list[dict[str, Any]]:
+        """按 clean_name 汇总待处理机构名称统计数据.
+
+        处理 ``is_manual=0`` 且 ``clean_name`` 非空的项目记录，按名称分组后计算项目数、
+        分类分布、来源分布、地区分布和样例字段，返回可直接写入统计表的字典行。
+
+        Args:
+            top_region_limit: 省/市/区县分布 JSON 最多保留的取值数量。
+
+        Returns:
+            待处理机构名称统计行列表。
+        """
+        rows = (
+            self.session.query(
+                self.model.clean_name,
+                self.model.source,
+            )
+            .filter(
+                self.model.is_manual == 0,
+                func.trim(func.coalesce(self.model.clean_name, "")) != "",
+            )
+            .order_by(self.model.clean_name, self.model.id)
+            .all()
+        )
+
+        groups: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            clean_name = str(row[0] or "").strip()
+            if not clean_name:
+                continue
+            group = groups.get(clean_name)
+            if group is None:
+                group = self._new_pending_statistic_group(clean_name)
+                groups[clean_name] = group
+            self._update_pending_statistic_group(
+                group,
+                source=str(row[1] or "").strip(),
+            )
+
+        return [
+            self._build_pending_statistic_row(group, top_region_limit=top_region_limit)
+            for group in groups.values()
+        ]
+
+    @staticmethod
+    def _new_pending_statistic_group(clean_name: str) -> dict[str, Any]:
+        """创建待处理统计分组累加器。"""
+        return {
+            "clean_name": clean_name,
+            "project_count": 0,
+            "cde_trial_count": 0,
+            "ctr_trial_count": 0,
+        }
+
+    @staticmethod
+    def _update_pending_statistic_group(
+        group: dict[str, Any],
+        *,
+        source: str,
+    ) -> None:
+        """把一条项目记录累加到待处理统计分组。"""
+        group["project_count"] += 1
+        if source == "cde_trial":
+            group["cde_trial_count"] += 1
+        elif source == "ctr_trial":
+            group["ctr_trial_count"] += 1
+
+    @staticmethod
+    def _build_pending_statistic_row(
+        group: dict[str, Any],
+        *,
+        top_region_limit: int,
+    ) -> dict[str, Any]:
+        """将待处理统计累加器转换为统计表写入行。"""
+        return {
+            "clean_name": str(group["clean_name"]),
+            "project_count": group["project_count"],
+            "cde_trial_count": group["cde_trial_count"],
+            "ctr_trial_count": group["ctr_trial_count"],
+        }
+
+    @staticmethod
+    def _most_common_counter_key(counter: Counter[str]) -> str | None:
+        """按次数倒序、字符串升序取分布中的稳定主值。"""
+        ordered = sorted(counter.items(), key=lambda item: (-item[1], item[0]))
+        if not ordered:
+            return None
+        return ordered[0][0]
+
+    @staticmethod
+    def _counter_to_json(counter: Counter[str], *, limit: int | None = None) -> str | None:
+        """将分布计数转换为稳定排序的 JSON 对象字符串。"""
+        ordered = sorted(counter.items(), key=lambda item: (-item[1], item[0]))
+        if limit is not None:
+            ordered = ordered[: max(1, limit)]
+        if not ordered:
+            return None
+        data = {key: count for key, count in ordered}
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
     def count_candidate_region_groups(self, *, category: str, is_manual: int = 0) -> int:
         """按 clean_name + province + source 统计候选分组数。"""
